@@ -34,11 +34,14 @@ Edits made in the UI are saved to the viewer's own browser (`localStorage`) only
 
 ## Deployment
 
-- `preview` branch → Vercel **Preview** deployments (the only branch that builds).
-- `main` is the production branch. Automatic deployments from `main` are turned
-  off in `vercel.json`, and the project's Ignored Build Step skips any build that
-  is not a Preview build of `preview`. Remove both guards only once production
-  is approved.
+Vercel project `leadership-hub` (team Glo Brands), connected to this repo.
+
+- `preview` branch → **Preview** deployments, built automatically on push.
+- `main` → **Production**. Automatic deployments from `main` are turned off in
+  `vercel.json`, so production only changes when a deployment of `main` is
+  triggered deliberately (Vercel dashboard → Deployments → Redeploy, or the API).
+- The project's Ignored Build Step only lets two kinds of build through:
+  Production builds of `main` and Preview builds of `preview`.
 
 ## Scripts
 
