@@ -32,6 +32,14 @@ Edits made in the UI are saved to the viewer's own browser (`localStorage`) only
 | `NEXT_PUBLIC_ASK_SUNNY_URL` | If set, the sidebar **Ask Sunny** button links out to this URL. Otherwise it opens the Home assistant panel. |
 | `NEXT_PUBLIC_ASK_BUBBLES_URL` | Same for **Ask Bubbles**. |
 
+## Deployment
+
+- `preview` branch → Vercel **Preview** deployments (the only branch that builds).
+- `main` is the production branch. Automatic deployments from `main` are turned
+  off in `vercel.json`, and the project's Ignored Build Step skips any build that
+  is not a Preview build of `preview`. Remove both guards only once production
+  is approved.
+
 ## Scripts
 
 ```bash
