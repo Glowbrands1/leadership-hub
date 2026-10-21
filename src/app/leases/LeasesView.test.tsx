@@ -1,0 +1,38 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { LEASES } from "@/lib/data/leases";
+import { LeasesView, leaseSummary } from "./LeasesView";
+
+describe("Leases", () => {
+  it("summarizes the portfolio", () => {
+    expect(leaseSummary(LEASES, "2026-10-21")).toEqual({ active: 6, expiring: 2, noticesDue: 1, monthlyRent: 54_050 });
+  });
+
+  it("filters by region and shows the selected lease's terms", async () => {
+    const user = userEvent.setup();
+    render(<LeasesView />);
+    expect(screen.getByTestId("lease-rent")).toHaveTextContent("$54,050");
+    await user.selectOptions(screen.getByLabelText("Region"), "KS");
+    expect(within(screen.getByRole("table", { name: "Leases" })).getAllByRole("row")).toHaveLength(3);
+    expect(screen.getByTestId("lease-rent")).toHaveTextContent("$19,000");
+    await user.click(screen.getByRole("row", { name: /Wichita East/ }));
+    expect(screen.getByRole("heading", { name: "Key terms · Wichita East" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Second amendment.pdf" }));
+    expect(screen.getByRole("dialog", { name: "Second amendment.pdf" })).toBeInTheDocument();
+  });
+
+  it("adds a lease", async () => {
+    const user = userEvent.setup();
+    render(<LeasesView />);
+    await user.click(screen.getByRole("button", { name: "Add lease" }));
+    const dialog = screen.getByRole("dialog", { name: "Add lease" });
+    const submit = within(dialog).getByRole("button", { name: "Add lease" });
+    expect(submit).toBeDisabled();
+    await user.type(within(dialog).getByLabelText("Landlord"), "Test Landlord LLC");
+    await user.type(within(dialog).getByLabelText("Monthly rent"), "6,500");
+    await user.click(submit);
+    expect(screen.getByText("Test Landlord LLC")).toBeInTheDocument();
+    expect(screen.getByTestId("lease-active")).toHaveTextContent("7");
+  });
+});

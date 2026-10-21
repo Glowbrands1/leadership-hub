@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Leadership Hub
 
-## Getting Started
+Leadership dashboard for **JB & Associates**: a standalone Next.js app with its
+own repository, Vercel project and deployment lifecycle. It is **not** part of
+Ask Sunny or Ask Bubbles, and it shares no code, database or environment
+variables with them.
 
-First, run the development server:
+Built from `Leadership Hub Designs.html` ("Slate Pro"): black sidebar, gold
+accents, Public Sans + JetBrains Mono.
+
+| Section | Route | What works |
+| --- | --- | --- |
+| Home | `/` | Period + region filters drive KPIs and the locations table; HVAC badge and floorplan links open Salon Details; L10 item counts come from live L10 data; Ask Sunny / Ask Bubbles panel |
+| L10 Meeting | `/l10` | Start/end meeting with timer and agenda steps, meeting rating, past meetings; editable scorecard (auto off-track shading); rock status toggles; to-dos; add / solve issues (optionally into a to-do) |
+| Business Plan | `/business-plan` | Edit plan mode for every field (save / cancel); quarterly rocks shared with L10 |
+| Org Chart | `/org-chart` | Region filter; add role; edit, fill or remove seats; dashed = open/structural seat |
+| Salon Details | `/salon` | Location picker + tabs (Floorplan, HVAC, Team, Documents) synced to the URL; upload floorplan preview; add HVAC service records (status recomputes everywhere) |
+| Leases | `/leases` | Region filter; computed portfolio summary; status rules (notice ≤ 90 days, expiring ≤ 12 months); row selection drives key terms + documents; add lease |
+| Financials | `/financials` | Period + region filters; KPIs, P&L with budget variance and prior year, revenue trend, COGS purchase targets |
+
+## Data
+
+**All data is fictitious mock data** (`src/lib/data/*`). Nothing connects to a
+production database. Statuses are computed against a fixed as-of date
+(`src/lib/clock.ts`, 2026-10-21) so previews and tests are deterministic.
+Edits made in the UI are saved to the viewer's own browser (`localStorage`) only.
+
+## Environment variables (optional)
+
+| Name | Purpose |
+| --- | --- |
+| `NEXT_PUBLIC_ASK_SUNNY_URL` | If set, the sidebar **Ask Sunny** button links out to this URL. Otherwise it opens the Home assistant panel. |
+| `NEXT_PUBLIC_ASK_BUBBLES_URL` | Same for **Ask Bubbles**. |
+
+## Scripts
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run dev        # local dev server
+npm run check      # lint + typecheck + unit tests + production build
+npm run test       # Vitest unit/component tests
+npm run test:e2e   # Playwright end-to-end tests (builds must exist: npm run build)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+In cloud sessions with a preinstalled Chromium, point Playwright at it:
+`PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium npm run test:e2e`.
+Review screenshots are written to `screenshots/{desktop,mobile}/`.

@@ -1,26 +1,57 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Design tokens lifted from Leadership Hub Designs ("Slate Pro"). */
+@theme {
+  --font-sans: var(--font-public-sans), "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
+
+  --color-ink: #0a0a0a;
+  --color-sand: #e9e5d8;
+  --color-paper: #e8e4d8;
+  --color-line: #cfc8b2;
+  --color-field: #bdb6a0;
+  --color-rule: #e8e4d8;
+  --color-muted: #5a5648;
+  --color-gold: #c9a227;
+  --color-gold-head: #d9b93e;
+  --color-gold-hover: #e0b93a;
+  --color-bronze: #8a6a0f;
+  --color-cream: #f1eee3;
+  --color-sunny: #fbf3d5;
+  --color-bubbles: #f2f0e8;
+  --color-nav-active: #1c1c1c;
+  --color-nav-border: #6b665a;
+  --color-ok: #f1f1f1;
+  --color-warn: #f0dc8a;
+  --color-warn-ink: #3a2a00;
+  --color-bad: #bdbdbd;
+  --color-spa: #efe6c4;
+  --color-bar: #eadfb5;
+
+  --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    background: var(--color-sand);
+    /* The design renders with the browser's default line-height. */
+    line-height: normal;
   }
-}
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  body {
+    margin: 0;
+    background: var(--color-sand);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  button,
+  select {
+    cursor: pointer;
+  }
 }

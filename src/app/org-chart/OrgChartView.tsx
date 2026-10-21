@@ -1,0 +1,192 @@
+"use client";
+
+import { Fragment, useState } from "react";
+import { Button, ChipSelect, Field, Modal, PageHeader, cardClass, cx, inputClass } from "@/components/ui";
+import { useOrgRoles } from "@/lib/hub-state";
+import { newId } from "@/lib/store";
+import { REGIONS, type OrgRole, type RegionCode, type RegionFilter } from "@/lib/types";
+import { REGION_OPTIONS } from "@/lib/options";
+
+const LEVELS = [1, 2, 3, 4, 5] as const;
+const LEVEL_NAMES: Record<OrgRole["level"], string> = {
+  1: "Leadership team",
+  2: "Department leads",
+  3: "District / traveling",
+  4: "Salon Directors",
+  5: "Assistant Salon Directors",
+};
+
+export function visibleRoles(roles: OrgRole[], region: RegionFilter): OrgRole[] {
+  return roles.filter((r) => region === "ALL" || r.region === null || r.region === region);
+}
+
+export function OrgChartView() {
+  const [roles, setRoles] = useOrgRoles();
+  const [region, setRegion] = useState<RegionFilter>("ALL");
+  const [adding, setAdding] = useState(false);
+  const [selected, setSelected] = useState<OrgRole | null>(null);
+
+  const shown = visibleRoles(roles, region);
+
+  return (
+    <>
+      <PageHeader eyebrow="ORG CHART" title="Accountability chart">
+        <ChipSelect label="Region" value={region} options={REGION_OPTIONS} onChange={setRegion} />
+        <Button variant="primary" onClick={() => setAdding(true)}>
+          Add role
+        </Button>
+      </PageHeader>
+
+      <section aria-label="Org chart" className={cx(cardClass, "overflow-x-auto px-5 py-8")}>
+        <div className="flex min-w-[900px] flex-col items-stretch">
+          {LEVELS.map((level, i) => {
+            const seats = shown.filter((r) => r.level === level);
+            if (seats.length === 0) return null;
+            return (
+              <Fragment key={level}>
+                {i > 0 && <div className="mx-auto h-7 w-0.5 self-center bg-field" aria-hidden />}
+                <div role="group" aria-label={LEVEL_NAMES[level]} className="flex flex-wrap justify-center gap-4">
+                  {seats.map((role) => (
+                    <SeatBox key={role.id} role={role} onClick={() => setSelected(role)} />
+                  ))}
+                </div>
+              </Fragment>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="flex flex-wrap gap-4 text-[13px] text-muted">
+        <span>Solid box: filled seat</span>
+        <span>Dashed box: seat shown for structure or open</span>
+      </section>
+
+      <RoleModal
+        key={selected?.id ?? (adding ? "new" : "closed")}
+        open={adding || selected !== null}
+        role={selected}
+        onClose={() => {
+          setAdding(false);
+          setSelected(null);
+        }}
+        onSave={(role) => {
+          setRoles((prev) => (prev.some((r) => r.id === role.id) ? prev.map((r) => (r.id === role.id ? role : r)) : [...prev, role]));
+          setAdding(false);
+          setSelected(null);
+        }}
+        onRemove={(role) => {
+          setRoles((prev) => prev.filter((r) => r.id !== role.id));
+          setSelected(null);
+        }}
+      />
+    </>
+  );
+}
+
+function SeatBox({ role, onClick }: { role: OrgRole; onClick: () => void }) {
+  const top = role.level === 1;
+  const dashed = role.structural || role.name === null;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-dashed={dashed}
+      className={cx(
+        "box-border min-w-[150px] rounded-[10px] border px-4 py-3 text-center shadow-card transition hover:-translate-y-px hover:shadow-md",
+        top ? "border-ink bg-ink text-white" : "border-line bg-white",
+        dashed && "border-dashed",
+      )}
+    >
+      <b className="block text-sm">{role.name ?? "[Open role]"}</b>
+      <span className={cx("text-xs", top ? "text-[#D8D2BE]" : "text-muted")}>{role.title}</span>
+    </button>
+  );
+}
+
+function RoleModal({
+  open,
+  role,
+  onClose,
+  onSave,
+  onRemove,
+}: {
+  open: boolean;
+  role: OrgRole | null;
+  onClose: () => void;
+  onSave: (role: OrgRole) => void;
+  onRemove: (role: OrgRole) => void;
+}) {
+  const [name, setName] = useState(role?.name ?? "");
+  const [title, setTitle] = useState(role?.title ?? "");
+  const [level, setLevel] = useState<OrgRole["level"]>(role?.level ?? 4);
+  const [region, setRegion] = useState<RegionCode | "">(role?.region ?? "");
+
+  const isTop = role?.level === 1;
+
+  return (
+    <Modal
+      open={open}
+      title={role ? "Edit seat" : "Add role"}
+      onClose={onClose}
+      footer={
+        <>
+          {role && !isTop && (
+            <Button className="mr-auto text-[#8a1c1c]" onClick={() => onRemove(role)}>
+              Remove seat
+            </Button>
+          )}
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="primary"
+            disabled={!title.trim()}
+            onClick={() =>
+              onSave({
+                id: role?.id ?? newId("o"),
+                name: name.trim() || null,
+                title: title.trim(),
+                level,
+                region: region || null,
+                structural: role?.structural,
+              })
+            }
+          >
+            {role ? "Save seat" : "Add role"}
+          </Button>
+        </>
+      }
+    >
+      <Field label="Seat title">
+        <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Salon Director · Topeka" />
+      </Field>
+      <Field label="Person (leave blank for an open seat)">
+        <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="[Open role]" />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Reports at level">
+          <select
+            className={inputClass}
+            value={level}
+            disabled={isTop}
+            onChange={(e) => setLevel(Number(e.target.value) as OrgRole["level"])}
+          >
+            {LEVELS.filter((l) => isTop || l > 1).map((l) => (
+              <option key={l} value={l}>
+                {l} · {LEVEL_NAMES[l]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Region">
+          <select className={inputClass} value={region} onChange={(e) => setRegion(e.target.value as RegionCode | "")}>
+            <option value="">All regions</option>
+            {REGIONS.map((r) => (
+              <option key={r.code} value={r.code}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+    </Modal>
+  );
+}
