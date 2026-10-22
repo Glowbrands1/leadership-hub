@@ -5,12 +5,14 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:salon-v2": "NEXT_DIST_DIR=.next-salon-v2 SALON_V2=on next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:salon": "E2E_SALON_V2=1 playwright test --project=salon-desktop --project=salon-mobile",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {

@@ -1,0 +1,272 @@
+"use client";
+
+import { usePathname, useSearchParams } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { PORTFOLIO, PORT_TABS, SALON_TABS, STATES } from "@/lib/salon/calc";
+import { indexDiscrepancies, type DiscrepancyIndex } from "@/lib/salon/discrepancies";
+import { resolveView, tabsFor, viewHref } from "@/lib/salon/navigation";
+import type { Salon, SalonDataset } from "@/lib/salon/types";
+import { PortfolioHead, PortfolioPanel } from "./portfolio-panels";
+import { SalonHead, SalonPanel } from "./salon-panels";
+
+interface SalonCtx {
+  data: SalonDataset;
+  today: string;
+  disc: DiscrepancyIndex;
+  current: string;
+  room: string | null;
+  openSalon: (code: string, tab?: string) => void;
+  setTab: (tab: string) => void;
+  showRoom: (id: string) => void;
+  goRoom: (id: string) => void;
+  copy: (value: string) => void;
+}
+
+const Ctx = createContext<SalonCtx | null>(null);
+
+export function useSalon() {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("useSalon must be used inside SalonDetailsApp");
+  return ctx;
+}
+
+// Per-browser conveniences only (last salon and tab), like the original page's localStorage use.
+const STORE = "leadership-hub:v1:salon-details:";
+const readStore = (k: string) => {
+  try {
+    return window.localStorage.getItem(STORE + k);
+  } catch {
+    return null;
+  }
+};
+const writeStore = (k: string, v: string) => {
+  try {
+    window.localStorage.setItem(STORE + k, v);
+  } catch {
+    // Storage unavailable: nothing to remember.
+  }
+};
+
+interface View {
+  salon: string;
+  tab: string;
+  room: string | null;
+}
+
+const noSubscribe = () => () => {};
+
+/** Opening a salon uses the requested tab, else the one last used for it in this browser, else the first. */
+function viewFor(code: string, tab?: string | null): View {
+  const valid = tabsFor(code);
+  const remembered = tab ?? readStore(`tab:${code}`);
+  return { salon: code, tab: remembered && valid.includes(remembered) ? remembered : valid[0], room: null };
+}
+
+function restoreTarget(codes: ReadonlySet<string>): string | null {
+  const fromHash = resolveView(new URLSearchParams(), codes, window.location.hash);
+  if (fromHash.fromUrl) return fromHash.salon;
+  const last = readStore("last");
+  return last && (codes.has(last) || last === PORTFOLIO) ? last : null;
+}
+
+export function SalonDetailsApp({ data, today, className = "" }: { data: SalonDataset; today: string; className?: string }) {
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const codes = useMemo(() => new Set(Object.keys(data.SALONS)), [data]);
+  const disc = useMemo(() => indexDiscrepancies(data.HUB?.discrepancies ?? []), [data]);
+
+  const [initial] = useState(() => resolveView(params, codes));
+  // Without a salon in the URL, an old-style #CODE link or the last salon viewed in this
+  // browser applies. Read on the client only (the server snapshot is null).
+  const restored = useSyncExternalStore(
+    noSubscribe,
+    () => (initial.fromUrl ? null : restoreTarget(codes)),
+    () => null,
+  );
+  const [chosen, setChosen] = useState<View | null>(() =>
+    initial.fromUrl ? { salon: initial.salon, tab: initial.tab ?? tabsFor(initial.salon)[0], room: initial.room } : null,
+  );
+  const view: View = chosen ?? (restored ? viewFor(restored) : { salon: initial.salon, tab: initial.tab ?? tabsFor(initial.salon)[0], room: initial.room });
+  const [toastText, setToastText] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollToRoom = useRef<string | null>(null);
+
+  const openSalon = (code: string, tab?: string) => {
+    setChosen(viewFor(code, tab));
+    writeStore("last", code);
+    window.scrollTo({ top: 0 });
+  };
+
+  // Keep the address bar in sync without a server round trip.
+  const { salon: vSalon, tab: vTab, room: vRoom } = view;
+  // Until something is chosen or restored, leave the address alone (it may hold an old #CODE link).
+  const settled = initial.fromUrl || chosen !== null || restored !== null;
+  useEffect(() => {
+    if (!settled) return;
+    const href = viewHref(pathname, { salon: vSalon, tab: vTab, room: vRoom });
+    if (href !== window.location.pathname + window.location.search) window.history.replaceState(window.history.state, "", href);
+  }, [settled, pathname, vSalon, vTab, vRoom]);
+
+  useEffect(() => {
+    if (!scrollToRoom.current || vTab !== "plan") return;
+    const el = document.querySelector(`.stc .plan .rm[data-room="${CSS.escape(scrollToRoom.current)}"]`);
+    scrollToRoom.current = null;
+    el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [vTab, vRoom]);
+
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
+
+  const setTab = (tab: string) => {
+    setChosen({ ...view, tab });
+    writeStore(`tab:${view.salon}`, tab);
+  };
+  const showRoom = (id: string) => setChosen({ ...view, room: id });
+  const goRoom = (id: string) => {
+    scrollToRoom.current = id;
+    setChosen({ ...view, tab: "plan", room: id });
+  };
+  const copy = useCallback((value: string) => {
+    const show = (t: string) => {
+      setToastText(t);
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+      toastTimer.current = setTimeout(() => setToastText(null), 1600);
+    };
+    (navigator.clipboard?.writeText(value) ?? Promise.reject()).then(
+      () => show("Copied"),
+      () => show(value),
+    );
+  }, []);
+
+  const ctx: SalonCtx = { data, today, disc, current: view.salon, room: view.room, openSalon, setTab, showRoom, goRoom, copy };
+  const salon: Salon | undefined = data.SALONS[view.salon];
+  const tabs = salon ? SALON_TABS : PORT_TABS;
+  const activeTab = tabs.some((t) => t[0] === view.tab) ? view.tab : tabs[0][0];
+
+  return (
+    <Ctx value={ctx}>
+      <div className={`stc ${className}`} data-testid="salon-details">
+        <div className="app">
+          <Rail />
+          <div className="main" role="region" aria-label="Salon details">
+            <HubBanner />
+            <header className="head" id="head">
+              {salon ? <SalonHead s={salon} /> : <PortfolioHead />}
+            </header>
+            <nav className="tabs" aria-label="Sections" role="tablist" id="tabs">
+              {tabs.map(([k, label, soon]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  id={`stc-tab-${k}`}
+                  aria-selected={k === activeTab}
+                  aria-controls="stc-panel"
+                  className={`tab${k === activeTab ? " active" : ""}`}
+                  data-tab={k}
+                  onClick={() => setTab(k)}
+                >
+                  {label}
+                  {soon ? <span className="soon">Not built</span> : null}
+                  {k === "gaps" && salon?.gaps.length ? <span className="cnt">{salon.gaps.length}</span> : null}
+                </button>
+              ))}
+            </nav>
+            <section className="panel active" id="stc-panel" role="tabpanel" aria-labelledby={`stc-tab-${activeTab}`} data-panel={activeTab}>
+              {salon ? <SalonPanel s={salon} tab={activeTab} /> : <PortfolioPanel tab={activeTab} />}
+            </section>
+          </div>
+        </div>
+        <div className={`toast${toastText ? " show" : ""}`} id="toast" role="status" aria-live="polite">
+          {toastText}
+        </div>
+      </div>
+    </Ctx>
+  );
+}
+
+function Rail() {
+  const { data, current, openSalon } = useSalon();
+  const all = Object.values(data.SALONS);
+  return (
+    <aside className="rail" aria-label="Salons">
+      <div className="brand">
+        <div className="sun"></div>
+        <h1>
+          Salon Details<small>Sun Tan City · JB &amp; Associates</small>
+        </h1>
+      </div>
+      <div className="salon-select" data-hub-addition="">
+        <label htmlFor="stc-salon-select">Salon</label>
+        <select id="stc-salon-select" value={current} onChange={(e) => openSalon(e.target.value)}>
+          <option value={PORTFOLIO}>Portfolio · {all.length} salons</option>
+          {STATES.map((st) => (
+            <optgroup key={st} label={st}>
+              {all
+                .filter((s) => s.state === st)
+                .map((s) => (
+                  <option key={s.code} value={s.code}>
+                    {s.code} · {s.name}
+                    {s.gaps.length ? ` (${s.gaps.length} gap${s.gaps.length === 1 ? "" : "s"})` : ""}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+      <div className="list" id="salonList">
+        <button type="button" className={`salon-btn portfolio${current === PORTFOLIO ? " active" : ""}`} aria-current={current === PORTFOLIO ? "true" : undefined} onClick={() => openSalon(PORTFOLIO)}>
+          Portfolio · {all.length} salons
+        </button>
+        {STATES.map((st) => (
+          <RailGroup key={st} state={st} salons={all.filter((s) => s.state === st)} />
+        ))}
+      </div>
+      <div className="rail-note">Orange counts are open data gaps per salon. Built from the SALON DETAILS workbook (Aug 31, 2026).</div>
+    </aside>
+  );
+}
+
+function RailGroup({ state, salons }: { state: string; salons: Salon[] }) {
+  const { current, openSalon } = useSalon();
+  return (
+    <>
+      <div className="eyebrow">{state}</div>
+      {salons.map((s) => (
+        <button
+          key={s.code}
+          type="button"
+          className={`salon-btn${s.code === current ? " active" : ""}`}
+          aria-current={s.code === current ? "true" : undefined}
+          data-salon={s.code}
+          onClick={() => openSalon(s.code)}
+        >
+          <span className="code">{s.code}</span>
+          {s.name}
+          {s.gaps.length ? <span className="gapn">{s.gaps.length}</span> : null}
+        </button>
+      ))}
+    </>
+  );
+}
+
+/** Hub addition: says what this page is and how many records await confirmation. */
+function HubBanner() {
+  const { data, openSalon } = useSalon();
+  const n = data.HUB?.discrepancies?.length ?? 0;
+  return (
+    <div className="hub-banner" data-hub-addition="">
+      <span>
+        <b>Read-only view of Marissa&apos;s Salon Details page</b> (published ≈ {data.HUB?.live.publishedApprox ?? "—"}). Nothing here is edited or
+        resolved automatically.
+      </span>
+      {n ? (
+        <button type="button" onClick={() => openSalon(PORTFOLIO, "allgaps")}>
+          {n} item{n === 1 ? "" : "s"} awaiting confirmation →
+        </button>
+      ) : null}
+    </div>
+  );
+}
+

@@ -1,0 +1,59 @@
+# Salon Details import tools
+
+Marissa's Salon Details pipeline, preserved unchanged, plus the Hub steps that turn its output and her published page into the private dataset behind `/salon` (when `SALON_V2` is on).
+
+**Confidential data never goes in git.** Only the scripts in this folder are committed. Everything that holds real salon, equipment or lease data is git-ignored:
+
+- `data/private/` (repo root): the dataset the page reads, the discrepancy register, Marissa's originals and the working docs.
+- `sources/`, `output/` and the pipeline's generated files here, where her scripts expect them.
+
+These ignored files exist only where they were placed. A cloud workspace loses them when it ends, so keep the master copy in company storage (for example the private bundle produced during Phase A) and copy it back into place to rebuild.
+
+## Layout
+
+| Path | What | In git? |
+|---|---|---|
+| `build/run_build.py`, `parse.py`, `dump_leases.py`, `build_lease.py`, `build.py`, `template.html` | Marissa's pipeline, **byte-identical to the ZIP** (Oct 21, 2026) | Yes |
+| `build/lease_docs.json` | Lease PDF filenames the pipeline reads | No |
+| `sources/` | The five source files (SALON DETAILS workbook, TV sizes, asset export, Lease Portfolio Master, HVAC Quick Reference) | No |
+| `output/` | The pipeline's own `salons.json` and `salon-details.html` | No |
+| `data/private/salon-import/originals/` | The ZIP, the build write-up (docx), and Marissa's published page `STC_Salon_Details.html` (identical to her live artifact) | No |
+| `data/private/salon-import/discrepancies.json` | The discrepancy register: known differences between the live page and the ZIP, plus stale or unconfirmed lease items. **Nothing in it is applied automatically.** | No |
+| `data/private/docs/` | Audit, source discrepancy report, questions for Marissa, migration plan, Phase A report | No |
+| `data/private/salon-details.json` | The dataset the page reads (built by `make_dataset.py`) | No |
+| `make_dataset.py` | Builds `data/private/salon-details.json` | Yes |
+| `reconcile.py` | Reconciliation report (counts, duplicates, register coverage) | Yes |
+| `check_leaks.py` | Confirms neither build output nor any file git would commit contains real data | Yes |
+
+## Rebuild Marissa's page (unchanged)
+
+```bash
+cd tools/salon-import/build && python3 run_build.py   # needs openpyxl; writes ../output/
+```
+
+Note: the ZIP's scripts and sources predate her published page. Rebuilding from them **drops 47 room records** (41 spa labels and 6 equipment changes). That's why the Hub reads her published page and keeps the ZIP values as the baseline. See the source discrepancy report in `data/private/docs/salon-details/`.
+
+## Build the Hub dataset
+
+```bash
+python3 -I tools/salon-import/make_dataset.py   # → data/private/salon-details.json
+python3 -I tools/salon-import/reconcile.py      # must end "Result: PASS"
+```
+
+`make_dataset.py`:
+- takes the **displayed values** from `data/private/salon-import/originals/STC_Salon_Details.html`;
+- takes the **baseline** from the ZIP's `output/salons.json`, read straight from the ZIP so a re-run of the pipeline can't change it;
+- checks both files' hashes and the expected 47 / 41 / 6 difference counts against `discrepancies.json`, and stops if anything is unexpected;
+- attaches the ZIP version of each differing room as `baseline`, so the page can show both values;
+- attaches the discrepancy register.
+
+## Run the Hub with real data locally
+
+```bash
+npm run build:salon-v2                                          # SALON_V2=on build in .next-salon-v2
+NEXT_DIST_DIR=.next-salon-v2 SALON_V2=on npm run start -- -p 3201
+npm run test:e2e:salon                                          # parity, functional and phone tests
+python3 -I tools/salon-import/check_leaks.py                    # builds and committable files must contain no real data
+```
+
+The dataset is read at request time and is never bundled. On Vercel Production, real data is refused until sign-in exists (`src/lib/salon/access.ts`). On any deployment without the private file, the page says the data isn't available.

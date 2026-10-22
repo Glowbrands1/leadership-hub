@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* Keep Tailwind's class scan to the Hub's own markup: Salon Details uses its own scoped
+   stylesheet, and its import tools must not add utilities to every page. */
+@source not "./salon/_details";
+@source not "../lib/salon";
+@source not "../../tools";
+
 /* Design tokens lifted from Leadership Hub Designs ("Slate Pro"). */
 @theme {
   --font-sans: var(--font-public-sans), "Public Sans", ui-sans-serif, system-ui, sans-serif;

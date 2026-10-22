@@ -1,0 +1,802 @@
+<title>STC Salon Details</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#F5F1EA; --surface:#FFFDF9; --surface-2:#EFE9DE; --line:#DDD5C6; --line-strong:#BFB4A0;
+  --ink:#1F2328; --ink-2:#4F5560; --ink-3:#7C8390;
+  --accent:#0E6E73; --accent-ink:#FFFFFF; --accent-soft:#D9ECEC;
+  --l1:#2C9FC9; --l2:#6FA832; --l3:#D9B41A; --l4:#D0392A; --spa:#E07F2A; --room:#9A9FA8; --empty:#C9C2B4;
+  --warn:#B4541A; --warn-soft:#F6E6D8;
+  --level-text:#1F2328;
+  --shadow:0 1px 2px rgba(31,35,40,.06),0 6px 20px rgba(31,35,40,.06);
+  --radius:8px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#16181C; --surface:#1F2227; --surface-2:#272B31; --line:#33383F; --line-strong:#4A505A;
+    --ink:#ECEAE4; --ink-2:#B9B6AE; --ink-3:#858B95;
+    --accent:#4FB3B7; --accent-ink:#0F1A1B; --accent-soft:#1E3436;
+    --l1:#48B4DA; --l2:#8CC24D; --l3:#E5C63A; --l4:#E0584A; --spa:#EE9445; --room:#7C828C; --empty:#3A3F47;
+    --warn:#E8955A; --warn-soft:#3A2A1E;
+    --level-text:#0F1216;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#16181C; --surface:#1F2227; --surface-2:#272B31; --line:#33383F; --line-strong:#4A505A;
+  --ink:#ECEAE4; --ink-2:#B9B6AE; --ink-3:#858B95;
+  --accent:#4FB3B7; --accent-ink:#0F1A1B; --accent-soft:#1E3436;
+  --l1:#48B4DA; --l2:#8CC24D; --l3:#E5C63A; --l4:#E0584A; --spa:#EE9445; --room:#7C828C; --empty:#3A3F47;
+  --warn:#E8955A; --warn-soft:#3A2A1E;
+  --level-text:#0F1216;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:"Source Sans 3",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.45;margin:0}
+h1,h2,h3,h4{font-family:"Barlow","Source Sans 3",system-ui,sans-serif;margin:0;text-wrap:balance;line-height:1.15}
+.mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
+.eyebrow{font-family:"Barlow",sans-serif;font-weight:600;font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3)}
+a{color:var(--accent)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.app{display:grid;grid-template-columns:236px 1fr;min-height:100vh}
+.rail{background:var(--surface);border-right:1px solid var(--line);padding:18px 14px 28px;position:sticky;top:env(safe-area-inset-top,0px);align-self:start;max-height:100vh;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 6px 16px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.brand .sun{width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#F6C94A,#E07F2A 70%);flex:none}
+.brand h1{font-size:17px;font-weight:700;letter-spacing:.01em}
+.brand small{display:block;font-family:"Source Sans 3";font-weight:400;font-size:12px;color:var(--ink-3)}
+.rail .eyebrow{padding:10px 6px 4px}
+.salon-btn{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:6px 8px;border-radius:6px;font-size:14px;color:var(--ink-2)}
+.salon-btn .code{font-family:"Barlow";font-weight:600;font-size:12px;letter-spacing:.03em;color:var(--ink-3);width:54px;flex:none}
+.salon-btn .gapn{margin-left:auto;font-family:"Barlow";font-weight:600;font-size:11px;color:var(--warn);background:var(--warn-soft);padding:0 6px;border-radius:999px}
+.salon-btn.active{background:var(--accent);color:var(--accent-ink)}
+.salon-btn.active .code{color:var(--accent-ink);opacity:.85}
+.salon-btn.active .gapn{background:rgba(255,255,255,.25);color:var(--accent-ink)}
+.salon-btn:hover{background:var(--surface-2)}
+.salon-btn.active:hover{background:var(--accent)}
+.salon-btn.portfolio{font-family:"Barlow";font-weight:600;margin-bottom:4px}
+.rail-note{font-size:12px;color:var(--ink-3);padding:14px 8px 0;line-height:1.4}
+
+.main{padding:22px clamp(16px,3vw,40px) 60px;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-end;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.head h2{font-size:30px;font-weight:700}
+.head .sub{color:var(--ink-2);margin-top:4px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+.head .sub .sep{color:var(--line-strong)}
+.copy{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border:1px solid var(--line);border-radius:999px;font-size:12.5px;color:var(--ink-2);background:var(--surface)}
+.copy:hover{border-color:var(--line-strong)}
+.asof{font-size:12.5px;color:var(--ink-3);text-align:right}
+.asof b{color:var(--ink-2);font-weight:600}
+
+.tabs{display:flex;gap:2px;overflow-x:auto;margin:14px 0 22px;border-bottom:1px solid var(--line);scrollbar-width:thin}
+.tab{padding:9px 13px;font-family:"Barlow";font-weight:600;font-size:14px;letter-spacing:.02em;color:var(--ink-2);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;display:flex;gap:7px;align-items:center}
+.tab:hover{color:var(--ink)}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab .soon{font-size:10px;letter-spacing:.06em;padding:1px 5px;border-radius:4px;background:var(--surface-2);color:var(--ink-3);font-weight:600}
+.tab .cnt{font-size:11px;padding:0 6px;border-radius:999px;background:var(--warn-soft);color:var(--warn);font-weight:600}
+
+.panel{display:none}.panel.active{display:block}
+.grid{display:grid;gap:14px}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.tile .n{font-family:"Barlow";font-weight:700;font-size:30px;line-height:1;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+.tile .d{font-size:12.5px;color:var(--ink-3)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px}
+.card h3{font-size:18px;font-weight:600;margin-bottom:10px}
+.two{grid-template-columns:1fr 1fr}
+@media (max-width:900px){.two{grid-template-columns:1fr}}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;font-size:14.5px}
+.kv dt{color:var(--ink-3);margin:0}.kv dd{margin:0}
+
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 9px 2px 6px;border-radius:999px;font-family:"Barlow";font-weight:600;font-size:12.5px;letter-spacing:.02em;background:var(--surface-2);color:var(--ink-2);white-space:nowrap}
+.chip i{width:10px;height:10px;border-radius:3px;background:var(--c,var(--room));flex:none}
+.legend{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+
+.plan-wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:18px;align-items:start}
+@media (max-width:980px){.plan-wrap{grid-template-columns:1fr}}
+.plan{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px;overflow-x:auto}
+.plan svg{width:100%;height:auto;max-width:760px;display:block;margin:0 auto;font-family:"Barlow",sans-serif}
+.plan .wall{fill:none;stroke:var(--ink);stroke-width:3;stroke-linejoin:miter}
+.plan .rm{cursor:pointer}
+.plan .rm rect{fill:var(--c,var(--room));fill-opacity:.85;stroke:var(--ink);stroke-width:1.2;stroke-opacity:.35;transition:fill-opacity .12s}
+.plan .rm.util rect{fill:var(--surface-2);fill-opacity:1;stroke-opacity:.5}
+.plan .rm.empty rect{fill:var(--empty);fill-opacity:.6;stroke-dasharray:4 3;stroke-opacity:.6}
+.plan .rm:hover rect,.plan .rm.sel rect{fill-opacity:1;stroke:var(--accent);stroke-width:2.5;stroke-opacity:1}
+.plan .rm.util:hover rect,.plan .rm.util.sel rect{stroke:var(--accent)}
+.plan .rm text{pointer-events:none}
+.plan .num{font-weight:700;font-size:17px;fill:var(--level-text)}
+.plan .util .num,.plan .empty .num{fill:var(--ink)}
+.plan .lbl{font-size:10px;font-weight:600;fill:var(--level-text);letter-spacing:.02em}
+.plan .util .lbl,.plan .empty .lbl{fill:var(--ink-2)}
+.plan .fix{font-size:9.5px;font-weight:600;fill:var(--ink-2);letter-spacing:.03em}
+.plan .fixbox{fill:var(--surface);stroke:var(--ink-2);stroke-width:1}
+.plan .door{fill:var(--accent);fill-opacity:.15;stroke:var(--accent);stroke-width:2}
+.plan .doorlbl{font-size:10.5px;font-weight:600;fill:var(--accent);letter-spacing:.06em;text-transform:uppercase}
+.plan-help{font-size:12.5px;color:var(--ink-3);margin-top:8px;text-align:center}
+
+.detail{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 14px)}
+.detail .empty{color:var(--ink-3);font-size:14px}
+.detail .rmtitle{display:flex;align-items:baseline;gap:12px;margin-bottom:4px;flex-wrap:wrap}
+.detail .rmtitle h3{font-size:26px;font-weight:700}
+.detail .model{font-size:16px;font-weight:600;margin:10px 0 2px}
+.detail .maker{color:var(--ink-3);font-size:13px}
+.detail hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.detail .kv{font-size:14px}
+details.lamps{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+details.lamps summary{cursor:pointer;font-family:"Barlow";font-weight:600;font-size:13.5px;color:var(--accent);list-style:none;display:flex;gap:6px;align-items:center}
+details.lamps summary::before{content:"▸";font-size:12px;transition:transform .15s}
+details.lamps[open] summary::before{transform:rotate(90deg)}
+.lamp-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+.lamp-table th{text-align:left;font-weight:600;color:var(--ink-3);font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;padding:4px 6px 4px 0;border-bottom:1px solid var(--line)}
+.lamp-table td{padding:5px 6px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.lamp-table td:first-child{white-space:nowrap}
+.note{font-size:13px;color:var(--ink-2);background:var(--surface-2);border-radius:6px;padding:8px 10px;margin-top:10px}
+.note b{font-weight:600}
+
+.level-block{margin-bottom:22px}
+.level-head{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+.level-head .bar{width:6px;height:26px;border-radius:3px;background:var(--c)}
+.level-head h3{font-size:19px;font-weight:600}
+.level-head .meta{color:var(--ink-3);font-size:13.5px}
+.eq-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.eq{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:var(--radius);padding:14px 16px}
+.eq .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.eq .rm{font-family:"Barlow";font-weight:700;font-size:20px;line-height:1}
+.eq .rm small{font-family:"Source Sans 3";font-weight:400;font-size:12.5px;color:var(--ink-3);display:block;margin-top:3px}
+.eq .time{font-family:"Barlow";font-weight:600;font-size:13px;color:var(--ink-2);background:var(--surface-2);padding:2px 8px;border-radius:4px;white-space:nowrap}
+.eq .model{font-weight:600;margin-top:10px}
+.eq .maker{color:var(--ink-3);font-size:13px}
+.eq .sn{margin-top:8px;font-size:13px;color:var(--ink-2)}
+.eq .sn span{color:var(--ink)}
+.eq .sn .missing{color:var(--warn);font-weight:600}
+.eq .extra{font-size:12.5px;color:var(--ink-3);margin-top:4px}
+.eq .goto{margin-top:10px;font-size:12.5px;color:var(--accent);font-weight:600}
+.eq .goto:hover{text-decoration:underline}
+
+table.dims{width:100%;border-collapse:collapse;font-size:14.5px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+table.dims th{text-align:left;font-family:"Barlow";font-weight:600;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+table.dims td{padding:8px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.dims tr:last-child td{border-bottom:0}
+table.dims td.num{font-family:"Barlow";font-weight:700;font-size:16px;width:70px;white-space:nowrap}
+table.dims td.dim{font-variant-numeric:tabular-nums;white-space:nowrap}
+table.dims tr.clickable{cursor:pointer}
+table.dims tr.clickable:hover td{background:var(--surface-2)}
+table.dims td.r{text-align:right;font-variant-numeric:tabular-nums}
+.tbl-wrap{overflow-x:auto}
+
+.sys-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.sys{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.sys .key{font-family:"Barlow";font-weight:700;font-size:15px;display:inline-block;min-width:34px;padding:2px 7px;border:1.5px solid var(--ink-2);border-radius:5px;margin-bottom:8px;text-align:center}
+.sys .what{font-weight:600}
+.sys .where{color:var(--ink-2);font-size:13.5px;margin-top:4px}
+
+.hv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.hv{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;border-left:4px solid var(--accent)}
+.hv.old{border-left-color:var(--warn)}
+.hv.retired{opacity:.6;border-left-color:var(--room)}
+.hv .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.hv .pos{font-family:"Barlow";font-weight:700;font-size:18px;line-height:1.1}
+.hv .pos small{font-family:"IBM Plex Mono",monospace;font-weight:400;font-size:11px;color:var(--ink-3);display:block;margin-top:4px}
+.hv .tons{font-family:"Barlow";font-weight:700;font-size:20px;color:var(--ink);white-space:nowrap}
+.hv .tons small{font-size:11px;font-weight:600;color:var(--ink-3);letter-spacing:.05em}
+.hv .model{font-weight:600;margin-top:10px}
+.hv .maker{color:var(--ink-3);font-size:13px}
+.hv .age{display:inline-block;margin-top:8px;font-family:"Barlow";font-weight:600;font-size:12px;padding:1px 8px;border-radius:999px;background:var(--surface-2);color:var(--ink-2)}
+.hv.old .age{background:var(--warn-soft);color:var(--warn)}
+.status{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;font-family:"Barlow";font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.status.now{background:var(--l4);color:#fff}.status.watch{background:var(--warn-soft);color:var(--warn)}.status.ok{background:var(--l2);color:#fff}
+.lease-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.lease-grid .card{min-width:0}
+.card p{margin:0 0 8px;font-size:14.5px}
+.card .kv{font-size:14px}
+.card .kv dd{min-width:0;overflow-wrap:anywhere}
+details.more{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+details.more summary{cursor:pointer;font-family:"Barlow";font-weight:600;font-size:13.5px;color:var(--accent);list-style:none;display:flex;gap:6px;align-items:center}
+details.more summary::before{content:"▸";font-size:12px;transition:transform .15s}
+details.more[open] summary::before{transform:rotate(90deg)}
+details.more ol{margin:8px 0 0;padding-left:20px;font-size:13.5px;color:var(--ink-2)}
+details.more li{margin:0 0 8px}
+.who{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.who>div{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
+.who .k{font-family:"Barlow";font-weight:600;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.who .v{font-weight:600;margin-top:3px}
+.who .ll{color:var(--l2)}.who .us{color:var(--ink)}.who .amb{color:var(--warn)}
+.callout{background:var(--warn-soft);border-left:4px solid var(--warn);border-radius:6px;padding:10px 14px;font-size:14px;margin-bottom:14px}
+.callout b{font-weight:700}
+.doclist{list-style:none;margin:0;padding:0;font-size:13.5px}
+.doclist li{padding:6px 0;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:baseline}
+.doclist li:last-child{border-bottom:0}
+.doclist .ft{font-family:"Barlow";font-weight:600;font-size:10.5px;letter-spacing:.06em;color:var(--ink-3);background:var(--surface-2);padding:1px 6px;border-radius:4px;flex:none}
+.gaps{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-width:820px}
+.gaps li{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:var(--radius);padding:10px 14px;font-size:14.5px}
+.gaps li.ok{border-left-color:var(--l2)}
+.gap-group{margin-bottom:22px}
+.gap-group h3{font-size:18px;font-weight:600;margin-bottom:8px;display:flex;gap:10px;align-items:baseline}
+.gap-group h3 .code{font-size:12px;color:var(--ink-3);letter-spacing:.04em}
+.gap-group h3 button{font-size:12.5px;color:var(--accent);font-weight:600}
+
+.soon-card{background:var(--surface);border:1px dashed var(--line-strong);border-radius:var(--radius);padding:26px 24px;max-width:720px}
+.soon-card h3{font-size:20px;font-weight:600;margin-bottom:6px}
+.soon-card p{color:var(--ink-2);margin:0 0 12px}
+.soon-card ul{margin:0;padding-left:18px;color:var(--ink-2)}
+.soon-card li{margin:3px 0}
+.soon-card .tag{display:inline-block;font-family:"Barlow";font-weight:600;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);background:var(--surface-2);padding:2px 8px;border-radius:4px;margin-bottom:12px}
+
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:6px;font-size:13.5px;opacity:0;transition:.2s;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media (max-width:760px){
+  .app{grid-template-columns:1fr}
+  .rail{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:14px 16px}
+  .rail .list{display:flex;flex-wrap:wrap;gap:4px}
+  .rail .eyebrow{width:100%}
+  .salon-btn{width:auto}
+  .salon-btn .gapn{margin-left:4px}
+  .rail-note{width:100%}
+  .head h2{font-size:25px}
+  .detail{position:static}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="app">
+  <aside class="rail">
+    <div class="brand"><div class="sun"></div><h1>Salon Details<small>Sun Tan City · JB &amp; Associates</small></h1></div>
+    <div class="list" id="salonList"></div>
+    <div class="rail-note">Orange counts are open data gaps per salon. Built from the SALON DETAILS workbook (Aug 31, 2026).</div>
+  </aside>
+
+  <main class="main">
+    <header class="head" id="head"></header>
+    <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+    <section class="panel" data-panel="overview"></section>
+    <section class="panel" data-panel="plan"></section>
+    <section class="panel" data-panel="equipment"></section>
+    <section class="panel" data-panel="dims"></section>
+    <section class="panel" data-panel="systems"></section>
+    <section class="panel" data-panel="hvac"></section>
+    <section class="panel" data-panel="gaps"></section>
+    <section class="panel" data-panel="wiring"></section>
+    <section class="panel" data-panel="vendors"></section>
+    <section class="panel" data-panel="lease"></section>
+    <section class="panel" data-panel="docs"></section>
+    <section class="panel" data-panel="portfolio"></section>
+    <section class="panel" data-panel="porthvac"></section>
+    <section class="panel" data-panel="portleases"></section>
+    <section class="panel" data-panel="allgaps"></section>
+    <section class="panel" data-panel="models"></section>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const DATA = /*__DATA__*/{};
+const MODELS = DATA.MODELS, SALONS = DATA.SALONS;
+const LEVELS = {
+  l4:  { key:'l4',  name:'Level 4',  tag:'Instant',   color:'var(--l4)' },
+  vpro:{ key:'vpro',name:'Versa Pro',tag:'Instant · Spray', color:'var(--l4)' },
+  l3:  { key:'l3',  name:'Level 3',  tag:'Fastest',   color:'var(--l3)' },
+  l2:  { key:'l2',  name:'Level 2',  tag:'Faster',    color:'var(--l2)' },
+  l1:  { key:'l1',  name:'Level 1',  tag:'Fast',      color:'var(--l1)' },
+  spa: { key:'spa', name:'Spa',      tag:'Wellness',  color:'var(--spa)' },
+  empty:{key:'empty',name:'Empty',   tag:'',          color:'var(--empty)' },
+  util:{ key:'util',name:'Support',  tag:'',          color:'var(--room)' },
+};
+const ORDER=['l4','vpro','l3','l2','l1','spa'];
+const STATES=['Kansas','Missouri','Nebraska'];
+const SALON_TABS = [
+  ['overview','Overview'],['plan','Floor Plan'],['equipment','Equipment'],['dims','Dimensions'],['systems','Safety & Systems'],['hvac','HVAC'],['gaps','Data Gaps'],
+  ['lease','Lease'],['docs','Documents'],['wiring','Electrical & Wiring',true],['vendors','Vendors',true]
+];
+const PORT_TABS = [['portfolio','All Salons'],['portleases','Leases'],['porthvac','HVAC'],['allgaps','All Data Gaps'],['models','Bed Models & Lamps']];
+const $ = s => document.querySelector(s);
+const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let current = 'PORTFOLIO', selectedRoom = null;
+
+const isBedRoom = r => r.id && ORDER.includes(r.level);
+const equip = r => (r.equip||[]).map(e=>({...e, m:MODELS[e.model]}));
+function counts(s){
+  const rooms=s.rooms.filter(r=>r.id);
+  const uv=rooms.filter(r=>['l1','l2','l3','l4'].includes(r.level)).length;
+  const spray=rooms.filter(r=>r.level==='vpro').length;
+  const spaRooms=rooms.filter(r=>r.level==='spa');
+  const spa=spaRooms.reduce((n,r)=>n+(r.equip||[]).length,0);
+  const empty=rooms.filter(r=>r.level==='empty').length;
+  return {rooms:rooms.length,uv,spray,spa,spaRooms:spaRooms.length,empty};
+}
+
+function renderRail(){
+  const el=$('#salonList'); let html=`<button class="salon-btn portfolio ${current==='PORTFOLIO'?'active':''}" data-salon="PORTFOLIO">Portfolio · ${Object.keys(SALONS).length} salons</button>`;
+  STATES.forEach(st=>{
+    html+=`<div class="eyebrow">${st}</div>`;
+    Object.values(SALONS).filter(s=>s.state===st).forEach(s=>{
+      html+=`<button class="salon-btn ${s.code===current?'active':''}" data-salon="${s.code}"><span class="code">${s.code}</span>${esc(s.name)}${s.gaps.length?`<span class="gapn">${s.gaps.length}</span>`:''}</button>`;
+    });
+  });
+  el.innerHTML=html;
+}
+function renderTabs(list){
+  $('#tabs').innerHTML=list.map(([k,l,soon])=>`<button class="tab" data-tab="${k}">${l}${soon?'<span class="soon">Not built</span>':''}${k==='gaps'&&SALONS[current]?.gaps.length?`<span class="cnt">${SALONS[current].gaps.length}</span>`:''}</button>`).join('');
+}
+
+/* ---------- salon views ---------- */
+function renderHead(s){
+  $('#head').innerHTML=`
+    <div>
+      <div class="eyebrow">${esc(s.brandCode)}</div>
+      <h2>${esc(s.name)}</h2>
+      <div class="sub">
+        ${s.address?`<span>${esc(s.address)} <button class="copy" data-copy="${esc(s.address)}">Copy</button></span><span class="sep">·</span>`:''}
+        ${s.phone?`<span>${esc(s.phone)} <button class="copy" data-copy="${esc(s.phone)}">Copy</button></span><span class="sep">·</span>`:''}
+        <span>${s.sqft?esc(s.sqft)+' sq ft':'<span style="color:var(--ink-3)">sq ft not on sheet</span>'}</span>
+      </div>
+    </div>
+    <div class="asof">Sheet dated <b>${esc(s.asOf||'—')}</b><br>Source tab: ${esc(s.sheet)}</div>`;
+}
+function tvText(s){
+  const t=s.tv||{}; const parts=[];
+  if(t.counter) parts.push(`Behind counter ${esc(t.counter)}`);
+  if(t.lobby) parts.push(`Lobby wall ${esc(t.lobby)}`);
+  let out=parts.join(' · ')||'<span style="color:var(--ink-3)">Sizes not on file</span>';
+  if(t.note) out+=` <span style="color:var(--ink-3)">(${esc(t.note)})</span>`;
+  return out;
+}
+function renderOverview(s){
+  const c=counts(s);
+  const rooms=s.rooms.filter(r=>r.id);
+  const byLevel=ORDER.map(k=>{
+    const rs=rooms.filter(r=>r.level===k); if(!rs.length) return '';
+    const names=[...new Set(rs.flatMap(r=>equip(r).map(e=>e.m.name)))].join(', ');
+    return `<tr class="clickable" data-goto="equipment"><td><span class="chip" style="--c:${LEVELS[k].color}"><i></i>${LEVELS[k].name}</span></td><td class="dim">${rs.length}</td><td>Rm ${rs.map(r=>r.id).sort((a,b)=>a-b).join(', ')}</td><td>${esc(names)}</td></tr>`;
+  }).join('');
+  const newest=rooms.flatMap(r=>equip(r).filter(e=>e.installed).map(e=>`Rm ${r.id} · ${e.m.name}, installed ${e.installed}`));
+  const oldest=rooms.flatMap(r=>equip(r).filter(e=>e.mfg).map(e=>({t:`Rm ${r.id} · ${e.m.name}, manufactured ${e.mfg}`,y:(e.mfg.match(/(20\d\d|19\d\d)/)||[])[1]}))).filter(x=>x.y).sort((a,b)=>a.y-b.y);
+  const util=s.rooms.filter(r=>r.level==='util').map(r=>r.label||`Rm ${r.id}`);
+  $('[data-panel=overview]').innerHTML=`
+    <div class="grid tiles" style="margin-bottom:18px">
+      <div class="tile"><div class="eyebrow">Rooms</div><div class="n">${c.rooms}</div><div class="d">numbered rooms</div></div>
+      <div class="tile"><div class="eyebrow">UV beds</div><div class="n">${c.uv}</div><div class="d">Levels 1–4</div></div>
+      <div class="tile"><div class="eyebrow">Spray</div><div class="n">${c.spray}</div><div class="d">Versa Pro booths</div></div>
+      <div class="tile"><div class="eyebrow">Spa</div><div class="n">${c.spa}</div><div class="d">devices in ${c.spaRooms} room${c.spaRooms===1?'':'s'}</div></div>
+      ${c.empty?`<div class="tile"><div class="eyebrow">Empty</div><div class="n">${c.empty}</div><div class="d">rooms with no equipment</div></div>`:''}
+      <div class="tile"><div class="eyebrow">Footprint</div><div class="n">${s.sqft?esc(s.sqft):'—'}</div><div class="d">square feet</div></div>
+    </div>
+    <div class="grid two">
+      <div class="card"><h3>Equipment mix</h3><div class="tbl-wrap"><table class="dims"><thead><tr><th>Level</th><th>Qty</th><th>Rooms</th><th>Model</th></tr></thead><tbody>${byLevel}</tbody></table></div></div>
+      <div class="card"><h3>Quick facts</h3>
+        <dl class="kv">
+          <dt>Address</dt><dd>${esc(s.address||'—')}</dd>
+          <dt>Phone</dt><dd>${esc(s.phone||'—')}</dd>
+          <dt>Square feet</dt><dd>${esc(s.sqft||'not on sheet')}</dd>
+          ${newest.length?`<dt>Recent installs</dt><dd>${newest.map(esc).join('<br>')}</dd>`:''}
+          ${oldest.length?`<dt>Oldest on record</dt><dd>${esc(oldest[0].t)}</dd>`:''}
+          <dt>TVs</dt><dd>${tvText(s)}</dd>
+          <dt>Support rooms</dt><dd>${esc(util.join(', ')||'—')}</dd>
+          ${s.removed.length?`<dt>Off-floor beds</dt><dd>${s.removed.length} listed as removed or in storage (see Equipment)</dd>`:''}
+        </dl>
+        ${s.gaps.length?`<div class="note"><b>${s.gaps.length} data gap${s.gaps.length===1?'':'s'}</b> on this salon's sheet. <button data-goto="gaps" style="color:var(--accent);font-weight:600">See the list →</button></div>`:'<div class="note">No data gaps found on this sheet.</div>'}
+      </div>
+    </div>`;
+}
+
+function renderPlan(s){
+  const rs=s.rooms;
+  const minX=Math.min(...rs.map(r=>r.x)), maxX=Math.max(...rs.map(r=>r.x+r.w));
+  const minY=Math.min(...rs.map(r=>r.y)), maxY=Math.max(...rs.map(r=>r.y+r.h));
+  let g=`<rect class="wall" x="${minX}" y="${minY}" width="${maxX-minX}" height="${maxY-minY}"/>`;
+  let vx0=minX,vy0=minY,vx1=maxX,vy1=maxY;
+  s.doors.forEach(d=>{
+    const cx=d.x+d.w/2, cy=d.y+d.h/2;
+    // draw an accent bar on the nearest wall and a label at the cell
+    let bar='';
+    if(d.y+d.h<=minY+2){ bar=`<rect class="door" x="${d.x+4}" y="${minY-3}" width="${Math.max(d.w-8,30)}" height="6" rx="2"/>`; }
+    else if(d.y>=maxY-2){ bar=`<rect class="door" x="${d.x+4}" y="${maxY-3}" width="${Math.max(d.w-8,30)}" height="6" rx="2"/>`; }
+    else if(d.x<=minX+2){ bar=`<rect class="door" x="${minX-3}" y="${d.y+2}" width="6" height="${Math.max(d.h-4,18)}" rx="2"/>`; }
+    else if(d.x+d.w>=maxX-2){ bar=`<rect class="door" x="${maxX-3}" y="${d.y+2}" width="6" height="${Math.max(d.h-4,18)}" rx="2"/>`; }
+    else { bar=`<rect class="door" x="${d.x+2}" y="${d.y+2}" width="${d.w-4}" height="${d.h-4}" rx="3"/>`; }
+    g+=bar+`<text class="doorlbl" x="${cx}" y="${cy+4}" text-anchor="middle">${esc(d.label)}</text>`;
+    vx0=Math.min(vx0,d.x-10); vy0=Math.min(vy0,d.y-6); vx1=Math.max(vx1,d.x+d.w+10); vy1=Math.max(vy1,d.y+d.h+6);
+  });
+  rs.forEach(r=>{
+    const L=LEVELS[r.level]||LEVELS.util, cls=r.level==='util'?'util':(r.level==='empty'?'empty':'');
+    const es=equip(r);
+    let sub='';
+    if(r.id){
+      if(es.length>1) sub=es.every(e=>e.m.level==='spa')?es.map(e=>e.m.short).join(' + '):'';
+      else if(es.length===1) sub=es[0].m.short;
+      else sub=r.label||r.mapDesc||'';
+      if(r.standUp && !/stand/i.test(sub)) sub+=' · Stand Up';
+      if(r.inactive) sub+=' (inactive)';
+    } else sub=r.dims||'';
+    const numText=r.id?(r.level==='util'&&r.label?`${r.id} · ${r.label}`:r.id):esc(r.label);
+    if(r.id&&r.level==='util'&&r.label) sub='';
+    if(r.level==='empty') sub='';
+    let fs=10; if(sub){ fs=Math.min(10,(r.w-8)/(sub.length*0.58)); if(fs<7||r.h<30) sub=''; }
+    const small=!sub;
+    const numY=r.y+r.h/2+(sub?-2:5);
+    g+=`<g class="rm ${cls}" data-room="${esc(r.id||r.label)}" style="--c:${L.color}" tabindex="0" role="button" aria-label="${esc(r.id?'Room '+r.id:r.label)}">
+      <rect x="${r.x+2}" y="${r.y+2}" width="${Math.max(r.w-4,6)}" height="${Math.max(r.h-4,6)}" rx="3"/>
+      <text class="num" x="${r.x+r.w/2}" y="${numY}" text-anchor="middle" ${(!r.id||(r.level==='util'&&r.label))?'style="font-size:11px"':''}>${numText}</text>
+      ${sub?`<text class="lbl" style="font-size:${fs.toFixed(1)}px" x="${r.x+r.w/2}" y="${numY+13}" text-anchor="middle">${esc(sub)}</text>`:''}
+      <title>${esc(r.id?'Room '+r.id+(sub?' · '+sub:''):r.label)}</title>
+    </g>`;
+  });
+  s.fixtures.forEach(f=>{
+    const w=f.key.length>2?26:(f.key.length>1?20:15);
+    g+=`<g><title>${esc(f.what)}</title><rect class="fixbox" x="${f.x-w/2}" y="${f.y-7}" width="${w}" height="14" rx="3"/><text class="fix" x="${f.x}" y="${f.y+3.5}" text-anchor="middle">${esc(f.key)}</text></g>`;
+  });
+  const legend=ORDER.map(k=>`<span class="chip" style="--c:${LEVELS[k].color}"><i></i>${LEVELS[k].name}${LEVELS[k].tag?` · ${LEVELS[k].tag}`:''}</span>`).join('')
+    +`<span class="chip"><i style="background:var(--surface-2);border:1px solid var(--line-strong)"></i>Support rooms</span><span class="chip"><i style="background:var(--empty);border:1px dashed var(--line-strong)"></i>Empty</span>`;
+  const pad=28;
+  $('[data-panel=plan]').innerHTML=`
+    <div class="legend" style="margin-bottom:12px">${legend}</div>
+    <div class="plan-wrap">
+      <div>
+        <div class="plan"><svg viewBox="${vx0-pad} ${vy0-pad} ${vx1-vx0+pad*2} ${vy1-vy0+pad*2}" role="img" aria-label="Floor plan of ${esc(s.name)}">${g}</svg></div>
+        <div class="plan-help">Rooms are placed where they sit on the original sheet map; not to scale. Click a room for its equipment, serial, dimensions and lamp specs. Small boxes are fixtures: EX exit sign, E emergency light, F fire extinguisher, T thermostat, S security keypad, M modem, R router, OD Omada, mw water shut-off.</div>
+      </div>
+      <div class="detail" id="detail"></div>
+    </div>`;
+  const first=s.rooms.find(r=>isBedRoom(r));
+  showRoom(selectedRoom && s.rooms.some(r=>(r.id||r.label)===selectedRoom) ? selectedRoom : (first?first.id:null));
+}
+function lampTable(m){
+  if(!m.lamps||!m.lamps.length) return m.lampNote?`<div class="note">${esc(m.lampNote)}</div>`:'';
+  const rows=m.lamps.map(l=>`<tr><td>${esc(l[0])}</td><td>${l[1]??''}</td><td>${esc(l[2])}</td><td class="mono">${esc(l[3])}</td><td>${esc(l[4])}</td></tr>`).join('');
+  return `<details class="lamps"><summary>Lamp specs${m.total?` · ${m.total} lamps`:''}</summary>
+    <div class="tbl-wrap"><table class="lamp-table"><thead><tr><th>Position</th><th>Qty</th><th>Watt</th><th>Part #</th><th>Lamp</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${m.lampNote?`<div class="note">${esc(m.lampNote)}</div>`:''}</details>`;
+}
+function showRoom(id){
+  const s=SALONS[current]; const d=$('#detail'); if(!d||!s) return;
+  const r=s.rooms.find(x=>(x.id||x.label)===id); selectedRoom=id;
+  document.querySelectorAll('.plan .rm').forEach(el=>el.classList.toggle('sel',el.dataset.room===id));
+  if(!r){ d.innerHTML='<div class="empty">Select a room on the plan.</div>'; return; }
+  const L=LEVELS[r.level]||LEVELS.util, es=equip(r);
+  let html=`<div class="rmtitle"><h3>${r.id?'Room '+r.id:esc(r.label)}</h3>${r.id&&r.level!=='util'?`<span class="chip" style="--c:${L.color}"><i></i>${L.name}${L.tag?` · ${L.tag}`:''}</span>`:''}${r.label&&r.id?`<span class="chip">${esc(r.label)}</span>`:''}</div>`;
+  html+=`<dl class="kv"><dt>Dimensions</dt><dd>${r.dims?esc(r.dims):'<span style="color:var(--ink-3)">Not on sheet</span>'}</dd>${r.inactive?'<dt>Status</dt><dd>Marked inactive on the map</dd>':''}${r.mapDesc&&!es.length?`<dt>On map as</dt><dd>${esc(r.mapDesc)}</dd>`:''}</dl>`;
+  if(r.id&&!es.length&&r.level!=='util'&&r.level!=='empty') html+=`<div class="note">No equipment or serial listed for this room on the sheet.</div>`;
+  if(r.level==='empty') html+=`<div class="note">Empty room per the sheet map.</div>`;
+  es.forEach(e=>{
+    html+=`<hr><div class="model">${esc(e.m.name)}${e.variant?` <span style="font-weight:400;color:var(--ink-3)">${esc(e.variant)}</span>`:''}</div><div class="maker">${esc(e.m.maker)}</div>
+      <dl class="kv" style="margin-top:8px">
+        <dt>Serial</dt><dd class="mono">${e.sn?esc(e.sn):'<span style="color:var(--warn)">not on sheet</span>'}</dd>
+        ${e.time?`<dt>Session</dt><dd>${esc(e.time)}</dd>`:''}
+        ${e.installed?`<dt>Installed</dt><dd>${esc(e.installed)}</dd>`:''}
+        ${e.mfg?`<dt>Manufactured</dt><dd>${esc(e.mfg)}</dd>`:''}
+        ${e.article?`<dt>Article #</dt><dd class="mono">${esc(e.article)}</dd>`:''}
+        ${e.notes&&e.notes.length?`<dt>Notes</dt><dd>${esc(e.notes.join(' · '))}</dd>`:''}
+      </dl>${lampTable(e.m)}`;
+  });
+  d.innerHTML=html;
+}
+function renderEquipment(s){
+  let html='';
+  const rooms=s.rooms.filter(r=>r.id);
+  ORDER.forEach(k=>{
+    const rs=rooms.filter(r=>r.level===k).sort((a,b)=>a.id-b.id); if(!rs.length) return;
+    const L=LEVELS[k];
+    const cards=rs.flatMap(r=>{
+      const es=equip(r);
+      if(!es.length) return [`<div class="eq" style="--c:${L.color}"><div class="top"><div class="rm">Rm ${r.id}<small>${esc(r.dims||'dimensions not on sheet')}</small></div></div><div class="model">${esc(r.mapDesc||'On map, no bed listed')}</div><div class="sn"><span class="missing">No equipment or serial on the sheet</span></div><button class="goto" data-room-go="${r.id}">View on floor plan →</button></div>`];
+      return es.map(e=>`
+      <div class="eq" style="--c:${L.color}">
+        <div class="top"><div class="rm">Rm ${r.id}<small>${esc(r.dims||'dimensions not on sheet')}</small></div>${e.time?`<div class="time">${esc(e.time)}</div>`:''}</div>
+        <div class="model">${esc(e.m.name)}${e.variant?` <span style="font-weight:400;color:var(--ink-3)">${esc(e.variant)}</span>`:''}</div><div class="maker">${esc(e.m.maker)}</div>
+        <div class="sn">SN ${e.sn?`<span class="mono">${esc(e.sn)}</span>`:'<span class="missing">not on sheet</span>'}</div>
+        ${e.installed?`<div class="extra">Installed ${esc(e.installed)}</div>`:''}${e.mfg?`<div class="extra">Manufactured ${esc(e.mfg)}</div>`:''}${e.notes&&e.notes.length?`<div class="extra">${esc(e.notes.join(' · '))}</div>`:''}
+        <button class="goto" data-room-go="${r.id}">View on floor plan →</button>
+      </div>`);
+    }).join('');
+    const times=[...new Set(rs.flatMap(r=>equip(r).map(e=>e.time).filter(Boolean)))].join(' / ');
+    html+=`<div class="level-block"><div class="level-head" style="--c:${L.color}"><div class="bar"></div><h3>${L.name}${L.tag?` <span style="font-weight:500;color:var(--ink-3)">· ${L.tag}</span>`:''}</h3><span class="meta">${rs.length} room${rs.length>1?'s':''}${times?` · ${times}`:''}</span></div><div class="eq-grid">${cards}</div></div>`;
+  });
+  if(s.removed.length){
+    html+=`<div class="level-block"><div class="level-head" style="--c:var(--room)"><div class="bar"></div><h3>Removed or off-floor</h3><span class="meta">${s.removed.length} listed on the sheet outside the active bed list</span></div>
+      ${s.removedNote?`<div class="note" style="margin:0 0 10px">${esc(s.removedNote)}</div>`:''}
+      <div class="tbl-wrap"><table class="dims"><thead><tr><th>Was in</th><th>Serial</th><th>Level color</th><th>Note</th></tr></thead><tbody>
+      ${s.removed.map(x=>`<tr><td class="num">Rm ${esc(x.rm)}</td><td class="mono">${esc(x.sn||'—')}</td><td>${LEVELS[x.level]?`<span class="chip" style="--c:${LEVELS[x.level].color}"><i></i>${LEVELS[x.level].name}</span>`:'—'}</td><td>${esc(x.note||'—')}</td></tr>`).join('')}
+      </tbody></table></div></div>`;
+  }
+  $('[data-panel=equipment]').innerHTML=html+`<div class="note" style="max-width:720px">Lamp specs for each model are in the room detail on the Floor Plan tab, and on the Bed Models &amp; Lamps page under Portfolio.</div>`;
+}
+function renderDims(s){
+  const rows=s.rooms.slice().sort((a,b)=>(a.id?parseInt(a.id):999)-(b.id?parseInt(b.id):999)).map(r=>{
+    const L=LEVELS[r.level]||LEVELS.util, es=equip(r);
+    return `<tr class="clickable" data-room-go="${esc(r.id||r.label)}"><td class="num">${r.id?esc(r.id):esc(r.label)}</td><td class="dim">${r.dims?esc(r.dims):'<span style="color:var(--ink-3)">—</span>'}</td><td>${r.level==='util'?'<span style="color:var(--ink-3)">Support'+(r.label&&r.id?' · '+esc(r.label):'')+'</span>':r.level==='empty'?'<span style="color:var(--ink-3)">Empty</span>':`<span class="chip" style="--c:${L.color}"><i></i>${L.name}</span>`}</td><td>${esc(es.map(e=>e.m.name).join(' + ')||r.mapDesc||'')}</td></tr>`;
+  }).join('');
+  $('[data-panel=dims]').innerHTML=`<div class="tbl-wrap"><table class="dims"><thead><tr><th>Room</th><th>Dimensions</th><th>Level</th><th>Equipment</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="note" style="max-width:720px;margin-top:14px">Dimensions are as written on the sheet. Click a row to see the room on the plan.</div>`;
+}
+function renderSystems(s){
+  const KEYS={EX:'Exit signs',E:'Emergency lights',F:'Fire extinguishers',T:'Thermostats',S:'Security keypad',SF:'Sophos firewall',SW:'Switch',TV:'TVs',M:'Modem',R:'Router',OD:'Omada device',AP:'Access point',SWIT:'20-port switch',mw:'Main water shut-off',P:'Police button','d/f':'Drinking fountain',TS:'Thermostat'};
+  const legendMap={};
+  s.legend.forEach(l=>{ const m=l.match(/^\s*([A-Za-z\/]+)\s*=\s*(.+)$/); if(m) legendMap[m[1].toUpperCase()]=m[2].trim(); l.split(/\s{2,}/).forEach(p=>{const m2=p.match(/^\s*([A-Za-z\/]+)\s*=\s*(.+)$/); if(m2) legendMap[m2[1].toUpperCase()]=m2[2].trim();}); });
+  const keys=[...new Set(['TV',...Object.keys(s.fixCounts),...Object.keys(legendMap).map(k=>k==='X'?'EX':k)])].filter(k=>KEYS[k]);
+  const cards=keys.map(k=>{
+    const n=s.fixCounts[k]||0; const leg=legendMap[k==='EX'?'X':k]||legendMap[k]||'';
+    if(k==='TV') return `<div class="sys"><div class="key">TV</div><div class="what">TVs</div><div class="where">${tvText(s)}${n?` · ${n} marked on the map`:''}</div></div>`;
+    return `<div class="sys"><div class="key">${esc(k)}</div><div class="what">${esc(KEYS[k])}</div><div class="where">${n?`${n} marked on the map`:'<span style="color:var(--warn)">In legend, not placed on the map</span>'}${leg?` · <span style="color:var(--ink-3)">${esc(leg)}</span>`:''}</div></div>`;
+  }).join('');
+  $('[data-panel=systems]').innerHTML=`<div class="sys-grid">${cards}</div><div class="note" style="max-width:720px;margin-top:14px">Counts come from markers on the sheet map; the legend text is copied as written (for example "Fire Ext(2) SpSys" means two extinguishers and a sprinkler system).</div>`;
+}
+function hvacStats(s){
+  const live=(s.hvac||[]).filter(u=>!u.retired);
+  return {n:live.length,tons:live.reduce((a,u)=>a+(u.tons||0),0),old:live.filter(u=>u.age!=null&&u.age>=15).length,ages:live.filter(u=>u.age!=null).map(u=>u.age)};
+}
+function renderHvac(s){
+  const units=(s.hvac||[]).slice().sort((a,b)=>(a.retired-b.retired)||a.pos.localeCompare(b.pos));
+  const st=hvacStats(s);
+  if(!units.length){ $('[data-panel=hvac]').innerHTML=`<div class="soon-card"><span class="tag">No data</span><h3>HVAC</h3><p>No units for this salon in the asset export.</p></div>`; return; }
+  const avg=st.ages.length?Math.round(st.ages.reduce((a,b)=>a+b,0)/st.ages.length):null;
+  const cards=units.map(u=>{
+    const old=u.age!=null&&u.age>=15;
+    return `<div class="hv ${u.retired?'retired':(old?'old':'')}">
+      <div class="top"><div class="pos">${esc(u.pos)}<small>${esc(u.tag)}</small></div>${u.tons?`<div class="tons">${u.tons%1?u.tons:u.tons.toFixed(0)}<small> TON</small></div>`:''}</div>
+      <div class="model">${u.make?esc(u.make)+' '+esc(u.model):'<span style="color:var(--warn)">Make / model not recorded</span>'}</div>
+      <div class="maker">${[u.type,u.duct?u.duct+'ed':'',u.fuel?u.fuel+' heat':'',u.where].filter(Boolean).map(esc).join(' · ')}</div>
+      <div class="sn" style="margin-top:8px;font-size:13px;color:var(--ink-2)">SN ${u.sn?`<span class="mono" style="color:var(--ink)">${esc(u.sn)}</span>`:'<span style="color:var(--warn);font-weight:600">not recorded</span>'}</div>
+      ${u.mfg?`<span class="age">Mfg ${esc(u.mfg)} · ${u.age} yr${u.age===1?'':'s'}</span>`:'<span class="age">Manufacture date unknown</span>'}
+      ${u.installed?`<div class="extra" style="font-size:12.5px;color:var(--ink-3);margin-top:6px">Installed ${esc(u.installed)}</div>`:''}
+      ${u.retired?`<div class="extra" style="font-size:12.5px;color:var(--ink-3);margin-top:6px">Retired ${esc(u.retiredDate)}</div>`:''}
+    </div>`;}).join('');
+  const Q=(LEASES[s.code]||{}).quick||{}, SV=(LEASES[s.code]||{}).service||{};
+  const minTons=s.leaseMinTons;
+  const leaseBlock=Q.service?`<div class="card" style="margin-bottom:18px"><h3>Who pays, per the lease</h3>
+      <div class="who" style="margin-bottom:10px">
+        <div><div class="k">Routine service &amp; repairs</div><div class="v ${whoClass(Q.service)}">${esc(Q.service)}</div></div>
+        <div><div class="k">Replacement</div><div class="v ${whoClass(Q.replacement)}">${esc(Q.replacement)}</div></div>
+        <div><div class="k">Our limit</div><div class="v">${esc(Q.limit)}</div></div>
+        <div><div class="k">Required of us</div><div class="v" style="font-weight:400;font-size:13.5px">${esc(Q.required)}</div></div>
+      </div>
+      ${Q.callFirst?`<div class="callout" style="margin-bottom:0"><b>Call first / before you spend:</b> ${esc(Q.callFirst)}</div>`:''}
+      ${minTons?`<div class="note" style="margin-top:10px"><b>Lease tonnage check:</b> the lease sets ${minTons.note}; the asset export shows ${st.tons} tons installed${st.tons<minTons.tons?` — <span style="color:var(--warn);font-weight:600">${(minTons.tons-st.tons).toFixed(1)} tons short</span>`:' — meets it'}.</div>`:''}
+      <div style="font-size:12.5px;color:var(--ink-3);margin-top:8px">Full lease detail, CAM terms and the gaps list are on the Lease tab.</div>
+    </div>`:'';
+  $('[data-panel=hvac]').innerHTML=leaseBlock+`
+    <div class="grid tiles" style="margin-bottom:18px">
+      <div class="tile"><div class="eyebrow">Rooftop units</div><div class="n">${st.n}</div><div class="d">active${units.length>st.n?` · ${units.length-st.n} retired`:''}</div></div>
+      <div class="tile"><div class="eyebrow">Total cooling</div><div class="n">${st.tons%1?st.tons:st.tons.toFixed(0)}</div><div class="d">tons${s.sqft&&st.tons?` · ${Math.round(parseInt(s.sqft.replace(/,/g,''))/st.tons)} sq ft per ton`:''}</div></div>
+      <div class="tile"><div class="eyebrow">Average age</div><div class="n">${avg??'—'}</div><div class="d">years, by manufacture date</div></div>
+      <div class="tile"><div class="eyebrow">15+ years</div><div class="n" ${st.old?'style="color:var(--warn)"':''}>${st.old}</div><div class="d">units past typical RTU life</div></div>
+    </div>
+    <div class="hv-grid">${cards}</div>
+    <div class="note" style="max-width:820px;margin-top:14px">From the asset export dated Oct 6, 2026. Units are all gas-heat rooftop units unless noted. Orange cards are 15 years or older by manufacture date; retired units are kept for history. Filter sizes, belts and replacement budgets are blank in the export and will show here once they're filled in.</div>`;
+}
+const LEASES=DATA.LEASES||{}, ACTIONS=DATA.ACTIONS||[], BILLBACKS=DATA.BILLBACKS||[], LEASE_META=DATA.LEASE_META||{};
+const TODAY=new Date(); TODAY.setHours(0,0,0,0);
+function daysTo(iso){ if(!iso) return null; const d=new Date(iso+'T00:00:00'); return Math.round((d-TODAY)/86400000); }
+function fmtDate(iso){ if(!iso) return '—'; const d=new Date(iso+'T00:00:00'); return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); }
+function daysText(n){ if(n==null) return ''; if(n<0) return `${-n} days past`; if(n===0) return 'today'; return `${n} days`; }
+function statusPill(st){ const k=/ACTION/.test(st)?'now':(/OK/.test(st)?'ok':'watch'); return `<span class="status ${k}">${esc(st)}</span>`; }
+function whoClass(t){ t=(t||'').toLowerCase(); if(t.startsWith('landlord')) return 'll'; if(t.includes('up to the limit')||t.startsWith('shared')||t.startsWith('unsettled')||t.startsWith('not addressed')||t.startsWith('arguable')) return 'amb'; return 'us'; }
+function renderLease(s){
+  const L=LEASES[s.code];
+  if(!L){ $('[data-panel=lease]').innerHTML=`<div class="soon-card"><span class="tag">No data</span><h3>Lease</h3><p>No lease record for this salon in the Lease Portfolio Master.</p></div>`; return; }
+  const dl=daysTo(L.expires), dn=daysTo(L.noticeDeadline);
+  const H=L.hvacLease||{}, C=L.cam||{}, D=L.directory||{}, Q=L.quick||{}, SV=L.service||{};
+  $('[data-panel=lease]').innerHTML=`
+    <div class="grid tiles" style="margin-bottom:18px">
+      <div class="tile"><div class="eyebrow">Term expires</div><div class="n" style="font-size:22px">${fmtDate(L.expires)}</div><div class="d" ${dl!=null&&dl<365?'style="color:var(--warn);font-weight:600"':''}>${dl==null?'':(dl<0?`${-dl} days into holdover`:`${dl} days left`)}</div></div>
+      <div class="tile"><div class="eyebrow">Status</div><div style="margin:10px 0 4px">${statusPill(L.status)}</div><div class="d">${esc(L.owner||'')}</div></div>
+      <div class="tile"><div class="eyebrow">Next notice deadline</div><div class="n" style="font-size:22px">${L.noticeDeadline?fmtDate(L.noticeDeadline):'—'}</div><div class="d">${dn!=null?daysText(dn):'no option to exercise'}</div></div>
+      <div class="tile"><div class="eyebrow">Premises</div><div class="n" style="font-size:22px">${esc((L.share||'').split('/')[0].trim()||'—')}</div><div class="d">${esc((L.share||'').split('/').slice(1).join('/').trim()||'share not stated')}</div></div>
+    </div>
+    <div class="card" style="margin-bottom:14px;border-left:4px solid ${/ACTION/.test(L.status)?'var(--l4)':'var(--accent)'}"><h3>What needs doing</h3><p>${esc(L.requiredAction)}</p><div class="kv" style="margin-top:6px"><dt>Options remaining</dt><dd>${esc(L.options)}</dd></div></div>
+    <div class="lease-grid">
+      <div class="card"><h3>Landlord &amp; property manager</h3>
+        <dl class="kv">
+          <dt>Center</dt><dd>${esc(L.center||'—')}</dd>
+          <dt>Landlord</dt><dd>${esc(D.landlordOfRecord||L.landlord)}</dd>
+          <dt>Manager / agent</dt><dd>${esc(D.manager||'—')}</dd>
+          <dt>Ownership chain</dt><dd>${esc(D.chain||'—')}</dd>
+        </dl>
+        ${D.issues?`<div class="note" style="margin-top:10px"><b>Notice &amp; records${D.priority?` · ${esc(D.priority)}`:''}:</b> ${esc(D.issues)}</div>`:''}
+      </div>
+      <div class="card"><h3>CAM &amp; cost controls</h3>
+        <dl class="kv">
+          <dt>Structure</dt><dd>${esc(C.structure||'—')}</dd>
+          <dt>Pro rata share</dt><dd>${esc(C.share||'—')}</dd>
+          <dt>Cap</dt><dd>${esc(C.cap||'—')}</dd>
+          <dt>Admin / mgmt fee</dt><dd>${esc(C.adminFee||'—')}</dd>
+          <dt>Roof &amp; structural in CAM?</dt><dd>${esc(C.roofInCam||'—')}</dd>
+          <dt>Exclusion list</dt><dd>${esc(C.exclusions||'—')}</dd>
+          <dt>Audit right</dt><dd>${esc(C.audit||'—')}</dd>
+          <dt>Objection deadline</dt><dd>${esc(C.objection||'—')}</dd>
+        </dl>
+        ${C.risk?`<div class="note" style="margin-top:10px"><b>Biggest cost-control risk:</b> ${esc(C.risk)}</div>`:''}
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>HVAC under this lease</h3>
+      <div class="who">
+        <div><div class="k">Routine service &amp; repairs</div><div class="v ${whoClass(Q.service)}">${esc(Q.service||'—')}</div></div>
+        <div><div class="k">Replacement</div><div class="v ${whoClass(Q.replacement)}">${esc(Q.replacement||'—')}</div></div>
+        <div><div class="k">Our limit</div><div class="v">${esc(Q.limit||'—')}</div></div>
+        <div><div class="k">Required cadence</div><div class="v">${esc(SV.cadence||'—')}</div></div>
+      </div>
+      ${Q.callFirst?`<div class="callout"><b>Before you spend:</b> ${esc(Q.callFirst)}</div>`:''}
+      <dl class="kv">
+        <dt>Who maintains</dt><dd>${esc(H.maintains||'—')}</dd>
+        <dt>Who repairs</dt><dd>${esc(H.repairs||'—')}</dd>
+        <dt>Who replaces</dt><dd>${esc(H.replaces||'—')}</dd>
+        <dt>How it's paid</dt><dd>${esc(H.costPaidBy||'—')}</dd>
+        <dt>Cap / cost-share</dt><dd>${esc(H.cap||'—')}</dd>
+        <dt>Service required</dt><dd>${esc(H.frequency||'—')}</dd>
+        <dt>Reporting / proof</dt><dd>${esc(SV.reporting||'—')}${SV.risk?` · <span style="color:var(--ink-3)">${esc(SV.risk)}</span>`:''}</dd>
+        <dt>Governing sections</dt><dd style="color:var(--ink-3);font-size:13px">${esc(H.governing||'—')}</dd>
+      </dl>
+      ${H.gaps&&H.gaps.length?`<details class="more"><summary>Gaps &amp; risks in this lease · ${H.gaps.length}</summary><ol>${H.gaps.map(g=>`<li>${esc(g)}</li>`).join('')}</ol></details>`:''}
+    </div>
+    <div class="note" style="max-width:900px;margin-top:14px">From ${esc(LEASE_META.source||'the lease administration workbook')}. Day counts are computed live from the stated dates; everything else is as written in that file, so a renewal signed after Sep 11, 2026 won't show here until the master is updated.</div>`;
+}
+function renderDocs(s){
+  const L=LEASES[s.code]; const docs=(L&&L.documents)||[];
+  const tag=f=>{ const n=f.toLowerCase(); if(/option|renew/.test(n)) return 'Option'; if(/amend|addend|extension|extesion|covid/.test(n)) return 'Amendment'; if(/assign|consent/.test(n)) return 'Assignment'; if(/lease|lease\.|lease agreement|retail agreement|lease agmt/.test(n)) return 'Lease'; if(/cam/.test(n)) return 'CAM'; return 'Notice'; };
+  $('[data-panel=docs]').innerHTML=`
+    <div class="card" style="max-width:900px"><h3>Lease documents on file · ${docs.length}</h3>
+      ${docs.length?`<ul class="doclist">${docs.map(f=>`<li><span class="ft">${tag(f)}</span><span>${esc(f.replace(/^Updates\//,'').replace(/\s{2,}/g,' '))}${f.startsWith('Updates/')?' <span style="color:var(--ink-3)">(Updates folder)</span>':''}</span></li>`).join('')}</ul>`:'<p style="color:var(--ink-3)">No documents found for this salon in the Leases folder.</p>'}
+      <div class="note" style="margin-top:12px">Files live in ${esc(LEASE_META.folder||'the Leases folder')} on your computer. Equipment manuals, permits, inspection reports and photos aren't collected yet; send them and they'll land here.</div>
+    </div>`;
+}
+function renderGaps(s){
+  $('[data-panel=gaps]').innerHTML = s.gaps.length
+    ? `<ul class="gaps">${s.gaps.map(g=>`<li>${esc(g)}</li>`).join('')}</ul><div class="note" style="max-width:820px;margin-top:14px">Send me the answers and I'll fold them in. Anything that needs a walk-through is worth batching with the wiring survey.</div>`
+    : `<ul class="gaps"><li class="ok">Nothing missing on this sheet.</li></ul>`;
+}
+const SOON = {
+  wiring:{ title:'Electrical & Wiring', text:'Per-room electrical detail, drawn on the same floor plan.', items:['Breaker panel location and circuit map by room','Voltage / amperage per bed and dedicated circuits','Disconnect and shut-off locations','Ventilation and exhaust notes per room (HVAC units now have their own tab)'] },
+  vendors:{ title:'Vendors', text:'Who to call for this location, by category. Landlord and property-manager contacts are already on the Lease tab.', items:['Bed service and lamp supplier (KBL direct for the 7900)','HVAC, plumbing, electrical','Cleaning, laundry, pest control','Internet / Omada, security, POS','Contact, account number, and last service date'] },
+};
+function renderSoon(){
+  Object.entries(SOON).forEach(([k,v])=>{ $(`[data-panel=${k}]`).innerHTML=`<div class="soon-card"><span class="tag">Not built yet</span><h3>${v.title}</h3><p>${v.text}</p><p style="font-size:13px;color:var(--ink-3)">Planned contents:</p><ul>${v.items.map(i=>`<li>${i}</li>`).join('')}</ul></div>`; });
+}
+
+/* ---------- portfolio views ---------- */
+function renderPortfolio(){
+  const all=Object.values(SALONS);
+  const tot=all.reduce((a,s)=>{const c=counts(s);a.rooms+=c.rooms;a.uv+=c.uv;a.spray+=c.spray;a.spa+=c.spa;a.empty+=c.empty;a.gaps+=s.gaps.length;return a;},{rooms:0,uv:0,spray:0,spa:0,empty:0,gaps:0});
+  $('#head').innerHTML=`<div><div class="eyebrow">Sun Tan City · JB &amp; Associates</div><h2>Portfolio</h2><div class="sub"><span>${all.length} salons across Kansas, Missouri and Nebraska</span></div></div><div class="asof">Sources: SALON DETAILS (Aug 31, 2026) · STC TV sizes · Assets Export (Oct 6, 2026) · Lease Portfolio Master (Sep 11, 2026)</div>`;
+  const rows=STATES.flatMap(st=>all.filter(s=>s.state===st).map(s=>{const c=counts(s);return `<tr class="clickable" data-salon="${s.code}"><td class="num" style="font-size:13px">${s.code}</td><td>${esc(s.name)}</td><td class="r">${s.sqft?esc(s.sqft):'—'}</td><td class="r">${c.rooms}</td><td class="r">${c.uv}</td><td class="r">${c.spray}</td><td class="r">${c.spa}</td><td class="r">${c.empty||'—'}</td><td>${[s.tv?.counter,s.tv?.lobby].filter(Boolean).join(' / ')||'—'}</td><td class="r">${hvacStats(s).n}</td><td class="r">${hvacStats(s).tons}</td><td class="dim" ${(daysTo((LEASES[s.code]||{}).expires)??1e9)<365?'style="color:var(--warn);font-weight:600"':''}>${LEASES[s.code]?fmtDate(LEASES[s.code].expires):'—'}</td><td>${esc(s.asOf)}</td><td class="r">${s.gaps.length?`<span class="chip" style="background:var(--warn-soft);color:var(--warn)">${s.gaps.length}</span>`:'<span style="color:var(--ink-3)">0</span>'}</td></tr>`;}));
+  // model census
+  const census={};
+  all.forEach(s=>s.rooms.forEach(r=>equip(r).forEach(e=>{census[e.model]=census[e.model]||{n:0,salons:new Set()};census[e.model].n++;census[e.model].salons.add(s.code);})));
+  const crow=ORDER.flatMap(k=>Object.entries(census).filter(([m])=>MODELS[m].level===k).sort((a,b)=>b[1].n-a[1].n).map(([m,v])=>`<tr><td><span class="chip" style="--c:${LEVELS[k].color}"><i></i>${LEVELS[k].name}</span></td><td>${esc(MODELS[m].name)}</td><td class="r">${v.n}</td><td>${[...v.salons].join(', ')}</td></tr>`)).join('');
+  $('[data-panel=portfolio]').innerHTML=`
+    <div class="grid tiles" style="margin-bottom:18px">
+      <div class="tile"><div class="eyebrow">Salons</div><div class="n">${all.length}</div><div class="d">active sheets</div></div>
+      <div class="tile"><div class="eyebrow">Rooms</div><div class="n">${tot.rooms}</div><div class="d">numbered rooms</div></div>
+      <div class="tile"><div class="eyebrow">UV beds</div><div class="n">${tot.uv}</div><div class="d">Levels 1–4 on the floor</div></div>
+      <div class="tile"><div class="eyebrow">Spray</div><div class="n">${tot.spray}</div><div class="d">Versa Pro booths</div></div>
+      <div class="tile"><div class="eyebrow">Spa</div><div class="n">${tot.spa}</div><div class="d">devices</div></div>
+      <div class="tile"><div class="eyebrow">Empty</div><div class="n">${tot.empty}</div><div class="d">rooms with no equipment</div></div>
+      <div class="tile"><div class="eyebrow">Rooftop units</div><div class="n">${all.reduce((a,s)=>a+hvacStats(s).n,0)}</div><div class="d">${all.reduce((a,s)=>a+hvacStats(s).tons,0)} tons · ${all.reduce((a,s)=>a+hvacStats(s).old,0)} units 15+ yrs</div></div>
+      <div class="tile"><div class="eyebrow">Data gaps</div><div class="n" style="color:var(--warn)">${tot.gaps}</div><div class="d">items to confirm</div></div>
+    </div>
+    <div class="card" style="margin-bottom:14px"><h3>Salons</h3><div class="tbl-wrap"><table class="dims"><thead><tr><th>Code</th><th>Salon</th><th style="text-align:right">Sq ft</th><th style="text-align:right">Rooms</th><th style="text-align:right">UV</th><th style="text-align:right">Spray</th><th style="text-align:right">Spa</th><th style="text-align:right">Empty</th><th>TVs</th><th style="text-align:right">RTUs</th><th style="text-align:right">Tons</th><th>Lease ends</th><th>Sheet date</th><th style="text-align:right">Gaps</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></div>
+    <div class="card"><h3>Bed census by model</h3><div class="tbl-wrap"><table class="dims"><thead><tr><th>Level</th><th>Model</th><th style="text-align:right">Units</th><th>Salons</th></tr></thead><tbody>${crow}</tbody></table></div></div>`;
+}
+function renderPortHvac(){
+  const all=Object.values(SALONS);
+  const live=all.flatMap(s=>(s.hvac||[]).filter(u=>!u.retired).map(u=>({s,u})));
+  const ages=live.filter(x=>x.u.age!=null).map(x=>x.u.age);
+  const avg=ages.length?Math.round(ages.reduce((a,b)=>a+b,0)/ages.length):'—';
+  const tons=live.reduce((a,x)=>a+(x.u.tons||0),0);
+  const ageCell=a=>a==null?'<span style="color:var(--ink-3)">—</span>':(a>=15?`<span style="color:var(--warn);font-weight:600">${a} yrs</span>`:`${a} yrs`);
+  const row=(s,u)=>`<tr class="${u.retired?'':'clickable'}" ${u.retired?'style="opacity:.55"':`data-salon="${s.code}"`}><td>${esc(u.pos)}${u.retired?' <span class="chip" style="font-size:11px">retired '+esc(u.retiredDate)+'</span>':''}</td><td>${u.make?esc(u.make+' '+u.model):'<span style="color:var(--warn)">not recorded</span>'}</td><td class="r">${u.tons||'—'}</td><td class="mono">${esc(u.sn||'—')}</td><td>${esc(u.mfg||'—')}</td><td class="r">${ageCell(u.age)}</td></tr>`;
+  let groups='';
+  STATES.forEach(st=>all.filter(s=>s.state===st).forEach(s=>{
+    const h=hvacStats(s); const units=(s.hvac||[]).slice().sort((a,b)=>(a.retired-b.retired)||(b.age??-1)-(a.age??-1));
+    const sAvg=h.ages.length?Math.round(h.ages.reduce((a,b)=>a+b,0)/h.ages.length):null;
+    groups+=`<div class="gap-group"><h3><span class="code">${s.code}</span>${esc(s.name)}<span style="font-size:13px;font-weight:500;color:var(--ink-3)">${h.n} unit${h.n===1?'':'s'} · ${h.tons} tons${s.sqft&&h.tons?` · ${Math.round(parseInt(s.sqft.replace(/,/g,''))/h.tons)} sq ft/ton`:''}${sAvg!=null?` · avg ${sAvg} yrs`:''}${h.old?` · <span style="color:var(--warn)">${h.old} at 15+</span>`:''}</span><button data-salon="${s.code}">Open salon →</button></h3>
+      ${units.length?`<div class="tbl-wrap"><table class="dims"><thead><tr><th>Unit</th><th>Make / model</th><th style="text-align:right">Tons</th><th>Serial</th><th>Mfg</th><th style="text-align:right">Age</th></tr></thead><tbody>${units.map(u=>row(s,u)).join('')}</tbody></table></div>`:'<ul class="gaps"><li>No units in the asset export.</li></ul>'}</div>`;
+  }));
+  const oldest=live.slice().sort((a,b)=>(b.u.age??-1)-(a.u.age??-1)).slice(0,15);
+  $('[data-panel=porthvac]').innerHTML=`
+    <div class="grid tiles" style="margin-bottom:18px">
+      <div class="tile"><div class="eyebrow">Rooftop units</div><div class="n">${live.length}</div><div class="d">active across ${all.length} salons</div></div>
+      <div class="tile"><div class="eyebrow">Total cooling</div><div class="n">${tons}</div><div class="d">tons</div></div>
+      <div class="tile"><div class="eyebrow">Average age</div><div class="n">${avg}</div><div class="d">years, by manufacture date</div></div>
+      <div class="tile"><div class="eyebrow">15+ years</div><div class="n" style="color:var(--warn)">${live.filter(x=>x.u.age>=15).length}</div><div class="d">units past typical RTU life</div></div>
+      <div class="tile"><div class="eyebrow">20+ years</div><div class="n" style="color:var(--warn)">${live.filter(x=>x.u.age>=20).length}</div><div class="d">replacement candidates</div></div>
+    </div>
+    <div class="card" style="margin-bottom:22px"><h3>Oldest 15 units in the fleet</h3><div class="tbl-wrap"><table class="dims"><thead><tr><th>Salon</th><th>Unit</th><th>Make / model</th><th style="text-align:right">Tons</th><th>Mfg</th><th style="text-align:right">Age</th></tr></thead><tbody>
+      ${oldest.map(({s,u})=>`<tr class="clickable" data-salon="${s.code}"><td class="num" style="font-size:13px">${s.code}</td><td>${esc(u.pos)}</td><td>${u.make?esc(u.make+' '+u.model):'<span style="color:var(--warn)">not recorded</span>'}</td><td class="r">${u.tons||'—'}</td><td>${esc(u.mfg||'—')}</td><td class="r">${ageCell(u.age)}</td></tr>`).join('')}
+    </tbody></table></div></div>
+    <h3 style="font-size:20px;font-weight:600;margin-bottom:12px">Units by location</h3>
+    ${groups}
+    <div class="note" style="max-width:820px">Ages are from the manufacture date in the asset export (Oct 6, 2026); the export's purchase and install dates are mostly the date the assets were entered, so they aren't used. Click a row or "Open salon" for the full unit cards.</div>`;
+}
+function renderPortLeases(){
+  const all=Object.values(SALONS).filter(s=>LEASES[s.code]);
+  const rows=all.map(s=>({s,L:LEASES[s.code],d:daysTo(LEASES[s.code].expires)})).sort((a,b)=>(a.d??1e9)-(b.d??1e9));
+  const cnt=(f)=>rows.filter(f).length;
+  const noOpt=cnt(r=>/^None/i.test(r.L.options||''));
+  const llReplace=cnt(r=>/^landlord/i.test((r.L.quick||{}).replacement||''));
+  const caps=cnt(r=>/\$1,000/.test((r.L.quick||{}).limit||''));
+  const noAudit=cnt(r=>/^None/i.test((r.L.cam||{}).audit||''));
+  const billTotal=BILLBACKS.filter(b=>b.status==='Open').reduce((a,b)=>({lo:a.lo+b.low,hi:a.hi+b.high}),{lo:0,hi:0});
+  const money=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const critical=rows.map(({s,L,d})=>{const dn=daysTo(L.noticeDeadline);return `<tr class="clickable" data-salon="${s.code}" data-tab="lease"><td class="num" style="font-size:13px">${s.code}</td><td>${esc(s.name)}</td><td>${esc(L.landlord)}</td><td class="dim">${fmtDate(L.expires)}</td><td class="r" ${d!=null&&d<365?'style="color:var(--warn);font-weight:600"':''}>${d==null?'—':(d<0?`${-d} past`:d)}</td><td>${esc((L.options||'').split('.')[0])}</td><td class="dim">${L.noticeDeadline?fmtDate(L.noticeDeadline):'—'}</td><td class="r">${dn==null?'—':dn}</td><td>${statusPill(L.status)}</td></tr>`;}).join('');
+  const who=STATES.flatMap(st=>all.filter(s=>s.state===st)).map(s=>{const Q=LEASES[s.code].quick||{};return `<tr class="clickable" data-salon="${s.code}" data-tab="hvac"><td class="num" style="font-size:13px">${s.code}</td><td>${esc(s.name)}</td><td class="${whoClass(Q.service)}" style="font-weight:600">${esc(Q.service)}</td><td class="${whoClass(Q.replacement)}" style="font-weight:600">${esc(Q.replacement)}</td><td>${esc(Q.limit)}</td><td style="font-size:13px">${esc(Q.required)}</td></tr>`;}).join('');
+  const bills=BILLBACKS.map(b=>`<tr ${b.code?`class="clickable" data-salon="${b.code}" data-tab="lease"`:''}><td class="num" style="font-size:13px">${b.code||'—'}</td><td>${esc(b.what)}</td><td class="r">${b.low===b.high?money(b.low):`${money(b.low)} – ${money(b.high)}`}</td><td>${esc(b.who)}</td><td>${esc(b.status)}</td><td style="font-size:13px;color:var(--ink-2)">${esc(b.notes)}</td></tr>`).join('');
+  const acts=ACTIONS.slice().sort((a,b)=>(a.due||'').localeCompare(b.due||'')).map(a=>{const d=daysTo(a.due);return `<tr><td class="r">${a.n}</td><td><b style="font-weight:600">${esc(a.action)}</b><div style="font-size:13px;color:var(--ink-2);margin-top:3px">${esc(a.why)}</div></td><td>${a.codes.length?a.codes.map(c=>`<button data-salon="${c}" data-tab="lease" style="color:var(--accent);font-weight:600;font-size:12.5px;display:block">${c}</button>`).join(''):esc(a.location)}</td><td style="font-size:13px">${esc(a.owner)}</td><td class="dim" ${d!=null&&d<0?'style="color:var(--warn);font-weight:600"':''}>${fmtDate(a.due)}${d!=null&&d<0?`<br><span style="font-size:11.5px">${-d} days overdue</span>`:''}</td><td>${esc(a.status)}</td></tr>`;}).join('');
+  $('[data-panel=portleases]').innerHTML=`
+    <div class="grid tiles" style="margin-bottom:18px">
+      <div class="tile"><div class="eyebrow">Expired or expiring &lt; 12 mo</div><div class="n" style="color:var(--l4)">${cnt(r=>r.d!=null&&r.d<365)}</div><div class="d">of ${rows.length} leases</div></div>
+      <div class="tile"><div class="eyebrow">No option remaining</div><div class="n">${noOpt}</div><div class="d">renewals must be negotiated</div></div>
+      <div class="tile"><div class="eyebrow">Landlord owes replacement</div><div class="n" style="color:var(--l2)">${llReplace}</div><div class="d">HVAC, per lease</div></div>
+      <div class="tile"><div class="eyebrow">$1,000 HVAC caps</div><div class="n">${caps}</div><div class="d">live, landlord above</div></div>
+      <div class="tile"><div class="eyebrow">No CAM audit right</div><div class="n" style="color:var(--warn)">${noAudit}</div><div class="d">leases</div></div>
+      <div class="tile"><div class="eyebrow">Open billbacks</div><div class="n" style="font-size:22px">${money(billTotal.lo)}</div><div class="d">to ${money(billTotal.hi)} owed to us</div></div>
+    </div>
+    <div class="card" style="margin-bottom:14px"><h3>Critical dates · soonest first</h3><div class="tbl-wrap"><table class="dims"><thead><tr><th>Code</th><th>Salon</th><th>Landlord</th><th>Expires</th><th style="text-align:right">Days</th><th>Options</th><th>Notice by</th><th style="text-align:right">Days</th><th>Status</th></tr></thead><tbody>${critical}</tbody></table></div></div>
+    <div class="card" style="margin-bottom:14px"><h3>HVAC · who pays, by salon</h3><div class="tbl-wrap"><table class="dims"><thead><tr><th>Code</th><th>Salon</th><th>Service &amp; repairs</th><th>Replacement</th><th>Our limit</th><th>Required of us</th></tr></thead><tbody>${who}</tbody></table></div><div style="font-size:12.5px;color:var(--ink-3);margin-top:8px"><span class="ll" style="font-weight:600;color:var(--l2)">Green</span> landlord owns it · <span style="font-weight:600;color:var(--warn)">amber</span> ours up to a limit or unsettled · plain text is ours with no cap.</div></div>
+    <div class="card" style="margin-bottom:14px"><h3>Open billbacks · money owed to us</h3><div class="tbl-wrap"><table class="dims"><thead><tr><th>Code</th><th>What</th><th style="text-align:right">Amount</th><th>Chasing</th><th>Status</th><th>Notes</th></tr></thead><tbody>${bills}</tbody></table></div></div>
+    <div class="card"><h3>Action register · ${ACTIONS.filter(a=>a.status==='Open').length} open</h3><div class="tbl-wrap"><table class="dims"><thead><tr><th>#</th><th>Action</th><th>Salon</th><th>Owner</th><th>Target</th><th>Status</th></tr></thead><tbody>${acts}</tbody></table></div></div>
+    <div class="note" style="max-width:900px;margin-top:14px">From ${esc(LEASE_META.source||'')}. Day counts and overdue flags are live; statuses are as of that file. When a document gets signed or an action closes, tell me and I'll update both the master and this page.</div>`;
+}
+function renderAllGaps(){
+  const all=Object.values(SALONS);
+  const global=[
+    'Olathe (KS-OLA) is closed and left out; its Rm 2 Open Sun now shows at St. Joseph Rm 42. The Crunch (Omaha) tab is dated Apr 11, 2020 and its four Passion 40/3 serials now appear at Pine Lake rooms 4–7, so it was left out as inactive. Confirm it can be retired from the workbook.',
+    'The Beds / UV Beds lamp reference tabs are dated Jul 2022 and Mar 2018. Lamp specs here come from the Beds tab; Prestige 1600 has no lamp spec on file.',
+    'Emergency lights are in most legends but only a few maps place them; a placement pass would let them show on every plan.',
+    'No sheet records electrical, vendors or lease detail yet; those tabs are scaffolded and waiting on a source.',
+  ];
+  let html=`<div class="gap-group"><h3>Portfolio-wide</h3><ul class="gaps">${global.map(g=>`<li>${esc(g)}</li>`).join('')}</ul></div>`;
+  STATES.forEach(st=>all.filter(s=>s.state===st).forEach(s=>{
+    html+=`<div class="gap-group"><h3><span class="code">${s.code}</span>${esc(s.name)}<button data-salon="${s.code}">Open salon →</button></h3>${s.gaps.length?`<ul class="gaps">${s.gaps.map(g=>`<li>${esc(g)}</li>`).join('')}</ul>`:'<ul class="gaps"><li class="ok">Nothing missing on this sheet.</li></ul>'}</div>`;
+  }));
+  $('[data-panel=allgaps]').innerHTML=html;
+}
+function renderModels(){
+  let html='';
+  ORDER.forEach(k=>{
+    const ms=Object.entries(MODELS).filter(([id,m])=>m.level===k);
+    if(!ms.length) return;
+    html+=`<div class="level-block"><div class="level-head" style="--c:${LEVELS[k].color}"><div class="bar"></div><h3>${LEVELS[k].name}${LEVELS[k].tag?` <span style="font-weight:500;color:var(--ink-3)">· ${LEVELS[k].tag}</span>`:''}</h3></div>
+      ${ms.map(([id,m])=>{
+        const where=Object.values(SALONS).flatMap(s=>s.rooms.filter(r=>(r.equip||[]).some(e=>e.model===id)).map(r=>s.code+' rm '+r.id));
+        return `<div class="card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline"><div><div class="model" style="font-size:16px;font-weight:600">${esc(m.name)}</div><div class="maker" style="color:var(--ink-3);font-size:13px">${esc(m.maker)}${m.time?` · ${esc(m.time)}`:''}</div></div><div style="font-size:13px;color:var(--ink-3)">${where.length} unit${where.length===1?'':'s'}</div></div>
+        ${where.length?`<div style="font-size:13px;color:var(--ink-2);margin-top:6px">${esc(where.join(', '))}</div>`:''}${lampTable(m)}</div>`;
+      }).join('')}</div>`;
+  });
+  $('[data-panel=models]').innerHTML=html;
+}
+
+/* ---------- nav ---------- */
+function setTab(k){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===k));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.dataset.panel===k));
+  try{ localStorage.setItem('stc-tab-'+current,k);}catch(e){}
+}
+function goRoom(id){ setTab('plan'); showRoom(id); const el=document.querySelector(`.plan .rm[data-room="${CSS.escape(id)}"]`); if(el) el.scrollIntoView({block:'nearest',behavior:'smooth'}); }
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),1600); }
+function renderSalon(code, tab){
+  current=code; selectedRoom=null;
+  document.querySelectorAll('.panel').forEach(p=>p.innerHTML='');
+  renderRail();
+  if(code==='PORTFOLIO'){ renderTabs(PORT_TABS); renderPortfolio(); renderPortLeases(); renderPortHvac(); renderAllGaps(); renderModels(); }
+  else { const s=SALONS[code]; renderTabs(SALON_TABS); renderHead(s); renderOverview(s); renderPlan(s); renderEquipment(s); renderDims(s); renderSystems(s); renderHvac(s); renderLease(s); renderDocs(s); renderGaps(s); renderSoon(); }
+  let t=tab; if(!t){ try{ t=localStorage.getItem('stc-tab-'+code); }catch(e){} }
+  const valid=(code==='PORTFOLIO'?PORT_TABS:SALON_TABS).map(x=>x[0]);
+  setTab(valid.includes(t)?t:valid[0]);
+  try{ localStorage.setItem('stc-salon',code);}catch(e){}
+  window.scrollTo({top:0});
+}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-tab]'); if(t&&!t.dataset.salon){ setTab(t.dataset.tab); return; }
+  const sb=e.target.closest('[data-salon]'); if(sb){ renderSalon(sb.dataset.salon, sb.dataset.tab); return; }
+  const rm=e.target.closest('.plan .rm'); if(rm){ showRoom(rm.dataset.room); return; }
+  const go=e.target.closest('[data-room-go]'); if(go){ goRoom(go.dataset.roomGo); return; }
+  const gt=e.target.closest('[data-goto]'); if(gt){ setTab(gt.dataset.goto); return; }
+  const cp=e.target.closest('[data-copy]'); if(cp){ const v=cp.dataset.copy; (navigator.clipboard?.writeText(v)||Promise.reject()).then(()=>toast('Copied'),()=>toast(v)); }
+});
+document.addEventListener('keydown',e=>{ if((e.key==='Enter'||e.key===' ')&&e.target.classList?.contains('rm')){ e.preventDefault(); showRoom(e.target.dataset.room); } });
+
+let start='PORTFOLIO';
+try{ const h=location.hash.replace('#',''); if(SALONS[h]) start=h; else { const st=localStorage.getItem('stc-salon'); if(st&&(SALONS[st]||st==='PORTFOLIO')) start=st; } }catch(e){}
+renderSalon(start);
+</script>

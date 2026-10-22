@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Salon Details flag-on build used by the end-to-end tests.
+    ".next-salon-v2/**",
   ]),
 ]);
 
