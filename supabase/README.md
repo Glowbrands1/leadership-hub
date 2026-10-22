@@ -1,0 +1,47 @@
+# Leadership Hub database (Supabase)
+
+Migrations for a dedicated Leadership Hub Supabase project. Ask Sunny and Ask Bubbles use their own projects and are never touched by anything here. No data is stored in this folder.
+
+| Migration | What it creates |
+|---|---|
+| `20261022120000_hub_access.sql` | `app` schema: roles (`hub_admin`, `salon_viewer`, `salon_editor`), `user_roles` linked to Supabase Auth users (with optional expiry), and `app.has_role()` |
+| `20261022120100_salon_schema.sql` | `salon` schema: 17 tables (salons, rooms, equipment, HVAC, removed beds, fixtures, doors, legend, data gaps, bed models, leases, lease documents, actions, billbacks, discrepancies and their links, import history), with Row Level Security on every table |
+| `20261022120200_salon_functions.sql` | `salon.load_dataset()` (import, service role only), `salon.build_dataset()` (rebuilds the page's data exactly), and `public.salon_dataset()`, the only call the page makes |
+
+## Access model
+
+- **Nobody signed out can read anything.** `anon` has no grants on `app` or `salon`, and `public.salon_dataset()` is not executable by `anon`.
+- **Signed-in people need a role.** `public.salon_dataset()` refuses anyone without an unexpired `salon_viewer` or `hub_admin` row in `app.user_roles` (error `42501`). Every `salon` table also has an RLS policy with the same rule, so a direct query returns no rows.
+- **Read-only.** No role except `service_role` can insert, update, delete or truncate. `salon_editor` is reserved for when editing is built; it does not grant reading on its own.
+- **Grants are administrative.** Roles are added with SQL or a server-side admin tool using the service role. People can see only their own role rows and cannot grant themselves anything.
+- **The `salon` schema is not exposed through the Data API.** Keep it that way: the page goes through `public.salon_dataset()`.
+
+### For the Leadership Hub Login Center (later)
+
+The Hub only needs a Supabase Auth session for the person, in the standard `@supabase/ssr` cookies on the Hub's domain, and a row in `app.user_roles`:
+
+```sql
+insert into app.user_roles (user_id, role, note)
+select id, 'salon_viewer', 'Leadership review' from auth.users where email = 'person@company.com';
+```
+
+Sign-in, sign-out and session refresh belong to the Login Center. Until it exists, the page shows "Sign in required". It links to `LEADERSHIP_HUB_LOGIN_URL` when that is set.
+
+## Test locally (no Supabase project needed)
+
+```bash
+python3 -I tools/salon-import/local_db.py check   # migrations, import, round trip, counts, access tests
+python3 -I tools/salon-import/local_db.py down    # stop and delete the local database
+```
+
+This uses the Postgres server on the machine, with `supabase/tests/local_supabase_stub.sql` standing in for Supabase's roles and `auth` functions. That file is for tests only: never apply it to a hosted project. The local database lives in `data/private/local-db` (git-ignored).
+
+## Deploying to a Supabase project (needs approval)
+
+1. Apply the three migrations in order (Supabase MCP `apply_migration`, the Supabase CLI, or the SQL editor).
+2. Import: run `select salon.load_dataset(<contents of data/private/salon-details.json>::json, <source hashes>::jsonb)` as the service role from a trusted machine. The data must not go through Git or public storage.
+3. Verify against the project the same way `local_db.py` does: round trip as a viewer, counts, discrepancies, and the access tests.
+4. Grant roles to the first users (see above).
+5. In Vercel, set `SALON_DATA_SOURCE=supabase`, `LEADERSHIP_HUB_SUPABASE_URL` and `LEADERSHIP_HUB_SUPABASE_PUBLISHABLE_KEY` (the key is public by design; RLS protects the data). The Hub deliberately ignores the generic `NEXT_PUBLIC_SUPABASE_*` names so it can never pick up another app's project. Never put the service-role key in Vercel or in client code.
+
+**Rollback:** set `SALON_DATA_SOURCE` back (or turn `SALON_V2` off) in Vercel. To remove the data, `drop schema salon cascade;`.

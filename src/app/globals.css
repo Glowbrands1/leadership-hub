@@ -5,6 +5,7 @@
 @source not "./salon/_details";
 @source not "../lib/salon";
 @source not "../../tools";
+@source not "../../supabase";
 
 /* Design tokens lifted from Leadership Hub Designs ("Slate Pro"). */
 @theme {

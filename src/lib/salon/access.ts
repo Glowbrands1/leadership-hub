@@ -1,7 +1,7 @@
 /**
- * Phase A has no sign-in yet, so real salon data is never served on Production.
- * Preview deployments sit behind Vercel Authentication; local runs are private.
- * Replace this with the signed-in user's role check when authentication lands.
+ * Guards the private-file data source, which has no sign-in: its data is never
+ * served on Production. The database source (SALON_DATA_SOURCE=supabase) needs no
+ * such guard because the database itself checks the signed-in person's role.
  */
 export function salonDataBlockedReason(env: Record<string, string | undefined>): string | null {
   if (env.VERCEL_ENV === "production") {

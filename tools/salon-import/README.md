@@ -24,6 +24,7 @@ These ignored files exist only where they were placed. A cloud workspace loses t
 | `make_dataset.py` | Builds `data/private/salon-details.json` | Yes |
 | `reconcile.py` | Reconciliation report (counts, duplicates, register coverage) | Yes |
 | `check_leaks.py` | Confirms neither build output nor any file git would commit contains real data | Yes |
+| `local_db.py` | Tests the Supabase migrations and the import on a local Postgres: exact round trip, counts, discrepancies, access rules (see `supabase/README.md`) | Yes |
 
 ## Rebuild Marissa's page (unchanged)
 
@@ -57,3 +58,11 @@ python3 -I tools/salon-import/check_leaks.py                    # builds and com
 ```
 
 The dataset is read at request time and is never bundled. On Vercel Production, real data is refused until sign-in exists (`src/lib/salon/access.ts`). On any deployment without the private file, the page says the data isn't available.
+
+## Database (Supabase)
+
+The same dataset can be served from the Leadership Hub database instead of the private file (`SALON_DATA_SOURCE=supabase`). Migrations, the access model and the deployment steps are in [`supabase/README.md`](../../supabase/README.md). Test them locally with:
+
+```bash
+python3 -I tools/salon-import/local_db.py check   # must end "Result: PASS"
+```
