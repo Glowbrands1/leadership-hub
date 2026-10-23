@@ -1,8 +1,11 @@
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { todayInCentral } from "@/lib/salon/calc";
 import { loadSalonDataset } from "@/lib/salon/data.server";
+import { GATE_COOKIE, salonAccess } from "@/lib/salon/gate.server";
 import { salonFontVariables } from "./fonts";
 import { SalonDetailsApp } from "./SalonDetailsApp";
+import { SalonUnlock } from "./SalonUnlock";
 import "./salon-details.css";
 
 /**
@@ -10,8 +13,29 @@ import "./salon-details.css";
  * prerendered), so the private dataset is read at request time and is never
  * baked into a static page or asset.
  */
-export async function SalonDetailsRoute() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export async function SalonDetailsRoute({ searchParams }: { searchParams: SearchParams }) {
   await connection();
+  // The password check comes first: until it passes, no salon data is loaded at all.
+  const access = salonAccess(process.env, (await cookies()).get(GATE_COOKIE)?.value);
+  if (access.status !== "open") {
+    return (
+      <div className={`stc ${salonFontVariables}`} data-testid="salon-details-unavailable" data-status={access.status}>
+        <div className="main">
+          {access.status === "locked" ? (
+            <SalonUnlock {...unlockProps(await searchParams)} />
+          ) : (
+            <div className="soon-card">
+              <span className="tag">Not available</span>
+              <h3>Salon Details</h3>
+              <p>{access.reason}</p>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
   const result = await loadSalonDataset();
   if (result.status !== "ok") {
     const loginCenter = process.env.LEADERSHIP_HUB_LOGIN_URL;
@@ -44,5 +68,13 @@ export async function SalonDetailsRoute() {
       </div>
     );
   }
-  return <SalonDetailsApp data={result.data} today={todayInCentral()} className={salonFontVariables} />;
+  return <SalonDetailsApp data={result.data} today={todayInCentral()} className={salonFontVariables} sample={result.sample} />;
+}
+
+/** The prompt returns to the view that was asked for, minus the failed-attempt marker. */
+function unlockProps(params: Record<string, string | string[] | undefined>) {
+  const query = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (k !== "unlock" && typeof v === "string") query.set(k, v);
+  const q = query.toString();
+  return { failed: params.unlock === "failed", returnTo: q ? `/salon?${q}` : "/salon" };
 }

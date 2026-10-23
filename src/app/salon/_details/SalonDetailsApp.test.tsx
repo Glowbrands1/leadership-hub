@@ -123,3 +123,21 @@ describe("SalonDetailsApp", () => {
     expect(window.localStorage.getItem("leadership-hub:v1:salon-details:last")).toBe("NE-DMO");
   });
 });
+
+describe("SalonDetailsApp with sample data", () => {
+  it("labels every view as sample data", async () => {
+    const user = userEvent.setup();
+    render(<SalonDetailsApp data={makeFixture()} today={TODAY} sample />);
+    expect(screen.getByTestId("salon-details")).toHaveAttribute("data-sample", "true");
+    expect(screen.getByText("Sample data")).toBeInTheDocument();
+    await user.click(within(rail()).getByRole("button", { name: /Testville/ }));
+    expect(screen.getByText("Sample data")).toBeInTheDocument();
+    expect(screen.queryByText(/Read-only view of Marissa/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the original banner for real data", () => {
+    setup();
+    expect(screen.queryByText("Sample data")).not.toBeInTheDocument();
+    expect(screen.getByText(/Read-only view of Marissa/)).toBeInTheDocument();
+  });
+});

@@ -27,7 +27,7 @@ import { useSalon } from "./SalonDetailsApp";
 const warnStrong = { color: "var(--warn)", fontWeight: 600 } as const;
 
 export function PortfolioHead() {
-  const { data } = useSalon();
+  const { data, sample } = useSalon();
   return (
     <>
       <div>
@@ -37,7 +37,11 @@ export function PortfolioHead() {
           <span>{Object.keys(data.SALONS).length} salons across Kansas, Missouri and Nebraska</span>
         </div>
       </div>
-      <div className="asof">Sources: SALON DETAILS (Aug 31, 2026) · STC TV sizes · Assets Export (Oct 6, 2026) · Lease Portfolio Master (Sep 11, 2026)</div>
+      <div className="asof">
+        {sample
+          ? "Sources: fictional sample data, generated for design review"
+          : "Sources: SALON DETAILS (Aug 31, 2026) · STC TV sizes · Assets Export (Oct 6, 2026) · Lease Portfolio Master (Sep 11, 2026)"}
+      </div>
     </>
   );
 }

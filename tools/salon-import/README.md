@@ -24,6 +24,8 @@ These ignored files exist only where they were placed. A cloud workspace loses t
 | `make_dataset.py` | Builds `data/private/salon-details.json` | Yes |
 | `reconcile.py` | Reconciliation report (counts, duplicates, register coverage) | Yes |
 | `check_leaks.py` | Confirms neither build output nor any file git would commit contains real data | Yes |
+| `encrypt-dataset.mjs` | Encrypts `data/private/salon-details.json` into `src/lib/salon/salon-dataset.enc.json` with the key in `data/private/salon-data.key` (both git-ignored except the encrypted file) | Yes |
+| `make_sample.py` | Writes the fictional sample set `src/lib/salon/sample-dataset.json` (no company data) | Yes |
 | `local_db.py` | Tests the Supabase migrations and the import on a local Postgres: exact round trip, counts, discrepancies, access rules (see `supabase/README.md`) | Yes |
 
 ## Rebuild Marissa's page (unchanged)
@@ -66,3 +68,23 @@ The same dataset can be served from the Leadership Hub database instead of the p
 ```bash
 python3 -I tools/salon-import/local_db.py check   # must end "Result: PASS"
 ```
+
+## Publish on Vercel (until the database and Login Center exist)
+
+Salon Details reads its data from `SALON_DATA_SOURCE`:
+
+| Value | Data | Access |
+|---|---|---|
+| `encrypted` | Marissa's data, from the encrypted copy in the repository, opened with `SALON_DATA_KEY` | Shared password `SALON_PASSWORD`; never shown when no password is set |
+| `sample` | Fictional sample salons, labeled "Sample data" | Open |
+| `supabase` | The Leadership Hub database (see `supabase/README.md`) | Each person's role, checked by the database |
+| unset | The private file, on a trusted machine only; never on Production | Password if `SALON_PASSWORD` is set |
+
+Vercel settings for publishing (Production and Preview): `SALON_V2=on`, `SALON_DATA_SOURCE=encrypted`, `SALON_DATA_KEY`, `SALON_PASSWORD`.
+
+- **Update the data:** rebuild `data/private/salon-details.json`, run `node tools/salon-import/encrypt-dataset.mjs`, commit the new `salon-dataset.enc.json`, deploy.
+- **Change who can open it:** change `SALON_PASSWORD` in Vercel and redeploy. Everyone with the old password is signed out.
+- **Replace the key:** delete `data/private/salon-data.key`, run the encryption script (it makes a new key), set the new value as `SALON_DATA_KEY` in Vercel, commit and deploy.
+- **Take it down:** remove `SALON_V2` (or set `SALON_DATA_SOURCE=sample`) and redeploy, or roll back to the previous Production deployment.
+
+Tests for each mode: `npm run test:e2e:locked` (as published), `npm run test:e2e:sample`, `npm run test:e2e:salon` (private file, including the comparison with Marissa's page).

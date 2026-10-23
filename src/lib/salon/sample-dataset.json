@@ -1,0 +1,5144 @@
+{
+ "MODELS": {
+  "samplel4": {
+   "name": "Sample Instant 1000",
+   "short": "Instant 1000",
+   "maker": "Sample Beds Co · Model SI-1000",
+   "level": "l4",
+   "time": "10 min",
+   "total": 54,
+   "lamps": [
+    [
+     "Top",
+     24,
+     "200w HP",
+     "SB-200",
+     "Sample high-pressure lamp"
+    ],
+    [
+     "Bottom",
+     24,
+     "200w HP",
+     "SB-200",
+     "Sample high-pressure lamp"
+    ],
+    [
+     "Face",
+     6,
+     "400w",
+     "SB-F4",
+     "Sample facial lamp"
+    ]
+   ],
+   "lampNote": "Sample lamp note: replace lamps as a set."
+  },
+  "samplel3": {
+   "name": "Sample Supreme 800",
+   "short": "Supreme 800",
+   "maker": "Sample Beds Co · Model SS-800",
+   "level": "l3",
+   "time": "12 min",
+   "total": 48,
+   "lamps": [
+    [
+     "Top",
+     22,
+     "160w",
+     "SB-160",
+     "Sample reflector lamp"
+    ],
+    [
+     "Bottom",
+     22,
+     "160w",
+     "SB-160",
+     "Sample reflector lamp"
+    ],
+    [
+     "Shoulder",
+     4,
+     "100w",
+     "SB-S1",
+     "Sample shoulder lamp"
+    ]
+   ]
+  },
+  "samplel3b": {
+   "name": "Sample Stand-Up 9",
+   "short": "Stand-Up 9",
+   "maker": "Example Tanning Systems",
+   "level": "l3",
+   "time": "9 min",
+   "total": 48,
+   "lamps": [
+    [
+     "Panels",
+     48,
+     "160w",
+     "ET-160",
+     "Sample stand-up lamp"
+    ]
+   ]
+  },
+  "samplel2": {
+   "name": "Sample Classic 500",
+   "short": "Classic 500",
+   "maker": "Example Tanning Systems",
+   "level": "l2",
+   "time": "15 min",
+   "total": 40,
+   "lamps": [
+    [
+     "Top",
+     20,
+     "120w",
+     "ET-120",
+     "Sample standard lamp"
+    ],
+    [
+     "Bottom",
+     20,
+     "120w",
+     "ET-120",
+     "Sample standard lamp"
+    ]
+   ]
+  },
+  "samplel1": {
+   "name": "Sample Basic 300",
+   "short": "Basic 300",
+   "maker": "Example Tanning Systems",
+   "level": "l1",
+   "time": "20 min",
+   "total": 32,
+   "lamps": [
+    [
+     "Top",
+     16,
+     "100w",
+     "ET-100",
+     "Sample basic lamp"
+    ],
+    [
+     "Bottom",
+     16,
+     "100w",
+     "ET-100",
+     "Sample basic lamp"
+    ]
+   ]
+  },
+  "samplespray": {
+   "name": "Sample Spray Booth",
+   "short": "Spray Booth",
+   "maker": "Sample Sunless Inc.",
+   "level": "vpro",
+   "time": "",
+   "lamps": [],
+   "lampNote": "Spray booth: no lamps."
+  },
+  "samplewellness": {
+   "name": "Sample Red-Light Pod",
+   "short": "Red-Light Pod",
+   "maker": "Sample Wellness Co",
+   "level": "spa",
+   "time": "20 min",
+   "lamps": []
+  },
+  "samplehydro": {
+   "name": "Sample Hydro Bed",
+   "short": "Hydro Bed",
+   "maker": "Sample Wellness Co",
+   "level": "spa",
+   "time": "15 min",
+   "lamps": []
+  },
+  "samplechair": {
+   "name": "Sample Massage Chair",
+   "short": "Massage Chair",
+   "maker": "Sample Wellness Co",
+   "level": "spa",
+   "time": "15 min",
+   "lamps": []
+  },
+  "sampleshaper": {
+   "name": "Sample Body Shaper",
+   "short": "Body Shaper",
+   "maker": "Sample Wellness Co",
+   "level": "spa",
+   "time": "30 min",
+   "lamps": []
+  }
+ },
+ "SALONS": {
+  "KS-SRG": {
+   "code": "KS-SRG",
+   "state": "Kansas",
+   "name": "Sample Ridge",
+   "brandCode": "SAMPLE:KS: SAMPLE RIDGE",
+   "phone": "555-0110",
+   "address": "100 Sample Street, Sample Ridge, KS",
+   "asOf": "10/01/2026",
+   "sqft": "2,800",
+   "sheet": "KS - RID",
+   "rooms": [
+    {
+     "id": "1",
+     "x": 0,
+     "y": 70,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-79948",
+       "time": "12min",
+       "variant": "",
+       "notes": [
+        "Sample note: acrylics replaced last year."
+       ],
+       "installed": "7/26/20"
+      }
+     ],
+     "dims": "8'10 × 9'1",
+     "baseline": {
+      "id": "1",
+      "x": 0,
+      "y": 70,
+      "w": 92,
+      "h": 64,
+      "level": "l3",
+      "dims": "8'10 × 9'1",
+      "equip": [
+       {
+        "model": "samplel3",
+        "sn": "SMP-66892",
+        "time": "12min",
+        "variant": "",
+        "notes": [
+         "Sample note: acrylics replaced last year."
+        ],
+        "installed": "7/26/20"
+       }
+      ]
+     }
+    },
+    {
+     "id": "2",
+     "x": 0,
+     "y": 134,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-69798",
+       "time": "10 min",
+       "variant": "Sample-X",
+       "notes": [],
+       "mfg": "Apr 19, 2019"
+      }
+     ]
+    },
+    {
+     "id": "3",
+     "x": 0,
+     "y": 198,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-99418",
+       "time": "9min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "standUp": true,
+     "dims": ""
+    },
+    {
+     "id": "4",
+     "x": 0,
+     "y": 262,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-89167",
+       "time": "10 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "5",
+     "x": 0,
+     "y": 326,
+     "w": 92,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplechair",
+       "sn": "SMP-15516",
+       "time": "15min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Massage Chair",
+     "dims": "7'4 × 9'5",
+     "baseline": {
+      "id": "5",
+      "x": 0,
+      "y": 326,
+      "w": 92,
+      "h": 64,
+      "level": "spa",
+      "dims": "7'4 × 9'5",
+      "equip": [
+       {
+        "model": "samplechair",
+        "sn": "SMP-15516",
+        "time": "15min",
+        "variant": "Sample-X",
+        "notes": []
+       }
+      ]
+     }
+    },
+    {
+     "id": "6",
+     "x": 0,
+     "y": 390,
+     "w": 92,
+     "h": 64,
+     "level": "l1",
+     "equip": [
+      {
+       "model": "samplel1",
+       "sn": "SMP-12733",
+       "time": "20 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "9' × 7'"
+    },
+    {
+     "id": "7",
+     "x": 172,
+     "y": 70,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-56163",
+       "time": "15min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "8",
+     "x": 172,
+     "y": 134,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-83965",
+       "time": "15min",
+       "variant": "",
+       "notes": []
+      }
+     ]
+    },
+    {
+     "id": "9",
+     "x": 172,
+     "y": 198,
+     "w": 88,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplehydro",
+       "sn": "SMP-33683",
+       "time": "15min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Wellness Room",
+     "dims": ""
+    },
+    {
+     "id": "10",
+     "x": 172,
+     "y": 262,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-13561",
+       "time": "15 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "11",
+     "x": 172,
+     "y": 326,
+     "w": 88,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "sampleshaper",
+       "sn": "SMP-78128",
+       "time": "30 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Beauty Shaper"
+    },
+    {
+     "id": "12",
+     "x": 172,
+     "y": 390,
+     "w": 88,
+     "h": 64,
+     "level": "empty",
+     "label": "Empty",
+     "dims": ""
+    },
+    {
+     "id": "13",
+     "x": 260,
+     "y": 70,
+     "w": 88,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplechair",
+       "sn": "SMP-30588",
+       "time": "15min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Massage Chair",
+     "dims": "10' × 8'"
+    },
+    {
+     "id": "14",
+     "x": 260,
+     "y": 134,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-69762",
+       "time": "15 min",
+       "variant": "",
+       "notes": [
+        "Sample note: acrylics replaced last year."
+       ]
+      }
+     ],
+     "dims": "8' × 11'"
+    },
+    {
+     "id": "15",
+     "x": 260,
+     "y": 198,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-61577",
+       "time": "15min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "7'7 × 10'6"
+    },
+    {
+     "id": "16",
+     "x": 260,
+     "y": 262,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-49784",
+       "time": "12min",
+       "variant": "",
+       "notes": []
+      }
+     ]
+    },
+    {
+     "id": "17",
+     "x": 260,
+     "y": 326,
+     "w": 88,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplechair",
+       "sn": "SMP-52670",
+       "time": "15 min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Nov 02, 2010"
+      }
+     ],
+     "mapLabel": "Massage Chair",
+     "dims": "8'9 × 9'2"
+    },
+    {
+     "id": "18",
+     "x": 260,
+     "y": 390,
+     "w": 88,
+     "h": 64,
+     "level": "l1",
+     "equip": [
+      {
+       "model": "samplel1",
+       "sn": "SMP-45023",
+       "time": "20 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "19",
+     "x": 428,
+     "y": 70,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-44929",
+       "time": "10 min",
+       "variant": "",
+       "notes": []
+      }
+     ]
+    },
+    {
+     "id": "20",
+     "x": 428,
+     "y": 134,
+     "w": 92,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-38124",
+       "time": "15min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Sep 14, 2019"
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "21",
+     "x": 428,
+     "y": 198,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-87428",
+       "time": "9min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Feb 23, 2021"
+      }
+     ],
+     "standUp": true,
+     "dims": ""
+    },
+    {
+     "id": "22",
+     "x": 428,
+     "y": 262,
+     "w": 92,
+     "h": 64,
+     "level": "vpro",
+     "equip": [
+      {
+       "model": "samplespray",
+       "sn": "",
+       "time": "",
+       "variant": "",
+       "notes": [],
+       "mfg": "Apr 04, 2012"
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "23",
+     "x": 428,
+     "y": 326,
+     "w": 92,
+     "h": 64,
+     "level": "vpro",
+     "equip": [
+      {
+       "model": "samplespray",
+       "sn": "",
+       "time": "",
+       "variant": "",
+       "notes": [
+        "Sample note: acrylics replaced last year."
+       ],
+       "mfg": "Dec 15, 2017"
+      }
+     ]
+    },
+    {
+     "id": "24",
+     "x": 428,
+     "y": 390,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-77922",
+       "time": "10min",
+       "variant": "",
+       "notes": [],
+       "installed": "3/26/19",
+       "mfg": "Mar 16, 2011"
+      }
+     ],
+     "dims": "7'7 × 10'5"
+    },
+    {
+     "id": null,
+     "x": 0,
+     "y": 0,
+     "w": 130,
+     "h": 70,
+     "level": "util",
+     "label": "Storage",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 130,
+     "y": 0,
+     "w": 110,
+     "h": 70,
+     "level": "util",
+     "label": "Laundry",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 240,
+     "y": 0,
+     "w": 110,
+     "h": 70,
+     "level": "util",
+     "label": "Office",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 350,
+     "y": 0,
+     "w": 85,
+     "h": 70,
+     "level": "util",
+     "label": "BR 1",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 435,
+     "y": 0,
+     "w": 85,
+     "h": 70,
+     "level": "util",
+     "label": "BR 2",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 172,
+     "y": 454,
+     "w": 176,
+     "h": 76,
+     "level": "util",
+     "label": "Front Counter",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 0,
+     "y": 454,
+     "w": 172,
+     "h": 76,
+     "level": "util",
+     "label": "Lobby",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 348,
+     "y": 454,
+     "w": 172,
+     "h": 76,
+     "level": "util",
+     "label": "Retail",
+     "dims": ""
+    }
+   ],
+   "fixtures": [
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 260.0,
+     "y": 520.0,
+     "inside": true
+    },
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 66.0,
+     "y": 8.0,
+     "inside": true
+    },
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 132.0,
+     "y": 446.0,
+     "inside": true
+    },
+    {
+     "key": "E",
+     "what": "Emergency light",
+     "x": 132.0,
+     "y": 120.0,
+     "inside": true
+    },
+    {
+     "key": "E",
+     "what": "Emergency light",
+     "x": 388.0,
+     "y": 160.0,
+     "inside": true
+    },
+    {
+     "key": "F",
+     "what": "Fire extinguisher",
+     "x": 132.0,
+     "y": 424.0,
+     "inside": true
+    },
+    {
+     "key": "F",
+     "what": "Fire extinguisher",
+     "x": 420.0,
+     "y": 90.0,
+     "inside": true
+    },
+    {
+     "key": "T",
+     "what": "Thermostat",
+     "x": 132.0,
+     "y": 220.0,
+     "inside": true
+    },
+    {
+     "key": "T",
+     "what": "Thermostat",
+     "x": 388.0,
+     "y": 260.0,
+     "inside": true
+    },
+    {
+     "key": "TV",
+     "what": "TV",
+     "x": 186.0,
+     "y": 468.0,
+     "inside": true
+    },
+    {
+     "key": "TV",
+     "what": "TV",
+     "x": 14.0,
+     "y": 468.0,
+     "inside": true
+    },
+    {
+     "key": "S",
+     "what": "Security keypad",
+     "x": 330.0,
+     "y": 516.0,
+     "inside": true
+    },
+    {
+     "key": "M",
+     "what": "Modem",
+     "x": 252.0,
+     "y": 56.0,
+     "inside": true
+    },
+    {
+     "key": "R",
+     "what": "Router",
+     "x": 270.0,
+     "y": 56.0,
+     "inside": true
+    }
+   ],
+   "doors": [
+    {
+     "label": "Front Door",
+     "x": 226,
+     "y": 532,
+     "w": 68,
+     "h": 22
+    },
+    {
+     "label": "Back Door",
+     "x": 40,
+     "y": -24,
+     "w": 52,
+     "h": 22
+    }
+   ],
+   "removed": [
+    {
+     "rm": "20",
+     "sn": "SMP-61308",
+     "note": "Sample: removed and sent to the warehouse",
+     "level": "l2"
+    }
+   ],
+   "removedNote": "",
+   "hvac": [
+    {
+     "tag": "KS-SRG-1",
+     "pos": "Unit 1",
+     "make": "Sample Air",
+     "model": "RTU-772",
+     "tons": 7.5,
+     "style": "7.5 Ton",
+     "sn": "HV-40629",
+     "type": "RTU",
+     "duct": "",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Mar 2021",
+     "age": 5,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "KS-SRG-2",
+     "pos": "Unit 2",
+     "make": "Example Comfort",
+     "model": "RTU-777",
+     "tons": 7.5,
+     "style": "7.5 Ton",
+     "sn": "HV-83148",
+     "type": "RTU",
+     "duct": "",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Feb 2013",
+     "age": 13,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "KS-SRG-3",
+     "pos": "Unit 3",
+     "make": "Sample Air",
+     "model": "RTU-545",
+     "tons": 5.0,
+     "style": "5 Ton",
+     "sn": "HV-97450",
+     "type": "RTU",
+     "duct": "",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Oct 2018",
+     "age": 8,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    }
+   ],
+   "tv": {
+    "counter": "55\"",
+    "lobby": "",
+    "note": ""
+   },
+   "legend": [
+    "X = Exit sign",
+    "E = Emergency lights",
+    "F = Fire Extinguisher",
+    "T = Thermostat",
+    "S = Security Key Pad",
+    "M=Modem  R=Router"
+   ],
+   "fixCounts": {
+    "EX": 3,
+    "E": 2,
+    "F": 2,
+    "T": 2,
+    "TV": 2,
+    "S": 1,
+    "M": 1,
+    "R": 1
+   },
+   "gaps": [
+    "Rm 11 dimensions are not on the sample sheet."
+   ],
+   "baselineGaps": [
+    "Sample baseline gap: Rm 3 label differs from the older sheet."
+   ],
+   "leaseMinTons": {
+    "tons": 20,
+    "note": "a sample lease minimum of 20 tons"
+   }
+  },
+  "KS-SCR": {
+   "code": "KS-SCR",
+   "state": "Kansas",
+   "name": "Sample Crossing",
+   "brandCode": "SAMPLE:KS: SAMPLE CROSSING",
+   "phone": "555-0111",
+   "address": "110 Sample Street, Sample Crossing, KS",
+   "asOf": "10/01/2026",
+   "sqft": "2,500",
+   "sheet": "KS - CRO",
+   "rooms": [
+    {
+     "id": "1",
+     "x": 0,
+     "y": 70,
+     "w": 92,
+     "h": 64,
+     "level": "vpro",
+     "equip": [
+      {
+       "model": "samplespray",
+       "sn": "",
+       "time": "",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "7'1 × 8'1"
+    },
+    {
+     "id": "2",
+     "x": 0,
+     "y": 134,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-44400",
+       "time": "12 min",
+       "variant": "",
+       "notes": [],
+       "installed": "7/24/19",
+       "mfg": "Aug 07, 2007"
+      }
+     ]
+    },
+    {
+     "id": "3",
+     "x": 0,
+     "y": 198,
+     "w": 92,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-45904",
+       "time": "15 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "8' × 9'"
+    },
+    {
+     "id": "4",
+     "x": 0,
+     "y": 262,
+     "w": 92,
+     "h": 64,
+     "level": "vpro",
+     "equip": [
+      {
+       "model": "samplespray",
+       "sn": "",
+       "time": "",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "9'5 × 8'11"
+    },
+    {
+     "id": "5",
+     "x": 0,
+     "y": 326,
+     "w": 92,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplechair",
+       "sn": "SMP-57109",
+       "time": "15min",
+       "variant": "",
+       "notes": [],
+       "installed": "2/20/19",
+       "mfg": "Jun 17, 2017"
+      }
+     ],
+     "mapLabel": "Massage Chair",
+     "dims": "8'6 × 9'4"
+    },
+    {
+     "id": "6",
+     "x": 172,
+     "y": 70,
+     "w": 88,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "sampleshaper",
+       "sn": "SMP-97188",
+       "time": "30min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Feb 12, 2018"
+      }
+     ],
+     "mapLabel": "Beauty Shaper"
+    },
+    {
+     "id": "7",
+     "x": 172,
+     "y": 134,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-99987",
+       "time": "9 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "standUp": true,
+     "dims": ""
+    },
+    {
+     "id": "8",
+     "x": 172,
+     "y": 198,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-51084",
+       "time": "15min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Mar 25, 2012"
+      }
+     ]
+    },
+    {
+     "id": "9",
+     "x": 172,
+     "y": 262,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-15541",
+       "time": "12 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "10",
+     "x": 172,
+     "y": 326,
+     "w": 88,
+     "h": 64,
+     "level": "empty",
+     "label": "Empty"
+    },
+    {
+     "id": "11",
+     "x": 260,
+     "y": 70,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-23493",
+       "time": "12 min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ]
+    },
+    {
+     "id": "12",
+     "x": 260,
+     "y": 134,
+     "w": 88,
+     "h": 64,
+     "level": "l1",
+     "equip": [
+      {
+       "model": "samplel1",
+       "sn": "SMP-16560",
+       "time": "20 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "13",
+     "x": 260,
+     "y": 198,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-17674",
+       "time": "12 min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "dims": "7'1 × 10'9"
+    },
+    {
+     "id": "14",
+     "x": 260,
+     "y": 262,
+     "w": 88,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-49576",
+       "time": "10min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Mar 27, 2018"
+      }
+     ],
+     "dims": "7' × 11'"
+    },
+    {
+     "id": "15",
+     "x": 260,
+     "y": 326,
+     "w": 88,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-77132",
+       "time": "10min",
+       "variant": "",
+       "notes": [],
+       "installed": "12/4/20"
+      }
+     ],
+     "dims": "9' × 9'"
+    },
+    {
+     "id": "16",
+     "x": 428,
+     "y": 70,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-19559",
+       "time": "12min",
+       "variant": "",
+       "notes": [],
+       "installed": "11/20/22"
+      }
+     ],
+     "dims": "7'6 × 9'5"
+    },
+    {
+     "id": "17",
+     "x": 428,
+     "y": 134,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-44948",
+       "time": "12min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Oct 01, 2014"
+      }
+     ]
+    },
+    {
+     "id": "18",
+     "x": 428,
+     "y": 198,
+     "w": 92,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-57845",
+       "time": "15min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "dims": "7' × 10'"
+    },
+    {
+     "id": "19",
+     "x": 428,
+     "y": 262,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-26870",
+       "time": "10min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "20",
+     "x": 428,
+     "y": 326,
+     "w": 92,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-28156",
+       "time": "15 min",
+       "variant": "Sample-X",
+       "notes": [],
+       "installed": "10/15/21",
+       "mfg": "May 09, 2008"
+      }
+     ]
+    },
+    {
+     "id": null,
+     "x": 0,
+     "y": 0,
+     "w": 130,
+     "h": 70,
+     "level": "util",
+     "label": "Storage",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 130,
+     "y": 0,
+     "w": 110,
+     "h": 70,
+     "level": "util",
+     "label": "Laundry",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 240,
+     "y": 0,
+     "w": 110,
+     "h": 70,
+     "level": "util",
+     "label": "Office",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 350,
+     "y": 0,
+     "w": 85,
+     "h": 70,
+     "level": "util",
+     "label": "BR 1",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 435,
+     "y": 0,
+     "w": 85,
+     "h": 70,
+     "level": "util",
+     "label": "BR 2",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 172,
+     "y": 390,
+     "w": 176,
+     "h": 76,
+     "level": "util",
+     "label": "Front Counter",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 0,
+     "y": 390,
+     "w": 172,
+     "h": 76,
+     "level": "util",
+     "label": "Lobby",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 348,
+     "y": 390,
+     "w": 172,
+     "h": 76,
+     "level": "util",
+     "label": "Retail",
+     "dims": ""
+    }
+   ],
+   "fixtures": [
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 260.0,
+     "y": 456.0,
+     "inside": true
+    },
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 66.0,
+     "y": 8.0,
+     "inside": true
+    },
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 132.0,
+     "y": 382.0,
+     "inside": true
+    },
+    {
+     "key": "E",
+     "what": "Emergency light",
+     "x": 132.0,
+     "y": 120.0,
+     "inside": true
+    },
+    {
+     "key": "E",
+     "what": "Emergency light",
+     "x": 388.0,
+     "y": 160.0,
+     "inside": true
+    },
+    {
+     "key": "F",
+     "what": "Fire extinguisher",
+     "x": 132.0,
+     "y": 360.0,
+     "inside": true
+    },
+    {
+     "key": "F",
+     "what": "Fire extinguisher",
+     "x": 420.0,
+     "y": 90.0,
+     "inside": true
+    },
+    {
+     "key": "T",
+     "what": "Thermostat",
+     "x": 132.0,
+     "y": 220.0,
+     "inside": true
+    },
+    {
+     "key": "T",
+     "what": "Thermostat",
+     "x": 388.0,
+     "y": 260.0,
+     "inside": true
+    },
+    {
+     "key": "TV",
+     "what": "TV",
+     "x": 186.0,
+     "y": 404.0,
+     "inside": true
+    },
+    {
+     "key": "TV",
+     "what": "TV",
+     "x": 14.0,
+     "y": 404.0,
+     "inside": true
+    },
+    {
+     "key": "S",
+     "what": "Security keypad",
+     "x": 330.0,
+     "y": 452.0,
+     "inside": true
+    },
+    {
+     "key": "M",
+     "what": "Modem",
+     "x": 252.0,
+     "y": 56.0,
+     "inside": true
+    },
+    {
+     "key": "R",
+     "what": "Router",
+     "x": 270.0,
+     "y": 56.0,
+     "inside": true
+    }
+   ],
+   "doors": [
+    {
+     "label": "Front Door",
+     "x": 226,
+     "y": 468,
+     "w": 68,
+     "h": 22
+    },
+    {
+     "label": "Back Door",
+     "x": 40,
+     "y": -24,
+     "w": 52,
+     "h": 22
+    }
+   ],
+   "removed": [],
+   "removedNote": "",
+   "hvac": [
+    {
+     "tag": "KS-SCR-1",
+     "pos": "Unit 1",
+     "make": "Sample Air",
+     "model": "RTU-576",
+     "tons": 5.0,
+     "style": "5 Ton",
+     "sn": "HV-34897",
+     "type": "RTU",
+     "duct": "Duct",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Feb 2012",
+     "age": 14,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "KS-SCR-2",
+     "pos": "Unit 2",
+     "make": "Example Comfort",
+     "model": "RTU-663",
+     "tons": 6.0,
+     "style": "6 Ton",
+     "sn": "HV-42104",
+     "type": "RTU",
+     "duct": "",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "May 2021",
+     "age": 5,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "KS-SCR-3",
+     "pos": "Unit 3",
+     "make": "Sample Air",
+     "model": "RTU-641",
+     "tons": 6.0,
+     "style": "6 Ton",
+     "sn": "HV-93782",
+     "type": "RTU",
+     "duct": "",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Mar 2015",
+     "age": 11,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "KS-SCR-4",
+     "pos": "Unit 4",
+     "make": "Example Comfort",
+     "model": "RTU-577",
+     "tons": 5.0,
+     "style": "5 Ton",
+     "sn": "HV-57725",
+     "type": "RTU",
+     "duct": "Duct",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Apr 2014",
+     "age": 12,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "KS-SCR-R",
+     "pos": "Old unit (retired)",
+     "make": "Sample Air",
+     "model": "RTU-500",
+     "tons": 5.0,
+     "style": "5 Ton",
+     "sn": "HV-74789",
+     "type": "RTU",
+     "duct": "Duct",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Jun 1998",
+     "age": 28,
+     "installed": "",
+     "retired": true,
+     "retiredDate": "Mar 2024"
+    }
+   ],
+   "tv": {
+    "counter": "55\"",
+    "lobby": "48\"",
+    "note": ""
+   },
+   "legend": [
+    "X = Exit sign",
+    "E = Emergency lights",
+    "F = Fire Extinguisher",
+    "T = Thermostat",
+    "S = Security Key Pad",
+    "M=Modem  R=Router"
+   ],
+   "fixCounts": {
+    "EX": 3,
+    "E": 2,
+    "F": 2,
+    "T": 2,
+    "TV": 2,
+    "S": 1,
+    "M": 1,
+    "R": 1
+   },
+   "gaps": [
+    "Rm 16 dimensions are not on the sample sheet.",
+    "Sample gap: HVAC service records not on file."
+   ]
+  },
+  "MO-SSQ": {
+   "code": "MO-SSQ",
+   "state": "Missouri",
+   "name": "Sample Square",
+   "brandCode": "SAMPLE:MO: SAMPLE SQUARE",
+   "phone": "555-0112",
+   "address": "120 Sample Street, Sample Square, MO",
+   "asOf": "10/01/2026",
+   "sqft": "2,000",
+   "sheet": "MO - SQU",
+   "rooms": [
+    {
+     "id": "1",
+     "x": 0,
+     "y": 70,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-40521",
+       "time": "9 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "standUp": true,
+     "dims": ""
+    },
+    {
+     "id": "2",
+     "x": 0,
+     "y": 134,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-34257",
+       "time": "10min",
+       "variant": "",
+       "notes": [
+        "Sample note: acrylics replaced last year."
+       ],
+       "mfg": "Jan 25, 2008"
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "3",
+     "x": 0,
+     "y": 198,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-90315",
+       "time": "10min",
+       "variant": "",
+       "notes": []
+      }
+     ]
+    },
+    {
+     "id": "4",
+     "x": 0,
+     "y": 262,
+     "w": 92,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplewellness",
+       "sn": "SMP-89983",
+       "time": "20min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Wellness Room",
+     "dims": "9' × 9'"
+    },
+    {
+     "id": "5",
+     "x": 0,
+     "y": 326,
+     "w": 92,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplehydro",
+       "sn": "SMP-43016",
+       "time": "15min",
+       "variant": "",
+       "notes": [],
+       "installed": "4/13/22",
+       "mfg": "Nov 14, 2016"
+      }
+     ],
+     "mapLabel": "Wellness Room",
+     "dims": "10' × 7'"
+    },
+    {
+     "id": "6",
+     "x": 0,
+     "y": 390,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-81720",
+       "time": "10 min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "7",
+     "x": 172,
+     "y": 70,
+     "w": 88,
+     "h": 64,
+     "level": "l1",
+     "equip": [
+      {
+       "model": "samplel1",
+       "sn": "SMP-67593",
+       "time": "20min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Jul 25, 2010"
+      }
+     ],
+     "dims": "7'10 × 9'3"
+    },
+    {
+     "id": "8",
+     "x": 172,
+     "y": 134,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-84462",
+       "time": "15min",
+       "variant": "",
+       "notes": []
+      }
+     ]
+    },
+    {
+     "id": "9",
+     "x": 172,
+     "y": 198,
+     "w": 88,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplechair",
+       "sn": "SMP-58377",
+       "time": "15min",
+       "variant": "Sample-X",
+       "notes": [],
+       "mfg": "Jul 12, 2012"
+      }
+     ],
+     "mapLabel": "Massage Chair",
+     "dims": "8' × 7'"
+    },
+    {
+     "id": "10",
+     "x": 172,
+     "y": 262,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-93388",
+       "time": "12 min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Oct 15, 2019"
+      }
+     ]
+    },
+    {
+     "id": "11",
+     "x": 172,
+     "y": 326,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-28000",
+       "time": "15min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "12",
+     "x": 172,
+     "y": 390,
+     "w": 88,
+     "h": 64,
+     "level": "empty",
+     "label": "Empty"
+    },
+    {
+     "id": "13",
+     "x": 260,
+     "y": 70,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-41622",
+       "time": "15min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "14",
+     "x": 260,
+     "y": 134,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-81525",
+       "time": "15min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "dims": "7' × 11'"
+    },
+    {
+     "id": "15",
+     "x": 260,
+     "y": 198,
+     "w": 88,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplechair",
+       "sn": "SMP-65041",
+       "time": "15min",
+       "variant": "",
+       "notes": [],
+       "installed": "9/5/24",
+       "mfg": "Apr 08, 2014"
+      }
+     ],
+     "mapLabel": "Massage Chair",
+     "dims": ""
+    },
+    {
+     "id": "16",
+     "x": 260,
+     "y": 262,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-20564",
+       "time": "12min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ]
+    },
+    {
+     "id": "17",
+     "x": 260,
+     "y": 326,
+     "w": 88,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "sampleshaper",
+       "sn": "SMP-63241",
+       "time": "30min",
+       "variant": "",
+       "notes": [
+        "Sample note: acrylics replaced last year."
+       ]
+      }
+     ],
+     "mapLabel": "Beauty Shaper",
+     "dims": "10' × 8'"
+    },
+    {
+     "id": "18",
+     "x": 260,
+     "y": 390,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-88588",
+       "time": "9min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "standUp": true
+    },
+    {
+     "id": "19",
+     "x": 428,
+     "y": 70,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-69787",
+       "time": "10min",
+       "variant": "",
+       "notes": []
+      }
+     ]
+    },
+    {
+     "id": "20",
+     "x": 428,
+     "y": 134,
+     "w": 92,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplehydro",
+       "sn": "SMP-54369",
+       "time": "15 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Wellness Room",
+     "dims": "10' × 8'"
+    },
+    {
+     "id": "21",
+     "x": 428,
+     "y": 198,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-69063",
+       "time": "10min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "9'3 × 10'9"
+    },
+    {
+     "id": "22",
+     "x": 428,
+     "y": 262,
+     "w": 92,
+     "h": 64,
+     "level": "vpro",
+     "equip": [
+      {
+       "model": "samplespray",
+       "sn": "",
+       "time": "",
+       "variant": "Sample-X",
+       "notes": [],
+       "mfg": "May 01, 2012"
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "23",
+     "x": 428,
+     "y": 326,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-29822",
+       "time": "12min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "24",
+     "x": 428,
+     "y": 390,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-39883",
+       "time": "12min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "9'11 × 9'8"
+    },
+    {
+     "id": null,
+     "x": 0,
+     "y": 0,
+     "w": 130,
+     "h": 70,
+     "level": "util",
+     "label": "Storage",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 130,
+     "y": 0,
+     "w": 110,
+     "h": 70,
+     "level": "util",
+     "label": "Laundry",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 240,
+     "y": 0,
+     "w": 110,
+     "h": 70,
+     "level": "util",
+     "label": "Office",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 350,
+     "y": 0,
+     "w": 85,
+     "h": 70,
+     "level": "util",
+     "label": "BR 1",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 435,
+     "y": 0,
+     "w": 85,
+     "h": 70,
+     "level": "util",
+     "label": "BR 2",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 172,
+     "y": 454,
+     "w": 176,
+     "h": 76,
+     "level": "util",
+     "label": "Front Counter",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 0,
+     "y": 454,
+     "w": 172,
+     "h": 76,
+     "level": "util",
+     "label": "Lobby",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 348,
+     "y": 454,
+     "w": 172,
+     "h": 76,
+     "level": "util",
+     "label": "Retail",
+     "dims": ""
+    }
+   ],
+   "fixtures": [
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 260.0,
+     "y": 520.0,
+     "inside": true
+    },
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 66.0,
+     "y": 8.0,
+     "inside": true
+    },
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 132.0,
+     "y": 446.0,
+     "inside": true
+    },
+    {
+     "key": "E",
+     "what": "Emergency light",
+     "x": 132.0,
+     "y": 120.0,
+     "inside": true
+    },
+    {
+     "key": "E",
+     "what": "Emergency light",
+     "x": 388.0,
+     "y": 160.0,
+     "inside": true
+    },
+    {
+     "key": "F",
+     "what": "Fire extinguisher",
+     "x": 132.0,
+     "y": 424.0,
+     "inside": true
+    },
+    {
+     "key": "F",
+     "what": "Fire extinguisher",
+     "x": 420.0,
+     "y": 90.0,
+     "inside": true
+    },
+    {
+     "key": "T",
+     "what": "Thermostat",
+     "x": 132.0,
+     "y": 220.0,
+     "inside": true
+    },
+    {
+     "key": "T",
+     "what": "Thermostat",
+     "x": 388.0,
+     "y": 260.0,
+     "inside": true
+    },
+    {
+     "key": "TV",
+     "what": "TV",
+     "x": 186.0,
+     "y": 468.0,
+     "inside": true
+    },
+    {
+     "key": "TV",
+     "what": "TV",
+     "x": 14.0,
+     "y": 468.0,
+     "inside": true
+    },
+    {
+     "key": "S",
+     "what": "Security keypad",
+     "x": 330.0,
+     "y": 516.0,
+     "inside": true
+    },
+    {
+     "key": "M",
+     "what": "Modem",
+     "x": 252.0,
+     "y": 56.0,
+     "inside": true
+    },
+    {
+     "key": "R",
+     "what": "Router",
+     "x": 270.0,
+     "y": 56.0,
+     "inside": true
+    }
+   ],
+   "doors": [
+    {
+     "label": "Front Door",
+     "x": 226,
+     "y": 532,
+     "w": 68,
+     "h": 22
+    },
+    {
+     "label": "Back Door",
+     "x": 40,
+     "y": -24,
+     "w": 52,
+     "h": 22
+    }
+   ],
+   "removed": [],
+   "removedNote": "",
+   "hvac": [
+    {
+     "tag": "MO-SSQ-1",
+     "pos": "Unit 1",
+     "make": "Example Comfort",
+     "model": "RTU-760",
+     "tons": 7.5,
+     "style": "7.5 Ton",
+     "sn": "HV-99737",
+     "type": "RTU",
+     "duct": "Duct",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "May 2020",
+     "age": 6,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "MO-SSQ-2",
+     "pos": "Unit 2",
+     "make": "Sample Air",
+     "model": "RTU-1059",
+     "tons": 10.0,
+     "style": "10 Ton",
+     "sn": "HV-33894",
+     "type": "RTU",
+     "duct": "Duct",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Jun 2009",
+     "age": 17,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "MO-SSQ-3",
+     "pos": "Unit 3",
+     "make": "Example Comfort",
+     "model": "RTU-597",
+     "tons": 5.0,
+     "style": "5 Ton",
+     "sn": "HV-96050",
+     "type": "RTU",
+     "duct": "",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "May 2003",
+     "age": 23,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "MO-SSQ-4",
+     "pos": "Unit 4",
+     "make": "Sample Air",
+     "model": "RTU-523",
+     "tons": 5.0,
+     "style": "5 Ton",
+     "sn": "HV-99120",
+     "type": "RTU",
+     "duct": "",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "May 2004",
+     "age": 22,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    }
+   ],
+   "tv": {
+    "counter": "55\"",
+    "lobby": "48\"",
+    "note": ""
+   },
+   "legend": [
+    "X = Exit sign",
+    "E = Emergency lights",
+    "F = Fire Extinguisher",
+    "T = Thermostat",
+    "S = Security Key Pad",
+    "M=Modem  R=Router"
+   ],
+   "fixCounts": {
+    "EX": 3,
+    "E": 2,
+    "F": 2,
+    "T": 2,
+    "TV": 2,
+    "S": 1,
+    "M": 1,
+    "R": 1
+   },
+   "gaps": [
+    "Rm 5 dimensions are not on the sample sheet."
+   ]
+  },
+  "MO-SMK": {
+   "code": "MO-SMK",
+   "state": "Missouri",
+   "name": "Sample Market",
+   "brandCode": "SAMPLE:MO: SAMPLE MARKET",
+   "phone": "555-0113",
+   "address": "130 Sample Street, Sample Market, MO",
+   "asOf": "10/01/2026",
+   "sqft": "2,300",
+   "sheet": "MO - MAR",
+   "rooms": [
+    {
+     "id": "1",
+     "x": 0,
+     "y": 70,
+     "w": 92,
+     "h": 64,
+     "level": "l1",
+     "equip": [
+      {
+       "model": "samplel1",
+       "sn": "SMP-75141",
+       "time": "20min",
+       "variant": "",
+       "notes": []
+      }
+     ]
+    },
+    {
+     "id": "2",
+     "x": 0,
+     "y": 134,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-44297",
+       "time": "12 min",
+       "variant": "Sample-X",
+       "notes": [],
+       "installed": "3/22/22"
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "3",
+     "x": 0,
+     "y": 198,
+     "w": 92,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-71229",
+       "time": "15 min",
+       "variant": "",
+       "notes": []
+      }
+     ]
+    },
+    {
+     "id": "4",
+     "x": 0,
+     "y": 262,
+     "w": 92,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplehydro",
+       "sn": "SMP-54159",
+       "time": "15min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Wellness Room",
+     "dims": "9' × 11'"
+    },
+    {
+     "id": "5",
+     "x": 0,
+     "y": 326,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-25675",
+       "time": "9 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "standUp": true,
+     "dims": "7'7 × 10'10"
+    },
+    {
+     "id": "6",
+     "x": 0,
+     "y": 390,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-55842",
+       "time": "12 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "10' × 7'"
+    },
+    {
+     "id": "7",
+     "x": 172,
+     "y": 70,
+     "w": 88,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplehydro",
+       "sn": "SMP-14558",
+       "time": "15 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Wellness Room"
+    },
+    {
+     "id": "8",
+     "x": 172,
+     "y": 134,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-89225",
+       "time": "15min",
+       "variant": "",
+       "notes": []
+      }
+     ]
+    },
+    {
+     "id": "9",
+     "x": 172,
+     "y": 198,
+     "w": 88,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplechair",
+       "sn": "SMP-22358",
+       "time": "15min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Massage Chair",
+     "dims": ""
+    },
+    {
+     "id": "10",
+     "x": 172,
+     "y": 262,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-38203",
+       "time": "15min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "11",
+     "x": 172,
+     "y": 326,
+     "w": 88,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-40801",
+       "time": "10min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Jun 10, 2009"
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "12",
+     "x": 172,
+     "y": 390,
+     "w": 88,
+     "h": 64,
+     "level": "empty",
+     "label": "Empty"
+    },
+    {
+     "id": "13",
+     "x": 260,
+     "y": 70,
+     "w": 88,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-43112",
+       "time": "10min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "8'6 × 9'6"
+    },
+    {
+     "id": "14",
+     "x": 260,
+     "y": 134,
+     "w": 88,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "sampleshaper",
+       "sn": "SMP-85709",
+       "time": "30min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Beauty Shaper"
+    },
+    {
+     "id": "15",
+     "x": 260,
+     "y": 198,
+     "w": 88,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplechair",
+       "sn": "SMP-36768",
+       "time": "15min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Massage Chair",
+     "dims": "9' × 10'"
+    },
+    {
+     "id": "16",
+     "x": 260,
+     "y": 262,
+     "w": 88,
+     "h": 64,
+     "level": "l1",
+     "equip": [
+      {
+       "model": "samplel1",
+       "sn": "SMP-57934",
+       "time": "20min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "7'1 × 8'5"
+    },
+    {
+     "id": "17",
+     "x": 260,
+     "y": 326,
+     "w": 88,
+     "h": 64,
+     "level": "l1",
+     "equip": [
+      {
+       "model": "samplel1",
+       "sn": "SMP-76423",
+       "time": "20min",
+       "variant": "",
+       "notes": [],
+       "installed": "4/27/19"
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "18",
+     "x": 260,
+     "y": 390,
+     "w": 88,
+     "h": 64,
+     "level": "empty",
+     "label": "Empty",
+     "dims": ""
+    },
+    {
+     "id": "19",
+     "x": 428,
+     "y": 70,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-61502",
+       "time": "10min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "8' × 10'"
+    },
+    {
+     "id": "20",
+     "x": 428,
+     "y": 134,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-23514",
+       "time": "10min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "dims": "7' × 10'"
+    },
+    {
+     "id": "21",
+     "x": 428,
+     "y": 198,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-59418",
+       "time": "9min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "standUp": true
+    },
+    {
+     "id": "22",
+     "x": 428,
+     "y": 262,
+     "w": 92,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "sampleshaper",
+       "sn": "SMP-39419",
+       "time": "30min",
+       "variant": "",
+       "notes": [
+        "Sample note: acrylics replaced last year."
+       ],
+       "mfg": "Jul 20, 2019"
+      }
+     ],
+     "mapLabel": "Beauty Shaper",
+     "dims": "7'11 × 8'4"
+    },
+    {
+     "id": "23",
+     "x": 428,
+     "y": 326,
+     "w": 92,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-95449",
+       "time": "15 min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "dims": "7'6 × 10'3"
+    },
+    {
+     "id": "24",
+     "x": 428,
+     "y": 390,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-82881",
+       "time": "9 min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "standUp": true,
+     "dims": "9'6 × 9'1"
+    },
+    {
+     "id": null,
+     "x": 0,
+     "y": 0,
+     "w": 130,
+     "h": 70,
+     "level": "util",
+     "label": "Storage",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 130,
+     "y": 0,
+     "w": 110,
+     "h": 70,
+     "level": "util",
+     "label": "Laundry",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 240,
+     "y": 0,
+     "w": 110,
+     "h": 70,
+     "level": "util",
+     "label": "Office",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 350,
+     "y": 0,
+     "w": 85,
+     "h": 70,
+     "level": "util",
+     "label": "BR 1",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 435,
+     "y": 0,
+     "w": 85,
+     "h": 70,
+     "level": "util",
+     "label": "BR 2",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 172,
+     "y": 454,
+     "w": 176,
+     "h": 76,
+     "level": "util",
+     "label": "Front Counter",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 0,
+     "y": 454,
+     "w": 172,
+     "h": 76,
+     "level": "util",
+     "label": "Lobby",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 348,
+     "y": 454,
+     "w": 172,
+     "h": 76,
+     "level": "util",
+     "label": "Retail",
+     "dims": ""
+    }
+   ],
+   "fixtures": [
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 260.0,
+     "y": 520.0,
+     "inside": true
+    },
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 66.0,
+     "y": 8.0,
+     "inside": true
+    },
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 132.0,
+     "y": 446.0,
+     "inside": true
+    },
+    {
+     "key": "E",
+     "what": "Emergency light",
+     "x": 132.0,
+     "y": 120.0,
+     "inside": true
+    },
+    {
+     "key": "E",
+     "what": "Emergency light",
+     "x": 388.0,
+     "y": 160.0,
+     "inside": true
+    },
+    {
+     "key": "F",
+     "what": "Fire extinguisher",
+     "x": 132.0,
+     "y": 424.0,
+     "inside": true
+    },
+    {
+     "key": "F",
+     "what": "Fire extinguisher",
+     "x": 420.0,
+     "y": 90.0,
+     "inside": true
+    },
+    {
+     "key": "T",
+     "what": "Thermostat",
+     "x": 132.0,
+     "y": 220.0,
+     "inside": true
+    },
+    {
+     "key": "T",
+     "what": "Thermostat",
+     "x": 388.0,
+     "y": 260.0,
+     "inside": true
+    },
+    {
+     "key": "TV",
+     "what": "TV",
+     "x": 186.0,
+     "y": 468.0,
+     "inside": true
+    },
+    {
+     "key": "TV",
+     "what": "TV",
+     "x": 14.0,
+     "y": 468.0,
+     "inside": true
+    },
+    {
+     "key": "S",
+     "what": "Security keypad",
+     "x": 330.0,
+     "y": 516.0,
+     "inside": true
+    },
+    {
+     "key": "M",
+     "what": "Modem",
+     "x": 252.0,
+     "y": 56.0,
+     "inside": true
+    },
+    {
+     "key": "R",
+     "what": "Router",
+     "x": 270.0,
+     "y": 56.0,
+     "inside": true
+    }
+   ],
+   "doors": [
+    {
+     "label": "Front Door",
+     "x": 226,
+     "y": 532,
+     "w": 68,
+     "h": 22
+    },
+    {
+     "label": "Back Door",
+     "x": 40,
+     "y": -24,
+     "w": 52,
+     "h": 22
+    }
+   ],
+   "removed": [
+    {
+     "rm": "1",
+     "sn": "SMP-36636",
+     "note": "Sample: removed and sent to the warehouse",
+     "level": "l2"
+    }
+   ],
+   "removedNote": "",
+   "hvac": [
+    {
+     "tag": "MO-SMK-1",
+     "pos": "Unit 1",
+     "make": "Example Comfort",
+     "model": "RTU-1032",
+     "tons": 10.0,
+     "style": "10 Ton",
+     "sn": "HV-90517",
+     "type": "RTU",
+     "duct": "",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Feb 2021",
+     "age": 5,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "MO-SMK-2",
+     "pos": "Unit 2",
+     "make": "Sample Air",
+     "model": "RTU-535",
+     "tons": 5.0,
+     "style": "5 Ton",
+     "sn": "HV-89724",
+     "type": "RTU",
+     "duct": "Duct",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Dec 2005",
+     "age": 21,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "MO-SMK-3",
+     "pos": "Unit 3",
+     "make": "Example Comfort",
+     "model": "RTU-757",
+     "tons": 7.5,
+     "style": "7.5 Ton",
+     "sn": "HV-54935",
+     "type": "RTU",
+     "duct": "",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Jul 2010",
+     "age": 16,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "MO-SMK-4",
+     "pos": "Unit 4",
+     "make": "Sample Air",
+     "model": "RTU-684",
+     "tons": 6.0,
+     "style": "6 Ton",
+     "sn": "HV-64432",
+     "type": "RTU",
+     "duct": "",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Nov 2019",
+     "age": 7,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    }
+   ],
+   "tv": {
+    "counter": "55\"",
+    "lobby": "48\"",
+    "note": ""
+   },
+   "legend": [
+    "X = Exit sign",
+    "E = Emergency lights",
+    "F = Fire Extinguisher",
+    "T = Thermostat",
+    "S = Security Key Pad",
+    "M=Modem  R=Router"
+   ],
+   "fixCounts": {
+    "EX": 3,
+    "E": 2,
+    "F": 2,
+    "T": 2,
+    "TV": 2,
+    "S": 1,
+    "M": 1,
+    "R": 1
+   },
+   "gaps": [
+    "Rm 3 dimensions are not on the sample sheet.",
+    "Sample gap: HVAC service records not on file."
+   ]
+  },
+  "NE-SCM": {
+   "code": "NE-SCM",
+   "state": "Nebraska",
+   "name": "Sample Commons",
+   "brandCode": "SAMPLE:NE: SAMPLE COMMONS",
+   "phone": "555-0114",
+   "address": "140 Sample Street, Sample Commons, NE",
+   "asOf": "10/01/2026",
+   "sqft": "3,100",
+   "sheet": "NE - COM",
+   "rooms": [
+    {
+     "id": "1",
+     "x": 0,
+     "y": 70,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-83093",
+       "time": "10min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "dims": "8'9 × 8'9"
+    },
+    {
+     "id": "2",
+     "x": 0,
+     "y": 134,
+     "w": 92,
+     "h": 64,
+     "level": "l1",
+     "equip": [
+      {
+       "model": "samplel1",
+       "sn": "SMP-80771",
+       "time": "20 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "8'10 × 10'3"
+    },
+    {
+     "id": "3",
+     "x": 0,
+     "y": 198,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-15831",
+       "time": "10 min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Dec 25, 2006"
+      }
+     ],
+     "dims": "9' × 7'"
+    },
+    {
+     "id": "4",
+     "x": 0,
+     "y": 262,
+     "w": 92,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-59161",
+       "time": "15 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "5",
+     "x": 0,
+     "y": 326,
+     "w": 92,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-59557",
+       "time": "15min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ]
+    },
+    {
+     "id": "6",
+     "x": 0,
+     "y": 390,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-86317",
+       "time": "9min",
+       "variant": "Sample-X",
+       "notes": [],
+       "mfg": "Mar 22, 2017"
+      }
+     ],
+     "standUp": true,
+     "dims": ""
+    },
+    {
+     "id": "7",
+     "x": 172,
+     "y": 70,
+     "w": 88,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplewellness",
+       "sn": "SMP-24309",
+       "time": "20min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Wellness Room",
+     "dims": "8'6 × 9'3"
+    },
+    {
+     "id": "8",
+     "x": 172,
+     "y": 134,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-48663",
+       "time": "12 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "7'4 × 8'5"
+    },
+    {
+     "id": "9",
+     "x": 172,
+     "y": 198,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-63100",
+       "time": "9min",
+       "variant": "",
+       "notes": [
+        "Sample note: acrylics replaced last year."
+       ]
+      }
+     ],
+     "standUp": true,
+     "dims": "8'3 × 9'2"
+    },
+    {
+     "id": "10",
+     "x": 172,
+     "y": 262,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-56829",
+       "time": "9 min",
+       "variant": "Sample-X",
+       "notes": [],
+       "installed": "2/11/23",
+       "mfg": "Oct 20, 2010"
+      }
+     ],
+     "standUp": true,
+     "dims": "8'11 × 10'3"
+    },
+    {
+     "id": "11",
+     "x": 172,
+     "y": 326,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-28370",
+       "time": "15min",
+       "variant": "",
+       "notes": [],
+       "installed": "4/14/20",
+       "mfg": "Oct 25, 2021"
+      }
+     ],
+     "dims": "10' × 10'"
+    },
+    {
+     "id": "12",
+     "x": 172,
+     "y": 390,
+     "w": 88,
+     "h": 64,
+     "level": "vpro",
+     "equip": [
+      {
+       "model": "samplespray",
+       "sn": "",
+       "time": "",
+       "variant": "",
+       "notes": [],
+       "installed": "9/9/19"
+      }
+     ]
+    },
+    {
+     "id": "13",
+     "x": 260,
+     "y": 70,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-90980",
+       "time": "9 min",
+       "variant": "",
+       "notes": [],
+       "installed": "12/10/20"
+      }
+     ],
+     "standUp": true,
+     "dims": "7'6 × 10'9"
+    },
+    {
+     "id": "14",
+     "x": 260,
+     "y": 134,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-46744",
+       "time": "15min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Apr 19, 2011"
+      }
+     ],
+     "dims": "9' × 11'"
+    },
+    {
+     "id": "15",
+     "x": 260,
+     "y": 198,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-76005",
+       "time": "9min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ],
+     "standUp": true,
+     "dims": "9'7 × 10'8"
+    },
+    {
+     "id": "16",
+     "x": 260,
+     "y": 262,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-88739",
+       "time": "15 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "9' × 9'"
+    },
+    {
+     "id": "17",
+     "x": 260,
+     "y": 326,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-48460",
+       "time": "15min",
+       "variant": "",
+       "notes": [],
+       "installed": "10/4/25"
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "18",
+     "x": 260,
+     "y": 390,
+     "w": 88,
+     "h": 64,
+     "level": "empty",
+     "label": "Empty",
+     "dims": "8'10 × 9'8"
+    },
+    {
+     "id": "19",
+     "x": 428,
+     "y": 70,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-98033",
+       "time": "12 min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Aug 08, 2012"
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "20",
+     "x": 428,
+     "y": 134,
+     "w": 92,
+     "h": 64,
+     "level": "l1",
+     "equip": [
+      {
+       "model": "samplel1",
+       "sn": "SMP-65358",
+       "time": "20 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "9' × 9'"
+    },
+    {
+     "id": "21",
+     "x": 428,
+     "y": 198,
+     "w": 92,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplechair",
+       "sn": "SMP-94638",
+       "time": "15 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Massage Chair"
+    },
+    {
+     "id": "22",
+     "x": 428,
+     "y": 262,
+     "w": 92,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "sampleshaper",
+       "sn": "SMP-45851",
+       "time": "30 min",
+       "variant": "Sample-X",
+       "notes": [],
+       "installed": "1/25/23",
+       "mfg": "May 20, 2016"
+      }
+     ],
+     "mapLabel": "Beauty Shaper",
+     "dims": "9'6 × 8'6"
+    },
+    {
+     "id": "23",
+     "x": 428,
+     "y": 326,
+     "w": 92,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-61461",
+       "time": "15min",
+       "variant": "",
+       "notes": [],
+       "installed": "5/20/20",
+       "mfg": "Nov 20, 2013"
+      }
+     ]
+    },
+    {
+     "id": "24",
+     "x": 428,
+     "y": 390,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-14112",
+       "time": "9min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "standUp": true,
+     "dims": "9'6 × 10'1"
+    },
+    {
+     "id": null,
+     "x": 0,
+     "y": 0,
+     "w": 130,
+     "h": 70,
+     "level": "util",
+     "label": "Storage",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 130,
+     "y": 0,
+     "w": 110,
+     "h": 70,
+     "level": "util",
+     "label": "Laundry",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 240,
+     "y": 0,
+     "w": 110,
+     "h": 70,
+     "level": "util",
+     "label": "Office",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 350,
+     "y": 0,
+     "w": 85,
+     "h": 70,
+     "level": "util",
+     "label": "BR 1",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 435,
+     "y": 0,
+     "w": 85,
+     "h": 70,
+     "level": "util",
+     "label": "BR 2",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 172,
+     "y": 454,
+     "w": 176,
+     "h": 76,
+     "level": "util",
+     "label": "Front Counter",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 0,
+     "y": 454,
+     "w": 172,
+     "h": 76,
+     "level": "util",
+     "label": "Lobby",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 348,
+     "y": 454,
+     "w": 172,
+     "h": 76,
+     "level": "util",
+     "label": "Retail",
+     "dims": ""
+    }
+   ],
+   "fixtures": [
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 260.0,
+     "y": 520.0,
+     "inside": true
+    },
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 66.0,
+     "y": 8.0,
+     "inside": true
+    },
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 132.0,
+     "y": 446.0,
+     "inside": true
+    },
+    {
+     "key": "E",
+     "what": "Emergency light",
+     "x": 132.0,
+     "y": 120.0,
+     "inside": true
+    },
+    {
+     "key": "E",
+     "what": "Emergency light",
+     "x": 388.0,
+     "y": 160.0,
+     "inside": true
+    },
+    {
+     "key": "F",
+     "what": "Fire extinguisher",
+     "x": 132.0,
+     "y": 424.0,
+     "inside": true
+    },
+    {
+     "key": "F",
+     "what": "Fire extinguisher",
+     "x": 420.0,
+     "y": 90.0,
+     "inside": true
+    },
+    {
+     "key": "T",
+     "what": "Thermostat",
+     "x": 132.0,
+     "y": 220.0,
+     "inside": true
+    },
+    {
+     "key": "T",
+     "what": "Thermostat",
+     "x": 388.0,
+     "y": 260.0,
+     "inside": true
+    },
+    {
+     "key": "TV",
+     "what": "TV",
+     "x": 186.0,
+     "y": 468.0,
+     "inside": true
+    },
+    {
+     "key": "TV",
+     "what": "TV",
+     "x": 14.0,
+     "y": 468.0,
+     "inside": true
+    },
+    {
+     "key": "S",
+     "what": "Security keypad",
+     "x": 330.0,
+     "y": 516.0,
+     "inside": true
+    },
+    {
+     "key": "M",
+     "what": "Modem",
+     "x": 252.0,
+     "y": 56.0,
+     "inside": true
+    },
+    {
+     "key": "R",
+     "what": "Router",
+     "x": 270.0,
+     "y": 56.0,
+     "inside": true
+    }
+   ],
+   "doors": [
+    {
+     "label": "Front Door",
+     "x": 226,
+     "y": 532,
+     "w": 68,
+     "h": 22
+    },
+    {
+     "label": "Back Door",
+     "x": 40,
+     "y": -24,
+     "w": 52,
+     "h": 22
+    }
+   ],
+   "removed": [],
+   "removedNote": "",
+   "hvac": [
+    {
+     "tag": "NE-SCM-1",
+     "pos": "Unit 1",
+     "make": "Sample Air",
+     "model": "RTU-786",
+     "tons": 7.5,
+     "style": "7.5 Ton",
+     "sn": "HV-70618",
+     "type": "RTU",
+     "duct": "Duct",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Apr 2013",
+     "age": 13,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "NE-SCM-2",
+     "pos": "Unit 2",
+     "make": "Sample Air",
+     "model": "RTU-557",
+     "tons": 5.0,
+     "style": "5 Ton",
+     "sn": "HV-72921",
+     "type": "RTU",
+     "duct": "",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Jun 2006",
+     "age": 20,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "NE-SCM-3",
+     "pos": "Unit 3",
+     "make": "Sample Air",
+     "model": "RTU-672",
+     "tons": 6.0,
+     "style": "6 Ton",
+     "sn": "HV-92985",
+     "type": "RTU",
+     "duct": "",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Dec 2011",
+     "age": 15,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "NE-SCM-4",
+     "pos": "Unit 4",
+     "make": "",
+     "model": "",
+     "tons": "",
+     "style": "",
+     "sn": "",
+     "type": "RTU",
+     "duct": "Duct",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "",
+     "age": null,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    }
+   ],
+   "tv": {
+    "counter": "55\"",
+    "lobby": "",
+    "note": ""
+   },
+   "legend": [
+    "X = Exit sign",
+    "E = Emergency lights",
+    "F = Fire Extinguisher",
+    "T = Thermostat",
+    "S = Security Key Pad",
+    "M=Modem  R=Router"
+   ],
+   "fixCounts": {
+    "EX": 3,
+    "E": 2,
+    "F": 2,
+    "T": 2,
+    "TV": 2,
+    "S": 1,
+    "M": 1,
+    "R": 1
+   },
+   "gaps": [
+    "Rm 3 dimensions are not on the sample sheet."
+   ],
+   "leaseMinTons": {
+    "tons": 20,
+    "note": "a sample lease minimum of 20 tons"
+   }
+  },
+  "NE-SST": {
+   "code": "NE-SST",
+   "state": "Nebraska",
+   "name": "Sample Station",
+   "brandCode": "SAMPLE:NE: SAMPLE STATION",
+   "phone": "555-0115",
+   "address": "150 Sample Street, Sample Station, NE",
+   "asOf": "10/01/2026",
+   "sqft": null,
+   "sheet": "NE - STA",
+   "rooms": [
+    {
+     "id": "1",
+     "x": 0,
+     "y": 70,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-29610",
+       "time": "10 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "7' × 10'"
+    },
+    {
+     "id": "2",
+     "x": 0,
+     "y": 134,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-93707",
+       "time": "10 min",
+       "variant": "Sample-X",
+       "notes": [],
+       "mfg": "Feb 25, 2008"
+      }
+     ],
+     "dims": "8' × 7'"
+    },
+    {
+     "id": "3",
+     "x": 0,
+     "y": 198,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-12130",
+       "time": "12 min",
+       "variant": "Sample-X",
+       "notes": [],
+       "mfg": "May 15, 2020"
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "4",
+     "x": 0,
+     "y": 262,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-85636",
+       "time": "12min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Jun 15, 2022"
+      }
+     ],
+     "dims": "9'11 × 8'8"
+    },
+    {
+     "id": "5",
+     "x": 0,
+     "y": 326,
+     "w": 92,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplechair",
+       "sn": "SMP-12539",
+       "time": "15min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Massage Chair"
+    },
+    {
+     "id": "6",
+     "x": 172,
+     "y": 70,
+     "w": 88,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-49828",
+       "time": "10min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "7' × 10'"
+    },
+    {
+     "id": "7",
+     "x": 172,
+     "y": 134,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-72136",
+       "time": "12min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Dec 23, 2011"
+      }
+     ]
+    },
+    {
+     "id": "8",
+     "x": 172,
+     "y": 198,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-84903",
+       "time": "9 min",
+       "variant": "",
+       "notes": [
+        "Sample note: acrylics replaced last year."
+       ],
+       "installed": "3/14/24"
+      }
+     ],
+     "standUp": true,
+     "dims": ""
+    },
+    {
+     "id": "9",
+     "x": 172,
+     "y": 262,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-54490",
+       "time": "12min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": "8' × 11'"
+    },
+    {
+     "id": "10",
+     "x": 172,
+     "y": 326,
+     "w": 88,
+     "h": 64,
+     "level": "l1",
+     "equip": [
+      {
+       "model": "samplel1",
+       "sn": "SMP-59668",
+       "time": "20 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "11",
+     "x": 260,
+     "y": 70,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-14997",
+       "time": "15 min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Jun 04, 2013"
+      }
+     ],
+     "dims": "9'4 × 10'8"
+    },
+    {
+     "id": "12",
+     "x": 260,
+     "y": 134,
+     "w": 88,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-98015",
+       "time": "15 min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Feb 20, 2013"
+      }
+     ]
+    },
+    {
+     "id": "13",
+     "x": 260,
+     "y": 198,
+     "w": 88,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3b",
+       "sn": "SMP-22378",
+       "time": "9 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "standUp": true,
+     "dims": "9'3 × 10'8"
+    },
+    {
+     "id": "14",
+     "x": 260,
+     "y": 262,
+     "w": 88,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplehydro",
+       "sn": "SMP-49430",
+       "time": "15min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Jul 12, 2010"
+      }
+     ],
+     "mapLabel": "Wellness Room",
+     "dims": ""
+    },
+    {
+     "id": "15",
+     "x": 260,
+     "y": 326,
+     "w": 88,
+     "h": 64,
+     "level": "empty",
+     "label": "Empty",
+     "dims": "9' × 8'"
+    },
+    {
+     "id": "16",
+     "x": 428,
+     "y": 70,
+     "w": 92,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-68347",
+       "time": "15 min",
+       "variant": "",
+       "notes": [],
+       "mfg": "Sep 09, 2015"
+      }
+     ],
+     "dims": "10' × 9'"
+    },
+    {
+     "id": "17",
+     "x": 428,
+     "y": 134,
+     "w": 92,
+     "h": 64,
+     "level": "l4",
+     "equip": [
+      {
+       "model": "samplel4",
+       "sn": "SMP-74351",
+       "time": "10min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "18",
+     "x": 428,
+     "y": 198,
+     "w": 92,
+     "h": 64,
+     "level": "l3",
+     "equip": [
+      {
+       "model": "samplel3",
+       "sn": "SMP-18208",
+       "time": "12 min",
+       "variant": "",
+       "notes": [],
+       "installed": "4/20/24"
+      }
+     ],
+     "dims": ""
+    },
+    {
+     "id": "19",
+     "x": 428,
+     "y": 262,
+     "w": 92,
+     "h": 64,
+     "level": "l2",
+     "equip": [
+      {
+       "model": "samplel2",
+       "sn": "SMP-99309",
+       "time": "15min",
+       "variant": "Sample-X",
+       "notes": []
+      }
+     ]
+    },
+    {
+     "id": "20",
+     "x": 428,
+     "y": 326,
+     "w": 92,
+     "h": 64,
+     "level": "spa",
+     "equip": [
+      {
+       "model": "samplehydro",
+       "sn": "SMP-75720",
+       "time": "15 min",
+       "variant": "",
+       "notes": []
+      }
+     ],
+     "mapLabel": "Wellness Room",
+     "dims": "8'1 × 10'9"
+    },
+    {
+     "id": null,
+     "x": 0,
+     "y": 0,
+     "w": 130,
+     "h": 70,
+     "level": "util",
+     "label": "Storage",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 130,
+     "y": 0,
+     "w": 110,
+     "h": 70,
+     "level": "util",
+     "label": "Laundry",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 240,
+     "y": 0,
+     "w": 110,
+     "h": 70,
+     "level": "util",
+     "label": "Office",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 350,
+     "y": 0,
+     "w": 85,
+     "h": 70,
+     "level": "util",
+     "label": "BR 1",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 435,
+     "y": 0,
+     "w": 85,
+     "h": 70,
+     "level": "util",
+     "label": "BR 2",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 172,
+     "y": 390,
+     "w": 176,
+     "h": 76,
+     "level": "util",
+     "label": "Front Counter",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 0,
+     "y": 390,
+     "w": 172,
+     "h": 76,
+     "level": "util",
+     "label": "Lobby",
+     "dims": ""
+    },
+    {
+     "id": null,
+     "x": 348,
+     "y": 390,
+     "w": 172,
+     "h": 76,
+     "level": "util",
+     "label": "Retail",
+     "dims": ""
+    }
+   ],
+   "fixtures": [
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 260.0,
+     "y": 456.0,
+     "inside": true
+    },
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 66.0,
+     "y": 8.0,
+     "inside": true
+    },
+    {
+     "key": "EX",
+     "what": "Exit sign",
+     "x": 132.0,
+     "y": 382.0,
+     "inside": true
+    },
+    {
+     "key": "E",
+     "what": "Emergency light",
+     "x": 132.0,
+     "y": 120.0,
+     "inside": true
+    },
+    {
+     "key": "E",
+     "what": "Emergency light",
+     "x": 388.0,
+     "y": 160.0,
+     "inside": true
+    },
+    {
+     "key": "F",
+     "what": "Fire extinguisher",
+     "x": 132.0,
+     "y": 360.0,
+     "inside": true
+    },
+    {
+     "key": "F",
+     "what": "Fire extinguisher",
+     "x": 420.0,
+     "y": 90.0,
+     "inside": true
+    },
+    {
+     "key": "T",
+     "what": "Thermostat",
+     "x": 132.0,
+     "y": 220.0,
+     "inside": true
+    },
+    {
+     "key": "T",
+     "what": "Thermostat",
+     "x": 388.0,
+     "y": 260.0,
+     "inside": true
+    },
+    {
+     "key": "TV",
+     "what": "TV",
+     "x": 186.0,
+     "y": 404.0,
+     "inside": true
+    },
+    {
+     "key": "TV",
+     "what": "TV",
+     "x": 14.0,
+     "y": 404.0,
+     "inside": true
+    },
+    {
+     "key": "S",
+     "what": "Security keypad",
+     "x": 330.0,
+     "y": 452.0,
+     "inside": true
+    },
+    {
+     "key": "M",
+     "what": "Modem",
+     "x": 252.0,
+     "y": 56.0,
+     "inside": true
+    },
+    {
+     "key": "R",
+     "what": "Router",
+     "x": 270.0,
+     "y": 56.0,
+     "inside": true
+    }
+   ],
+   "doors": [
+    {
+     "label": "Front Door",
+     "x": 226,
+     "y": 468,
+     "w": 68,
+     "h": 22
+    },
+    {
+     "label": "Back Door",
+     "x": 40,
+     "y": -24,
+     "w": 52,
+     "h": 22
+    }
+   ],
+   "removed": [],
+   "removedNote": "",
+   "hvac": [
+    {
+     "tag": "NE-SST-1",
+     "pos": "Unit 1",
+     "make": "Sample Air",
+     "model": "RTU-570",
+     "tons": 5.0,
+     "style": "5 Ton",
+     "sn": "HV-52037",
+     "type": "RTU",
+     "duct": "Duct",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Jul 2014",
+     "age": 12,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "NE-SST-2",
+     "pos": "Unit 2",
+     "make": "Sample Air",
+     "model": "RTU-525",
+     "tons": 5.0,
+     "style": "5 Ton",
+     "sn": "HV-76751",
+     "type": "RTU",
+     "duct": "Duct",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Jul 2010",
+     "age": 16,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    },
+    {
+     "tag": "NE-SST-3",
+     "pos": "Unit 3",
+     "make": "Sample Air",
+     "model": "RTU-1048",
+     "tons": 10.0,
+     "style": "10 Ton",
+     "sn": "HV-85752",
+     "type": "RTU",
+     "duct": "Duct",
+     "fuel": "Gas",
+     "where": "Outside - Roof",
+     "mfg": "Feb 2015",
+     "age": 11,
+     "installed": "",
+     "retired": false,
+     "retiredDate": ""
+    }
+   ],
+   "tv": {
+    "counter": "55\"",
+    "lobby": "",
+    "note": ""
+   },
+   "legend": [
+    "X = Exit sign",
+    "E = Emergency lights",
+    "F = Fire Extinguisher",
+    "T = Thermostat",
+    "S = Security Key Pad",
+    "M=Modem  R=Router"
+   ],
+   "fixCounts": {
+    "EX": 3,
+    "E": 2,
+    "F": 2,
+    "T": 2,
+    "TV": 2,
+    "S": 1,
+    "M": 1,
+    "R": 1
+   },
+   "gaps": [
+    "Rm 8 dimensions are not on the sample sheet.",
+    "Sample gap: HVAC service records not on file."
+   ]
+  }
+ },
+ "LEASES": {
+  "KS-SRG": {
+   "location": "Sample Ridge, KS",
+   "landlord": "Sample Ridge Properties LLC",
+   "expires": "2027-08-31",
+   "options": "One 5-year option remaining",
+   "noticeDeadline": "2027-02-28",
+   "status": "WATCH",
+   "requiredAction": "Sample: decide on the renewal option before the notice date.",
+   "owner": "Sample lease admin",
+   "center": "Sample Ridge Center",
+   "landlordFull": "Sample Ridge Properties LLC (fictional)",
+   "hvacLease": {
+    "maintains": "Tenant (us)",
+    "repairs": "Tenant (us), up to the limit",
+    "replaces": "Landlord",
+    "costPaidBy": "Tenant (us)",
+    "cap": "$1,000 per year",
+    "frequency": "Quarterly",
+    "governing": "Sample lease Sec. 7.3",
+    "gaps": []
+   },
+   "share": "2,500 sf / 8.8%",
+   "termNote": "",
+   "optionsNote": "",
+   "cam": {
+    "structure": "Pro-rata share (sample)",
+    "share": "4.7%",
+    "cap": "None",
+    "adminFee": "10%",
+    "roofInCam": "Yes",
+    "exclusions": "Sample exclusions list",
+    "audit": "None",
+    "objection": "60 days",
+    "risk": ""
+   },
+   "directory": {
+    "landlordOfRecord": "Sample Ridge Properties LLC",
+    "chain": "Sample management chain",
+    "manager": "Sample Property Manager",
+    "issues": "",
+    "priority": ""
+   },
+   "service": {
+    "contract": "Sample HVAC service contract",
+    "cadence": "Quarterly",
+    "reporting": "Sample service reports",
+    "risk": ""
+   },
+   "quick": {
+    "service": "Us, up to the limit",
+    "replacement": "Landlord",
+    "limit": "$1,000 per year",
+    "required": "Sample: use a licensed contractor and keep records.",
+    "callFirst": "Sample: call the property manager first.",
+    "ends": "8/31/2027"
+   },
+   "documents": [
+    "Sample Ridge 1.1 Lease.pdf",
+    "Sample Ridge 1.2 First Amendment.pdf",
+    "Sample Ridge 2 Notice of Exercising Option to Renew.pdf",
+    "Sample Ridge 3 Consent to Assignment.pdf",
+    "Updates/Sample Ridge Landlord Letter.pdf"
+   ]
+  },
+  "KS-SCR": {
+   "location": "Sample Crossing, KS",
+   "landlord": "Sample Crossing Properties LLC",
+   "expires": "2031-03-31",
+   "options": "Two 5-year options remaining",
+   "noticeDeadline": "",
+   "status": "OK",
+   "requiredAction": "Sample: no action needed this year.",
+   "owner": "Sample lease admin",
+   "center": "Sample Crossing Center",
+   "landlordFull": "Sample Crossing Properties LLC (fictional)",
+   "hvacLease": {
+    "maintains": "Tenant (us)",
+    "repairs": "Tenant (us)",
+    "replaces": "Tenant (us)",
+    "costPaidBy": "Tenant (us)",
+    "cap": "None",
+    "frequency": "Quarterly",
+    "governing": "Sample lease Sec. 6.1",
+    "gaps": []
+   },
+   "share": "1,900 sf / 6.4%",
+   "termNote": "",
+   "optionsNote": "",
+   "cam": {
+    "structure": "Pro-rata share (sample)",
+    "share": "8.5%",
+    "cap": "None",
+    "adminFee": "10%",
+    "roofInCam": "Yes",
+    "exclusions": "Sample exclusions list",
+    "audit": "90 days after statement",
+    "objection": "60 days",
+    "risk": ""
+   },
+   "directory": {
+    "landlordOfRecord": "Sample Crossing Properties LLC",
+    "chain": "Sample management chain",
+    "manager": "Sample Property Manager",
+    "issues": "",
+    "priority": ""
+   },
+   "service": {
+    "contract": "Sample HVAC service contract",
+    "cadence": "Quarterly",
+    "reporting": "Sample service reports",
+    "risk": ""
+   },
+   "quick": {
+    "service": "Us",
+    "replacement": "Tenant (us)",
+    "limit": "None",
+    "required": "Sample: use a licensed contractor and keep records.",
+    "callFirst": "Sample: call the property manager first.",
+    "ends": "3/31/2031"
+   },
+   "documents": [
+    "Sample Crossing 1.1 Lease.pdf",
+    "Sample Crossing 1.2 First Amendment.pdf",
+    "Sample Crossing 2 Notice of Exercising Option to Renew.pdf",
+    "Sample Crossing 4 CAM Reconciliation 2025.pdf",
+    "Updates/Sample Crossing Landlord Letter.pdf"
+   ]
+  },
+  "MO-SSQ": {
+   "location": "Sample Square, MO",
+   "landlord": "Sample Square Properties LLC",
+   "expires": "2026-09-30",
+   "options": "None. All options used.",
+   "noticeDeadline": "",
+   "status": "ACTION NOW",
+   "requiredAction": "Sample: lease has ended; agree a new term or plan an exit.",
+   "owner": "Sample lease admin",
+   "center": "Sample Square Center",
+   "landlordFull": "Sample Square Properties LLC (fictional)",
+   "hvacLease": {
+    "maintains": "Tenant (us)",
+    "repairs": "Not addressed in the sample lease",
+    "replaces": "Unsettled — ask before assuming",
+    "costPaidBy": "Tenant (us)",
+    "cap": "None",
+    "frequency": "Quarterly",
+    "governing": "Sample lease Sec. 7.7",
+    "gaps": [
+     "Sample gap: replacement responsibility after the cap is not stated."
+    ]
+   },
+   "share": "2,700 sf / 7.1%",
+   "termNote": "Sample term note.",
+   "optionsNote": "",
+   "cam": {
+    "structure": "Pro-rata share (sample)",
+    "share": "11.5%",
+    "cap": "None",
+    "adminFee": "10%",
+    "roofInCam": "Yes",
+    "exclusions": "Sample exclusions list",
+    "audit": "None",
+    "objection": "60 days",
+    "risk": ""
+   },
+   "directory": {
+    "landlordOfRecord": "Sample Square Properties LLC",
+    "chain": "Sample management chain",
+    "manager": "Sample Property Manager",
+    "issues": "",
+    "priority": ""
+   },
+   "service": {
+    "contract": "Sample HVAC service contract",
+    "cadence": "Quarterly",
+    "reporting": "Sample service reports",
+    "risk": ""
+   },
+   "quick": {
+    "service": "Unsettled",
+    "replacement": "Unsettled — ask before assuming",
+    "limit": "None",
+    "required": "Sample: use a licensed contractor and keep records.",
+    "callFirst": "Sample: call the property manager first.",
+    "ends": "Expired 9/30/2026"
+   },
+   "documents": [
+    "Sample Square 1.1 Lease.pdf",
+    "Sample Square 1.2 First Amendment.pdf",
+    "Sample Square 2 Notice of Exercising Option to Renew.pdf",
+    "Sample Square 3 Consent to Assignment.pdf",
+    "Updates/Sample Square Landlord Letter.pdf"
+   ]
+  },
+  "MO-SMK": {
+   "location": "Sample Market, MO",
+   "landlord": "Sample Market Properties LLC",
+   "expires": "2027-05-31",
+   "options": "One 3-year option remaining",
+   "noticeDeadline": "2026-11-30",
+   "status": "WATCH",
+   "requiredAction": "Sample: notice date is close; confirm the plan.",
+   "owner": "Sample lease admin",
+   "center": "Sample Market Center",
+   "landlordFull": "Sample Market Properties LLC (fictional)",
+   "hvacLease": {
+    "maintains": "Tenant (us)",
+    "repairs": "Tenant (us), up to the limit",
+    "replaces": "Landlord",
+    "costPaidBy": "Tenant (us)",
+    "cap": "$1,000 per year",
+    "frequency": "Quarterly",
+    "governing": "Sample lease Sec. 10.4",
+    "gaps": []
+   },
+   "share": "2,900 sf / 7.0%",
+   "termNote": "",
+   "optionsNote": "",
+   "cam": {
+    "structure": "Pro-rata share (sample)",
+    "share": "11.7%",
+    "cap": "5% annual cap",
+    "adminFee": "10%",
+    "roofInCam": "Yes",
+    "exclusions": "Sample exclusions list",
+    "audit": "90 days after statement",
+    "objection": "60 days",
+    "risk": "Sample risk: no cap on controllable costs."
+   },
+   "directory": {
+    "landlordOfRecord": "Sample Market Properties LLC",
+    "chain": "Sample management chain",
+    "manager": "Sample Property Manager",
+    "issues": "",
+    "priority": ""
+   },
+   "service": {
+    "contract": "Sample HVAC service contract",
+    "cadence": "Quarterly",
+    "reporting": "Sample service reports",
+    "risk": ""
+   },
+   "quick": {
+    "service": "Us, up to the limit",
+    "replacement": "Landlord",
+    "limit": "$1,000 per year",
+    "required": "Sample: use a licensed contractor and keep records.",
+    "callFirst": "Sample: call the property manager first.",
+    "ends": "5/31/2027"
+   },
+   "documents": [
+    "Sample Market 1.1 Lease.pdf",
+    "Sample Market 1.2 First Amendment.pdf",
+    "Sample Market 2 Notice of Exercising Option to Renew.pdf",
+    "Updates/Sample Market Landlord Letter.pdf"
+   ]
+  },
+  "NE-SCM": {
+   "location": "Sample Commons, NE",
+   "landlord": "Sample Commons Properties LLC",
+   "expires": "2028-12-31",
+   "options": "None. All options used.",
+   "noticeDeadline": "2028-06-30",
+   "status": "WATCH",
+   "requiredAction": "Sample: request the CAM reconciliation.",
+   "owner": "Sample lease admin",
+   "center": "Sample Commons Center",
+   "landlordFull": "Sample Commons Properties LLC (fictional)",
+   "hvacLease": {
+    "maintains": "Tenant (us)",
+    "repairs": "Shared",
+    "replaces": "Shared",
+    "costPaidBy": "Tenant (us)",
+    "cap": "$2,500 per event",
+    "frequency": "Quarterly",
+    "governing": "Sample lease Sec. 12.7",
+    "gaps": [
+     "Sample gap: replacement responsibility after the cap is not stated."
+    ]
+   },
+   "share": "2,300 sf / 9.7%",
+   "termNote": "",
+   "optionsNote": "",
+   "cam": {
+    "structure": "Pro-rata share (sample)",
+    "share": "4.9%",
+    "cap": "None",
+    "adminFee": "10%",
+    "roofInCam": "No",
+    "exclusions": "Sample exclusions list",
+    "audit": "None",
+    "objection": "60 days",
+    "risk": ""
+   },
+   "directory": {
+    "landlordOfRecord": "Sample Commons Properties LLC",
+    "chain": "Sample management chain",
+    "manager": "Sample Property Manager",
+    "issues": "",
+    "priority": ""
+   },
+   "service": {
+    "contract": "Sample HVAC service contract",
+    "cadence": "Quarterly",
+    "reporting": "Sample service reports",
+    "risk": ""
+   },
+   "quick": {
+    "service": "Shared",
+    "replacement": "Shared",
+    "limit": "$2,500 per event",
+    "required": "Sample: use a licensed contractor and keep records.",
+    "callFirst": "Sample: call the property manager first.",
+    "ends": "12/31/2028"
+   },
+   "documents": [
+    "Sample Commons 1.1 Lease.pdf",
+    "Sample Commons 1.2 First Amendment.pdf",
+    "Sample Commons 2 Notice of Exercising Option to Renew.pdf",
+    "Sample Commons 3 Consent to Assignment.pdf",
+    "Sample Commons 4 CAM Reconciliation 2025.pdf",
+    "Updates/Sample Commons Landlord Letter.pdf"
+   ]
+  },
+  "NE-SST": {
+   "location": "Sample Station, NE",
+   "landlord": "Sample Station Properties LLC",
+   "expires": "2030-06-30",
+   "options": "One 5-year option remaining",
+   "noticeDeadline": "",
+   "status": "OK",
+   "requiredAction": "Sample: no action needed this year.",
+   "owner": "Sample lease admin",
+   "center": "Sample Station Center",
+   "landlordFull": "Sample Station Properties LLC (fictional)",
+   "hvacLease": {
+    "maintains": "Tenant (us)",
+    "repairs": "Tenant (us)",
+    "replaces": "Tenant (us)",
+    "costPaidBy": "Tenant (us)",
+    "cap": "None",
+    "frequency": "Quarterly",
+    "governing": "Sample lease Sec. 6.9",
+    "gaps": []
+   },
+   "share": "1,800 sf / 11.9%",
+   "termNote": "",
+   "optionsNote": "",
+   "cam": {
+    "structure": "Pro-rata share (sample)",
+    "share": "8.1%",
+    "cap": "None",
+    "adminFee": "10%",
+    "roofInCam": "Yes",
+    "exclusions": "Sample exclusions list",
+    "audit": "None",
+    "objection": "60 days",
+    "risk": ""
+   },
+   "directory": {
+    "landlordOfRecord": "Sample Station Properties LLC",
+    "chain": "Sample management chain",
+    "manager": "Sample Property Manager",
+    "issues": "",
+    "priority": ""
+   },
+   "service": {
+    "contract": "Sample HVAC service contract",
+    "cadence": "Quarterly",
+    "reporting": "Sample service reports",
+    "risk": ""
+   },
+   "quick": {
+    "service": "Us",
+    "replacement": "Tenant (us)",
+    "limit": "None",
+    "required": "Sample: use a licensed contractor and keep records.",
+    "callFirst": "Sample: call the property manager first.",
+    "ends": "6/30/2030"
+   },
+   "documents": [
+    "Sample Station 1.1 Lease.pdf",
+    "Sample Station 1.2 First Amendment.pdf",
+    "Sample Station 2 Notice of Exercising Option to Renew.pdf",
+    "Updates/Sample Station Landlord Letter.pdf"
+   ]
+  }
+ },
+ "ACTIONS": [
+  {
+   "n": 1,
+   "action": "Sample: send renewal notice",
+   "location": "Sample Ridge",
+   "codes": [
+    "KS-SRG"
+   ],
+   "why": "Sample reason: notice deadline approaching",
+   "owner": "Sample lease admin",
+   "due": "2026-09-15",
+   "status": "Open"
+  },
+  {
+   "n": 2,
+   "action": "Sample: agree new term",
+   "location": "Sample Square",
+   "codes": [
+    "MO-SSQ"
+   ],
+   "why": "Sample reason: lease has ended",
+   "owner": "Sample lease admin",
+   "due": "2026-11-15",
+   "status": "Open"
+  },
+  {
+   "n": 3,
+   "action": "Sample: request CAM reconciliation",
+   "location": "Sample Commons",
+   "codes": [
+    "NE-SCM"
+   ],
+   "why": "Sample reason: statement overdue",
+   "owner": "Sample accounting",
+   "due": "2027-01-31",
+   "status": "Open"
+  },
+  {
+   "n": 4,
+   "action": "Sample: collect HVAC service reports",
+   "location": "Portfolio-wide",
+   "codes": [],
+   "why": "Sample reason: records incomplete",
+   "owner": "Sample facilities",
+   "due": "2026-12-31",
+   "status": "Open"
+  }
+ ],
+ "BILLBACKS": [
+  {
+   "code": "KS-SCR",
+   "store": "Sample Crossing",
+   "what": "Sample HVAC repair billback",
+   "low": 450.0,
+   "high": 900.0,
+   "who": "Sample accounting",
+   "status": "Open",
+   "notes": "Sample note"
+  },
+  {
+   "code": "MO-SMK",
+   "store": "Sample Market",
+   "what": "Sample roof leak repair",
+   "low": 1200.0,
+   "high": 1800.0,
+   "who": "Sample accounting",
+   "status": "Open",
+   "notes": "Sample note"
+  }
+ ],
+ "LEASE_META": {
+  "source": "Sample lease workbook (fictional)",
+  "folder": "Sample\\Leases"
+ },
+ "HUB": {
+  "generatedAt": "2026-10-23T00:00:00+00:00",
+  "live": {
+   "sha256": "sample",
+   "version": "sample",
+   "publishedApprox": "sample data"
+  },
+  "baseline": {
+   "sha256": "sample",
+   "packaged": "sample data"
+  },
+  "differences": {
+   "rooms": 2,
+   "labelOnly": 1,
+   "equipment": 1
+  },
+  "discrepancies": [
+   {
+    "id": "S-01",
+    "area": "equipment",
+    "status": "pending",
+    "title": "Sample: bed serial changed in Sample Ridge Rm 1",
+    "rooms": [
+     {
+      "salon": "KS-SRG",
+      "room": "1"
+     }
+    ],
+    "serials": [
+     "SMP-79948"
+    ],
+    "original": "SN SMP-66892",
+    "newer": "SN SMP-79948",
+    "evidence": "Sample evidence: newer sheet shows a different serial.",
+    "handling": "Sample: both values shown until confirmed.",
+    "confirmWith": "Sample salon manager"
+   },
+   {
+    "id": "S-02",
+    "area": "equipment",
+    "status": "disputed",
+    "title": "Sample: room label differs in Sample Ridge Rm 5",
+    "rooms": [
+     {
+      "salon": "KS-SRG",
+      "room": "5"
+     }
+    ],
+    "original": "No label",
+    "newer": "Massage Chair",
+    "evidence": "Sample evidence: older sheet has no label.",
+    "handling": "Sample: newer label shown.",
+    "confirmWith": "Sample operations lead"
+   },
+   {
+    "id": "S-03",
+    "area": "hvac",
+    "status": "unconfirmed",
+    "title": "Sample: HVAC unit make and model not recorded",
+    "hvacTags": [
+     "NE-SCM-4"
+    ],
+    "original": "Not recorded",
+    "newer": "Not recorded",
+    "evidence": "Sample evidence: no nameplate photo.",
+    "handling": "Sample: shown as not recorded.",
+    "confirmWith": "Sample facilities"
+   },
+   {
+    "id": "S-04",
+    "area": "lease",
+    "status": "stale",
+    "title": "Sample: action status may be out of date",
+    "salons": [
+     "KS-SRG"
+    ],
+    "actions": [
+     1
+    ],
+    "original": "Open as of the sample workbook date",
+    "newer": "No newer status",
+    "evidence": "Sample evidence: workbook date.",
+    "handling": "Sample: shown with an as-of note.",
+    "confirmWith": "Sample lease admin"
+   },
+   {
+    "id": "S-05",
+    "area": "lease",
+    "status": "unconfirmed",
+    "title": "Sample: portfolio lease note",
+    "salons": [
+     "*"
+    ],
+    "original": "Sample original value",
+    "newer": "Sample newer value",
+    "evidence": "Sample evidence.",
+    "handling": "Sample handling.",
+    "confirmWith": "Sample lease admin"
+   },
+   {
+    "id": "S-06",
+    "area": "documents",
+    "status": "unconfirmed",
+    "title": "Sample: document type to confirm",
+    "documents": [
+     {
+      "salon": "MO-SMK",
+      "file": "Updates/Sample Market Landlord Letter.pdf"
+     }
+    ],
+    "original": "Labeled \"Notice\"",
+    "newer": "Possibly \"Lease\"",
+    "evidence": "Sample evidence.",
+    "handling": "Sample: label left as is.",
+    "confirmWith": "Sample lease admin"
+   }
+  ]
+ }
+}

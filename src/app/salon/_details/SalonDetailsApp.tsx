@@ -20,6 +20,8 @@ interface SalonCtx {
   showRoom: (id: string) => void;
   goRoom: (id: string) => void;
   copy: (value: string) => void;
+  /** The fictional sample set is showing: source lines say so instead of naming company files. */
+  sample: boolean;
 }
 
 const Ctx = createContext<SalonCtx | null>(null);
@@ -69,7 +71,8 @@ function restoreTarget(codes: ReadonlySet<string>): string | null {
   return last && (codes.has(last) || last === PORTFOLIO) ? last : null;
 }
 
-export function SalonDetailsApp({ data, today, className = "" }: { data: SalonDataset; today: string; className?: string }) {
+/** sample: the data is the fictional sample set, which the banner states on every view. */
+export function SalonDetailsApp({ data, today, className = "", sample = false }: { data: SalonDataset; today: string; className?: string; sample?: boolean }) {
   const params = useSearchParams();
   const pathname = usePathname();
   const codes = useMemo(() => new Set(Object.keys(data.SALONS)), [data]);
@@ -139,18 +142,18 @@ export function SalonDetailsApp({ data, today, className = "" }: { data: SalonDa
     );
   }, []);
 
-  const ctx: SalonCtx = { data, today, disc, current: view.salon, room: view.room, openSalon, setTab, showRoom, goRoom, copy };
+  const ctx: SalonCtx = { data, today, disc, current: view.salon, room: view.room, openSalon, setTab, showRoom, goRoom, copy, sample };
   const salon: Salon | undefined = data.SALONS[view.salon];
   const tabs = salon ? SALON_TABS : PORT_TABS;
   const activeTab = tabs.some((t) => t[0] === view.tab) ? view.tab : tabs[0][0];
 
   return (
     <Ctx value={ctx}>
-      <div className={`stc ${className}`} data-testid="salon-details">
+      <div className={`stc ${className}`} data-testid="salon-details" data-sample={sample || undefined}>
         <div className="app">
           <Rail />
           <div className="main" role="region" aria-label="Salon details">
-            <HubBanner />
+            <HubBanner sample={sample} />
             <header className="head" id="head">
               {salon ? <SalonHead s={salon} /> : <PortfolioHead />}
             </header>
@@ -187,7 +190,7 @@ export function SalonDetailsApp({ data, today, className = "" }: { data: SalonDa
 }
 
 function Rail() {
-  const { data, current, openSalon } = useSalon();
+  const { data, current, openSalon, sample } = useSalon();
   const all = Object.values(data.SALONS);
   return (
     <aside className="rail" aria-label="Salons">
@@ -223,7 +226,9 @@ function Rail() {
           <RailGroup key={st} state={st} salons={all.filter((s) => s.state === st)} />
         ))}
       </div>
-      <div className="rail-note">Orange counts are open data gaps per salon. Built from the SALON DETAILS workbook (Aug 31, 2026).</div>
+      <div className="rail-note">
+        Orange counts are open data gaps per salon. {sample ? "Built from fictional sample data." : "Built from the SALON DETAILS workbook (Aug 31, 2026)."}
+      </div>
     </aside>
   );
 }
@@ -252,15 +257,22 @@ function RailGroup({ state, salons }: { state: string; salons: Salon[] }) {
 }
 
 /** Hub addition: says what this page is and how many records await confirmation. */
-function HubBanner() {
+function HubBanner({ sample }: { sample: boolean }) {
   const { data, openSalon } = useSalon();
   const n = data.HUB?.discrepancies?.length ?? 0;
   return (
     <div className="hub-banner" data-hub-addition="">
-      <span>
-        <b>Read-only view of Marissa&apos;s Salon Details page</b> (published ≈ {data.HUB?.live.publishedApprox ?? "—"}). Nothing here is edited or
-        resolved automatically.
-      </span>
+      {sample ? (
+        <span>
+          <span className="sample-tag">Sample data</span> <b>Fictional salons for reviewing the design.</b> Names, floor plans, equipment, HVAC, leases and
+          documents are made up; this is not company data.
+        </span>
+      ) : (
+        <span>
+          <b>Read-only view of Marissa&apos;s Salon Details page</b> (published ≈ {data.HUB?.live.publishedApprox ?? "—"}). Nothing here is edited or
+          resolved automatically.
+        </span>
+      )}
       {n ? (
         <button type="button" onClick={() => openSalon(PORTFOLIO, "allgaps")}>
           {n} item{n === 1 ? "" : "s"} awaiting confirmation →

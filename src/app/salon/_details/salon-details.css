@@ -262,6 +262,14 @@
 .stc .hub-banner{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px;color:var(--ink-2);background:var(--surface-2);border-radius:6px;padding:8px 12px;margin-bottom:14px}
 .stc .hub-banner b{font-weight:600;color:var(--ink)}
 .stc .hub-banner button{color:var(--accent);font-weight:600}
+.stc .unlock{max-width:520px}
+.stc .unlock label{display:block;font-family:var(--stc-font-display);font-weight:600;font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);margin:16px 0 6px}
+.stc .unlock-row{display:flex;flex-wrap:wrap;gap:8px}
+.stc .unlock input{flex:1 1 220px;min-width:0;font:inherit;font-size:16px;padding:9px 12px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--ink)}
+.stc .unlock button{font-family:var(--stc-font-display);font-weight:600;font-size:15px;padding:9px 16px;border-radius:6px;background:var(--accent);color:var(--accent-ink)}
+.stc .unlock button:disabled{opacity:.7}
+.stc .unlock-error{min-height:1.4em;margin:8px 0 0;color:var(--pend-ink);font-weight:600}
+.stc .hub-banner .sample-tag{display:inline-block;font-family:var(--stc-font-display);font-weight:700;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;padding:1px 8px;border-radius:999px;background:var(--warn-soft);color:var(--pend-ink);margin-right:4px}
 .stc .pend{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-family:var(--stc-font-display);font-weight:600;font-size:11.5px;letter-spacing:.03em;background:var(--warn-soft);color:var(--pend-ink);white-space:nowrap;vertical-align:middle}
 .stc .pend.disputed{background:var(--now-fill);color:#fff}
 .stc .pend-box{background:var(--warn-soft);border-left:4px solid var(--warn);border-radius:6px;padding:10px 14px;font-size:13.5px;margin:10px 0}

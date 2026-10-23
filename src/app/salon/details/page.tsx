@@ -11,11 +11,11 @@ export const metadata: Metadata = { title: "Salon Details" };
  * /salon here so existing links keep working; with it off this route does not
  * exist and /salon is the original page, untouched.
  */
-export default function SalonDetailsPage() {
+export default function SalonDetailsPage({ searchParams }: PageProps<"/salon/details">) {
   if (!isSalonV2Enabled()) notFound();
   return (
     <Suspense fallback={<p className="text-sm text-muted">Loading salon details…</p>}>
-      <SalonDetailsRoute />
+      <SalonDetailsRoute searchParams={searchParams} />
     </Suspense>
   );
 }

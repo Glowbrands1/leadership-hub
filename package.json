@@ -13,6 +13,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:salon": "E2E_SALON_V2=1 playwright test --project=salon-desktop --project=salon-mobile",
+    "test:e2e:sample": "E2E_SALON_SAMPLE=1 playwright test --project=sample-desktop --project=sample-mobile",
+    "test:e2e:locked": "E2E_SALON_LOCKED=1 playwright test --project=locked-desktop --project=locked-mobile",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {

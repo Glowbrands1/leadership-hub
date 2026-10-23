@@ -6,7 +6,8 @@ import { makeFixture } from "./test-fixture";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: () => [] }) }));
 
-const { loadFromDatabase, loadSalonDataset } = await import("./data.server");
+const { loadEncrypted, loadFromDatabase, loadSalonDataset } = await import("./data.server");
+const { encryptDataset } = await import("./dataset-crypto");
 
 function client(user: unknown, result: { data: unknown; error: { code?: string } | null }) {
   const rpc = vi.fn(async () => result);
@@ -58,6 +59,24 @@ describe("loadSalonDataset", () => {
   it("asks a signed-out visitor to sign in when the database source is configured", async () => {
     const env = { SALON_DATA_SOURCE: "supabase", LEADERSHIP_HUB_SUPABASE_URL: "https://example.supabase.co", LEADERSHIP_HUB_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test" };
     expect(await loadSalonDataset(env)).toEqual({ status: "signin" });
+  });
+
+  it("serves the fictional sample set anywhere, marked as sample", async () => {
+    const result = await loadSalonDataset({ SALON_DATA_SOURCE: "sample", VERCEL_ENV: "production" });
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.sample).toBe(true);
+    expect(Object.values(result.data.SALONS).every((s) => s.name.startsWith("Sample "))).toBe(true);
+  });
+
+  it("opens the encrypted copy only with the right key, without exposing partial data", () => {
+    const key = Buffer.alloc(32, 7).toString("base64");
+    const file = encryptDataset(JSON.stringify(makeFixture()), key);
+    expect(file.ciphertext).not.toContain("Testville");
+    expect(loadEncrypted(key, file)).toEqual({ status: "ok", data: makeFixture() });
+    expect(loadEncrypted(Buffer.alloc(32, 8).toString("base64"), file).status).toBe("invalid");
+    expect(loadEncrypted(undefined, file)).toEqual({ status: "missing" });
+    expect(loadEncrypted(key, { ...file, ciphertext: file.ciphertext.slice(4) }).status).toBe("invalid");
   });
 
   it("reads the private file locally but never on Production", async () => {
