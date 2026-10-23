@@ -3,7 +3,7 @@
  * entered. A plain form posting to /salon/unlock: it works without JavaScript and
  * adds none to the Hub.
  */
-export function SalonUnlock({ failed, returnTo }: { failed: boolean; returnTo: string }) {
+export function SalonUnlock({ failed, lockedOut, returnTo }: { failed: boolean; lockedOut: boolean; returnTo: string }) {
   return (
     <form method="post" action="/salon/unlock" className="soon-card unlock" data-testid="salon-unlock">
       <span className="tag">Password required</span>
@@ -16,7 +16,7 @@ export function SalonUnlock({ failed, returnTo }: { failed: boolean; returnTo: s
         <button type="submit">Open Salon Details</button>
       </div>
       <p id="salon-unlock-error" className="unlock-error" role="alert">
-        {failed ? "That password is not correct." : null}
+        {lockedOut ? "Too many attempts. Try again in 15 minutes." : failed ? "That password is not correct." : null}
       </p>
     </form>
   );

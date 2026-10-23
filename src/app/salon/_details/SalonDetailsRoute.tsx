@@ -76,5 +76,5 @@ function unlockProps(params: Record<string, string | string[] | undefined>) {
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (k !== "unlock" && typeof v === "string") query.set(k, v);
   const q = query.toString();
-  return { failed: params.unlock === "failed", returnTo: q ? `/salon?${q}` : "/salon" };
+  return { failed: params.unlock === "failed", lockedOut: params.unlock === "locked", returnTo: q ? `/salon?${q}` : "/salon" };
 }

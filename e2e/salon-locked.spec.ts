@@ -8,9 +8,9 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
  * a test password (E2E_SALON_PASSWORD), never the real one.
  *   npm run build:salon-v2 && npm run test:e2e:locked
  */
-const PASSWORD = process.env.E2E_SALON_PASSWORD ?? "e2e-only-password";
+const PASSWORD = process.env.E2E_SALON_PASSWORD ?? "e2e-only-test-passphrase";
 const DATASET = path.join(process.cwd(), "data/private/salon-details.json");
-const available = existsSync(DATASET) && existsSync(path.join(process.cwd(), "data/private/salon-data.key"));
+const available = existsSync(DATASET);
 
 const real = available
   ? (JSON.parse(readFileSync(DATASET, "utf8")) as {
@@ -32,14 +32,28 @@ function needles() {
   return [...out];
 }
 
+// Every way Next.js fetches a page or its data: the page itself, client navigation
+// (RSC), prefetch, navigation with router state, and a form-action style POST.
+const DATA_REQUESTS: { method: "GET" | "POST" | "HEAD"; headers: Record<string, string>; query?: string }[] = [
+  { method: "GET", headers: {} },
+  { method: "GET", headers: { RSC: "1" } },
+  { method: "GET", headers: { RSC: "1", "Next-Router-Prefetch": "1" } },
+  { method: "GET", headers: { RSC: "1", "Next-Router-State-Tree": encodeURIComponent(JSON.stringify(["", { children: ["salon", {}] }, null, null, true])) } },
+  { method: "GET", headers: { RSC: "1" }, query: "_rsc=e2e" },
+  { method: "HEAD", headers: {} },
+  { method: "POST", headers: { "Next-Action": "0000000000000000000000000000000000000000", "Content-Type": "text/plain;charset=UTF-8" } },
+];
+
 async function leaked(request: APIRequestContext, url: string) {
   const all = needles();
   const found: string[] = [];
-  for (const headers of [{}, { RSC: "1" }] as Record<string, string>[]) {
-    const body = await (await request.get(url, { headers })).text();
-    found.push(...all.filter((n) => body.includes(n)));
+  for (const r of DATA_REQUESTS) {
+    const target = r.query ? `${url}${url.includes("?") ? "&" : "?"}${r.query}` : url;
+    const res = await request.fetch(target, { method: r.method, headers: r.headers, data: r.method === "POST" ? "[]" : undefined, maxRedirects: 0 });
+    const body = r.method === "HEAD" ? "" : await res.text();
+    found.push(...all.filter((n) => body.includes(n)).map((n) => `${r.method} ${JSON.stringify(r.headers).slice(0, 40)}: ${n.length} chars`));
   }
-  return found.length;
+  return found;
 }
 
 async function unlock(page: Page, password = PASSWORD) {
@@ -54,8 +68,8 @@ test.describe("Salon Details behind the shared password", () => {
     await page.goto("/salon");
     await expect(page.getByTestId("salon-unlock")).toBeVisible();
     await expect(page.getByTestId("salon-details")).toHaveCount(0);
-    for (const url of ["/salon", "/salon/details", `/salon?salon=${codes[0]}&tab=lease`, `/salon?salon=${codes[1]}&tab=hvac`]) {
-      expect(await leaked(request, url), url).toBe(0);
+    for (const url of ["/salon", "/salon/details", `/salon?salon=${codes[0]}&tab=lease`, `/salon?salon=${codes[1]}&tab=hvac`, "/salon/unlock"]) {
+      expect(await leaked(request, url), url).toEqual([]);
     }
   });
 
@@ -93,6 +107,19 @@ test.describe("Salon Details behind the shared password", () => {
     expect(wrong.status()).toBe(303);
     expect(wrong.headers()["location"]).toMatch(/\/salon\?unlock=failed$/);
     expect(wrong.headers()["set-cookie"]).toBeUndefined();
+  });
+
+  test("repeated wrong guesses lock that address out, even for the right password", async ({ request }) => {
+    const headers = { "X-Real-IP": "203.0.113.77" };
+    const post = (password: string) => request.post("/salon/unlock", { form: { password, next: "/salon" }, headers, maxRedirects: 0 });
+    for (let i = 0; i < 4; i++) expect((await post(`guess-${i}`)).headers()["location"]).toMatch(/unlock=failed$/);
+    expect((await post("guess-4")).headers()["location"]).toMatch(/unlock=locked$/);
+    const right = await post(PASSWORD);
+    expect(right.headers()["location"]).toMatch(/unlock=locked$/);
+    expect(right.headers()["set-cookie"]).toBeUndefined();
+    // Other addresses are unaffected.
+    const other = await request.post("/salon/unlock", { form: { password: PASSWORD, next: "/salon" }, headers: { "X-Real-IP": "203.0.113.78" }, maxRedirects: 0 });
+    expect(other.headers()["set-cookie"]).toMatch(/salon_access=/);
   });
 
   test("other Hub pages are unaffected and need no password", async ({ page }) => {

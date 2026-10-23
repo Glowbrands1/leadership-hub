@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { salonDataBlockedReason } from "./access";
@@ -25,8 +26,9 @@ type Env = Record<string, string | undefined>;
  * SALON_DATA_SOURCE=sample serves the fictional sample set (tools/salon-import/
  * make_sample.py), which holds no company data and can be shown anywhere.
  * SALON_DATA_SOURCE=encrypted serves Marissa's data from the encrypted copy in the
- * repository, opened with SALON_DATA_KEY. The page puts it behind the shared
- * password (gate.server.ts) and never shows it when no password is configured.
+ * repository, opened with the private key SALON_DATA_PRIVATE_KEY. The page puts it
+ * behind the shared password (gate.server.ts) and never shows it when no password
+ * is configured. SALON_DATA_ENCRYPTED_FILE points at another encrypted copy (tests).
  * SALON_DATA_SOURCE=supabase reads it from the Leadership Hub database as the
  * signed-in person: the database refuses anyone without the salon_viewer role.
  * Otherwise it reads the private, git-ignored file from make_dataset.py, which
@@ -34,7 +36,12 @@ type Env = Record<string, string | undefined>;
  */
 export async function loadSalonDataset(env: Env = process.env): Promise<DatasetResult> {
   if (env.SALON_DATA_SOURCE === "sample") return { status: "ok", data: sampleDataset as unknown as SalonDataset, sample: true };
-  if (env.SALON_DATA_SOURCE === "encrypted") return loadEncrypted(env.SALON_DATA_KEY);
+  if (env.SALON_DATA_SOURCE === "encrypted") {
+    const file = env.SALON_DATA_ENCRYPTED_FILE
+      ? (JSON.parse(await readFile(/* turbopackIgnore: true */ env.SALON_DATA_ENCRYPTED_FILE, "utf8")) as EncryptedDataset)
+      : (encryptedDataset as EncryptedDataset);
+    return loadEncrypted(env.SALON_DATA_PRIVATE_KEY, file);
+  }
   if (env.SALON_DATA_SOURCE === "supabase") {
     const config = supabaseConfig(env);
     if (!config) return { status: "missing" };
@@ -62,13 +69,29 @@ export async function loadFromDatabase(client: SalonDatabaseClient): Promise<Dat
   return checked(data);
 }
 
-export function loadEncrypted(key: string | undefined, file: EncryptedDataset = encryptedDataset): DatasetResult {
-  if (!key) return { status: "missing" };
+let openedReported = false;
+
+export function loadEncrypted(privateKey: string | undefined, file: EncryptedDataset): DatasetResult {
+  if (!privateKey) return { status: "missing" };
+  let json: string;
   try {
-    return checked(JSON.parse(decryptDataset(file, key)));
-  } catch {
+    json = decryptDataset(file, privateKey);
+  } catch (e) {
+    console.error(`[salon] encrypted dataset (key ${file.keyId}) could not be opened: ${e instanceof Error ? e.message : "unknown error"}`);
     return { status: "invalid", reason: "The encrypted dataset could not be opened with this environment's key." };
   }
+  // Once per server instance: the key fingerprint and a checksum of the content, so a
+  // deployment can be checked against encrypt-dataset.mjs's output without showing any data.
+  if (!openedReported) {
+    openedReported = true;
+    console.log(`[salon] encrypted dataset opened: key ${file.keyId}, content ${contentChecksum(json)}`);
+  }
+  return checked(JSON.parse(json));
+}
+
+/** First 16 hex characters of the SHA-256 of the dataset JSON, as encrypt-dataset.mjs prints it. */
+export function contentChecksum(json: string): string {
+  return createHash("sha256").update(json, "utf8").digest("hex").slice(0, 16);
 }
 
 async function loadFromFile(env: Env): Promise<DatasetResult> {

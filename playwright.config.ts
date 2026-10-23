@@ -1,5 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
+import { generateKeyPairSync } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
+import { encryptDataset } from "./src/lib/salon/dataset-crypto";
 
 const PORT = Number(process.env.PORT ?? 3200);
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
@@ -18,16 +20,29 @@ const SAMPLE_PORT = Number(process.env.SAMPLE_PORT ?? 3202);
 const sampleURL = process.env.E2E_SAMPLE_BASE_URL ?? `http://localhost:${SAMPLE_PORT}`;
 const SAMPLE_SPECS = /salon-sample\.spec\.ts/;
 
-// Marissa's data from the encrypted copy, behind a test password (as it will be published):
+// Marissa's data from an encrypted copy, behind a test password (as it will be published):
 //   npm run build:salon-v2 && npm run test:e2e:locked
-// Uses the local key in data/private/salon-data.key; the real password is never used here.
+// Each run encrypts the private dataset with a throwaway key pair into data/private/e2e
+// (git-ignored); the real private key and password are never used here.
 const LOCKED = !!process.env.E2E_SALON_LOCKED;
 const LOCKED_PORT = Number(process.env.LOCKED_PORT ?? 3203);
 const lockedURL = `http://localhost:${LOCKED_PORT}`;
 const LOCKED_SPECS = /salon-locked\.spec\.ts/;
-const KEY_FILE = "data/private/salon-data.key";
-const localKey = LOCKED && existsSync(KEY_FILE) ? readFileSync(KEY_FILE, "utf8").trim() : "";
-const testPassword = process.env.E2E_SALON_PASSWORD ?? "e2e-only-password";
+const testPassword = process.env.E2E_SALON_PASSWORD ?? "e2e-only-test-passphrase";
+function throwawayEncryptedCopy() {
+  const source = "data/private/salon-details.json";
+  if (!existsSync(source)) return { SALON_DATA_PRIVATE_KEY: "" };
+  const pair = generateKeyPairSync("rsa", { modulusLength: 3072 });
+  mkdirSync("data/private/e2e", { recursive: true });
+  const file = "data/private/e2e/salon-dataset.enc.json";
+  writeFileSync(file, JSON.stringify(encryptDataset(readFileSync(source, "utf8"), pair.publicKey.export({ type: "spki", format: "der" }).toString("base64"))));
+  return {
+    SALON_DATA_ENCRYPTED_FILE: `${process.cwd()}/${file}`,
+    SALON_DATA_PRIVATE_KEY: pair.privateKey.export({ type: "pkcs8", format: "der" }).toString("base64"),
+  };
+}
+// Workers re-read this file; only the main process (which starts the server) makes the copy.
+const lockedEnv = LOCKED && !process.env.TEST_WORKER_INDEX ? throwawayEncryptedCopy() : {};
 const ALL_SALON_SPECS = [SALON_SPECS, SAMPLE_SPECS, LOCKED_SPECS];
 
 export default defineConfig({
@@ -89,7 +104,7 @@ export default defineConfig({
           {
             command: `SALON_DATA_SOURCE=encrypted NEXT_DIST_DIR=.next-salon-v2 SALON_V2=on npm run start -- --port ${LOCKED_PORT}`,
             url: `${lockedURL}/salon`,
-            env: { SALON_DATA_KEY: localKey, SALON_PASSWORD: testPassword },
+            env: { ...lockedEnv, SALON_PASSWORD: testPassword },
             reuseExistingServer: false,
             timeout: 60_000,
           },

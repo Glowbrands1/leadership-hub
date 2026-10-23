@@ -8,7 +8,11 @@ export async function POST(request: NextRequest) {
   const origin = request.headers.get("origin");
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
   const sameOrigin = !origin || (URL.canParse(origin) && new URL(origin).host === host);
-  const result = await handleUnlock(await request.formData(), sameOrigin, process.env);
+  // Vercel sets x-real-ip to the caller's address (clients cannot override it there).
+  const client = request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+  const form = await request.formData().catch(() => null);
+  if (!form) return new NextResponse(null, { status: 400 });
+  const result = await handleUnlock(form, sameOrigin, process.env, client);
   if (result.status === 403) return new NextResponse(null, { status: 403 });
   const response = NextResponse.redirect(new URL(result.location!, request.url), 303);
   if (result.token) {

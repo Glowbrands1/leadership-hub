@@ -1,4 +1,6 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -6,7 +8,7 @@ import { makeFixture } from "./test-fixture";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: () => [] }) }));
 
-const { loadEncrypted, loadFromDatabase, loadSalonDataset } = await import("./data.server");
+const { contentChecksum, loadEncrypted, loadFromDatabase, loadSalonDataset } = await import("./data.server");
 const { encryptDataset } = await import("./dataset-crypto");
 
 function client(user: unknown, result: { data: unknown; error: { code?: string } | null }) {
@@ -69,14 +71,73 @@ describe("loadSalonDataset", () => {
     expect(Object.values(result.data.SALONS).every((s) => s.name.startsWith("Sample "))).toBe(true);
   });
 
-  it("opens the encrypted copy only with the right key, without exposing partial data", () => {
-    const key = Buffer.alloc(32, 7).toString("base64");
-    const file = encryptDataset(JSON.stringify(makeFixture()), key);
+  it("opens the encrypted copy only with the matching private key, without exposing partial data", () => {
+    const pair = () => generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const der = (k: ReturnType<typeof pair>) => ({
+      pub: k.publicKey.export({ type: "spki", format: "der" }).toString("base64"),
+      priv: k.privateKey.export({ type: "pkcs8", format: "der" }).toString("base64"),
+    });
+    const mine = der(pair());
+    const other = der(pair());
+    const file = encryptDataset(JSON.stringify(makeFixture()), mine.pub);
     expect(file.ciphertext).not.toContain("Testville");
-    expect(loadEncrypted(key, file)).toEqual({ status: "ok", data: makeFixture() });
-    expect(loadEncrypted(Buffer.alloc(32, 8).toString("base64"), file).status).toBe("invalid");
+    expect(loadEncrypted(mine.priv, file)).toEqual({ status: "ok", data: makeFixture() });
+    expect(loadEncrypted(other.priv, file).status).toBe("invalid");
     expect(loadEncrypted(undefined, file)).toEqual({ status: "missing" });
-    expect(loadEncrypted(key, { ...file, ciphertext: file.ciphertext.slice(4) }).status).toBe("invalid");
+    expect(loadEncrypted(mine.priv, { ...file, ciphertext: file.ciphertext.slice(4) }).status).toBe("invalid");
+    expect(loadEncrypted(mine.priv, { ...file, keyId: "0000000000000000" }).status).toBe("invalid");
+  });
+
+  it("works with a key pair made by a browser's Web Crypto (the key generator page)", async () => {
+    const pair = await crypto.subtle.generateKey(
+      { name: "RSA-OAEP", modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+      true,
+      ["encrypt", "decrypt"],
+    );
+    const pub = Buffer.from(await crypto.subtle.exportKey("spki", pair.publicKey)).toString("base64");
+    const priv = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
+    expect(loadEncrypted(priv, encryptDataset(JSON.stringify(makeFixture()), pub))).toEqual({ status: "ok", data: makeFixture() });
+  });
+
+  it("matches what tools/salon-import/encrypt-dataset.mjs writes, and refuses a key that is not the expected one", async () => {
+    const k = generateKeyPairSync("rsa", { modulusLength: 3072 });
+    const pub = path.join(dir, "pub.txt");
+    const out = path.join(dir, "enc.json");
+    await writeFile(pub, k.publicKey.export({ type: "spki", format: "der" }).toString("base64"));
+    const script = (...extra: string[]) => execFileSync("node", ["tools/salon-import/encrypt-dataset.mjs", "--public-key", pub, "--in", file, "--out", out, ...extra], { encoding: "utf8", stdio: "pipe" });
+
+    expect(() => script("--fingerprint", "0123456789abcdef")).toThrow(/Fingerprint mismatch/);
+    await expect(readFile(out)).rejects.toThrow();
+
+    const printed = script();
+    const written = JSON.parse(await readFile(out, "utf8"));
+    expect(script("--fingerprint", written.keyId.toUpperCase())).toContain("matches the fingerprint");
+    expect(printed).toContain(`for key ${written.keyId}`);
+    expect(printed).toContain(`content ${contentChecksum(await readFile(file, "utf8"))}`);
+    expect(loadEncrypted(k.privateKey.export({ type: "pkcs8", format: "pem" }).toString(), written)).toEqual({ status: "ok", data: makeFixture() });
+
+    const small = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    await writeFile(pub, small.publicKey.export({ type: "spki", format: "der" }).toString("base64"));
+    expect(() => script()).toThrow(/at least 3072 bits/);
+  });
+
+  it("logs only the key fingerprint and a checksum, never the key or the data", () => {
+    const k = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const priv = k.privateKey.export({ type: "pkcs8", format: "der" }).toString("base64");
+    const json = JSON.stringify(makeFixture());
+    const enc = encryptDataset(json, k.publicKey.export({ type: "spki", format: "der" }).toString("base64"));
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    loadEncrypted(priv, enc);
+    loadEncrypted(priv, { ...enc, tag: Buffer.alloc(16).toString("base64") });
+    loadEncrypted("not a key", enc);
+    const lines = [...log.mock.calls, ...err.mock.calls].map((c) => c.join(" ")).join("\n");
+    expect(err).toHaveBeenCalledTimes(2);
+    expect(lines).not.toContain(priv.slice(40, 80));
+    expect(lines).not.toContain("Testville");
+    expect(lines).not.toContain(enc.ciphertext.slice(0, 24));
+    log.mockRestore();
+    err.mockRestore();
   });
 
   it("reads the private file locally but never on Production", async () => {
