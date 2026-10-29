@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { applyFileHistory, applyFileList, applyFileRemove, applyFileRestore, applyFileUpload, applyFileUrl, applyResolveDiscrepancy, applyUpdateSetting, applyRowAdd, applyRowRemove, applyRowUpdate, applyBedAdd, applyBedRemove, applyBedUpdate, applyAddHvacUnit, applyHistory, applyHvacUpdate, applyRemoveHvacUnit, applyRemovedRecords, applyRestoreRecord, applyRestoreValue, applyRevertToSource, applySalonUpdate } = await import("./edit.server");
+const { applyFileHistory, applyFileList, applyFileRemove, applyFileRestore, applyFileFinish, applyFilePrepare, applyFileUrl, applyResolveDiscrepancy, applyUpdateSetting, applyRowAdd, applyRowRemove, applyRowUpdate, applyBedAdd, applyBedRemove, applyBedUpdate, applyAddHvacUnit, applyHistory, applyHvacUpdate, applyRemoveHvacUnit, applyRemovedRecords, applyRestoreRecord, applyRestoreValue, applyRevertToSource, applySalonUpdate } = await import("./edit.server");
 
 const ID = "0a709e15-6aab-4e88-9d5d-1f2d3c4b5a69";
 
@@ -366,73 +366,85 @@ describe("register actions, settings and gap rows", () => {
 });
 
 describe("documents", () => {
-  const pdf = (n = 100) => ({ name: "Lease.pdf", size: n, arrayBuffer: async () => new TextEncoder().encode("%PDF-1.7" + "x".repeat(Math.max(0, n - 8))).buffer as ArrayBuffer });
-  function withStorage(rpcResult: { data: unknown; error: { code?: string; message?: string } | null }, upload: { message: string; statusCode?: string } | null = null, user: unknown = { id: "u1" }) {
-    const uploaded: { path: string; type: string; size: number }[] = [];
-    const base = client(rpcResult, user);
+  const PATH = "KS-SRG/0a709e15-6aab-4e88-9d5d-1f2d3c4b5a69.pdf";
+  type Head = Uint8Array | { ok: false };
+  function withStorage(rpcResult: { data: unknown; error: { code?: string; message?: string } | null }, opts: { upload?: { message: string } | null; user?: unknown } = {}) {
+    const base = client(rpcResult, opts.user === undefined ? { id: "u1" } : opts.user);
+    const issued: string[] = [];
     const storage = {
-      from: (bucket: string) => ({
-        upload: async (path: string, body: Uint8Array, o: { contentType: string; upsert: boolean }) => {
-          expect(bucket).toBe("salon-documents");
-          expect(o.upsert).toBe(false);
-          uploaded.push({ path, type: o.contentType, size: body.length });
-          return { error: upload };
-        },
-        createSignedUrl: vi.fn(async (_p: string, secs: number, o?: { download?: string | boolean }) => ({ data: { signedUrl: `https://files.example/signed?t=${secs}&d=${o?.download}` }, error: null })),
-      }),
+      from: (bucket: string) => {
+        expect(bucket).toBe("salon-documents");
+        return {
+          createSignedUploadUrl: async (path: string) => {
+            issued.push(path);
+            return opts.upload ? { data: null, error: opts.upload } : { data: { signedUrl: `https://files.example/upload/sign/${path}?token=t`, token: "t", path }, error: null };
+          },
+          createSignedUrl: vi.fn(async (_p: string, secs: number, o?: { download?: string | boolean }) => ({ data: { signedUrl: `https://files.example/signed?t=${secs}&d=${o?.download}` }, error: null })),
+        };
+      },
     };
-    return { ...base, storage, uploaded };
+    return { ...base, storage, issued };
   }
+  const reader = (head: Head) => async () => ("ok" in head ? { ok: false, arrayBuffer: async () => new ArrayBuffer(0) } : { ok: true, arrayBuffer: async () => head.buffer as ArrayBuffer });
+  const pdfHead = new TextEncoder().encode("%PDF-1.7 hello");
 
-  it("uploads as the signed-in person to <code>/<uuid>.<ext>, then registers it with the person's file name", async () => {
-    const c = withStorage({ data: { id: ID, version: 1 }, error: null });
-    expect(await applyFileUpload(c, { code: "KS-SRG", file: pdf(100) })).toEqual({ ok: true, version: 1 });
-    expect(c.uploaded).toHaveLength(1);
-    expect(c.uploaded[0].path).toMatch(/^KS-SRG\/[0-9a-f-]{36}\.pdf$/);
-    expect(c.uploaded[0].type).toBe("application/pdf");
-    expect(c.rpc).toHaveBeenCalledWith("salon_register_file", { p_code: "KS-SRG", p_path: c.uploaded[0].path, p_name: "Lease.pdf" });
-  });
-
-  it("refuses bad input before uploading anything", async () => {
-    const c = withStorage({ data: { id: ID, version: 1 }, error: null });
-    for (const input of [
-      { code: "bad code!", file: pdf() },
-      { code: "KS-SRG", file: { ...pdf(), name: "run.exe" } },
-      { code: "KS-SRG", file: { ...pdf(), size: 26_214_401 } },
-      { code: "KS-SRG", file: { ...pdf(), size: 0 } },
-      { code: "KS-SRG", file: null },
-      undefined,
-    ]) expect((await applyFileUpload(c, input as never)).ok).toBe(false);
-    // A renamed file whose content is not a pdf.
-    const fake = { name: "Lease.pdf", size: 10, arrayBuffer: async () => new TextEncoder().encode("MZ........").buffer as ArrayBuffer };
-    expect(await applyFileUpload(c, { code: "KS-SRG", file: fake })).toMatchObject({ ok: false, error: { kind: "validation" } });
-    expect(c.uploaded).toHaveLength(0);
+  it("step 1: checks name and size, then issues a one-time upload address for <code>/<uuid>.<ext> as the signed-in person", async () => {
+    const c = withStorage({ data: null, error: null });
+    const r = await applyFilePrepare(c, { code: "KS-SRG", name: "Lease.pdf", size: 5_000_000 });
+    expect(r).toMatchObject({ ok: true, data: { contentType: "application/pdf", token: "t" } });
+    expect(c.issued[0]).toMatch(/^KS-SRG\/[0-9a-f-]{36}\.pdf$/);
+    expect(r.ok && r.data.path).toBe(c.issued[0]);
     expect(c.rpc).not.toHaveBeenCalled();
   });
 
-  it("does not upload without a session", async () => {
-    const c = withStorage({ data: null, error: null }, null, null);
-    expect(await applyFileUpload(c, { code: "KS-SRG", file: pdf() })).toMatchObject({ ok: false, error: { kind: "signin" } });
-    expect(c.uploaded).toHaveLength(0);
+  it("step 1 refuses bad input and a missing session before asking Storage for anything", async () => {
+    const c = withStorage({ data: null, error: null });
+    for (const input of [{ code: "bad code!", name: "a.pdf", size: 10 }, { code: "KS-SRG", name: "run.exe", size: 10 }, { code: "KS-SRG", name: "a.pdf", size: 26_214_401 }, { code: "KS-SRG", name: "a.pdf", size: 0 }, undefined]) {
+      expect((await applyFilePrepare(c, input as never)).ok).toBe(false);
+    }
+    expect(c.issued).toHaveLength(0);
+    const nobody = withStorage({ data: null, error: null }, { user: null });
+    expect(await applyFilePrepare(nobody, { code: "KS-SRG", name: "a.pdf", size: 10 })).toMatchObject({ ok: false, error: { kind: "signin" } });
+    expect(nobody.issued).toHaveLength(0);
   });
 
-  it("maps storage refusals: permission, size, an ended session, an unreachable service", async () => {
-    const run = (e: { message: string; statusCode?: string }) => applyFileUpload(withStorage({ data: null, error: null }, e), { code: "KS-SRG", file: pdf() });
-    expect(await run({ message: "new row violates row-level security policy", statusCode: "403" })).toMatchObject({ ok: false, error: { kind: "forbidden" } });
-    expect(await run({ message: "The object exceeded the maximum allowed size", statusCode: "413" })).toMatchObject({ ok: false, error: { kind: "validation", message: "The file is too large (at most 25 MB)" } });
-    expect(await run({ message: "jwt expired" })).toMatchObject({ ok: false, error: { kind: "signin" } });
-    expect(await run({ message: "fetch failed" })).toMatchObject({ ok: false, error: { kind: "unavailable" } });
+  it("step 1 maps Storage refusals: permission, ended session, unreachable service; no storage at all", async () => {
+    const run = (message: string) => applyFilePrepare(withStorage({ data: null, error: null }, { upload: { message } }), { code: "KS-SRG", name: "a.pdf", size: 10 });
+    expect(await run("new row violates row-level security policy")).toMatchObject({ ok: false, error: { kind: "forbidden" } });
+    expect(await run("jwt expired")).toMatchObject({ ok: false, error: { kind: "signin" } });
+    expect(await run("fetch failed")).toMatchObject({ ok: false, error: { kind: "unavailable" } });
+    expect(await applyFilePrepare(client({ data: null, error: null }) as never, { code: "KS-SRG", name: "a.pdf", size: 10 })).toMatchObject({ ok: false, error: { kind: "unavailable" } });
   });
 
-  it("shows the database's refusal when registering fails", async () => {
-    const c = withStorage({ data: null, error: { code: "22023", message: "The file is too large (at most 25 MB)" } });
-    expect(await applyFileUpload(c, { code: "KS-SRG", file: pdf() })).toMatchObject({ ok: false, error: { kind: "validation", message: "The file is too large (at most 25 MB)" } });
-    const d = withStorage({ data: null, error: { code: "42501", message: "Not authorized" } });
-    expect(await applyFileUpload(d, { code: "KS-SRG", file: pdf() })).toMatchObject({ ok: false, error: { kind: "forbidden" } });
+  it("step 2: reads the first bytes of the stored object, then registers it with the person's file name", async () => {
+    const c = withStorage({ data: { id: ID, version: 1 }, error: null });
+    const seen: { url: string; range: string }[] = [];
+    const fetcher = async (url: string, init: { headers: Record<string, string> }) => {
+      seen.push({ url, range: init.headers.Range });
+      return reader(pdfHead)();
+    };
+    expect(await applyFileFinish(c, { code: "KS-SRG", path: PATH, name: " Lease.pdf " }, fetcher as never)).toEqual({ ok: true, version: 1 });
+    expect(seen).toEqual([{ url: expect.stringContaining("t=60"), range: "bytes=0-15" }]);
+    expect(c.rpc).toHaveBeenCalledWith("salon_register_file", { p_code: "KS-SRG", p_path: PATH, p_name: "Lease.pdf" });
   });
 
-  it("has no storage in this environment: nothing is uploaded", async () => {
-    expect(await applyFileUpload(client({ data: null, error: null }) as never, { code: "KS-SRG", file: pdf() })).toMatchObject({ ok: false, error: { kind: "unavailable" } });
+  it("step 2 refuses a stored file whose content is not its extension, and registers nothing", async () => {
+    const c = withStorage({ data: { id: ID, version: 1 }, error: null });
+    expect(await applyFileFinish(c, { code: "KS-SRG", path: PATH, name: "Lease.pdf" }, reader(new TextEncoder().encode("MZ......")) as never)).toMatchObject({ ok: false, error: { kind: "validation" } });
+    expect(c.rpc).not.toHaveBeenCalled();
+  });
+
+  it("step 2 refuses an object that was never uploaded, a path of another salon or shape, and shows the database's refusal", async () => {
+    const c = withStorage({ data: null, error: null });
+    expect(await applyFileFinish(c, { code: "KS-SRG", path: PATH, name: "Lease.pdf" }, reader({ ok: false }) as never)).toMatchObject({ ok: false, error: { kind: "validation", message: "The file was not received. Try again." } });
+    for (const path of ["NE-GI/0a709e15-6aab-4e88-9d5d-1f2d3c4b5a69.pdf", "KS-SRG/evil.pdf", "../x.pdf", 5]) {
+      expect((await applyFileFinish(c, { code: "KS-SRG", path, name: "Lease.pdf" }, reader(pdfHead) as never)).ok).toBe(false);
+    }
+    expect(c.rpc).not.toHaveBeenCalled();
+    const d = withStorage({ data: null, error: { code: "22023", message: "The file is too large (at most 25 MB)" } });
+    expect(await applyFileFinish(d, { code: "KS-SRG", path: PATH, name: "Lease.pdf" }, reader(pdfHead) as never)).toMatchObject({ ok: false, error: { kind: "validation", message: "The file is too large (at most 25 MB)" } });
+    const e = withStorage({ data: null, error: { code: "42501", message: "Not authorized" } });
+    expect(await applyFileFinish(e, { code: "KS-SRG", path: PATH, name: "Lease.pdf" }, reader(pdfHead) as never)).toMatchObject({ ok: false, error: { kind: "forbidden" } });
   });
 
   it("lists, removes, restores and reads the history through the database functions", async () => {

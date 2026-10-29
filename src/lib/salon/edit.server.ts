@@ -48,7 +48,7 @@ export interface SalonEditClient {
   /** Storage as the signed-in person (documents). */
   storage?: {
     from(bucket: string): {
-      upload(path: string, body: Uint8Array, options: { contentType: string; upsert: boolean }): PromiseLike<{ error: { message: string; statusCode?: string | number } | null }>;
+      createSignedUploadUrl(path: string): PromiseLike<{ data: { signedUrl: string; token: string; path: string } | null; error: { message: string } | null }>;
       createSignedUrl(path: string, expiresIn: number, options?: { download?: string | boolean }): PromiseLike<{ data: { signedUrl: string } | null; error: { message: string } | null }>;
     };
   };
@@ -343,23 +343,26 @@ export async function applyUpdateSetting(client: SalonEditClient, input: Setting
 
 // ---- Documents (Phase 3) ------------------------------------------------------------------------------------------
 
-/** The uploaded file as the Server Action receives it (a File from the form). */
-export interface UploadedFile {
-  name: string;
-  size: number;
-  arrayBuffer(): Promise<ArrayBuffer>;
-}
-
 const noStorage: { ok: false; error: EditError } = { ok: false, error: { kind: "unavailable", message: "File storage is not available here. Nothing was uploaded." } };
 
+export interface PreparedUpload {
+  /** Where the browser puts the file. */
+  path: string;
+  /** The upload address and token Storage issued for exactly that path. */
+  signedUrl: string;
+  token: string;
+  contentType: string;
+}
+
 /**
- * Uploads a file as the signed-in person (never a service key) to <salon code>/<uuid>.<ext> in the private
- * bucket, then registers it. The database reads the size and type from the stored object and checks them again.
+ * Step 1 of an upload. Checks the name and size, then asks Storage (as the signed-in person) for a one-time upload
+ * address for <salon code>/<uuid>.<ext>. The file itself never passes through the app: a serverless request body is
+ * capped far below 25 MB, so the browser sends it straight to Storage.
  */
-export async function applyFileUpload(client: SalonEditClient, input: { code: unknown; file: unknown }): Promise<EditResult> {
-  const { code, file } = (input ?? {}) as { code?: unknown; file?: Partial<UploadedFile> };
-  if (typeof code !== "string" || !SALON_CODE.test(code) || !file || typeof file.arrayBuffer !== "function") return unreadable;
-  const bad = validateFileUpload(file.name, file.size);
+export async function applyFilePrepare(client: SalonEditClient, input: { code: unknown; name: unknown; size: unknown }): Promise<Reply<PreparedUpload>> {
+  const { code, name, size } = (input ?? {}) as { code?: unknown; name?: unknown; size?: unknown };
+  if (typeof code !== "string" || !SALON_CODE.test(code)) return unreadable;
+  const bad = validateFileUpload(name, size);
   if (bad) return { ok: false, error: bad };
   if (!client.storage) return noStorage;
   try {
@@ -367,24 +370,46 @@ export async function applyFileUpload(client: SalonEditClient, input: { code: un
       data: { user },
     } = await client.auth.getUser();
     if (!user) return { ok: false, error: { kind: "signin", message: SESSION_EXPIRED_MESSAGE } };
-    const bytes = new Uint8Array(await file.arrayBuffer!());
-    const ext = extensionOf(file.name as string) as string;
-    if (bytes.length !== file.size || !looksLike(ext, bytes)) {
-      return { ok: false, error: { kind: "validation", message: "The file does not look like a real " + ext.toUpperCase() + " file" } };
-    }
-    const type = FILE_TYPES[ext];
+    const type = FILE_TYPES[extensionOf(name as string) as string];
     const path = `${code}/${crypto.randomUUID()}.${type.ext}`;
-    const up = await client.storage.from(FILE_BUCKET).upload(path, bytes, { contentType: type.mime, upsert: false });
-    if (up.error) {
-      const status = String(up.error.statusCode ?? "");
-      if (status === "403" || /row-level security|not authorized|unauthorized/i.test(up.error.message)) {
-        return { ok: false, error: { kind: "forbidden", message: "You do not have permission to add files." } };
-      }
-      if (status === "413" || /too large|exceeded/i.test(up.error.message)) return { ok: false, error: { kind: "validation", message: "The file is too large (at most 25 MB)" } };
-      if (/jwt|expired/i.test(up.error.message)) return { ok: false, error: { kind: "signin", message: SESSION_EXPIRED_MESSAGE } };
+    const { data, error } = await client.storage.from(FILE_BUCKET).createSignedUploadUrl(path);
+    if (error || !data) {
+      if (/row-level security|not authorized|unauthorized|403/i.test(error?.message ?? "")) return { ok: false, error: { kind: "forbidden", message: "You do not have permission to add files." } };
+      if (/jwt|expired/i.test(error?.message ?? "")) return { ok: false, error: { kind: "signin", message: SESSION_EXPIRED_MESSAGE } };
       return { ok: false, error: { kind: "unavailable", message: "The file could not be uploaded. Nothing was saved; try again in a moment." } };
     }
-    const { data, error } = await client.rpc("salon_register_file", { p_code: code, p_path: path, p_name: (file.name as string).trim() });
+    return { ok: true, data: { path, signedUrl: data.signedUrl, token: data.token, contentType: type.mime } };
+  } catch {
+    return { ok: false, error: mapRpcError({ code: "", message: "" }) };
+  }
+}
+
+type RangeFetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ ok: boolean; arrayBuffer(): Promise<ArrayBuffer> }>;
+
+/**
+ * Step 2, after the browser has uploaded. Reads the first bytes of the stored object (a ranged read through a short
+ * signed link) and refuses a file whose content does not match its extension (it stays unregistered and invisible),
+ * then registers it; the database reads the size and type from the stored object itself and checks them again.
+ */
+export async function applyFileFinish(client: SalonEditClient, input: { code: unknown; path: unknown; name: unknown }, fetcher: RangeFetch = fetch as unknown as RangeFetch): Promise<EditResult> {
+  const { code, path, name } = (input ?? {}) as { code?: unknown; path?: unknown; name?: unknown };
+  if (typeof code !== "string" || !SALON_CODE.test(code) || typeof path !== "string" || !path.startsWith(`${code}/`) || !/^[\w-]+\/[0-9a-f-]{36}\.[a-z]+$/.test(path)) return unreadable;
+  const bad = validateFileUpload(name, 1);
+  if (bad) return { ok: false, error: bad };
+  if (!client.storage) return noStorage;
+  try {
+    const {
+      data: { user },
+    } = await client.auth.getUser();
+    if (!user) return { ok: false, error: { kind: "signin", message: SESSION_EXPIRED_MESSAGE } };
+    const ext = extensionOf(path) as string;
+    const signed = await client.storage.from(FILE_BUCKET).createSignedUrl(path, 60);
+    if (signed.error || !signed.data) return { ok: false, error: { kind: "validation", message: "The file was not received. Try again." } };
+    const res = await fetcher(signed.data.signedUrl, { headers: { Range: "bytes=0-15" } });
+    if (!res.ok) return { ok: false, error: { kind: "validation", message: "The file was not received. Try again." } };
+    const head = new Uint8Array(await res.arrayBuffer()).slice(0, 16);
+    if (!looksLike(ext, head)) return { ok: false, error: { kind: "validation", message: "The file does not look like a real " + ext.toUpperCase() + " file" } };
+    const { data, error } = await client.rpc("salon_register_file", { p_code: code, p_path: path, p_name: (name as string).trim() });
     if (error) return { ok: false, error: mapRpcError(error) };
     const version = (data as { version?: unknown } | null)?.version;
     return typeof version === "number" ? { ok: true, version } : { ok: false, error: mapRpcError({ code: "", message: "unexpected reply" }) };

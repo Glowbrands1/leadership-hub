@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TODAY, makeFixture } from "@/lib/salon/test-fixture";
 
-const m = { listFiles: vi.fn(), uploadFile: vi.fn(), removeFile: vi.fn(), restoreFile: vi.fn(), fileUrl: vi.fn(), fileHistory: vi.fn() };
+const m = { listFiles: vi.fn(), prepareUpload: vi.fn(), finishUpload: vi.fn(), removeFile: vi.fn(), restoreFile: vi.fn(), fileUrl: vi.fn(), fileHistory: vi.fn() };
 vi.mock("./actions", () => ({
   updateHvacUnit: vi.fn(),
   updateSalon: vi.fn(),
@@ -23,7 +23,8 @@ vi.mock("./actions", () => ({
   resolveDiscrepancy: vi.fn(),
   updateSetting: vi.fn(),
   listFiles: (...a: unknown[]) => m.listFiles(...a),
-  uploadFile: (...a: unknown[]) => m.uploadFile(...a),
+  prepareUpload: (...a: unknown[]) => m.prepareUpload(...a),
+  finishUpload: (...a: unknown[]) => m.finishUpload(...a),
   removeFile: (...a: unknown[]) => m.removeFile(...a),
   restoreFile: (...a: unknown[]) => m.restoreFile(...a),
   fileUrl: (...a: unknown[]) => m.fileUrl(...a),
@@ -91,21 +92,30 @@ describe("uploaded files on the Documents tab", () => {
     expect(screen.queryByText(/No access/)).toBeNull();
   });
 
-  it("editors upload a file from the form data (code and file) and the list reloads", async () => {
-    m.uploadFile.mockResolvedValue({ ok: true, version: 1 });
+  const PREP = { ok: true, data: { path: "KS-TST/0a709e15-6aab-4e88-9d5d-1f2d3c4b5a69.pdf", signedUrl: "https://files.example/upload/sign/x?token=t", token: "t", contentType: "application/pdf" } };
+
+  it("editors upload: the server issues an address, the BROWSER sends the file straight to Storage, then the server registers it", async () => {
+    m.prepareUpload.mockResolvedValue(PREP);
+    m.finishUpload.mockResolvedValue({ ok: true, version: 1 });
+    const put = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, status: 200 } as Response);
     const user = await open({ canEdit: true });
     await screen.findByTestId(`file-${F1}`);
-    const pdf = new File(["%PDF-1.7 hello"], "New lease.pdf", { type: "application/pdf" });
-    await user.upload(screen.getByTestId("file-input"), pdf);
+    await user.upload(screen.getByTestId("file-input"), new File(["%PDF-1.7 hello"], "New lease.pdf", { type: "" }));
     await user.click(screen.getByTestId("file-upload-save"));
-    await waitFor(() => expect(m.uploadFile).toHaveBeenCalledTimes(1));
-    const form = m.uploadFile.mock.calls[0][0] as FormData;
-    expect(form.get("code")).toBe("KS-TST");
-    expect((form.get("file") as File).name).toBe("New lease.pdf");
+    await waitFor(() => expect(m.finishUpload).toHaveBeenCalledTimes(1));
+    expect(m.prepareUpload).toHaveBeenCalledWith({ code: "KS-TST", name: "New lease.pdf", size: 14 });
+    expect(put).toHaveBeenCalledTimes(1);
+    const [url, init] = put.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(PREP.data.signedUrl);
+    expect(init.method).toBe("PUT");
+    const body = init.body as FormData;
+    expect((body.get("") as Blob).type).toBe("application/pdf"); // typed from the extension, not the browser's guess
+    expect(m.finishUpload).toHaveBeenCalledWith({ code: "KS-TST", path: PREP.data.path, name: "New lease.pdf" });
     await waitFor(() => expect(m.listFiles.mock.calls.length).toBeGreaterThan(2));
+    put.mockRestore();
   });
 
-  it("refuses a wrong type or an empty file in the browser, without calling the server", async () => {
+  it("refuses a wrong type, an empty file or content that is not the extension in the browser, without calling the server", async () => {
     const user = await open({ canEdit: true });
     await screen.findByTestId(`file-${F1}`);
     const exe = new File(["x"], "run.exe");
@@ -116,21 +126,32 @@ describe("uploaded files on the Documents tab", () => {
     await user.upload(screen.getByTestId("file-input"), new File([], "empty.pdf"));
     await user.click(screen.getByTestId("file-upload-save"));
     expect(await screen.findByTestId("files-error")).toHaveTextContent("The file is empty");
-    expect(m.uploadFile).not.toHaveBeenCalled();
+    await user.upload(screen.getByTestId("file-input"), new File(["MZ not a pdf"], "fake.pdf"));
+    await user.click(screen.getByTestId("file-upload-save"));
+    expect(await screen.findByTestId("files-error")).toHaveTextContent("does not look like a real PDF file");
+    expect(m.prepareUpload).not.toHaveBeenCalled();
   });
 
-  it("shows the server's refusal and the sign-in message when the session ended", async () => {
-    m.uploadFile.mockResolvedValueOnce({ ok: false, error: { kind: "validation", message: "This salon already has 100 files. Remove some first." } });
+  it("shows the server's refusal, a failed or too-large upload, and the sign-in message when the session ended", async () => {
+    m.prepareUpload.mockResolvedValueOnce({ ok: false, error: { kind: "forbidden", message: "You do not have permission to add files." } });
     const user = await open({ canEdit: true });
     await screen.findByTestId(`file-${F1}`);
     await user.upload(screen.getByTestId("file-input"), new File(["%PDF-1.7 x"], "a.pdf"));
     await user.click(screen.getByTestId("file-upload-save"));
-    expect(await screen.findByTestId("files-error")).toHaveTextContent("already has 100 files");
-    m.uploadFile.mockRejectedValueOnce(new Error("boom"));
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({ type: "opaqueredirect", status: 0 } as Response);
+    expect(await screen.findByTestId("files-error")).toHaveTextContent("do not have permission");
+    m.prepareUpload.mockResolvedValue(PREP);
+    const put = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 413 } as Response);
+    await user.click(screen.getByTestId("file-upload-save"));
+    expect(await screen.findByTestId("files-error")).toHaveTextContent("too large");
+    expect(m.finishUpload).not.toHaveBeenCalled();
+    put.mockResolvedValue({ ok: false, status: 500 } as Response);
+    await user.click(screen.getByTestId("file-upload-save"));
+    expect(await screen.findByTestId("files-error")).toHaveTextContent("Nothing was saved");
+    m.prepareUpload.mockRejectedValueOnce(new Error("boom"));
+    put.mockResolvedValue({ type: "opaqueredirect", status: 0 } as Response);
     await user.click(screen.getByTestId("file-upload-save"));
     expect(await screen.findByTestId("files-error")).toHaveAttribute("data-kind", "signin");
-    vi.restoreAllMocks();
+    put.mockRestore();
   });
 
   it("Remove asks first, sends the file's id and version, and removed files can be brought back", async () => {

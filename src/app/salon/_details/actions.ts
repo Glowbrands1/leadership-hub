@@ -12,7 +12,8 @@ import {
   applyFileList,
   applyFileRemove,
   applyFileRestore,
-  applyFileUpload,
+  applyFileFinish,
+  applyFilePrepare,
   applyFileUrl,
   applyHistory,
   applyHvacUpdate,
@@ -40,6 +41,7 @@ import {
   type RestoreValueInput,
   type RowAddInput,
   type RowRemoveInput,
+  type PreparedUpload,
   type RowUpdateInput,
   type RevertInput,
   type SalonEditClient,
@@ -151,7 +153,8 @@ export async function updateSetting(input: SettingInput): Promise<EditResult> {
 }
 
 // ---- Documents -------------------------------------------------------------------------------------------------
-// Uploads are done here as the signed-in person; the browser never holds a storage key. They change no part of the
+// Uploads: this side only issues the one-time address and registers the result (the file itself goes from the browser
+// straight to Storage; a serverless request body is capped at 4.5 MB). They change no part of the
 // dataset, so there is no refresh(): the file list on the page reloads itself.
 
 async function act(apply: (client: SalonEditClient) => Promise<EditResult>): Promise<EditResult> {
@@ -159,9 +162,14 @@ async function act(apply: (client: SalonEditClient) => Promise<EditResult>): Pro
   return client ? apply(client) : NOT_ON;
 }
 
-export async function uploadFile(form: FormData): Promise<EditResult> {
-  const file = form.get("file");
-  return act((client) => applyFileUpload(client, { code: form.get("code"), file: file && typeof file === "object" ? file : null }));
+/** Step 1: checks the name and size and returns a one-time address for the browser to upload to. */
+export async function prepareUpload(input: { code: string; name: string; size: number }): Promise<Reply<PreparedUpload>> {
+  return read((client) => applyFilePrepare(client, input));
+}
+
+/** Step 2: after the browser's upload, checks the stored file's first bytes and registers it. */
+export async function finishUpload(input: { code: string; path: string; name: string }): Promise<EditResult> {
+  return act((client) => applyFileFinish(client, input));
 }
 
 export async function listFiles(input: { code: string; removed?: boolean }): Promise<Reply<SalonFile[]>> {

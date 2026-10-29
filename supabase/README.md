@@ -51,7 +51,7 @@ This uses the Postgres server on the machine, with `supabase/tests/local_supabas
 `20261110120000_lease_files.sql` creates the private `salon-documents` bucket (25 MB; PDF, docx, xlsx, PNG, JPG), the
 `salon.lease_files` table, the policies on `storage.objects` (viewers read; editors insert only at
 `<salon code>/<uuid>.<ext>`; nobody updates or deletes through the API) and the RPCs. It writes to the `storage`
-schema, so it must be applied by a role that may (the project's `postgres` role). Files are uploaded by a Server
-Action as the signed-in person; removing a file only marks it removed, the object stays in the bucket. The local
+schema, so it must be applied by a role that may (the project's `postgres` role). A Server Action (as the signed-in person) issues a one-time upload address, the browser
+sends the file straight to Storage (serverless bodies are capped at 4.5 MB), and the Server Action then checks the first bytes and registers it; removing a file only marks it removed, the object stays in the bucket. The local
 test database gets a minimal `storage` stand-in from `supabase/tests/local_supabase_stub.sql` (test only; the real
 Storage service enforces the bucket's size and type limits itself).

@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { EditError } from "@/lib/salon/edit";
-import { FILE_ACCEPT, formatBytes, validateFileUpload, type FileHistoryEntry, type SalonFile } from "@/lib/salon/files";
+import { FILE_ACCEPT, extensionOf, formatBytes, looksLike, validateFileUpload, type FileHistoryEntry, type SalonFile } from "@/lib/salon/files";
 import { explainFailure } from "./explain-failure";
-import { fileHistory, fileUrl, listFiles, removeFile, restoreFile, uploadFile } from "./actions";
+import { fileHistory, fileUrl, finishUpload, listFiles, prepareUpload, removeFile, restoreFile } from "./actions";
 import { useSalon } from "./SalonDetailsApp";
 
 const when = (iso: string | null | undefined) => {
@@ -98,11 +98,34 @@ export function UploadedFiles({ code }: { code: string }) {
       setError(bad);
       return;
     }
-    const form = new FormData();
-    form.set("code", code);
-    form.set("file", picked);
+    const file = picked;
     run(
-      () => uploadFile(form),
+      async () => {
+        // The content must look like its extension (also checked again on the server after the upload).
+        const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+        if (!looksLike(extensionOf(file.name) ?? "", head)) {
+          return { ok: false as const, error: { kind: "validation" as const, message: `The file does not look like a real ${(extensionOf(file.name) ?? "").toUpperCase()} file` } };
+        }
+        const prep = await prepareUpload({ code, name: file.name, size: file.size });
+        if (!prep.ok) return prep;
+        // The file goes from here straight to Storage (the app never receives its bytes).
+        const body = new FormData();
+        body.append("cacheControl", "3600");
+        body.append("", new Blob([file], { type: prep.data.contentType }));
+        const res = await fetch(prep.data.signedUrl, { method: "PUT", body, headers: { "x-upsert": "false" } });
+        if (!res.ok) {
+          return {
+            ok: false as const,
+            error:
+              res.status === 413
+                ? { kind: "validation" as const, message: "The file is too large (at most 25 MB)" }
+                : res.status === 401 || res.status === 403
+                  ? { kind: "forbidden" as const, message: "You do not have permission to add files." }
+                  : { kind: "unavailable" as const, message: "The file could not be uploaded. Nothing was saved; try again in a moment." },
+          };
+        }
+        return finishUpload({ code, path: prep.data.path, name: file.name });
+      },
       () => {
         setPicked(null);
         if (input.current) input.current.value = "";
