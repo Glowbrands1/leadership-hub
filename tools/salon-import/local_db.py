@@ -2050,6 +2050,22 @@ def import_tests(ids):
             fuzz_bad.append((seed, d[:3]))
     h.check(not fuzz_bad, f'import: fuzz (6 rounds of random Hub edits, a random new source, random decisions, apply, undo) leaves the dataset exactly as before {fuzz_bad[:3]} (changes seen: {fuzz_ops})')
 
+    # ---- The bucket for the source files of a rebuild: administrators only, never changed afterwards ----------------
+    bk = json.loads(h.scalar("select json_build_object('public', public, 'limit', file_size_limit, 'n', array_length(allowed_mime_types, 1)) from storage.buckets where id = 'salon-sources'"))
+    h.check(bk['public'] is False and bk['limit'] == 26214400 and bk['n'] == 4, 'sources bucket: private, 25 MB, spreadsheet / csv / json types')
+    sins = lambda path, uid_: f"insert into storage.objects (bucket_id, name, owner, metadata) values ('salon-sources', '{path}', '{uid_}', '{{\"size\": 10}}'::jsonb)"
+    sp = f'{uuid.uuid4()}/SALON DETAILS (August 31, 2026).xlsx'
+    for label, uid_ in [('viewer', viewer), ('editor', editor), ('signed in, no role', ids['norole'])]:
+        h.case(f'sources bucket: {label} cannot upload', uid_, sins(sp, uid_), expect_err='row-level security')
+    h.case('sources bucket: anonymous cannot upload', None, sins(sp, admin), expect_err='row-level security', role='anon')
+    h.case('sources bucket: an administrator cannot use a path outside <uuid>/<file>', admin, sins('SALON DETAILS.xlsx', admin), expect_err='row-level security')
+    h.case('sources bucket: ...nor another file type', admin, sins(f'{uuid.uuid4()}/run.exe', admin), expect_err='row-level security')
+    h.case('sources bucket: an administrator can upload a source file', admin, sins(sp, admin))
+    h.case('sources bucket: an administrator can read the object list', admin, f"select count(*) from storage.objects where name = '{sp}'", expect_ok='1')
+    h.case('sources bucket: a viewer sees nothing in it', viewer, f"select count(*) from storage.objects where name = '{sp}'", expect_ok='0')
+    h.case('sources bucket: nobody deletes through the API', admin, f"with d as (delete from storage.objects where name = '{sp}' returning 1) select count(*) from d", expect_ok='0')
+    h.case('sources bucket: nobody renames or overwrites through the API', admin, f"with d as (update storage.objects set name = '{uuid.uuid4()}/x.xlsx' where name = '{sp}' returning 1) select count(*) from d", expect_ok='0')
+
     # A review goes stale when anything it covers changes
     h.j(ids['editor'], f"select public.salon_update_room('{rid}', {room['version'] - 1}, '{{\"dims\":\"7 x 7\"}}'::jsonb)") if False else None
     rid_now = h.scalar(f"select id from salon.rooms where salon_code = '{S}' order by sort limit 1")
