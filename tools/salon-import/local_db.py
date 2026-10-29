@@ -1173,6 +1173,131 @@ def editing_tests(ids):
     res_ = [(q.communicate(), q.returncode) for q in procs]
     check(all(rc == 0 for _, rc in res_) and scalar(f"select count(distinct sort) = count(*) from salon.rooms where salon_code = '{brsal}'") == 't', '8 simultaneous room adds: all saved at distinct positions')
 
+    # ---- Lease: lease facts, documents, actions, billbacks --------------------------------------
+    LC = psql("select salon_code from salon.leases order by sort limit 1").stdout.strip()
+    lv0 = scalar(f"select version from salon.leases where salon_code = '{LC}'")
+    lupd = lambda v, ch, c=None: f"select public.salon_update_lease('{c or LC}', {v}, '{json.dumps(ch)}'::jsonb)"
+    for who, role, uid, label in [('viewer', 'authenticated', ids['viewer'], 'viewer'), ('signed in, no role', 'authenticated', ids['norole'], 'no-role user'), ('expired editor', 'authenticated', extra['editor_expired'], 'expired editor')]:
+        case(f'lease edit: {label} refused', who, role, uid, lupd(lv0, {'owner': 'X'}), expect_err='Not authorized')
+        case(f'lease document add: {label} refused', who, role, uid, f"select public.salon_add_lease_document('{LC}', '{{\"file_name\":\"a.pdf\"}}'::jsonb)", expect_err='Not authorized')
+        case(f'lease action add: {label} refused', who, role, uid, "select public.salon_add_lease_action('{\"action\":\"x\"}'::jsonb)", expect_err='Not authorized')
+        case(f'billback add: {label} refused', who, role, uid, "select public.salon_add_billback('{\"code\":\"%s\",\"store\":\"s\",\"what\":\"w\",\"low\":1,\"high\":2}'::jsonb)" % LC, expect_err='Not authorized')
+    for fn, args in [('salon_update_lease', f"'{LC}', 1, '{{\"owner\":\"X\"}}'::jsonb"), ('salon_add_lease_document', f"'{LC}', '{{\"file_name\":\"a.pdf\"}}'::jsonb"), ('salon_remove_lease_document', f"'{ZERO}', 1"),
+                     ('salon_add_lease_action', "'{\"action\":\"x\"}'::jsonb"), ('salon_remove_lease_action', f"'{ZERO}', 1"), ('salon_add_billback', "'{}'::jsonb"), ('salon_remove_billback', f"'{ZERO}', 1")]:
+        case(f'{fn}: anonymous refused', 'anonymous', 'anon', None, f'select public.{fn}({args})', expect_err='permission denied')
+    case('lease: editor cannot write the tables directly', 'editor', 'authenticated', ids['editor'], "update salon.leases set owner = 'x'", expect_err='permission denied')
+    for label, ch, msg in [
+        ('expires not a date', {'expires': 'soon'}, 'expires must be a date like 2027-06-30'), ('expires impossible date', {'expires': '2027-02-30'}, 'expires must be a date'), ('notice deadline US format', {'notice_deadline': '6/30/2027'}, 'notice_deadline must be a date'),
+        ('location blank', {'location': ' '}, 'location cannot be blank'), ('status over 40', {'status': 's' * 41}, 'status is too long (at most 40 characters)'), ('options over 400', {'options': 'o' * 401}, 'options is too long'),
+        ('term note over 1000', {'term_note': 't' * 1001}, 'term_note is too long'), ('control character', {'term_note': 'a\u0001b'}, 'term_note cannot contain control characters'),
+        ('number in a text field', {'owner': 5}, 'owner must be text'), ('nested text over 1000', {'cam_cap': 'c' * 1001}, 'cam_cap is too long'), ('nested number', {'cam_cap': 5}, 'cam_cap must be text'),
+        ('gaps not a list', {'hvac_gaps': 'x'}, 'hvac_gaps must be a list of text'), ('gaps item not text', {'hvac_gaps': [1]}, 'hvac_gaps must be a list of text'),
+        ('31 gaps', {'hvac_gaps': ['g'] * 31}, 'hvac_gaps has too many items'), ('gap over 600', {'hvac_gaps': ['g' * 601]}, 'hvac_gaps has an item longer than 600'),
+        ('off-list field', {'sort': 1}, 'cannot be edited'), ('nested object itself', {'cam': {}}, 'cannot be edited'), ('empty change', {}, 'No changes given')]:
+        case(f'lease validation: {label} refused', 'editor', 'authenticated', ids['editor'], lupd(lv0, ch), expect_err=msg)
+    case('lease edit: unknown lease is SL404', 'editor', 'authenticated', ids['editor'], lupd(1, {'owner': 'X'}, 'ZZ-NOPE'), expect_err='no longer exists')
+    hv_keys0 = json.loads(scalar(f"select json_agg(k) from (select json_object_keys(hvac_lease) k from salon.leases where salon_code = '{LC}') x"))
+    cam0 = json.loads(scalar(f"select cam::text from salon.leases where salon_code = '{LC}'"))
+    l1 = jcall(ids['editor'], lupd(lv0, {'expires': '2030-01-31', 'location': ' New Place ', 'hvac_maintains': ' Landlord ', 'cam_cap': 'Capped at 3%', 'quick_limit': 'line one\nline two',
+                                         'hvac_gaps': [' first ', '', 'second'], 'term_note': 'multi\nline'}))
+    row = json.loads(scalar(f"select json_build_object('expires', expires, 'location', location, 'hm', hvac_lease ->> 'maintains', 'gaps', hvac_lease -> 'gaps', 'hk', (select json_agg(k) from json_object_keys(hvac_lease) k), "
+                            f"'cam', cam, 'ql', quick ->> 'limit', 'tn', term_note, 'v', version, 'origin', origin, 'by', updated_by) from salon.leases where salon_code = '{LC}'"))
+    cam_exp = dict(cam0)
+    cam_exp['cap'] = 'Capped at 3%'
+    check(set(l1) == {'code', 'version', 'updated_at'} and row['expires'] == '2030-01-31' and row['location'] == 'New Place' and row['hm'] == 'Landlord' and row['gaps'] == ['first', 'second']
+          and row['hk'] == hv_keys0 and row['cam'] == cam_exp and list(row['cam']) == list(cam0) and row['ql'] == 'line one\nline two' and row['tn'] == 'multi\nline' and row['origin'] == 'manual' and row['by'] == str(ids['editor']),
+          'lease edit: facts and nested fields saved, trimmed, blank list items dropped, line breaks kept in long text; nested objects keep their keys and order; untouched nested values unchanged')
+    ds = jcall(ids['viewer'], 'select public.salon_dataset()')
+    check(ds['LEASES'][LC]['cam']['cap'] == 'Capped at 3%' and ds['LEASES'][LC]['hvacLease']['gaps'] == ['first', 'second'] and ds['meta']['leases'][LC]['version'] == 2, 'lease edit: the dataset shows it and meta.leases carries the version')
+    case('lease edit: stale version is a conflict', 'editor', 'authenticated', ids['editor'], lupd(lv0, {'owner': 'X'}), expect_err='Someone else changed this')
+    lh = jcall(H, f"select public.salon_history('leases', '{LC}')")
+    lcols = {c['column'] for x in lh['entries'] for c in x['changes']}
+    check({'expires', 'location', 'hvac_maintains', 'cam_cap', 'quick_limit', 'hvac_gaps', 'term_note'} <= lcols and 'cam' not in lcols and lh['source']['cam_cap'] == cam0['cap'], f'lease history: flat field names incl. nested ones, with imported values ({sorted(lcols)[:6]}...)')
+    jcall(ids['editor'], f"select public.salon_restore_value('leases', '{LC}', {l1['version']}, 'cam_cap', {lh['entries'][0]['id']})")
+    check(json.loads(scalar(f"select cam::text from salon.leases where salon_code = '{LC}'")) == cam0, 'lease restore_value: the old nested value is back, the cam object is as before')
+    jcall(ids['editor'], f"select public.salon_revert_to_source('leases', '{LC}', {int(l1['version']) + 1}, 'hvac_maintains')")
+    check(scalar(f"select hvac_lease ->> 'maintains' from salon.leases where salon_code = '{LC}'") == lh['source']['hvac_maintains'], 'lease revert to source: the imported nested value is back')
+    procs = []
+    cur_lv = scalar(f"select version from salon.leases where salon_code = '{LC}'")
+    for i in range(8):
+        sql = as_role('authenticated', ids['editor'], f"select public.salon_update_lease('{LC}', {cur_lv}, '{{\"owner\":\"P{i}\"}}'::jsonb)->>'version'")
+        procs.append(subprocess.Popen([pg_bin('psql'), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', SOCK, '-U', 'postgres', '-d', DB, '-c', sql], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+    res_ = [(q.communicate(), q.returncode) for q in procs]
+    won = sum(1 for (_, _), rc in res_ if rc == 0)
+    check(won == 1 and sum(1 for (_, e_), rc in res_ if rc and 'Someone else changed this' in e_) == 7, f'8 simultaneous lease edits: {won} won, the rest told "Someone else changed this"')
+    # Documents
+    dd = psql(f"select id || '|' || version || '|' || file_name || '|' || sort from salon.lease_documents where salon_code = '{LC}' order by sort limit 1").stdout.strip()
+    ddid, ddver, ddname, ddsort = dd.split('|')
+    ref_doc = psql("select d.id || '|' || d.version || '|' || d.salon_code || '|' || d.file_name from salon.lease_documents d join salon.discrepancy_links k on k.kind = 'documents' and k.salon_code = d.salon_code and k.file_name = d.file_name limit 1").stdout.strip()
+    case('lease document: duplicate name (any case) refused on add', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_lease_document('{LC}', jsonb_build_object('file_name', upper('{ddname}')))", expect_err='already listed')
+    case('lease document: blank name refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_lease_document('{LC}', '{{\"file_name\":\" \"}}'::jsonb)", expect_err='file_name cannot be blank')
+    case('lease document: off-list field refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_lease_document('{LC}', '{{\"file_name\":\"a.pdf\",\"sort\":1}}'::jsonb)", expect_err='cannot be set on a new document')
+    case('lease document: unknown lease is SL404', 'editor', 'authenticated', ids['editor'], "select public.salon_add_lease_document('ZZ-NOPE', '{\"file_name\":\"a.pdf\"}'::jsonb)", expect_err='no longer exists')
+    nd = jcall(ids['editor'], f"select public.salon_add_lease_document('{LC}', '{{\"file_name\":\" New Amendment.pdf \"}}'::jsonb)")
+    check(scalar(f"select file_name || '|' || origin || '|' || (sort > {ddsort})::text from salon.lease_documents where id = '{nd['id']}'") == 'New Amendment.pdf|manual|true', 'lease document add: trimmed, origin manual, appended')
+    rn = jcall(ids['editor'], f"select public.salon_update_lease_document('{nd['id']}', 1, '{{\"file_name\":\"New Amendment 2.pdf\"}}'::jsonb)")
+    jcall(ids['editor'], f"select public.salon_remove_lease_document('{nd['id']}', {rn['version']})")
+    auddoc = scalar(f"select max(id) from app.audit_log where table_name = 'lease_documents' and row_id = '{nd['id']}' and action = 'delete'")
+    nd2 = jcall(ids['editor'], f"select public.salon_add_lease_document('{LC}', '{{\"file_name\":\"New Amendment 2.pdf\"}}'::jsonb)")
+    case('lease document restore record: refused while the name is listed again', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_row('lease_documents', {auddoc})", expect_err='already listed for this lease')
+    jcall(ids['editor'], f"select public.salon_remove_lease_document('{nd2['id']}', 1)")
+    jcall(ids['editor'], f"select public.salon_restore_row('lease_documents', {auddoc})")
+    check(scalar(f"select file_name || '|' || version from salon.lease_documents where id = '{nd['id']}'") == 'New Amendment 2.pdf|3', 'lease document restore record: same id, name and place, version +1')
+    if ref_doc:
+        rdid, rdver, rdsal, rdname = ref_doc.split('|')
+        case('lease document: a file named in the register cannot be renamed', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_lease_document('{rdid}', {rdver}, '{{\"file_name\":\"zz.pdf\"}}'::jsonb)", expect_err='is named in item')
+        case('lease document: a file named in the register cannot be removed', 'editor', 'authenticated', ids['editor'], f"select public.salon_remove_lease_document('{rdid}', {rdver})", expect_err='is named in item')
+    # Actions
+    ac = psql("select a.id || '|' || a.version || '|' || a.n from salon.lease_actions a where not exists (select 1 from salon.discrepancy_links k where k.kind = 'actions' and k.action_n = a.n) order by a.sort limit 1").stdout.strip()
+    acid, acver, acn = ac.split('|')
+    ref_ac = psql("select a.id || '|' || a.version || '|' || a.n from salon.lease_actions a join salon.discrepancy_links k on k.kind = 'actions' and k.action_n = a.n limit 1").stdout.strip()
+    for label, ch, msg in [('action blank', {'action': ' '}, 'action cannot be blank'), ('due not a date', {'due': 'Friday'}, 'due must be a date'), ('status over 40', {'status': 's' * 41}, 'status is too long'),
+                           ('codes not salon codes', {'codes': ['NOPE-1']}, 'codes must be salon codes that exist'), ('codes not a list', {'codes': 'KS'}, 'codes must be a list of text'), ('n is not editable', {'n': 9}, 'cannot be edited')]:
+        case(f'lease action validation: {label} refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_lease_action('{acid}', {acver}, '{json.dumps(ch)}'::jsonb)", expect_err=msg)
+    max_n = int(scalar("select max(n) from salon.lease_actions"))
+    na = jcall(ids['editor'], f"select public.salon_add_lease_action(jsonb_build_object('action', ' Call the landlord ', 'codes', jsonb_build_array('{LC}'), 'due', '2030-03-01'))")
+    nrow = json.loads(scalar(f"select json_build_object('n', n, 'status', status, 'codes', codes, 'action', action, 'origin', origin) from salon.lease_actions where id = '{na['id']}'"))
+    check(nrow['n'] == max_n + 1 and nrow['status'] == 'Open' and nrow['codes'] == [LC] and nrow['action'] == 'Call the landlord' and nrow['origin'] == 'manual', 'lease action add: next number, status Open, codes list, trimmed')
+    jcall(ids['editor'], f"select public.salon_update_lease_action('{na['id']}', 1, '{{\"status\":\"Done\",\"codes\":[]}}'::jsonb)")
+    jcall(ids['editor'], f"select public.salon_remove_lease_action('{na['id']}', 2)")
+    na2 = jcall(ids['editor'], "select public.salon_add_lease_action('{\"action\":\"Another\"}'::jsonb)")
+    check(int(scalar(f"select n from salon.lease_actions where id = '{na2['id']}'")) == max_n + 2, 'lease action: a removed action number is never reused')
+    audac = scalar(f"select max(id) from app.audit_log where table_name = 'lease_actions' and row_id = '{na['id']}' and action = 'delete'")
+    jcall(ids['editor'], f"select public.salon_restore_row('lease_actions', {audac})")
+    check(scalar(f"select n || '|' || status || '|' || version from salon.lease_actions where id = '{na['id']}'") == f'{max_n + 1}|Done|3', 'lease action restore record: same id and number, details as removed, version +1')
+    jcall(ids['editor'], f"select public.salon_remove_lease_action('{na2['id']}', 1)")
+    if ref_ac:
+        raid, raver, ran = ref_ac.split('|')
+        case('lease action: an action named in the register cannot be removed', 'editor', 'authenticated', ids['editor'], f"select public.salon_remove_lease_action('{raid}', {raver})", expect_err='is named in item')
+    ah_ = jcall(H, f"select public.salon_history('lease_actions', '{na['id']}')")
+    check(len(ah_['entries']) >= 2, 'lease action history: edit and removal/restore entries')
+    # Billbacks
+    bb = psql("select id || '|' || version from salon.billbacks order by sort limit 1").stdout.strip()
+    bbid, bbver = bb.split('|')
+    for label, ch, msg in [('code not a salon', {'code': 'NOPE-1'}, 'code must be a salon code that exists'), ('low negative', {'low': -1}, 'low must be an amount between 0 and 10000000'), ('high as text', {'high': '5'}, 'high must be an amount'),
+                           ('3 decimals', {'low': 1.234}, 'low can have at most 2 decimals'), ('store blank', {'store': ''}, 'store cannot be blank'), ('low above high', {'low': 99999999}, 'low must be an amount')]:
+        case(f'billback validation: {label} refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_billback('{bbid}', {bbver}, '{json.dumps(ch)}'::jsonb)", expect_err=msg)
+    case('billback: low above high refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_billback('{bbid}', {bbver}, jsonb_build_object('low', {float(scalar(f"select high from salon.billbacks where id = '{bbid}'")) + 1}))", expect_err='low cannot be more than high')
+    case('billback add: required fields', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_billback('{{\"code\":\"{LC}\",\"store\":\"S\",\"what\":\"W\",\"low\":1}}'::jsonb)", expect_err='high is required')
+    case('billback add: low above high refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_billback('{{\"code\":\"{LC}\",\"store\":\"S\",\"what\":\"W\",\"low\":5,\"high\":2}}'::jsonb)", expect_err='low cannot be more than high')
+    b1 = jcall(ids['editor'], f"select public.salon_update_billback('{bbid}', {bbver}, '{{\"status\":\"Paid\",\"high\":1234.5,\"notes\":\"two\\nlines\"}}'::jsonb)")
+    check(scalar(f"select status || '|' || high from salon.billbacks where id = '{bbid}'") == 'Paid|1234.5', 'billback edit: saved')
+    nb = jcall(ids['editor'], f"select public.salon_add_billback('{{\"code\":\"{LC}\",\"store\":\" Store \",\"what\":\"Fix roof\",\"low\":100,\"high\":250.75}}'::jsonb)")
+    check(scalar(f"select store || '|' || status || '|' || origin from salon.billbacks where id = '{nb['id']}'") == 'Store|Open|manual', 'billback add: trimmed, status Open, origin manual')
+    jcall(ids['editor'], f"select public.salon_remove_billback('{nb['id']}', 1)")
+    audb = scalar(f"select max(id) from app.audit_log where table_name = 'billbacks' and row_id = '{nb['id']}' and action = 'delete'")
+    jcall(ids['editor'], f"select public.salon_restore_row('billbacks', {audb})")
+    check(scalar(f"select what || '|' || version from salon.billbacks where id = '{nb['id']}'") == 'Fix roof|2', 'billback restore record: same id and details, version +1')
+    bh = jcall(H, f"select public.salon_history('billbacks', '{bbid}')")
+    jcall(ids['editor'], f"select public.salon_restore_value('billbacks', '{bbid}', {b1['version']}, 'status', {bh['entries'][0]['id']})")
+    check(scalar(f"select status from salon.billbacks where id = '{bbid}'") != 'Paid', 'billback restore_value: the old status is back')
+    # ids
+    ds = jcall(ids['viewer'], 'select public.salon_dataset()')
+    check(len(ds['ids']['lease_actions']) == len(ds['ACTIONS']) and len(ds['ids']['billbacks']) == len(ds['BILLBACKS']) and all(len(ds['ids']['lease_documents'].get(c, [])) == len(l['documents']) for c, l in ds['LEASES'].items()),
+          'ids.lease_documents / lease_actions / billbacks line up with the dataset')
+    rl = jcall(H, "select public.salon_removed_records('lease_actions', '*')")
+    check(isinstance(rl, list), 'removed actions list answers (portfolio-wide)')
+
     case('audit log: admin can read it', 'admin', 'authenticated', ids['admin'], "select count(*) > 0 from app.audit_log", expect_ok='t')
     case('audit log: viewer sees nothing', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from app.audit_log', expect_ok='0')
     case('config tables: viewer reads sheets', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from salon.source_sheets', expect_ok='19')

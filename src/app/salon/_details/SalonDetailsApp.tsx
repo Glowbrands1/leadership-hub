@@ -179,7 +179,7 @@ export function SalonDetailsApp({
             <header className="head" id="head">
               {salon ? <SalonHead s={salon} /> : <PortfolioHead />}
             </header>
-            {salon ? <EditToggle /> : null}
+            <EditToggle />
             <nav className="tabs" aria-label="Sections" role="tablist" id="tabs">
               {tabs.map(([k, label, soon]) => (
                 <button

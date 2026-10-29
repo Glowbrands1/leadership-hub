@@ -266,6 +266,35 @@ describe("fixtures, doors, legend items", () => {
     expect(await applyRowRemove(refused, { kind: "room", id: ROW, expectedVersion: 3 })).toMatchObject({ error: { kind: "validation", message: expect.stringContaining("still has 2 beds") } });
   });
 
+  it("leases are updated by salon code; documents by uuid; actions and billbacks add without a salon code", async () => {
+    const c = reply();
+    expect(await applyRowUpdate(c, { kind: "lease", id: "KS-LAW", expectedVersion: 5, changes: { owner: "Me", cam_cap: "x" } })).toEqual({ ok: true, version: 2 });
+    expect(c.rpc).toHaveBeenCalledWith("salon_update_lease", { p_code: "KS-LAW", p_expected_version: 5, p_changes: { owner: "Me", cam_cap: "x" } });
+    expect((await applyRowUpdate(c, { kind: "lease", id: ROW, expectedVersion: 5, changes: { owner: "Me" } })).ok).toBe(false); // a uuid is not a salon code
+    expect((await applyRowUpdate(c, { kind: "leaseDoc", id: "KS-LAW", expectedVersion: 5, changes: { file_name: "a.pdf" } })).ok).toBe(false);
+    const a = reply(1);
+    expect(await applyRowAdd(a, { kind: "action", code: "", values: { action: "Send notice", codes: ["KS-LAW"] } })).toEqual({ ok: true, version: 1 });
+    expect(a.rpc).toHaveBeenCalledWith("salon_add_lease_action", { p_values: { action: "Send notice", codes: ["KS-LAW"] } });
+    const d = reply(1);
+    expect(await applyRowAdd(d, { kind: "leaseDoc", code: "KS-LAW", values: { file_name: "a.pdf" } })).toEqual({ ok: true, version: 1 });
+    expect(d.rpc).toHaveBeenCalledWith("salon_add_lease_document", { p_code: "KS-LAW", p_values: { file_name: "a.pdf" } });
+    expect((await applyRowAdd(d, { kind: "lease", code: "KS-LAW", values: { owner: "x" } })).ok).toBe(false); // leases cannot be added
+    expect((await applyRowRemove(d, { kind: "lease", id: ROW, expectedVersion: 1 })).ok).toBe(false); // nor removed
+    const b = reply(1);
+    expect(await applyRowAdd(b, { kind: "billback", code: "", values: { code: "KS-LAW", store: "S", what: "W", low: 1, high: 2 } })).toEqual({ ok: true, version: 1 });
+    expect(b.rpc).toHaveBeenCalledWith("salon_add_billback", { p_values: { code: "KS-LAW", store: "S", what: "W", low: 1, high: 2 } });
+  });
+
+  it("restore records and removed lists accept rooms, documents, actions and billbacks (portfolio lists use '*')", async () => {
+    const c = client({ data: { id: ROW, version: 3 }, error: null });
+    for (const table of ["rooms", "lease_documents", "lease_actions", "billbacks"]) expect(await applyRestoreRecord(c, { table, auditId: 5 })).toEqual({ ok: true, version: 3 });
+    const l = client({ data: [], error: null });
+    expect((await applyRemovedRecords(l, { table: "lease_actions", code: "*" })).ok).toBe(true);
+    expect(l.rpc).toHaveBeenCalledWith("salon_removed_records", { p_table: "lease_actions", p_salon_code: "*" });
+    expect((await applyRemovedRecords(l, { table: "rooms", code: "KS-LAW" })).ok).toBe(true);
+    expect((await applyRemovedRecords(l, { table: "salons", code: "KS-LAW" })).ok).toBe(false);
+  });
+
   it("add and remove", async () => {
     const a = reply(1);
     expect(await applyRowAdd(a, { kind: "fixture", code: "KS-LAW", values: { fixture_key: "EX", x: 1, y: 2 } })).toEqual({ ok: true, version: 1 });

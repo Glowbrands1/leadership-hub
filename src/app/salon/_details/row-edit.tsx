@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { Fragment, useEffect, useState, useTransition } from "react";
 import { parseInput, type EditError, type FieldDef, type RemovedRecord, type RowKindDef } from "@/lib/salon/edit";
 import type { RowMeta } from "@/lib/salon/types";
 import { addRow, getRemovedRecords, removeRow, restoreRecord, updateRow } from "./actions";
@@ -73,7 +73,7 @@ export function RowEditor({
               Keep it
             </button>
           </>
-        ) : (
+        ) : def.removeRpc ? (
           <button
             type="button"
             className="ed-cancel"
@@ -85,13 +85,14 @@ export function RowEditor({
           >
             Remove {def.noun}
           </button>
-        )}
+        ) : null}
       </div>
       <ErrorLine error={error} />
       {history ? <HistoryPanel table={def.table} rowId={id} version={meta.version} labels={labels} current={current} onClose={() => setHistory(false)} /> : null}
-      {def.fields.map((f) => (
+      {def.fields.map((f, i) => (
+        <Fragment key={f.key}>
+          {f.group && f.group !== def.fields[i - 1]?.group ? <h4 className="ed-group">{f.group}</h4> : null}
         <EditableField
-          key={f.key}
           testPrefix={prefix}
           field={f}
           initial={initialOf(f)}
@@ -102,6 +103,7 @@ export function RowEditor({
           history={{ table: def.table, rowId: id }}
           options={options[f.key]}
         />
+        </Fragment>
       ))}
     </div>
   );
@@ -176,6 +178,8 @@ export function AddRow({ def, code, required, options = {}, defaults = {} }: { d
                   </option>
                 ))}
               </select>
+            ) : f.kind === "textarea" || f.kind === "lines" ? (
+              <textarea data-testid={`${tid}-${f.key}-input`} rows={2} value={String(value(f))} placeholder={f.hint} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} disabled={pending} />
             ) : (
               <input type="text" data-testid={`${tid}-${f.key}-input`} value={String(value(f))} placeholder={f.hint} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} disabled={pending} />
             )}

@@ -30,6 +30,7 @@ import { LampTable, LevelChip, PendBadge, PendBox, RowButton, StatusPill, cssVar
 import { LastEdited } from "./edit-ui";
 import { BedEditor, BedTools } from "./bed-edit";
 import { AddHvacUnit, HvacEditor, RemovedUnits } from "./hvac-edit";
+import { LeaseDocsEditor, LeaseEditor } from "./lease-edit";
 import { RoomEditor, RoomTools } from "./room-edit";
 import { SafetyEditor } from "./safety-edit";
 import { SalonEditor } from "./salon-edit";
@@ -964,7 +965,7 @@ function Gaps({ s }: { s: Salon }) {
 }
 
 function LeasePanel({ s }: { s: Salon }) {
-  const { data, today, disc } = useSalon();
+  const { data, today, disc, editMode } = useSalon();
   const L = data.LEASES[s.code];
   if (!L)
     return (
@@ -982,8 +983,12 @@ function LeasePanel({ s }: { s: Salon }) {
     Q = L.quick,
     SV = L.service;
   const flags = disc.forSalon(s.code).filter((d) => d.area === "lease");
+  const leaseMeta = data.meta?.leases?.[s.code];
   return (
     <>
+      {editMode && leaseMeta ? <LeaseEditor code={s.code} lease={L} meta={leaseMeta} /> : null}
+      {editMode ? <LeaseDocsEditor code={s.code} docs={L.documents} data={data} /> : null}
+      <LastEdited id={s.code} meta={leaseMeta} />
       {flags.map((d) => (
         <PendBox key={d.id} d={d} />
       ))}

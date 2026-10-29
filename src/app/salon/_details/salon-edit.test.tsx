@@ -54,13 +54,13 @@ describe("salon header and TV editing", () => {
     expect(document.querySelector('[data-testid$="-edit"]')).toBeNull();
   });
 
-  it("the toggle is on every salon tab for editors but not on the portfolio", async () => {
+  it("the toggle is on every salon tab and on the portfolio for editors", async () => {
     const user = await open({ canEdit: true });
     expect(screen.getByTestId("edit-toggle")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "HVAC" }));
     expect(screen.getAllByTestId("edit-toggle")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Portfolio · 2 salons" }));
-    expect(screen.queryByTestId("edit-toggle")).toBeNull();
+    expect(screen.getAllByTestId("edit-toggle")).toHaveLength(1);
   });
 
   it("saves a TV size with the salon code and current version", async () => {

@@ -54,7 +54,7 @@ export interface RemovedRecord {
 }
 
 /** Tables whose edits can be browsed and restored so far. */
-export const HISTORY_TABLES: readonly string[] = ["hvac_units", "salons", "room_equipment", "fixtures", "doors", "legend_items", "rooms"];
+export const HISTORY_TABLES: readonly string[] = ["hvac_units", "salons", "room_equipment", "fixtures", "doors", "legend_items", "rooms", "leases", "lease_documents", "lease_actions", "billbacks"];
 
 export interface DbError {
   code?: string | null;
@@ -67,10 +67,12 @@ export interface FieldDef {
   column: string;
   label: string;
   /** text; number (blank or a number); decimal (a required number); boolean; select (one of the options); lines (a list, one item per line). */
-  kind: "text" | "number" | "decimal" | "boolean" | "select" | "lines";
+  kind: "text" | "textarea" | "number" | "decimal" | "boolean" | "select" | "lines";
   hint?: string;
   /** A checkbox that starts ticked when adding a new row. */
   default?: boolean;
+  /** Heading the field is listed under when a row has many fields. */
+  group?: string;
 }
 export type HvacFieldDef = FieldDef;
 
@@ -138,6 +140,7 @@ export function parseInput(field: FieldDef, raw: string | boolean): string | num
       .filter(Boolean);
   }
   const text = String(raw).trim();
+  if (field.kind === "textarea") return text;
   if (field.kind === "decimal") return /^-?[0-9]+(\.[0-9]+)?$/.test(text) ? Number(text) : text; // junk is passed on so the message comes from one place
   if (field.kind === "number") {
     if (text === "") return "";
@@ -283,7 +286,7 @@ export function bedRoomProblem(roomId: string | null | undefined, level: string)
 
 // ---- Fixtures, doors and legend items (Safety & Systems) ---------------------------------------------
 
-export type RowKind = "fixture" | "door" | "legend" | "room";
+export type RowKind = "fixture" | "door" | "legend" | "room" | "lease" | "leaseDoc" | "action" | "billback";
 
 export const FIXTURE_FIELDS: readonly FieldDef[] = [
   { key: "key", column: "fixture_key", label: "Type", kind: "select" },
@@ -404,6 +407,154 @@ export const validateFixtureAdd = (v: Record<string, unknown>) => requireAll(v, 
 export const validateDoorAdd = (v: Record<string, unknown>) => requireAll(v, ["label", "x", "y", "w", "h"], "door", DOOR_FIELDS) ?? validateDoorChanges(v);
 export const validateLegendAdd = (v: Record<string, unknown>) => requireAll(v, ["item"], "legend item", LEGEND_FIELDS) ?? validateLegendChanges(v);
 
+
+// ---- Lease: facts, documents, actions, billbacks -----------------------------------------------------------
+
+const f = (key: string, label: string, group: string, kind: FieldDef["kind"] = "text", hint?: string): FieldDef => ({ key, column: key, label, kind, group, hint });
+export const LEASE_FIELDS: readonly FieldDef[] = [
+  f("location", "Location", "Lease"),
+  f("landlord", "Landlord", "Lease"),
+  f("landlord_full", "Landlord (full name)", "Lease"),
+  f("center", "Center", "Lease"),
+  f("expires", "Expires", "Lease", "text", "yyyy-mm-dd"),
+  f("notice_deadline", "Notice deadline", "Lease", "text", "yyyy-mm-dd"),
+  f("status", "Status", "Lease"),
+  f("owner", "Owner", "Lease"),
+  f("share", "Share", "Lease"),
+  f("options", "Options", "Lease", "textarea"),
+  f("options_note", "Options note", "Lease", "textarea"),
+  f("term_note", "Term note", "Lease", "textarea"),
+  f("required_action", "Required action", "Lease", "textarea"),
+  f("quick_service", "Routine service & repairs", "Who pays (quick reference)"),
+  f("quick_replacement", "Replacement", "Who pays (quick reference)"),
+  f("quick_limit", "Our limit", "Who pays (quick reference)", "textarea"),
+  f("quick_required", "Required of us", "Who pays (quick reference)", "textarea"),
+  f("quick_call_first", "Call first", "Who pays (quick reference)", "textarea"),
+  f("quick_ends", "Ends", "Who pays (quick reference)"),
+  f("hvac_maintains", "Maintains", "HVAC under this lease", "textarea"),
+  f("hvac_repairs", "Repairs", "HVAC under this lease", "textarea"),
+  f("hvac_replaces", "Replaces", "HVAC under this lease", "textarea"),
+  f("hvac_cost_paid_by", "Cost paid by", "HVAC under this lease", "textarea"),
+  f("hvac_cap", "Cap", "HVAC under this lease", "textarea"),
+  f("hvac_frequency", "Frequency", "HVAC under this lease", "textarea"),
+  f("hvac_governing", "Governing section", "HVAC under this lease", "textarea"),
+  f("hvac_gaps", "Gaps", "HVAC under this lease", "lines", "One per line"),
+  f("cam_structure", "Structure", "CAM & cost controls", "textarea"),
+  f("cam_share", "Share", "CAM & cost controls"),
+  f("cam_cap", "Cap", "CAM & cost controls", "textarea"),
+  f("cam_admin_fee", "Admin fee", "CAM & cost controls"),
+  f("cam_roof_in_cam", "Roof in CAM", "CAM & cost controls"),
+  f("cam_exclusions", "Exclusions", "CAM & cost controls", "textarea"),
+  f("cam_audit", "Audit rights", "CAM & cost controls", "textarea"),
+  f("cam_objection", "Objection window", "CAM & cost controls", "textarea"),
+  f("cam_risk", "Risk", "CAM & cost controls", "textarea"),
+  f("dir_landlord_of_record", "Landlord of record", "Landlord & property manager"),
+  f("dir_chain", "Chain", "Landlord & property manager", "textarea"),
+  f("dir_manager", "Manager", "Landlord & property manager"),
+  f("dir_issues", "Issues", "Landlord & property manager", "textarea"),
+  f("dir_priority", "Priority", "Landlord & property manager"),
+  f("svc_contract", "Service contract", "Service contract", "textarea"),
+  f("svc_cadence", "Cadence", "Service contract"),
+  f("svc_reporting", "Reporting", "Service contract", "textarea"),
+  f("svc_risk", "Risk", "Service contract", "textarea"),
+];
+export const DOC_FIELDS: readonly FieldDef[] = [{ key: "file_name", column: "file_name", label: "File name", kind: "text" }];
+export const ACTION_FIELDS: readonly FieldDef[] = [
+  { key: "action", column: "action", label: "Action", kind: "textarea" },
+  { key: "location", column: "location", label: "Location", kind: "text" },
+  { key: "codes", column: "codes", label: "Salon codes", kind: "lines", hint: "One salon code per line, like KS-LAW" },
+  { key: "why", column: "why", label: "Why", kind: "textarea" },
+  { key: "owner", column: "owner", label: "Owner", kind: "text" },
+  { key: "due", column: "due", label: "Due", kind: "text", hint: "yyyy-mm-dd" },
+  { key: "status", column: "status", label: "Status", kind: "text", hint: "Open, Done, ..." },
+];
+export const BILLBACK_FIELDS: readonly FieldDef[] = [
+  { key: "code", column: "code", label: "Salon code", kind: "text", hint: "Like KS-LAW" },
+  { key: "store", column: "store", label: "Store", kind: "text" },
+  { key: "what", column: "what", label: "What", kind: "textarea" },
+  { key: "low", column: "low", label: "Low estimate", kind: "decimal", hint: "Dollars" },
+  { key: "high", column: "high", label: "High estimate", kind: "decimal", hint: "Dollars" },
+  { key: "who", column: "who", label: "Who", kind: "text" },
+  { key: "status", column: "status", label: "Status", kind: "text" },
+  { key: "notes", column: "notes", label: "Notes", kind: "textarea" },
+];
+
+const LEASE_COLUMNS = columnMap(LEASE_FIELDS);
+const DOC_COLUMNS = columnMap(DOC_FIELDS);
+const ACTION_COLUMNS = columnMap(ACTION_FIELDS);
+const BILLBACK_COLUMNS = columnMap(BILLBACK_FIELDS);
+
+function checkTextMl(column: string, v: unknown, max: number, required: boolean, key?: string): EditError | null {
+  const fail = (message: string): EditError => ({ kind: "validation", message, field: key });
+  if (typeof v !== "string") return fail(`${column} must be text`);
+  const t = v.trim();
+  if (t.length > max) return fail(`${column} is too long (at most ${max} characters)`);
+  if (CONTROL.test(t.replace(/[\n\r\t]/g, ""))) return fail(`${column} cannot contain control characters`);
+  if (required && t === "") return fail(`${column} cannot be blank`);
+  return null;
+}
+
+function checkDate(column: string, v: unknown, key?: string): EditError | null {
+  if (typeof v !== "string") return { kind: "validation", message: `${column} must be text`, field: key };
+  const t = v.trim();
+  if (t === "") return null;
+  const ok = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(t) && !Number.isNaN(Date.parse(`${t}T00:00:00Z`)) && new Date(`${t}T00:00:00Z`).toISOString().slice(0, 10) === t;
+  return ok ? null : { kind: "validation", message: `${column} must be a date like 2027-06-30, or blank`, field: key };
+}
+
+function checkList(column: string, v: unknown, items: number, max: number, key?: string): EditError | null {
+  const fail = (message: string): EditError => ({ kind: "validation", message, field: key });
+  if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) return fail(`${column} must be a list of text`);
+  if (v.length > items) return fail(`${column} has too many items (at most ${items})`);
+  if (v.some((x: string) => x.trim().length > max)) return fail(`${column} has an item longer than ${max} characters`);
+  if (v.some((x: string) => CONTROL.test(x.replace(/[\n\r\t]/g, "")))) return fail(`${column} cannot contain control characters`);
+  return null;
+}
+
+const LEASE_LIMITS: Record<string, number> = { location: 80, landlord: 120, options: 400, status: 40, required_action: 600, owner: 80, center: 120, landlord_full: 200, share: 120, term_note: 1000, options_note: 1000 };
+
+/** The same rules, and the same words, as public.salon_update_lease. */
+export const validateLeaseChanges = (changes: Record<string, unknown>) =>
+  validateWith(changes, LEASE_COLUMNS, (c, v, key) => {
+    if (c === "hvac_gaps") return checkList(c, v, 30, 600, key);
+    if (c === "expires" || c === "notice_deadline") return checkDate(c, v, key);
+    return checkTextMl(c, v, LEASE_LIMITS[c] ?? 1000, c === "location" || c === "landlord", key);
+  });
+
+export const validateDocChanges = (changes: Record<string, unknown>) => validateWith(changes, DOC_COLUMNS, (c, v, key) => checkText(c, v, 200, true, key));
+
+const actionCheck = (c: string, v: unknown, key: string): EditError | null => {
+  if (c === "action") return checkTextMl(c, v, 300, true, key);
+  if (c === "location" || c === "owner") return checkText(c, v, 80, false, key);
+  if (c === "why") return checkTextMl(c, v, 600, false, key);
+  if (c === "status") return checkText(c, v, 40, false, key);
+  if (c === "due") return checkDate(c, v, key);
+  return checkList(c, v, 20, 12, key); // codes (that they are real salon codes is the database's call)
+};
+export const validateActionChanges = (changes: Record<string, unknown>) => validateWith(changes, ACTION_COLUMNS, actionCheck);
+
+const checkMoney = (c: string, v: unknown, key: string): EditError | null => {
+  if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 10000000) return { kind: "validation", message: `${c} must be an amount between 0 and 10000000`, field: key };
+  if (Math.round(v * 100) / 100 !== v) return { kind: "validation", message: `${c} can have at most 2 decimals`, field: key };
+  return null;
+};
+const billbackCheck = (c: string, v: unknown, key: string): EditError | null => {
+  if (c === "code") return checkText(c, v, 12, true, key);
+  if (c === "store") return checkText(c, v, 80, true, key);
+  if (c === "who") return checkText(c, v, 80, false, key);
+  if (c === "what") return checkTextMl(c, v, 300, true, key);
+  if (c === "status") return checkText(c, v, 40, false, key);
+  if (c === "notes") return checkTextMl(c, v, 600, false, key);
+  return checkMoney(c, v, key);
+};
+export const validateBillbackChanges = (changes: Record<string, unknown>) =>
+  validateWith(changes, BILLBACK_COLUMNS, billbackCheck) ??
+  (typeof changes.low === "number" && typeof changes.high === "number" && changes.low > changes.high ? { kind: "validation" as const, message: "low cannot be more than high", field: "low" } : null);
+
+export const validateDocAdd = (v: Record<string, unknown>) => requireAll(v, ["file_name"], "document", DOC_FIELDS) ?? validateDocChanges(v);
+export const validateActionAdd = (v: Record<string, unknown>) => requireAll(v, ["action"], "action", ACTION_FIELDS) ?? validateActionChanges(v);
+export const validateBillbackAdd = (v: Record<string, unknown>) => requireAll(v, ["code", "store", "what", "low", "high"], "billback", BILLBACK_FIELDS) ?? validateBillbackChanges(v);
+
 /** What each kind of row is called in the database and in the page. */
 export interface RowKindDef {
   kind: RowKind;
@@ -411,8 +562,13 @@ export interface RowKindDef {
   noun: string;
   plural: string;
   updateRpc: string;
-  addRpc: string;
-  removeRpc: string;
+  /** Not every kind can be added or removed (a lease belongs to its salon for good). */
+  addRpc?: string;
+  removeRpc?: string;
+  /** How a row is identified: a uuid, or the salon code (leases). */
+  idKind?: "uuid" | "code";
+  /** Add calls take the salon code (default), or only the values ("none"): actions and billbacks belong to no one salon. */
+  addArg?: "code" | "none";
   fields: readonly FieldDef[];
   columns: ReadonlyMap<string, string>;
   validateChanges: (c: Record<string, unknown>) => EditError | null;
@@ -423,6 +579,10 @@ export const ROW_KINDS: Record<RowKind, RowKindDef> = {
   fixture: { kind: "fixture", table: "fixtures", noun: "fixture", plural: "fixtures", updateRpc: "salon_update_fixture", addRpc: "salon_add_fixture", removeRpc: "salon_remove_fixture", fields: FIXTURE_FIELDS, columns: FIXTURE_COLUMNS, validateChanges: validateFixtureChanges, validateAdd: validateFixtureAdd },
   door: { kind: "door", table: "doors", noun: "door", plural: "doors", updateRpc: "salon_update_door", addRpc: "salon_add_door", removeRpc: "salon_remove_door", fields: DOOR_FIELDS, columns: DOOR_COLUMNS, validateChanges: validateDoorChanges, validateAdd: validateDoorAdd },
   room: { kind: "room", table: "rooms", noun: "room", plural: "rooms", updateRpc: "salon_update_room", addRpc: "salon_add_room", removeRpc: "salon_remove_room", fields: ROOM_FIELDS, columns: ROOM_COLUMNS, validateChanges: validateRoomChanges, validateAdd: validateRoomAdd },
+  lease: { kind: "lease", table: "leases", noun: "lease", plural: "leases", updateRpc: "salon_update_lease", idKind: "code", fields: LEASE_FIELDS, columns: LEASE_COLUMNS, validateChanges: validateLeaseChanges, validateAdd: () => ({ kind: "validation", message: "A lease cannot be added here" }) },
+  leaseDoc: { kind: "leaseDoc", table: "lease_documents", noun: "document", plural: "documents", updateRpc: "salon_update_lease_document", addRpc: "salon_add_lease_document", removeRpc: "salon_remove_lease_document", fields: DOC_FIELDS, columns: DOC_COLUMNS, validateChanges: validateDocChanges, validateAdd: validateDocAdd },
+  action: { kind: "action", table: "lease_actions", noun: "action", plural: "actions", updateRpc: "salon_update_lease_action", addRpc: "salon_add_lease_action", removeRpc: "salon_remove_lease_action", addArg: "none", fields: ACTION_FIELDS, columns: ACTION_COLUMNS, validateChanges: validateActionChanges, validateAdd: validateActionAdd },
+  billback: { kind: "billback", table: "billbacks", noun: "billback", plural: "billbacks", updateRpc: "salon_update_billback", addRpc: "salon_add_billback", removeRpc: "salon_remove_billback", addArg: "none", fields: BILLBACK_FIELDS, columns: BILLBACK_COLUMNS, validateChanges: validateBillbackChanges, validateAdd: validateBillbackAdd },
   legend: { kind: "legend", table: "legend_items", noun: "legend item", plural: "legend items", updateRpc: "salon_update_legend_item", addRpc: "salon_add_legend_item", removeRpc: "salon_remove_legend_item", fields: LEGEND_FIELDS, columns: LEGEND_COLUMNS, validateChanges: validateLegendChanges, validateAdd: validateLegendAdd },
 };
 

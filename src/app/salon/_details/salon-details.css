@@ -352,3 +352,5 @@
 .stc .rmtitle h3{overflow-wrap:anywhere;min-width:0}
 .stc .rmtitle .chip{white-space:normal;max-width:100%;overflow-wrap:anywhere}
 .stc .kv dt,.stc .kv dd{min-width:0;overflow-wrap:anywhere}
+.stc .ed-group{margin:14px 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.stc .ed-form textarea{min-height:60px}

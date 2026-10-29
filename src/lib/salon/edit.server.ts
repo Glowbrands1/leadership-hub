@@ -118,7 +118,7 @@ const goodTable = (t: unknown): t is string => typeof t === "string" && HISTORY_
 const goodRowId = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= 80;
 const goodAudit = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) > 0;
 const columnsOf = (table: string) => (table === "salons" ? SALON_COLUMN_TO_KEY : table === "room_equipment" ? BED_COLUMN_TO_KEY : ROW_KIND_BY_TABLE[table]?.columns);
-const RECORD_TABLES = ["hvac_units", "room_equipment", "fixtures", "doors", "legend_items"];
+const RECORD_TABLES = ["hvac_units", "room_equipment", "fixtures", "doors", "legend_items", "rooms", "lease_documents", "lease_actions", "billbacks"];
 
 export interface HistoryInput {
   table: string;
@@ -199,7 +199,7 @@ export interface RemovedInput {
 
 export async function applyRemovedRecords(client: SalonEditClient, input: RemovedInput): Promise<Reply<RemovedRecord[]>> {
   const { table, code } = (input ?? {}) as Partial<RemovedInput>;
-  if (typeof table !== "string" || !RECORD_TABLES.includes(table) || typeof code !== "string" || !SALON_CODE.test(code)) return unreadable;
+  if (typeof table !== "string" || !RECORD_TABLES.includes(table) || typeof code !== "string" || !(SALON_CODE.test(code) || code === "*")) return unreadable;
   const r = await call(client, "salon_removed_records", { p_table: table, p_salon_code: code });
   return r.ok && Array.isArray(r.data) ? { ok: true, data: r.data as RemovedRecord[] } : r.ok ? { ok: false, error: mapRpcError({ code: "", message: "unexpected reply" }) } : r;
 }
@@ -254,12 +254,14 @@ export interface RowUpdateInput {
 
 export async function applyRowUpdate(client: SalonEditClient, input: RowUpdateInput): Promise<EditResult> {
   const { kind, id, expectedVersion, changes } = (input ?? {}) as Partial<RowUpdateInput>;
-  if (!goodKind(kind) || !isUuid(id) || !goodVersion(expectedVersion)) return unreadable;
-  if (!goodChanges(changes)) return { ok: false, error: { kind: "validation", message: "No changes given" } };
+  if (!goodKind(kind) || !goodVersion(expectedVersion)) return unreadable;
   const def = ROW_KINDS[kind];
+  const byCode = def.idKind === "code";
+  if (typeof id !== "string" || !(byCode ? SALON_CODE.test(id) : isUuid(id))) return unreadable;
+  if (!goodChanges(changes)) return { ok: false, error: { kind: "validation", message: "No changes given" } };
   const invalid = def.validateChanges(changes);
   if (invalid) return { ok: false, error: invalid };
-  return asVersion(await call(client, def.updateRpc, { p_id: id, p_expected_version: expectedVersion, p_changes: changes }, def.columns));
+  return asVersion(await call(client, def.updateRpc, { [byCode ? "p_code" : "p_id"]: id, p_expected_version: expectedVersion, p_changes: changes }, def.columns));
 }
 
 export interface RowAddInput {
@@ -270,11 +272,14 @@ export interface RowAddInput {
 
 export async function applyRowAdd(client: SalonEditClient, input: RowAddInput): Promise<EditResult> {
   const { kind, code, values } = (input ?? {}) as Partial<RowAddInput>;
-  if (!goodKind(kind) || typeof code !== "string" || !SALON_CODE.test(code) || !goodChanges(values)) return unreadable;
+  if (!goodKind(kind) || !goodChanges(values)) return unreadable;
   const def = ROW_KINDS[kind];
+  if (!def.addRpc) return unreadable;
+  const perSalon = def.addArg !== "none";
+  if (perSalon && (typeof code !== "string" || !SALON_CODE.test(code))) return unreadable;
   const invalid = def.validateAdd(values);
   if (invalid) return { ok: false, error: invalid };
-  return asVersion(await call(client, def.addRpc, { p_code: code, p_values: values }, def.columns));
+  return asVersion(await call(client, def.addRpc, perSalon ? { p_code: code, p_values: values } : { p_values: values }, def.columns));
 }
 
 export interface RowRemoveInput {
@@ -286,6 +291,8 @@ export interface RowRemoveInput {
 export async function applyRowRemove(client: SalonEditClient, input: RowRemoveInput): Promise<EditResult> {
   const { kind, id, expectedVersion } = (input ?? {}) as Partial<RowRemoveInput>;
   if (!goodKind(kind) || !isUuid(id) || !goodVersion(expectedVersion)) return unreadable;
-  const r = await call(client, ROW_KINDS[kind].removeRpc, { p_id: id, p_expected_version: expectedVersion });
+  const removeRpc = ROW_KINDS[kind].removeRpc;
+  if (!removeRpc) return unreadable;
+  const r = await call(client, removeRpc, { p_id: id, p_expected_version: expectedVersion });
   return r.ok ? { ok: true, version: expectedVersion } : r;
 }

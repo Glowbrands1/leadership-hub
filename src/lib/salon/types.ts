@@ -265,5 +265,9 @@ export interface SalonDataset {
     fixtures?: Record<string, string[]>;
     doors?: Record<string, string[]>;
     legend_items?: Record<string, string[]>;
+    lease_documents?: Record<string, string[]>;
+    /** In ACTIONS / BILLBACKS order. */
+    lease_actions?: string[];
+    billbacks?: string[];
   };
 }

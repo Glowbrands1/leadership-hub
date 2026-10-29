@@ -20,6 +20,7 @@ import {
   whoClass,
 } from "@/lib/salon/calc";
 import type { HvacUnit, Salon } from "@/lib/salon/types";
+import { ActionsBillbacksEditor } from "./lease-edit";
 import { LampTable, LevelChip, PendBadge, PendBox, RowButton, StatusPill, cssVar, ink3 } from "./parts";
 import { Tile } from "./salon-panels";
 import { useSalon } from "./SalonDetailsApp";
@@ -174,7 +175,7 @@ function AllSalons() {
 }
 
 function PortLeases() {
-  const { data, today, openSalon, disc } = useSalon();
+  const { data, today, openSalon, disc, editMode } = useSalon();
   const t = leaseTiles(data, today);
   const all = salonsByState(data).filter((s) => data.LEASES[s.code]);
   const actions = data.ACTIONS.slice().sort((a, b) => (a.due || "").localeCompare(b.due || ""));
@@ -392,6 +393,7 @@ function PortLeases() {
         From {data.LEASE_META.source || ""}. Day counts and overdue flags are live; statuses are as of that file. When a document gets signed or an action closes,
         update the Lease Portfolio Master so the next import carries it here.
       </div>
+      {editMode ? <ActionsBillbacksEditor data={data} /> : null}
     </>
   );
 }

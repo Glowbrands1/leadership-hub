@@ -9,9 +9,9 @@ const fixtureKeyOptions = Object.entries(SYSTEM_KEYS).map(([value, name]) => ({ 
 
 const show = (v: unknown) => (v === undefined || v === null || v === "" ? "—" : typeof v === "boolean" ? (v ? "Yes" : "No") : String(v));
 
-function Section<T>({
+export function Section<T>({
   def,
-  s,
+  code,
   rows,
   ids,
   metaOf,
@@ -22,7 +22,8 @@ function Section<T>({
   defaults,
 }: {
   def: RowKindDef;
-  s: Salon;
+  /** The salon's code, or "" for portfolio-wide rows (actions, billbacks). */
+  code: string;
   rows: T[];
   ids: string[] | undefined;
   metaOf: (id: string) => RowMeta | undefined;
@@ -41,7 +42,7 @@ function Section<T>({
         </b>
       </summary>
       <div style={{ margin: "8px 0" }}>
-        <AddRow def={def} code={s.code} required={required} options={options} defaults={defaults} />
+        <AddRow def={def} code={code} required={required} options={options} defaults={defaults} />
       </div>
       <ul className="ed-history-list">
         {usable
@@ -67,7 +68,7 @@ function Section<T>({
             })
           : null}
       </ul>
-      <RemovedRows def={def} code={s.code} count={rows.length} />
+      <RemovedRows def={def} code={code || "*"} count={rows.length} />
     </details>
   );
 }
@@ -83,7 +84,7 @@ export function SafetyEditor({ s, data }: { s: Salon; data: SalonDataset }) {
       </div>
       <Section<Fixture>
         def={ROW_KINDS.fixture}
-        s={s}
+        code={s.code}
         rows={s.fixtures}
         ids={ids?.fixtures?.[s.code]}
         metaOf={(id) => data.meta?.fixtures?.[id]}
@@ -94,7 +95,7 @@ export function SafetyEditor({ s, data }: { s: Salon; data: SalonDataset }) {
       />
       <Section<Door>
         def={ROW_KINDS.door}
-        s={s}
+        code={s.code}
         rows={s.doors}
         ids={ids?.doors?.[s.code]}
         metaOf={(id) => data.meta?.doors?.[id]}
@@ -104,7 +105,7 @@ export function SafetyEditor({ s, data }: { s: Salon; data: SalonDataset }) {
       />
       <Section<string>
         def={ROW_KINDS.legend}
-        s={s}
+        code={s.code}
         rows={s.legend}
         ids={ids?.legend_items?.[s.code]}
         metaOf={(id) => data.meta?.legend_items?.[id]}

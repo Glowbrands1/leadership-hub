@@ -16,7 +16,7 @@ export function EditToggle() {
       <button type="button" className={`ed-toggle${editMode ? " on" : ""}`} data-testid="edit-toggle" aria-pressed={editMode} onClick={() => setEditMode(!editMode)}>
         {editMode ? "Done editing" : "Edit"}
       </button>
-      {editMode ? <span className="ed-hint">Use the pencil beside a value. Age and status are worked out automatically. Editable so far: Overview facts and TVs, HVAC.</span> : null}
+      {editMode ? <span className="ed-hint">Use the pencil beside a value. Age and status are worked out automatically. Editable: salon facts and TVs, HVAC, Equipment, Safety & Systems, Floor Plan rooms, Lease (and the action and billback registers on the portfolio Leases tab).</span> : null}
     </div>
   );
 }
@@ -123,7 +123,7 @@ export function EditableField({
                 </option>
               ))}
             </select>
-          ) : field.kind === "lines" ? (
+          ) : field.kind === "lines" || field.kind === "textarea" ? (
             <textarea
               data-testid={`${tid}-input`}
               aria-label={field.label}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateBedAdd, validateBedChanges, validateDoorAdd, validateDoorChanges, validateFixtureAdd, validateFixtureChanges, validateRoomAdd, validateRoomChanges, roomProblem, validateLegendAdd, validateLegendChanges, parseInput, FIXTURE_FIELDS, validateHvacAdd, validateHvacChanges, validateSalonChanges, BED_COLUMN_TO_KEY } from "./edit";
+import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateBedAdd, validateBedChanges, validateDoorAdd, validateDoorChanges, validateFixtureAdd, validateFixtureChanges, validateLeaseChanges, validateDocChanges, validateActionChanges, validateBillbackChanges, validateBillbackAdd, validateActionAdd, validateDocAdd, validateRoomAdd, validateRoomChanges, roomProblem, validateLegendAdd, validateLegendChanges, parseInput, FIXTURE_FIELDS, validateHvacAdd, validateHvacChanges, validateSalonChanges, BED_COLUMN_TO_KEY } from "./edit";
 
 const field = (key: string) => HVAC_FIELDS.find((f) => f.key === key)!;
 
@@ -247,5 +247,43 @@ describe("rooms (same rules and words as public.salon_update_room)", () => {
     expect(validateRoomAdd({ level: "l1", room_id: "7", x: 1, y: 1, w: 2, h: 2 })).toBeNull();
     expect(validateRoomAdd({ level: "util", x: 1, y: 1, w: 2, h: 2, label: "Storage" })).toBeNull();
     expect(validateRoomAdd({ level: "util", x: 1, y: 1, w: 2, h: 2, baseline: {} })).toMatchObject({ message: "Field baseline cannot be set on a new room" });
+  });
+});
+
+describe("lease, documents, actions and billbacks (same rules and words as the database functions)", () => {
+  it("accepts good values; long text may keep its line breaks", () => {
+    expect(validateLeaseChanges({ expires: "2030-01-31", notice_deadline: "", location: "Place", cam_cap: "a\nb", hvac_gaps: ["x", "y"], term_note: "line\n\tindented" })).toBeNull();
+    expect(validateActionChanges({ action: "Do it", codes: ["KS-LAW"], due: "2026-12-01", status: "Open" })).toBeNull();
+    expect(validateBillbackChanges({ low: 100, high: 250.75, status: "Paid" })).toBeNull();
+    expect(validateDocChanges({ file_name: "Lease 1.pdf" })).toBeNull();
+  });
+
+  it.each([
+    [validateLeaseChanges, { expires: "soon" }, "expires must be a date like 2027-06-30, or blank", "expires"],
+    [validateLeaseChanges, { expires: "2027-02-30" }, "expires must be a date like 2027-06-30, or blank", "expires"],
+    [validateLeaseChanges, { notice_deadline: "6/30/2027" }, "notice_deadline must be a date like 2027-06-30, or blank", "notice_deadline"],
+    [validateLeaseChanges, { location: " " }, "location cannot be blank", "location"],
+    [validateLeaseChanges, { status: "s".repeat(41) }, "status is too long (at most 40 characters)", "status"],
+    [validateLeaseChanges, { cam_cap: "c".repeat(1001) }, "cam_cap is too long (at most 1000 characters)", "cam_cap"],
+    [validateLeaseChanges, { term_note: "a\u0001b" }, "term_note cannot contain control characters", "term_note"],
+    [validateLeaseChanges, { hvac_gaps: "x" }, "hvac_gaps must be a list of text", "hvac_gaps"],
+    [validateLeaseChanges, { hvac_gaps: Array(31).fill("g") }, "hvac_gaps has too many items (at most 30)", "hvac_gaps"],
+    [validateLeaseChanges, { cam: {} }, "Field cam cannot be edited", undefined],
+    [validateActionChanges, { action: " " }, "action cannot be blank", "action"],
+    [validateActionChanges, { due: "Friday" }, "due must be a date like 2027-06-30, or blank", "due"],
+    [validateActionChanges, { n: 5 }, "Field n cannot be edited", undefined],
+    [validateBillbackChanges, { low: -1 }, "low must be an amount between 0 and 10000000", "low"],
+    [validateBillbackChanges, { high: 1.234 }, "high can have at most 2 decimals", "high"],
+    [validateBillbackChanges, { low: 500, high: 100 }, "low cannot be more than high", "low"],
+    [validateDocChanges, { file_name: "" }, "file_name cannot be blank", "file_name"],
+  ])("refuses %#", (fn, changes, message, field) => {
+    expect(fn(changes as never)).toEqual({ kind: "validation", message, ...(field ? { field } : {}) });
+  });
+
+  it("new rows need their required fields", () => {
+    expect(validateDocAdd({})).toMatchObject({ message: "file_name is required" });
+    expect(validateActionAdd({ action: "Do it" })).toBeNull();
+    expect(validateBillbackAdd({ code: "KS-LAW", store: "S", what: "W", low: 1 })).toMatchObject({ message: "high is required" });
+    expect(validateBillbackAdd({ code: "KS-LAW", store: "S", what: "W", low: 5, high: 2 })).toMatchObject({ message: "low cannot be more than high" });
   });
 });
