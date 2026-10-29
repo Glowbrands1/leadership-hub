@@ -325,3 +325,6 @@
 .stc .ed-history-source{font-size:13px;margin-bottom:8px}
 .stc .ed-badge{border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:11.5px}
 .stc .ed-add input[type=text]{flex:1;min-width:140px;font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+/* Long unbroken values (an address that is a URL, a long sheet name) wrap instead of widening the page. */
+.stc .head > div{min-width:0;max-width:100%}
+.stc .head .sub > span,.stc .asof{min-width:0;overflow-wrap:anywhere}

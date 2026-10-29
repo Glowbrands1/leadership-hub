@@ -91,7 +91,7 @@ export const SALON_FIELDS: readonly FieldDef[] = [
   { key: "address", column: "address", label: "Address", kind: "text" },
   { key: "phone", column: "phone", label: "Phone", kind: "text" },
   { key: "sqft", column: "sqft", label: "Square feet", kind: "text", hint: "Like 2,800, or blank" },
-  { key: "asOf", column: "as_of", label: "Sheet dated", kind: "text" },
+  { key: "asOf", column: "as_of", label: "Sheet dated", kind: "text", hint: "A date like 10/01/2026" },
   { key: "sheet", column: "sheet", label: "Source tab", kind: "text" },
   { key: "tvCounter", column: "tv_counter", label: "TV behind counter", kind: "text", hint: 'Like 55", or blank' },
   { key: "tvLobby", column: "tv_lobby", label: "TV lobby wall", kind: "text", hint: 'Like 55", or blank' },
