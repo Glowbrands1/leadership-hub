@@ -189,6 +189,13 @@ class SourceDetection(unittest.TestCase):
         self.assertIn('assets', str(e.exception))
         self.assertIn('other.csv', str(e.exception))
 
+    def test_unreadable_file_is_named_not_a_crash(self):
+        with open(os.path.join(self.src, 'broken.xlsx'), 'wb') as f:
+            f.write(b'not a zip')
+        found, unknown = ps.find_sources(self.src, self.C)
+        self.assertEqual(unknown, ['broken.xlsx (could not be opened)'])
+        self.assertEqual(len(found), 6)
+
     def test_two_files_of_the_same_kind_is_an_error(self):
         shutil.copy(os.path.join(self.src, 'Lease_Portfolio_Master.xlsx'), os.path.join(self.src, 'Lease master copy.xlsx'))
         with self.assertRaises(SystemExit) as e:

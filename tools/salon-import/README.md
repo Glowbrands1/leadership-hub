@@ -58,6 +58,30 @@ python3 -I -m unittest discover -s tools/salon-import/tests     # golden + rule 
 - The TV sizes workbook is only checked, not used: differences from her typed TV table are reported (`tvDifferences`). Using it as the source is Phase 4b.
 - Keep real source files and outputs outside the repository (for example under `data/private/`).
 
+## Upload function: api/salon_parse.py (Phase 4d prototype)
+
+A Vercel Python Function that runs `parse_sources.py` on files uploaded to Supabase Storage. The browser uploads the files straight to the private bucket (`salon-sources`, 25 MB per file), then calls:
+
+```
+POST /api/salon_parse
+Authorization: Bearer <the signed-in person's Supabase access token>
+{"files": [{"bucket": "salon-sources", "path": "<object path>"}, ...]}
+```
+
+The function checks the caller's roles with that token (`public.hub_my_roles`, `hub_admin` required), downloads each file with the same token (Storage policies apply; there is no service key anywhere), rebuilds the dataset and returns `{"ok": true, "dataset": ..., "run": ...}`. Every failure is `{"ok": false, "error": "<code>", "message": "<plain words>"}` with no stack trace. Logs hold event names, counts, sizes and timings only. Local run: `python3 api/salon_parse.py --serve 8787`. Tests: `tests/test_salon_parse_function.py` (fake Supabase over HTTP).
+
+Feasibility (October 2026):
+
+| Limit | Vercel | This function |
+|---|---|---|
+| Bundle | 500 MB for Python | openpyxl 2.9 MB + et_xmlfile 0.1 MB + parser and her scripts 0.1 MB; `excludeFiles` keeps node_modules, src, data and tests out |
+| Request body | 4.5 MB | File paths only (under 64 KB); files never pass through Vercel |
+| Response body | 4.5 MB | Synthetic dataset 104 KB; the real one is expected well under 1 MB. Over 4.4 MB is refused with a clear error |
+| Duration | 60 s is allowed on every plan | `maxDuration: 60` in vercel.json. Real files parse in 2.7 s locally; openpyxl import 0.3 s; add cold start and downloads from Supabase (Mumbai) to the function's region |
+| Memory | 1 GB or more | Synthetic run peaks at 50 MB |
+
+Needed before a preview test: the private bucket `salon-sources` with a read policy for `hub_admin` (a migration, not included here), the two `LEADERSHIP_HUB_SUPABASE_*` variables on the Preview environment, and a way past Vercel Deployment Protection (signed-in browser or a protection-bypass header), which is on for every deployment except custom domains.
+
 ## Build the Hub dataset
 
 ```bash

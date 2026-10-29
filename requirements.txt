@@ -1,0 +1,2 @@
+# Python dependencies for the Vercel Python Function api/salon_parse.py only.
+openpyxl==3.1.5

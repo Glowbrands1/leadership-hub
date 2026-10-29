@@ -748,7 +748,11 @@ def find_sources(folder, C):
         path = os.path.join(folder, name)
         if name.startswith(('~$', '.')) or not os.path.isfile(path):
             continue
-        kind = source_kind(path, C)
+        try:
+            kind = source_kind(path, C)
+        except Exception:  # not a readable workbook/CSV/JSON: report it, never crash on it
+            kind = None
+            name = f'{name} (could not be opened)'
         if not kind:
             unknown.append(name)
         elif kind in found:
