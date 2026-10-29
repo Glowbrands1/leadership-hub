@@ -61,3 +61,7 @@ $$;
 
 revoke all on function salon.build_dataset() from public, anon;
 grant execute on function salon.build_dataset() to authenticated, service_role;
+
+-- Hygiene: the trigger functions were executable by PUBLIC. They only ever run as
+-- triggers (which does not need the grant), so close them to everyone.
+revoke execute on function salon.audit(), salon.stamp_snapshot() from public, anon, authenticated;
