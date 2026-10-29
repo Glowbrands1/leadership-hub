@@ -55,8 +55,8 @@ function unavailable(message: string) {
 }
 
 export const config = {
-  // Pages only: static assets, fonts and the icon are not gated. /api/salon_parse is the
+  // Pages only: static assets, fonts and the icon are not gated. Exactly /api/salon_parse is the
   // Python function (api/salon_parse.py): it is called with a Bearer token, not the
   // session cookie, and checks the caller's role itself.
-  matcher: ["/((?!_next/static|_next/image|icon.svg|favicon.ico|api/salon_parse).*)"],
+  matcher: ["/((?!_next/static|_next/image|icon.svg|favicon.ico|api/salon_parse$).*)"],
 };

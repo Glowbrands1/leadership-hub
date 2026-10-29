@@ -20,7 +20,7 @@ SALON_PARSE_MAX_FILE_BYTES (default 25 MB), SALON_PARSE_MAX_FILES (default 8).
 
 Local run:  python3 api/salon_parse.py --serve 8787   (uses the same environment)
 """
-import json, os, shutil, sys, tempfile, time, urllib.error, urllib.parse, urllib.request, zipfile
+import json, os, re, shutil, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -30,6 +30,9 @@ MB = 1024 * 1024
 MAX_BODY = 64 * 1024            # the request only carries paths
 MAX_RESPONSE = int(4.4 * MB)    # Vercel's response limit is 4.5 MB
 TIMEOUT = 20                    # seconds per Supabase call
+BUDGET = 45                     # seconds for the whole request (vercel.json maxDuration is 60)
+# Object paths: 1 to 4 folders/name, each 1-200 of letters, digits, space and . , ( ) & ' + - _
+SEGMENT = re.compile(r"[\w .,()&'+-]{1,200}")
 
 
 class Refused(Exception):
@@ -58,32 +61,49 @@ def settings(env=None):
     }
 
 
-def parse_request(headers, body, cfg):
+def bearer(headers):
+    """The caller's access token, checked before anything else is done."""
     auth = headers.get('Authorization') or ''
-    if not auth.startswith('Bearer ') or len(auth) < 20:
+    token = auth[len('Bearer '):] if auth.startswith('Bearer ') else ''
+    if len(token) < 16 or len(token) > 8192 or not re.fullmatch(r'[\w.-]+', token):
         raise Refused(401, 'signin_required', 'Sign in to the Leadership Hub and try again.')
+    return token
+
+
+def valid_path(path):
+    if not isinstance(path, str) or len(path) > 512:
+        return False
+    parts = path.split('/')
+    return 1 <= len(parts) <= 5 and all(SEGMENT.fullmatch(p) and p not in ('.', '..') and p.strip() == p for p in parts)
+
+
+def parse_request(headers, body, cfg):
+    """Strict schema: {"files": [{"bucket": ..., "path": ...}, ...]} and nothing else."""
+    if (headers.get('Content-Type') or '').split(';')[0].strip().lower() != 'application/json':
+        raise Refused(415, 'bad_request', 'Send the request as JSON.')
     try:
-        req = json.loads(body or b'{}')
+        req = json.loads(body or b'')
     except ValueError:
         raise Refused(400, 'bad_request', 'The request was not valid JSON.')
-    files = req.get('files') if isinstance(req, dict) else None
+    if not isinstance(req, dict) or set(req) != {'files'}:
+        raise Refused(400, 'bad_request', 'The request must contain only a list of files.')
+    files = req['files']
     if not isinstance(files, list) or not files:
         raise Refused(400, 'bad_request', 'No files were given.')
     if len(files) > cfg['max_files']:
         raise Refused(400, 'too_many_files', f'At most {cfg["max_files"]} files can be read at once.')
     out = []
     for f in files:
-        bucket = f.get('bucket') if isinstance(f, dict) else None
-        path = f.get('path') if isinstance(f, dict) else None
-        if bucket != cfg['bucket']:
+        if not isinstance(f, dict) or set(f) != {'bucket', 'path'}:
+            raise Refused(400, 'bad_request', 'Each file must give only its bucket and path.')
+        if f['bucket'] != cfg['bucket']:
             raise Refused(400, 'bad_request', f'Files must come from the {cfg["bucket"]} storage bucket.')
-        if (not isinstance(path, str) or not path or len(path) > 512 or path.startswith('/') or '\\' in path
-                or any(p in ('', '.', '..') for p in path.split('/')) or any(ord(c) < 32 for c in path)):
+        if not valid_path(f['path']):
             raise Refused(400, 'bad_request', 'A file path is not valid.')
-        out.append(path)
+        out.append(f['path'])
     if len(set(out)) != len(out):
         raise Refused(400, 'bad_request', 'The same file was given twice.')
-    return auth[len('Bearer '):], out
+    return out
 
 
 def _call(cfg, method, path, token, body=None):
@@ -106,7 +126,9 @@ def check_roles(cfg, token):
         raise Refused(403, 'forbidden', 'Only Leadership Hub administrators can rebuild Salon Details from source files.')
 
 
-def download(cfg, token, path, folder):
+def download(cfg, token, path, folder, deadline):
+    if time.monotonic() > deadline:
+        raise Refused(504, 'timeout', 'Reading the files took too long. Try again; if it keeps happening, send the files to the Hub team.')
     quoted = '/'.join(urllib.parse.quote(p, safe='') for p in path.split('/'))
     name = path.rsplit('/', 1)[-1]  # validated: not empty, '.', '..' or containing a slash
     local = os.path.join(folder, name)
@@ -115,7 +137,12 @@ def download(cfg, token, path, folder):
     try:
         with _call(cfg, 'GET', f'/storage/v1/object/authenticated/{cfg["bucket"]}/{quoted}', token) as r, open(local, 'wb') as out:
             size = 0
+            declared = int(r.headers.get('Content-Length') or 0)
+            if declared > cfg['max_file']:
+                raise Refused(413, 'file_too_large', f'{name} is larger than {cfg["max_file"] // MB} MB.')
             while True:
+                if time.monotonic() > deadline:
+                    raise Refused(504, 'timeout', 'Reading the files took too long. Try again; if it keeps happening, send the files to the Hub team.')
                 chunk = r.read(256 * 1024)
                 if not chunk:
                     break
@@ -161,18 +188,39 @@ def rebuild(folder):
     return data, ps.run_report(data, sources, C, events, sheetnames, tv)
 
 
-def handle(headers, body, env=None):
-    """Returns (status, payload). Pure enough to test without a server."""
+def rebuild_within(folder, deadline):
+    """rebuild() with a time budget: a stuck parse returns a clear 504 before the platform kills it."""
+    result = {}
+    def work():
+        try:
+            result['value'] = rebuild(folder)
+        except BaseException as e:  # handed back to the request thread
+            result['error'] = e
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(max(0.0, deadline - time.monotonic()))
+    if t.is_alive():
+        raise Refused(504, 'timeout', 'Reading the files took too long. Try again; if it keeps happening, send the files to the Hub team.')
+    if 'error' in result:
+        raise result['error']
+    return result['value']
+
+
+def handle(headers, body, env=None, budget=BUDGET):
+    """Returns (status, payload). Order: token present, settings, request shape, role check
+    with Supabase, and only then downloads and parsing."""
     started = time.monotonic()
+    deadline = started + budget
     folder = None
     try:
+        token = bearer(headers)
         cfg = settings(env)
-        token, paths = parse_request(headers, body, cfg)
+        paths = parse_request(headers, body, cfg)
         check_roles(cfg, token)
         folder = tempfile.mkdtemp(prefix='salon-parse-')
-        sizes = [download(cfg, token, p, folder) for p in paths]
+        sizes = [download(cfg, token, p, folder, deadline) for p in paths]
         log('downloaded', files=len(sizes), bytes=sum(sizes))
-        data, run = rebuild(folder)
+        data, run = rebuild_within(folder, deadline)
         payload = {'ok': True, 'dataset': data, 'run': run}
         if len(json.dumps(payload)) > MAX_RESPONSE:
             raise Refused(413, 'result_too_large', 'The rebuilt data is too large to return in one response.')
@@ -202,13 +250,19 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        length = int(self.headers.get('Content-Length') or 0)
-        if length > MAX_BODY:
+        try:
+            length = int(self.headers.get('Content-Length') or 0)
+        except ValueError:
+            length = MAX_BODY + 1
+        if length < 0 or length > MAX_BODY:
             return self._send(413, {'ok': False, 'error': 'bad_request', 'message': 'The request is too large.'})
         self._send(*handle(self.headers, self.rfile.read(length)))
 
-    def do_GET(self):
+    def _not_allowed(self):
+        # No CORS headers on any response: only same-site server code calls this function.
         self._send(405, {'ok': False, 'error': 'method_not_allowed', 'message': 'Use POST.'})
+
+    do_GET = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = do_HEAD = _not_allowed
 
     def log_message(self, *args):  # no request lines (paths and tokens) in logs
         pass

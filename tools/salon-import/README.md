@@ -68,6 +68,8 @@ Authorization: Bearer <the signed-in person's Supabase access token>
 {"files": [{"bucket": "salon-sources", "path": "<object path>"}, ...]}
 ```
 
+Order of checks: a well-formed Bearer token (else 401 at once), a strict JSON body (`files` only; each item exactly `bucket` and `path`; at most 8 paths of 1 to 5 segments of letters, digits, space and `. , ( ) & ' + - _`), then the caller's role with Supabase; nothing is downloaded or parsed before that passes. POST only (every other method is 405), no CORS headers, a 45 s budget for downloads plus parsing (504 after it) and a 25 MB cap per file (checked from the header and while streaming).
+
 The function checks the caller's roles with that token (`public.hub_my_roles`, `hub_admin` required), downloads each file with the same token (Storage policies apply; there is no service key anywhere), rebuilds the dataset and returns `{"ok": true, "dataset": ..., "run": ...}`. Every failure is `{"ok": false, "error": "<code>", "message": "<plain words>"}` with no stack trace. Logs hold event names, counts, sizes and timings only. Local run: `python3 api/salon_parse.py --serve 8787`. Tests: `tests/test_salon_parse_function.py` (fake Supabase over HTTP).
 
 Feasibility (October 2026):

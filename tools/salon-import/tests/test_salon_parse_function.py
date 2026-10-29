@@ -5,7 +5,7 @@ download) for a few tokens, and serves synthetic source files. No network.
 
     python3 -I -m unittest discover -s tools/salon-import/tests -v
 """
-import contextlib, importlib.util, io, json, os, shutil, sys, tempfile, threading, unittest, urllib.parse, urllib.request
+import contextlib, importlib.util, io, json, os, shutil, sys, tempfile, threading, time, unittest, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -89,12 +89,16 @@ class Function(unittest.TestCase):
         cls.server.shutdown()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
-    def call(self, token='admin-token-xxxxxxxx', paths=None, env=None, body=None):
+    def call(self, token='admin-token-xxxxxxxx', paths=None, env=None, body=None, headers=None, budget=fn.BUDGET):
         files = [{'bucket': 'salon-sources', 'path': p} for p in (paths if paths is not None else [f'uploads/2026-10-29/{n}' for n in self.names])]
-        headers = {'Authorization': f'Bearer {token}'} if token else {}
+        h = {'Content-Type': 'application/json'}
+        if token:
+            h['Authorization'] = f'Bearer {token}'
+        h.update(headers or {})
         err = io.StringIO()
+        FakeSupabase.calls.clear()
         with contextlib.redirect_stderr(err):
-            status, payload = fn.handle(headers, body if body is not None else json.dumps({'files': files}).encode(), self.env if env is None else env)
+            status, payload = fn.handle(h, body if body is not None else json.dumps({'files': files}).encode(), self.env if env is None else env, budget)
         self.logs = err.getvalue()
         return status, payload
 
@@ -121,6 +125,7 @@ class Function(unittest.TestCase):
             ({'token': BROKEN_ROLES}, 503, 'access_check_failed'),
             ({'env': {}}, 503, 'not_configured'),
             ({'body': b'not json'}, 400, 'bad_request'),
+            ({'token': 'has spaces in it xxxxx'}, 401, 'signin_required'),
             ({'paths': []}, 400, 'bad_request'),
             ({'paths': ['../etc/passwd']}, 400, 'bad_request'),
             ({'paths': ['uploads/./x.xlsx']}, 400, 'bad_request'),
@@ -138,6 +143,65 @@ class Function(unittest.TestCase):
                 self.assertEqual((got, payload['error']), (status, code), payload)
                 self.assertFalse(payload['ok'])
                 self.assertNotIn('Traceback', payload['message'])
+
+    def test_nothing_is_fetched_before_the_role_check_passes(self):
+        self.call(token=None)
+        self.assertEqual(FakeSupabase.calls, [])
+        self.call(token='short')
+        self.assertEqual(FakeSupabase.calls, [])
+        self.call(headers={'Authorization': 'Basic abcdefabcdefabcdef'}, token=None)
+        self.assertEqual(FakeSupabase.calls, [])
+        self.call(token='viewer-token-xxxxxxx')
+        self.assertEqual(FakeSupabase.calls, [('POST', '/rest/v1/rpc/hub_my_roles')])
+        self.call(token=EXPIRED)
+        self.assertEqual(FakeSupabase.calls, [('POST', '/rest/v1/rpc/hub_my_roles')])
+        self.call(body=b'{"files": []}')  # shape is checked before the role check too
+        self.assertEqual(FakeSupabase.calls, [])
+
+    def test_strict_request_shape(self):
+        f = {'bucket': 'salon-sources', 'path': 'uploads/a.xlsx'}
+        cases = [
+            ({'headers': {'Content-Type': 'text/plain'}}, 415),
+            ({'headers': {'Content-Type': 'application/x-www-form-urlencoded'}}, 415),
+            ({'body': json.dumps({'files': [f], 'extra': 1}).encode()}, 400),
+            ({'body': json.dumps({'files': [dict(f, salon='KS-LAW')]}).encode()}, 400),
+            ({'body': json.dumps({'files': [{'path': 'uploads/a.xlsx'}]}).encode()}, 400),
+            ({'body': json.dumps([f]).encode()}, 400),
+            ({'body': json.dumps({'files': 'uploads/a.xlsx'}).encode()}, 400),
+            ({'paths': ['a/b/c/d/e/f.xlsx']}, 400),
+            ({'paths': ['uploads/<script>.xlsx']}, 400),
+            ({'paths': ['uploads/a.xlsx ']}, 400),
+            ({'paths': ['uploads//a.xlsx']}, 400),
+            ({'paths': ['x' * 600]}, 400),
+        ]
+        for kw, status in cases:
+            with self.subTest(**{k: str(v)[:50] for k, v in kw.items()}):
+                got, payload = self.call(**kw)
+                self.assertEqual(got, status, payload)
+                self.assertEqual(FakeSupabase.calls, [])
+
+    def test_accepted_path_shapes(self):
+        for p in ['a.xlsx', "uploads/2026-10-29/SALON DETAILS (Aug 31, 2026).xlsx", 'u/1/2/3/Assets Export 20261006.csv', "x/Kurt's & Co+1.xlsx"]:
+            self.assertTrue(fn.valid_path(p), p)
+
+    def test_responses_never_echo_the_token(self):
+        for kw in ({}, {'token': 'viewer-token-xxxxxxx'}, {'paths': ['uploads/missing.xlsx']}):
+            _, payload = self.call(**kw)
+            self.assertNotIn('token-xxxx', json.dumps(payload))
+
+    def test_parse_time_budget(self):
+        orig = fn.rebuild
+        fn.rebuild = lambda folder: time.sleep(3)
+        try:
+            status, payload = self.call(budget=1)
+        finally:
+            fn.rebuild = orig
+        self.assertEqual((status, payload['error']), (504, 'timeout'))
+
+    def test_download_time_budget(self):
+        status, payload = self.call(budget=0)
+        self.assertEqual((status, payload['error']), (504, 'timeout'))
+        self.assertEqual(FakeSupabase.calls, [('POST', '/rest/v1/rpc/hub_my_roles')])
 
     def test_wrong_bucket_is_refused(self):
         body = json.dumps({'files': [{'bucket': 'salon-documents', 'path': 'x.xlsx'}]}).encode()
@@ -188,9 +252,16 @@ class Function(unittest.TestCase):
                 self.assertEqual(r.status, 200)
                 self.assertEqual(r.headers['Cache-Control'], 'no-store')
                 self.assertEqual(json.loads(r.read())['dataset'], self.expected)
+            for method in ('GET', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'):
+                with self.assertRaises(urllib.error.HTTPError) as e:
+                    urllib.request.urlopen(urllib.request.Request(url, method=method, headers={'Origin': 'https://evil.example'}), timeout=10)
+                self.assertEqual(e.exception.code, 405, method)
+                self.assertEqual(json.loads(e.exception.read())['error'], 'method_not_allowed')
+                self.assertFalse([h for h in e.exception.headers if h.lower().startswith('access-control')], method)
+            big = urllib.request.Request(url, data=b'{' + b' ' * 70000 + b'}', method='POST', headers={'Authorization': 'Bearer admin-token-xxxxxxxx', 'Content-Type': 'application/json'})
             with self.assertRaises(urllib.error.HTTPError) as e:
-                urllib.request.urlopen(url, timeout=10)
-            self.assertEqual(e.exception.code, 405)
+                urllib.request.urlopen(big, timeout=10)
+            self.assertEqual(e.exception.code, 413)
             srv.shutdown()
         finally:
             for k in self.env:
