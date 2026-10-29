@@ -377,3 +377,7 @@
 .stc .imp-op{font-size:11px;padding:1px 7px;border-radius:99px;background:var(--surface-2);border:1px solid var(--line)}
 .stc .imp-op-conflict,.stc .imp-op-conflict_remove{background:#fde8e1;border-color:#e9b3a3}
 .stc .imp-batch{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+
+/* Lease document names can be long unbroken file names: wrap them instead of widening the page */
+.stc .doclist li{min-width:0;flex-wrap:wrap}
+.stc .doclist li > span:not(.ft){min-width:0;flex:1 1 180px;overflow-wrap:anywhere}
