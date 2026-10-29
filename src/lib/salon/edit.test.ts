@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateBedAdd, validateBedChanges, validateDoorAdd, validateDoorChanges, validateFixtureAdd, validateFixtureChanges, validateLegendAdd, validateLegendChanges, parseInput, FIXTURE_FIELDS, validateHvacAdd, validateHvacChanges, validateSalonChanges, BED_COLUMN_TO_KEY } from "./edit";
+import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateBedAdd, validateBedChanges, validateDoorAdd, validateDoorChanges, validateFixtureAdd, validateFixtureChanges, validateRoomAdd, validateRoomChanges, roomProblem, validateLegendAdd, validateLegendChanges, parseInput, FIXTURE_FIELDS, validateHvacAdd, validateHvacChanges, validateSalonChanges, BED_COLUMN_TO_KEY } from "./edit";
 
 const field = (key: string) => HVAC_FIELDS.find((f) => f.key === key)!;
 
@@ -208,5 +208,44 @@ describe("fixtures, doors and legend items (same rules and words as the database
     expect(parseInput(x, "-30")).toBe(-30);
     expect(parseInput(x, "")).toBe("");
     expect(parseInput(x, "abc")).toBe("abc");
+  });
+});
+
+describe("rooms (same rules and words as public.salon_update_room)", () => {
+  it("accepts good values", () => {
+    expect(validateRoomChanges({ room_id: "12", level: "l3", label: "Front", dims: "9 x 10", map_label: "Hot", x: -30, y: 5000, w: 80.5, h: 60, stand_up: true, inactive: false })).toBeNull();
+    expect(validateRoomChanges({ room_id: "", label: "", dims: "" })).toBeNull();
+  });
+
+  it.each([
+    [{ level: "l9" }, "level must be one of l1, l2, l3, l4, vpro, spa, empty, util", "level"],
+    [{ room_id: "1 2" }, "room_id must be letters or digits, or blank", "roomId"],
+    [{ room_id: "123456789" }, "room_id is too long (at most 8 characters)", "roomId"],
+    [{ dims: "d".repeat(41) }, "dims is too long (at most 40 characters)", "dims"],
+    [{ label: "a\nb" }, "label cannot contain line breaks or control characters", "label"],
+    [{ x: -1001 }, "x must be a number between -1000 and 5000", "x"],
+    [{ w: 0 }, "w must be a number between 1 and 5000", "w"],
+    [{ y: 1.2345 }, "y can have at most 3 decimals", "y"],
+    [{ stand_up: "yes" }, "stand_up must be true or false", "standUp"],
+    [{ baseline: {} }, "Field baseline cannot be edited", undefined],
+  ])("refuses %#", (changes, message, field) => {
+    expect(validateRoomChanges(changes as never)).toEqual({ kind: "validation", message, ...(field ? { field } : {}) });
+  });
+
+  it("level and number rules: no Empty/Support with beds, a bed room needs a number", () => {
+    expect(roomProblem("5", "empty", 2)).toMatchObject({ message: "Rm 5 has 2 beds. Remove them first, then set the room to Empty.", field: "level" });
+    expect(roomProblem("5", "util", 1)).toMatchObject({ message: "Rm 5 has 1 bed. Remove them first, then set the room to Utility." });
+    expect(roomProblem("5", "empty", 0)).toBeNull();
+    expect(roomProblem(null, "l1", 0)).toMatchObject({ message: "A bed room needs a room number.", field: "roomId" });
+    expect(roomProblem(null, "util", 0)).toBeNull();
+    expect(roomProblem("5", "l2", 3)).toBeNull();
+  });
+
+  it("a new room needs level, position and size, and a number if it is a bed room", () => {
+    expect(validateRoomAdd({ level: "empty", x: 1, y: 1, w: 2 })).toMatchObject({ message: "h is required" });
+    expect(validateRoomAdd({ level: "l1", x: 1, y: 1, w: 2, h: 2 })).toMatchObject({ message: "A bed room needs a room number." });
+    expect(validateRoomAdd({ level: "l1", room_id: "7", x: 1, y: 1, w: 2, h: 2 })).toBeNull();
+    expect(validateRoomAdd({ level: "util", x: 1, y: 1, w: 2, h: 2, label: "Storage" })).toBeNull();
+    expect(validateRoomAdd({ level: "util", x: 1, y: 1, w: 2, h: 2, baseline: {} })).toMatchObject({ message: "Field baseline cannot be set on a new room" });
   });
 });

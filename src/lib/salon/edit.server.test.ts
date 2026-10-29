@@ -238,7 +238,7 @@ describe("fixtures, doors, legend items", () => {
   it("rejects unknown kinds, bad ids and bad values before any call", async () => {
     const c = reply();
     for (const input of [
-      { kind: "room", id: ROW, expectedVersion: 1, changes: { x: 1 } },
+      { kind: "audit", id: ROW, expectedVersion: 1, changes: { x: 1 } },
       { kind: "toString", id: ROW, expectedVersion: 1, changes: { x: 1 } },
       { kind: "fixture", id: "nope", expectedVersion: 1, changes: { x: 1 } },
       { kind: "fixture", id: ROW, expectedVersion: 0, changes: { x: 1 } },
@@ -249,6 +249,21 @@ describe("fixtures, doors, legend items", () => {
       expect((await applyRowUpdate(c, input as never)).ok).toBe(false);
     }
     expect(c.rpc).not.toHaveBeenCalled();
+  });
+
+  it("rooms go through the same calls", async () => {
+    const c = reply();
+    expect(await applyRowUpdate(c, { kind: "room", id: ROW, expectedVersion: 2, changes: { dims: "9 x 10" } })).toEqual({ ok: true, version: 2 });
+    expect(c.rpc).toHaveBeenCalledWith("salon_update_room", { p_id: ROW, p_expected_version: 2, p_changes: { dims: "9 x 10" } });
+    const a = reply(1);
+    expect(await applyRowAdd(a, { kind: "room", code: "KS-LAW", values: { level: "empty", x: 1, y: 2, w: 3, h: 4 } })).toEqual({ ok: true, version: 1 });
+    expect(a.rpc).toHaveBeenCalledWith("salon_add_room", { p_code: "KS-LAW", p_values: { level: "empty", x: 1, y: 2, w: 3, h: 4 } });
+    expect((await applyRowAdd(a, { kind: "room", code: "KS-LAW", values: { level: "l1", x: 1, y: 2, w: 3, h: 4 } })).ok).toBe(false); // bed room without a number
+    const r = client({ data: { id: ROW, removed: true }, error: null });
+    expect(await applyRowRemove(r, { kind: "room", id: ROW, expectedVersion: 3 })).toEqual({ ok: true, version: 3 });
+    expect(r.rpc).toHaveBeenCalledWith("salon_remove_room", { p_id: ROW, p_expected_version: 3 });
+    const refused = client({ data: null, error: { code: "22023", message: "Rm 1 still has 2 beds. Remove them first, then remove the room." } });
+    expect(await applyRowRemove(refused, { kind: "room", id: ROW, expectedVersion: 3 })).toMatchObject({ error: { kind: "validation", message: expect.stringContaining("still has 2 beds") } });
   });
 
   it("add and remove", async () => {

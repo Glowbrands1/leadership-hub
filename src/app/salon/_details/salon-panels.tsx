@@ -30,6 +30,7 @@ import { LampTable, LevelChip, PendBadge, PendBox, RowButton, StatusPill, cssVar
 import { LastEdited } from "./edit-ui";
 import { BedEditor, BedTools } from "./bed-edit";
 import { AddHvacUnit, HvacEditor, RemovedUnits } from "./hvac-edit";
+import { RoomEditor, RoomTools } from "./room-edit";
 import { SafetyEditor } from "./safety-edit";
 import { SalonEditor } from "./salon-edit";
 import { useSalon } from "./SalonDetailsApp";
@@ -266,7 +267,7 @@ export { Tile };
 const roomKey = (r: Room) => (r.id || r.label || "") as string;
 
 function FloorPlan({ s }: { s: Salon }) {
-  const { data, room, showRoom, disc } = useSalon();
+  const { data, room, showRoom, disc, editMode } = useSalon();
   const geo = planGeometry(s);
   const first = s.rooms.find(isBedRoom);
   const selected = room && s.rooms.some((r) => roomKey(r) === room) ? room : (first?.id ?? null);
@@ -322,6 +323,7 @@ function FloorPlan({ s }: { s: Salon }) {
           <RoomDetail s={s} id={selected} models={data.MODELS} />
         </div>
       </div>
+      {editMode ? <RoomTools s={s} /> : null}
     </>
   );
 }
@@ -382,9 +384,11 @@ function PlanRoom({ r, selected, onSelect, flags }: { r: Room; selected: boolean
 }
 
 function RoomDetail({ s, id, models }: { s: Salon; id: string | null; models: SalonDataset["MODELS"] }) {
-  const { disc } = useSalon();
+  const { disc, data, editMode } = useSalon();
   const r = id ? s.rooms.find((x) => roomKey(x) === id) : undefined;
   if (!r) return <div className="empty">Select a room on the plan.</div>;
+  const roomRow = data.ids?.rooms?.[s.code]?.[s.rooms.indexOf(r)];
+  const roomMeta = roomRow ? data.meta?.rooms?.[roomRow] : undefined;
   const es = equip(r, models);
   const flags = disc.forRoom(s.code, r.id);
   return (
@@ -395,6 +399,7 @@ function RoomDetail({ s, id, models }: { s: Salon; id: string | null; models: Sa
         {r.label && r.id ? <span className="chip">{r.label}</span> : null}
         {flags.length ? <PendBadge items={flags} /> : null}
       </div>
+      {roomRow ? <LastEdited id={roomRow} meta={roomMeta} /> : null}
       <dl className="kv">
         <dt>Dimensions</dt>
         <dd>{r.dims ? r.dims : <span style={ink3}>Not on sheet</span>}</dd>
@@ -413,6 +418,7 @@ function RoomDetail({ s, id, models }: { s: Salon; id: string | null; models: Sa
       </dl>
       {r.id && !es.length && r.level !== "util" && r.level !== "empty" ? <div className="note">No equipment or serial listed for this room on the sheet.</div> : null}
       {r.level === "empty" ? <div className="note">Empty room per the sheet map.</div> : null}
+      {editMode && roomRow && roomMeta ? <RoomEditor r={r} rowId={roomRow} meta={roomMeta} /> : null}
       {flags.map((d) => (
         <PendBox key={d.id} d={d} room={r} models={models} />
       ))}
@@ -656,10 +662,15 @@ function EmptyRoomFlags({ s }: { s: Salon }) {
 }
 
 function Dimensions({ s }: { s: Salon }) {
-  const { data, goRoom } = useSalon();
+  const { data, goRoom, editMode } = useSalon();
   const rows = s.rooms.slice().sort((a, b) => (a.id ? parseInt(a.id, 10) : 999) - (b.id ? parseInt(b.id, 10) : 999));
   return (
     <>
+      {editMode ? (
+        <div className="note" data-hub-addition="" data-testid="dims-edit-hint" style={{ marginTop: 0, marginBottom: 12 }}>
+          To change a room&apos;s dimensions, level, label or position, click its row and use <b>Edit this room</b> on the Floor Plan tab.
+        </div>
+      ) : null}
       <div className="tbl-wrap">
         <table className="dims">
           <thead>

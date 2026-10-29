@@ -1057,6 +1057,122 @@ def editing_tests(ids):
     won = sum(1 for (_, _), rc in res_ if rc == 0)
     check(won == 1 and sum(1 for (_, e_), rc in res_ if rc and 'Someone else changed this' in e_) == 7, f'8 simultaneous fixture edits: {won} won, the rest told "Someone else changed this"')
 
+    # ---- Floor Plan / Dimensions: rooms --------------------------------------------------------
+    ROOMQ = ("select r.id || '|' || r.version || '|' || r.salon_code || '|' || r.sort || '|' || coalesce(r.room_id, '') || '|' || r.level from salon.rooms r where %s order by r.salon_code, r.sort limit 1")
+    bedroom = psql(ROOMQ % "r.room_id is not null and r.level in ('l1','l2','l3','l4','vpro','spa') and exists (select 1 from salon.room_equipment e where e.salon_code = r.salon_code and e.room_sort = r.sort)").stdout.strip()
+    brid, brver, brsal, brsort, brnum, brlevel = bedroom.split('|')
+    quiet = psql(ROOMQ % f"r.salon_code = '{brsal}' and r.room_id is not null and r.level = 'empty' and not exists (select 1 from salon.room_equipment e where e.salon_code = r.salon_code and e.room_sort = r.sort)").stdout.strip() \
+        or psql(ROOMQ % "r.room_id is not null and r.level = 'empty'").stdout.strip()
+    qrid, qrver, qrsal, qrsort, qrnum, qrlevel = quiet.split('|')
+    rupd = lambda i, v, ch: f"select public.salon_update_room('{i}', {v}, '{json.dumps(ch)}'::jsonb)"
+    for who, role, uid, label in [('viewer', 'authenticated', ids['viewer'], 'viewer'), ('signed in, no role', 'authenticated', ids['norole'], 'no-role user'), ('expired editor', 'authenticated', extra['editor_expired'], 'expired editor')]:
+        case(f'room update: {label} refused', who, role, uid, rupd(brid, brver, {'dims': '9x9'}), expect_err='Not authorized')
+        case(f'room add: {label} refused', who, role, uid, f"select public.salon_add_room('{brsal}', '{{\"level\":\"empty\",\"x\":1,\"y\":1,\"w\":2,\"h\":2}}'::jsonb)", expect_err='Not authorized')
+        case(f'room remove: {label} refused', who, role, uid, f"select public.salon_remove_room('{qrid}', {qrver})", expect_err='Not authorized')
+    case('room: anonymous refused', 'anonymous', 'anon', None, rupd(brid, brver, {'dims': '9x9'}), expect_err='permission denied')
+    case('room: editor cannot write the table directly', 'editor', 'authenticated', ids['editor'], "update salon.rooms set x = 1", expect_err='permission denied')
+    for label, ch, msg in [
+        ('level not in the list', {'level': 'l9'}, 'level must be one of'), ('room number with a space', {'room_id': '1 2'}, 'room_id must be letters or digits'),
+        ('room number too long', {'room_id': '123456789'}, 'room_id is too long'), ('dims over 40', {'dims': 'd' * 41}, 'dims is too long'), ('label newline', {'label': 'a\nb'}, 'cannot contain line breaks'),
+        ('x too small', {'x': -1001}, 'x must be a number between -1000 and 5000'), ('w zero', {'w': 0}, 'w must be a number between 1 and 5000'), ('h over 5000', {'h': 5001}, 'h must be a number between 1 and 5000'),
+        ('y with 4 decimals', {'y': 1.2345}, 'y can have at most 3 decimals'), ('stand_up as text', {'stand_up': 'yes'}, 'stand_up must be true or false'), ('off-list field', {'baseline': {}}, 'cannot be edited'),
+        ('empty change', {}, 'No changes given')]:
+        case(f'room validation: {label} refused', 'editor', 'authenticated', ids['editor'], rupd(brid, brver, ch), expect_err=msg)
+    case('room: unknown id is SL404', 'editor', 'authenticated', ids['editor'], rupd(ZERO, 1, {'dims': 'x'}), expect_err='no longer exists')
+    nbeds = int(scalar(f"select count(*) from salon.room_equipment where salon_code = '{brsal}' and room_sort = {brsort}"))
+    case('room level: Empty refused while the room has beds', 'editor', 'authenticated', ids['editor'], rupd(brid, brver, {'level': 'empty'}), expect_err=f'Rm {brnum} has {nbeds} bed')
+    case('room level: Utility refused while the room has beds', 'editor', 'authenticated', ids['editor'], rupd(brid, brver, {'level': 'util'}), expect_err='Remove them first, then set the room to Utility')
+    case('room number: a bed room cannot lose its number', 'editor', 'authenticated', ids['editor'], rupd(brid, brver, {'room_id': ''}), expect_err='A bed room needs a room number')
+    other_num = scalar(f"select room_id from salon.rooms where salon_code = '{brsal}' and room_id is not null and id <> '{brid}' order by sort limit 1")
+    case('room number: a number already used at the salon is refused', 'editor', 'authenticated', ids['editor'], rupd(brid, brver, {'room_id': other_num}), expect_err=f'Rm {other_num} already exists')
+    new_level = 'l1' if brlevel != 'l1' else 'l2'
+    r1 = jcall(ids['editor'], rupd(brid, brver, {'level': new_level, 'dims': ' 9 by 10 ', 'label': 'Front', 'x': 11.5, 'stand_up': True, 'inactive': True}))
+    row = json.loads(scalar(f"select json_build_object('level', level, 'dims', dims, 'label', label, 'x', x, 'su', stand_up, 'ina', inactive, 'v', version, 'origin', origin, 'by', updated_by, 'present', equip_present) from salon.rooms where id = '{brid}'"))
+    check(set(r1) == {'id', 'version', 'updated_at'} and row['level'] == new_level and row['dims'] == '9 by 10' and row['label'] == 'Front' and row['x'] == 11.5 and row['su'] is True and row['ina'] is True and row['origin'] == 'manual' and row['by'] == str(ids['editor']),
+          'room edit: a bed room changes to another bed level; trimmed text, geometry, flags saved; reply keys id/version/updated_at')
+    ds = jcall(ids['viewer'], 'select public.salon_dataset()')
+    rr_ = ds['SALONS'][brsal]['rooms'][ds['ids']['rooms'][brsal].index(brid)]
+    check(rr_['standUp'] is True and rr_['inactive'] is True and rr_['level'] == new_level and len(rr_.get('equip', [])) == nbeds, 'room edit: the dataset shows it and the room keeps all its beds')
+    r2 = jcall(ids['editor'], rupd(brid, r1['version'], {'dims': '', 'label': '', 'stand_up': False, 'inactive': False}))
+    rr_ = jcall(ids['viewer'], 'select public.salon_dataset()')['SALONS'][brsal]['rooms'][ds['ids']['rooms'][brsal].index(brid)]
+    check(all(k not in rr_ for k in ('dims', 'label', 'standUp', 'inactive')) and scalar(f"select dims is null and label is null and stand_up is null and inactive is null from salon.rooms where id = '{brid}'") == 't', 'room edit: cleared text and unchecked flags are NULL, so the keys leave the dataset')
+    case('room edit: stale version is a conflict', 'editor', 'authenticated', ids['editor'], rupd(brid, brver, {'dims': 'x'}), expect_err='Someone else changed this')
+    rh = jcall(H, f"select public.salon_history('rooms', '{brid}')")
+    hist_cols = {c['column'] for x in rh['entries'] for c in x['changes']}
+    check({'level', 'dims', 'label', 'x', 'stand_up', 'inactive'} <= hist_cols and rh['source']['level'] == brlevel, f'room history: the changed fields and the imported values ({sorted(hist_cols)})')
+    lvl_entry = next(x['id'] for x in rh['entries'] if any(c['column'] == 'level' for c in x['changes']) and x['action'] == 'update')
+    jcall(ids['editor'], f"select public.salon_restore_value('rooms', '{brid}', {r2['version']}, 'level', {lvl_entry})")
+    check(scalar(f"select level from salon.rooms where id = '{brid}'") == brlevel, 'room restore_value: the old level is back')
+    jcall(ids['editor'], f"select public.salon_restore_value('rooms', '{brid}', {int(r2['version']) + 1}, 'stand_up', {lvl_entry})") if False else None
+    # An Empty room can become a bed room only with a number; a bed room is then visible with its (possibly zero) beds.
+    if qrnum:
+        q1 = jcall(ids['editor'], rupd(qrid, qrver, {'level': 'l1'}))
+        check(scalar(f"select level from salon.rooms where id = '{qrid}'") == 'l1', 'room level: an Empty room with a number can become a bed room')
+        jcall(ids['editor'], rupd(qrid, q1['version'], {'level': 'empty'}))
+        check(scalar(f"select level from salon.rooms where id = '{qrid}'") == 'empty', 'room level: and back to Empty while it has no beds')
+    # Referenced by the discrepancy register: cannot be renumbered or removed.
+    ref_room = psql("select r.id || '|' || r.version || '|' || r.room_id from salon.rooms r join salon.discrepancy_links k on k.kind = 'rooms' and k.salon_code = r.salon_code and k.room_id = r.room_id limit 1").stdout.strip()
+    if ref_room:
+        rfid, rfver, rfnum = ref_room.split('|')
+        case('room number: a room named in the register cannot be renumbered', 'editor', 'authenticated', ids['editor'], rupd(rfid, rfver, {'room_id': 'ZZ99'}), expect_err='is referenced by item')
+        case('room remove: a room named in the register cannot be removed', 'editor', 'authenticated', ids['editor'], f"select public.salon_remove_room('{rfid}', {rfver})", expect_err='is referenced by item')
+    # Add and remove a room.
+    case('room add: level, x, y, w and h are required', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_room('{brsal}', '{{\"level\":\"empty\",\"x\":1,\"y\":1,\"w\":2}}'::jsonb)", expect_err='h is required')
+    case('room add: off-list field refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_room('{brsal}', '{{\"level\":\"empty\",\"x\":1,\"y\":1,\"w\":2,\"h\":2,\"baseline\":{{}}}}'::jsonb)", expect_err='cannot be set on a new room')
+    case('room add: a bed room needs a number', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_room('{brsal}', '{{\"level\":\"l1\",\"x\":1,\"y\":1,\"w\":2,\"h\":2}}'::jsonb)", expect_err='A bed room needs a room number')
+    case('room add: a number already used is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_room('{brsal}', jsonb_build_object('level', 'empty', 'room_id', '{other_num}', 'x', 1, 'y', 1, 'w', 2, 'h', 2))", expect_err='already exists')
+    case('room add: unknown salon is SL404', 'editor', 'authenticated', ids['editor'], "select public.salon_add_room('ZZ-NOPE', '{\"level\":\"empty\",\"x\":1,\"y\":1,\"w\":2,\"h\":2}'::jsonb)", expect_err='no longer exists')
+    max_rsort = int(scalar(f"select max(sort) from salon.rooms where salon_code = '{brsal}'"))
+    ar = jcall(ids['editor'], f"select public.salon_add_room('{brsal}', jsonb_build_object('level', 'l2', 'room_id', 'N1', 'x', 10, 'y', 20, 'w', 80, 'h', 60, 'dims', '8x9'))")
+    arow = json.loads(scalar(f"select json_build_object('sort', sort, 'origin', origin, 'v', version, 'present', equip_present, 'snap', source_snapshot is null, 'baseline', baseline is null) from salon.rooms where id = '{ar['id']}'"))
+    check(arow['sort'] == max_rsort + 1 and arow['origin'] == 'manual' and arow['v'] == 1 and not arow['present'] and arow['snap'] and arow['baseline'], 'room add: appended, origin manual, no beds list, no imported original')
+    ds = jcall(ids['viewer'], 'select public.salon_dataset()')
+    nr = ds['SALONS'][brsal]['rooms'][-1]
+    check(nr['id'] == 'N1' and 'equip' not in nr and ds['ids']['rooms'][brsal][-1] == ar['id'], 'room add: the new room is last in the dataset and the ids line up')
+    ab_room = jcall(ids['editor'], f"select public.salon_add_bed('{ar['id']}', jsonb_build_object('model', '{bmodel}'))")
+    case('room remove: refused while the room has a bed', 'editor', 'authenticated', ids['editor'], f"select public.salon_remove_room('{ar['id']}', 1)", expect_err='still has 1 bed')
+    jcall(ids['editor'], f"select public.salon_remove_bed('{ab_room['id']}', 1)")
+    case('room remove: stale version is a conflict', 'editor', 'authenticated', ids['editor'], f"select public.salon_remove_room('{ar['id']}', 9)", expect_err='Someone else changed this')
+    case('room remove: unknown id is SL404', 'editor', 'authenticated', ids['editor'], f"select public.salon_remove_room('{ZERO}', 1)", expect_err='no longer exists')
+    jcall(ids['editor'], f"select public.salon_remove_room('{ar['id']}', 1)")
+    check(scalar(f"select count(*) from salon.rooms where id = '{ar['id']}'") == '0', 'room remove: gone once its beds are gone')
+    rl = jcall(H, f"select public.salon_removed_records('rooms', '{brsal}')")
+    mine = [x for x in rl if x['row_id'] == ar['id']]
+    check(len(mine) == 1 and 'Rm N1' in mine[0]['label'], f'removed rooms: listed with a label ({mine[0]["label"] if mine else ""})')
+    aud_r = scalar(f"select max(id) from app.audit_log where table_name = 'rooms' and row_id = '{ar['id']}' and action = 'delete'")
+    ar2 = jcall(ids['editor'], f"select public.salon_add_room('{brsal}', jsonb_build_object('level', 'empty', 'room_id', 'N1', 'x', 1, 'y', 1, 'w', 2, 'h', 2))")
+    case('room restore record: refused while another room has its number', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_row('rooms', {aud_r})", expect_err='Rm N1 already exists')
+    jcall(ids['editor'], f"select public.salon_remove_room('{ar2['id']}', 1)")
+    case('room restore record: viewer refused', 'viewer', 'authenticated', ids['viewer'], f"select public.salon_restore_row('rooms', {aud_r})", expect_err='Not authorized')
+    jcall(ids['editor'], f"select public.salon_restore_row('rooms', {aud_r})")
+    back = json.loads(scalar(f"select json_build_object('sort', sort, 'v', version, 'dims', dims, 'room_id', room_id) from salon.rooms where id = '{ar['id']}'"))
+    check(back['sort'] == arow['sort'] and back['v'] == 2 and back['dims'] == '8x9' and back['room_id'] == 'N1', 'room restore record: same id, position, details; version +1')
+    case('room restore record: a second restore is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_row('rooms', {aud_r})", expect_err='already back')
+    # An imported room removed and restored keeps its imported original and baseline.
+    if qrnum and not scalar(f"select 1 from salon.discrepancy_links where kind = 'rooms' and salon_code = '{qrsal}' and room_id = '{qrnum}' limit 1"):
+        cur_q = scalar(f"select version from salon.rooms where id = '{qrid}'")
+        jcall(ids['editor'], f"select public.salon_remove_room('{qrid}', {cur_q})")
+        aq = scalar(f"select max(id) from app.audit_log where table_name = 'rooms' and row_id = '{qrid}' and action = 'delete'")
+        jcall(ids['editor'], f"select public.salon_restore_row('rooms', {aq})")
+        check(scalar(f"select source_snapshot is not null and sort = {qrsort} from salon.rooms where id = '{qrid}'") == 't', 'room restore record: an imported room comes back at its position with its imported original')
+    # Beds stay visible: every bed is in a bed room.
+    hidden = scalar("select count(*) from salon.room_equipment e join salon.rooms r on r.salon_code = e.salon_code and r.sort = e.room_sort where r.level in ('empty','util')")
+    check(hidden == '0', 'rooms: no bed sits in an Empty or Utility room')
+    procs = []
+    cur_rv = scalar(f"select version from salon.rooms where id = '{brid}'")
+    for i in range(8):
+        sql = as_role('authenticated', ids['editor'], f"select public.salon_update_room('{brid}', {cur_rv}, '{{\"w\":{i + 50}}}'::jsonb)->>'version'")
+        procs.append(subprocess.Popen([pg_bin('psql'), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', SOCK, '-U', 'postgres', '-d', DB, '-c', sql], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+    res_ = [(q.communicate(), q.returncode) for q in procs]
+    won = sum(1 for (_, _), rc in res_ if rc == 0)
+    check(won == 1 and sum(1 for (_, e_), rc in res_ if rc and 'Someone else changed this' in e_) == 7, f'8 simultaneous room edits: {won} won, the rest told "Someone else changed this"')
+    procs = []
+    for i in range(8):
+        sql = as_role('authenticated', ids['editor'], f"select public.salon_add_room('{brsal}', jsonb_build_object('level', 'empty', 'room_id', 'P{i}', 'x', {i}, 'y', 1, 'w', 2, 'h', 2))->>'id'")
+        procs.append(subprocess.Popen([pg_bin('psql'), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', SOCK, '-U', 'postgres', '-d', DB, '-c', sql], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+    res_ = [(q.communicate(), q.returncode) for q in procs]
+    check(all(rc == 0 for _, rc in res_) and scalar(f"select count(distinct sort) = count(*) from salon.rooms where salon_code = '{brsal}'") == 't', '8 simultaneous room adds: all saved at distinct positions')
+
     case('audit log: admin can read it', 'admin', 'authenticated', ids['admin'], "select count(*) > 0 from app.audit_log", expect_ok='t')
     case('audit log: viewer sees nothing', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from app.audit_log', expect_ok='0')
     case('config tables: viewer reads sheets', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from salon.source_sheets', expect_ok='19')

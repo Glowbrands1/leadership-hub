@@ -54,7 +54,7 @@ export interface RemovedRecord {
 }
 
 /** Tables whose edits can be browsed and restored so far. */
-export const HISTORY_TABLES: readonly string[] = ["hvac_units", "salons", "room_equipment", "fixtures", "doors", "legend_items"];
+export const HISTORY_TABLES: readonly string[] = ["hvac_units", "salons", "room_equipment", "fixtures", "doors", "legend_items", "rooms"];
 
 export interface DbError {
   code?: string | null;
@@ -69,6 +69,8 @@ export interface FieldDef {
   /** text; number (blank or a number); decimal (a required number); boolean; select (one of the options); lines (a list, one item per line). */
   kind: "text" | "number" | "decimal" | "boolean" | "select" | "lines";
   hint?: string;
+  /** A checkbox that starts ticked when adding a new row. */
+  default?: boolean;
 }
 export type HvacFieldDef = FieldDef;
 
@@ -281,14 +283,14 @@ export function bedRoomProblem(roomId: string | null | undefined, level: string)
 
 // ---- Fixtures, doors and legend items (Safety & Systems) ---------------------------------------------
 
-export type RowKind = "fixture" | "door" | "legend";
+export type RowKind = "fixture" | "door" | "legend" | "room";
 
 export const FIXTURE_FIELDS: readonly FieldDef[] = [
   { key: "key", column: "fixture_key", label: "Type", kind: "select" },
   { key: "what", column: "what", label: "Name", kind: "text" },
   { key: "x", column: "x", label: "Map x", kind: "decimal", hint: "-1000 to 5000" },
   { key: "y", column: "y", label: "Map y", kind: "decimal", hint: "-1000 to 5000" },
-  { key: "inside", column: "inside", label: "Inside the salon", kind: "boolean" },
+  { key: "inside", column: "inside", label: "Inside the salon", kind: "boolean", default: true },
 ];
 export const DOOR_FIELDS: readonly FieldDef[] = [
   { key: "label", column: "label", label: "Label", kind: "text" },
@@ -299,7 +301,24 @@ export const DOOR_FIELDS: readonly FieldDef[] = [
 ];
 export const LEGEND_FIELDS: readonly FieldDef[] = [{ key: "item", column: "item", label: "Legend text", kind: "text" }];
 
+/** A room on the floor plan. Level is picked from the known levels. */
+export const ROOM_FIELDS: readonly FieldDef[] = [
+  { key: "roomId", column: "room_id", label: "Room number", kind: "text", hint: "Letters or digits, up to 8" },
+  { key: "level", column: "level", label: "Level", kind: "select" },
+  { key: "label", column: "label", label: "Label", kind: "text" },
+  { key: "dims", column: "dims", label: "Dimensions", kind: "text", hint: "As written on the sheet" },
+  { key: "mapLabel", column: "map_label", label: "Map label", kind: "text" },
+  { key: "x", column: "x", label: "Map x", kind: "decimal", hint: "-1000 to 5000" },
+  { key: "y", column: "y", label: "Map y", kind: "decimal", hint: "-1000 to 5000" },
+  { key: "w", column: "w", label: "Width", kind: "decimal", hint: "1 to 5000" },
+  { key: "h", column: "h", label: "Height", kind: "decimal", hint: "1 to 5000" },
+  { key: "standUp", column: "stand_up", label: "Stand-up", kind: "boolean" },
+  { key: "inactive", column: "inactive", label: "Inactive", kind: "boolean" },
+];
+const ROOM_LEVELS = ["l1", "l2", "l3", "l4", "vpro", "spa", "empty", "util"];
+
 const FIXTURE_COLUMNS = columnMap(FIXTURE_FIELDS);
+const ROOM_COLUMNS = columnMap(ROOM_FIELDS);
 const DOOR_COLUMNS = columnMap(DOOR_FIELDS);
 const LEGEND_COLUMNS = columnMap(LEGEND_FIELDS);
 
@@ -344,6 +363,29 @@ export const validateFixtureChanges = (changes: Record<string, unknown>) =>
 export const validateDoorChanges = (changes: Record<string, unknown>) =>
   validateWith(changes, DOOR_COLUMNS, (c, v, key) => (c === "label" ? checkText(c, v, 40, true, key) : checkNumber(c, v, c === "w" || c === "h" ? 1 : -1000, 5000, key)));
 
+/** The same rules, and the same words, as public.salon_update_room (the bed-count rules are the database's, see roomProblem). */
+export const validateRoomChanges = (changes: Record<string, unknown>) =>
+  validateWith(changes, ROOM_COLUMNS, (c, v, key) => {
+    if (c === "room_id") return checkText(c, v, 8, false, key) ?? (typeof v === "string" && v.trim() !== "" && !/^[A-Za-z0-9]+$/.test(v.trim()) ? { kind: "validation", message: "room_id must be letters or digits, or blank", field: key } : null);
+    if (c === "level") return checkText(c, v, 8, true, key) ?? (ROOM_LEVELS.includes((v as string).trim()) ? null : { kind: "validation", message: "level must be one of l1, l2, l3, l4, vpro, spa, empty, util", field: key });
+    if (c === "label" || c === "dims" || c === "map_label") return checkText(c, v, 40, false, key);
+    if (c === "stand_up" || c === "inactive") return typeof v === "boolean" ? null : { kind: "validation", message: `${c} must be true or false`, field: key };
+    return checkNumber(c, v, c === "w" || c === "h" ? 1 : -1000, 5000, key);
+  });
+
+/**
+ * What the database would say about a room that ends up with this number and level, given how many beds it
+ * has: a room cannot be Empty/Support while it has beds, and a bed room needs a number. Null when fine.
+ */
+export function roomProblem(roomId: string | null | undefined, level: string, beds: number): EditError | null {
+  const label = roomId ? `Rm ${roomId}` : "This room";
+  if ((level === "empty" || level === "util") && beds > 0) {
+    return { kind: "validation", field: "level", message: `${label} has ${beds} bed${beds === 1 ? "" : "s"}. Remove them first, then set the room to ${level === "empty" ? "Empty" : "Utility"}.` };
+  }
+  if (level !== "empty" && level !== "util" && !roomId) return { kind: "validation", field: "roomId", message: "A bed room needs a room number." };
+  return null;
+}
+
 export const validateLegendChanges = (changes: Record<string, unknown>) => validateWith(changes, LEGEND_COLUMNS, (c, v, key) => checkText(c, v, 200, true, key));
 
 function requireAll(values: Record<string, unknown>, required: string[], kind: string, others: readonly FieldDef[]): EditError | null {
@@ -352,6 +394,12 @@ function requireAll(values: Record<string, unknown>, required: string[], kind: s
   return null;
 }
 
+export const validateRoomAdd = (v: Record<string, unknown>) => {
+  const base = requireAll(v, ["level", "x", "y", "w", "h"], "room", ROOM_FIELDS) ?? validateRoomChanges(v);
+  if (base) return base;
+  const id = typeof v.room_id === "string" ? v.room_id.trim() : "";
+  return roomProblem(id || null, String(v.level).trim(), 0);
+};
 export const validateFixtureAdd = (v: Record<string, unknown>) => requireAll(v, ["fixture_key", "x", "y"], "fixture", FIXTURE_FIELDS) ?? validateFixtureChanges(v);
 export const validateDoorAdd = (v: Record<string, unknown>) => requireAll(v, ["label", "x", "y", "w", "h"], "door", DOOR_FIELDS) ?? validateDoorChanges(v);
 export const validateLegendAdd = (v: Record<string, unknown>) => requireAll(v, ["item"], "legend item", LEGEND_FIELDS) ?? validateLegendChanges(v);
@@ -374,6 +422,7 @@ export interface RowKindDef {
 export const ROW_KINDS: Record<RowKind, RowKindDef> = {
   fixture: { kind: "fixture", table: "fixtures", noun: "fixture", plural: "fixtures", updateRpc: "salon_update_fixture", addRpc: "salon_add_fixture", removeRpc: "salon_remove_fixture", fields: FIXTURE_FIELDS, columns: FIXTURE_COLUMNS, validateChanges: validateFixtureChanges, validateAdd: validateFixtureAdd },
   door: { kind: "door", table: "doors", noun: "door", plural: "doors", updateRpc: "salon_update_door", addRpc: "salon_add_door", removeRpc: "salon_remove_door", fields: DOOR_FIELDS, columns: DOOR_COLUMNS, validateChanges: validateDoorChanges, validateAdd: validateDoorAdd },
+  room: { kind: "room", table: "rooms", noun: "room", plural: "rooms", updateRpc: "salon_update_room", addRpc: "salon_add_room", removeRpc: "salon_remove_room", fields: ROOM_FIELDS, columns: ROOM_COLUMNS, validateChanges: validateRoomChanges, validateAdd: validateRoomAdd },
   legend: { kind: "legend", table: "legend_items", noun: "legend item", plural: "legend items", updateRpc: "salon_update_legend_item", addRpc: "salon_add_legend_item", removeRpc: "salon_remove_legend_item", fields: LEGEND_FIELDS, columns: LEGEND_COLUMNS, validateChanges: validateLegendChanges, validateAdd: validateLegendAdd },
 };
 

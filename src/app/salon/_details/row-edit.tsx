@@ -27,6 +27,7 @@ export function RowEditor({
   initialOf,
   shownOf,
   options = {},
+  validate,
 }: {
   def: RowKindDef;
   id: string;
@@ -34,6 +35,8 @@ export function RowEditor({
   initialOf: (f: FieldDef) => string | boolean;
   shownOf: (f: FieldDef) => string;
   options?: Options;
+  /** Extra checks that need to know about the row (replaces the kind's own value rules). */
+  validate?: (changes: Record<string, unknown>) => EditError | null;
 }) {
   const [history, setHistory] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -94,7 +97,7 @@ export function RowEditor({
           initial={initialOf(f)}
           shown={shownOf(f)}
           version={meta.version}
-          validate={def.validateChanges}
+          validate={validate ?? def.validateChanges}
           save={(expectedVersion, changes) => updateRow({ kind: def.kind, id, expectedVersion, changes })}
           history={{ table: def.table, rowId: id }}
           options={options[f.key]}
@@ -111,7 +114,7 @@ export function AddRow({ def, code, required, options = {}, defaults = {} }: { d
   const [error, setError] = useState<EditError | null>(null);
   const [pending, start] = useTransition();
   const tid = `${def.kind}-add`;
-  const value = (f: FieldDef) => draft[f.key] ?? (f.kind === "boolean" ? true : (defaults[f.key] ?? ""));
+  const value = (f: FieldDef) => draft[f.key] ?? (f.kind === "boolean" ? f.default === true : (defaults[f.key] ?? ""));
 
   const submit = () => {
     const values: Record<string, unknown> = {};

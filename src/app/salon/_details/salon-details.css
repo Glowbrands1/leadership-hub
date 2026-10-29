@@ -346,3 +346,9 @@
 .stc .sys-grid > *{min-width:0}
 .stc .sys{min-width:0;overflow-wrap:anywhere}
 .stc .ed-history-list summary{overflow-wrap:anywhere}
+/* Floor Plan detail: very long labels and dimensions wrap instead of widening the page. */
+.stc .plan-wrap > *{min-width:0}
+.stc .detail{min-width:0}
+.stc .rmtitle h3{overflow-wrap:anywhere;min-width:0}
+.stc .rmtitle .chip{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+.stc .kv dt,.stc .kv dd{min-width:0;overflow-wrap:anywhere}
