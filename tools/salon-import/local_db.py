@@ -171,11 +171,39 @@ def verify(viewer):
     out = psql(as_user(viewer, 'select public.salon_dataset()')).stdout
     rebuilt = json.loads(out[out.index('{'):])  # whole output: the JSON may span lines (indented sources)
     problems = []
+    # The page's keys are compared strictly; `meta` (row versions) is an extra key the page ignores.
+    meta = rebuilt.pop('meta', None)
+    print(f'- Row metadata: {"present" if meta is not None else "MISSING"} beside the page keys (checked below)')
+    if meta is None:
+        problems.append('meta key missing from salon_dataset()')
 
     diffs = strict_diff(source, rebuilt)
     print(f'- Round trip (read as a signed-in viewer): {"IDENTICAL" if not diffs else f"{len(diffs)} DIFFERENCES"}'
           f' (values, types, optional fields, list order, salon/model/lease order)')
     problems += diffs[:20]
+
+    if meta is not None:
+        tbl = {'salons': 'salon.salons', 'rooms': 'salon.rooms', 'room_equipment': 'salon.room_equipment', 'hvac_units': 'salon.hvac_units',
+               'removed_beds': 'salon.removed_beds', 'fixtures': 'salon.fixtures', 'doors': 'salon.doors', 'legend_items': 'salon.legend_items',
+               'leases': 'salon.leases', 'lease_documents': 'salon.lease_documents', 'lease_actions': 'salon.lease_actions',
+               'billbacks': 'salon.billbacks', 'equipment_models': 'salon.equipment_models', 'discrepancies': 'salon.discrepancies',
+               'manual_gap_notes': 'salon.manual_gap_notes'}
+        natural = {'salons': 'code', 'leases': 'salon_code', 'equipment_models': 'model_key', 'discrepancies': 'id'}
+        bad_meta = []
+        for t, name in tbl.items():
+            want = int(psql(f'select count(*) from {name}').stdout.strip())
+            keys = json.loads(psql(f"select coalesce(json_agg({natural.get(t, 'id')}::text), '[]') from {name}").stdout.strip())
+            m = meta.get(t, {})
+            if len(m) != want or set(m) != set(keys):
+                bad_meta.append(f'{t}: {len(m)} meta entries for {want} rows')
+            for row in m.values():
+                if set(row) != {'version', 'origin', 'updated_by', 'updated_at'}:
+                    bad_meta.append(f'{t}: unexpected meta fields {sorted(row)}')
+                    break
+        fresh = [t for t, m in meta.items() if any(r['version'] != 1 or r['origin'] != 'import' or r['updated_by'] is not None for r in m.values())]
+        print(f'- Row metadata: one entry per row in {len(tbl)} tables, fields version/origin/updated_by/updated_at'
+              f'{"" if not bad_meta else " MISMATCH " + str(bad_meta)}; freshly loaded rows are version 1, origin import: {"yes" if not fresh else "NO " + str(fresh)}')
+        problems += bad_meta + [f'{t}: freshly loaded rows are not version 1 / import' for t in fresh]
 
     S = source['SALONS']
     expected = {
@@ -380,6 +408,11 @@ def editing_tests(ids):
     snap = scalar(f"select (source_snapshot ->> 'make') = '{make}' and origin = 'manual' and version = 4 from salon.hvac_units where id = '{unit_id}'")
     failures += snap != 't'
     print(f'    {"PASS" if snap == "t" else "FAIL"}  import snapshot is kept; the row is now origin manual at version 4')
+    out = psql(as_user(ids['viewer'], 'select public.salon_dataset()')).stdout
+    m = json.loads(out[out.index('{'):])['meta']['hvac_units'][unit_id]
+    ok = m['version'] == 4 and m['origin'] == 'manual' and m['updated_by'] == str(ids['editor']) and m['updated_at']
+    failures += not ok
+    print(f'    {"PASS" if ok else "FAIL"}  salon_dataset() meta shows the edit: version 4, origin manual, last edited by the user ({m["version"]}, {m["origin"]})')
     case('audit log: admin can read it', 'admin', 'authenticated', ids['admin'], "select count(*) > 0 from app.audit_log", expect_ok='t')
     case('audit log: viewer sees nothing', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from app.audit_log', expect_ok='0')
     case('config tables: viewer reads sheets', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from salon.source_sheets', expect_ok='19')

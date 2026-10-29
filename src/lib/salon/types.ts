@@ -212,6 +212,38 @@ export interface HubMeta {
   discrepancies: Discrepancy[];
 }
 
+/** Edit bookkeeping for one row; the edit RPCs take `version` as the expected version. */
+export interface RowMeta {
+  version: number;
+  origin: "import" | "manual";
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+export type MetaTable =
+  | "salons"
+  | "rooms"
+  | "room_equipment"
+  | "hvac_units"
+  | "removed_beds"
+  | "fixtures"
+  | "doors"
+  | "legend_items"
+  | "leases"
+  | "lease_documents"
+  | "lease_actions"
+  | "billbacks"
+  | "equipment_models"
+  | "discrepancies"
+  | "manual_gap_notes";
+
+/**
+ * table -> row key -> metadata. The key is the row's uuid, except salons (code), leases
+ * (salon code), equipment_models (model key) and discrepancies (their id). Only the
+ * database source provides it; the page does not read it yet.
+ */
+export type DatasetMeta = Record<MetaTable, Record<string, RowMeta>>;
+
 export interface SalonDataset {
   MODELS: Record<string, EquipmentModel>;
   SALONS: Record<string, Salon>;
@@ -220,4 +252,5 @@ export interface SalonDataset {
   BILLBACKS: Billback[];
   LEASE_META: { source: string; folder: string };
   HUB: HubMeta;
+  meta?: DatasetMeta;
 }

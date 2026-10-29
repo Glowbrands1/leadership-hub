@@ -34,6 +34,13 @@ describe("loadFromDatabase", () => {
     expect(c.rpc).toHaveBeenCalledWith("salon_dataset");
   });
 
+  it("passes the row metadata (versions) through untouched when the database sends it", async () => {
+    const meta = { hvac_units: { "u-1": { version: 2, origin: "manual", updated_by: "x", updated_at: "2026-10-30T00:00:00Z" } } };
+    const data = { ...makeFixture(), meta };
+    const result = await loadFromDatabase(client({ id: "u1" }, { data, error: null }));
+    expect(result).toEqual({ status: "ok", data });
+  });
+
   it("treats other errors and incomplete data as unreadable, without showing partial data", async () => {
     expect((await loadFromDatabase(client({ id: "u1" }, { data: null, error: { code: "PGRST202" } }))).status).toBe("invalid");
     expect((await loadFromDatabase(client({ id: "u1" }, { data: { SALONS: {} }, error: null }))).status).toBe("invalid");
