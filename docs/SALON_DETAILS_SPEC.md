@@ -221,6 +221,23 @@ Editors get explicit, logged actions per item: **Confirm newer value**, **Keep o
 ### 8.4 Gaps rules
 Move the gap rules (4.6) into a shared TypeScript module `src/lib/salon/gaps.ts`, used by the page and by the importer. **Parity test:** for the published baseline data, the computed gaps must equal Marissa's stored gaps (47 in total), including the hand-written extras supplied by `manual_gap_notes`.
 
+### 8.5 History and restore (decided by Pauline, Oct 29: history, never override)
+
+The old files are history. Edits in the Hub must never destroy anything, and people must be able to go back to earlier data.
+
+1. **Nothing is ever lost.**
+   - Every save already writes a before and after copy to `app.audit_log`. That log becomes **append-only**: a trigger refuses UPDATE and DELETE on it for every role, including the service role. It is never purged.
+   - Deleting a record also keeps its full before-image in the log, so it can be brought back with the same id.
+   - The value imported from Marissa's files is kept as `source_snapshot` and is never overwritten by an edit.
+2. **History view.** A **History** button next to each editable record and field (editors and admins; viewers see only "Last edited by"). It lists, newest first: who (display name), when, the field, the old value and the new value, and where the change came from (edit in the Hub, upload batch, restore).
+3. **Restore.** Next to each history entry an editor can press **Restore this value** (or **Restore this record** for a deleted one), and **Revert to source value** (the imported original) on any edited field.
+   - A restore is a **new edit**, not an undo of the log: it goes through the same RPC rules (role, expected version, validation), bumps the version, and adds its own history entry marked as a restore. History only grows.
+   - If the value was changed by someone else since, the normal conflict message applies.
+   - Restoring a deleted record re-inserts it with its original id and position.
+4. **Imports as history.** Every uploaded source file is kept in private storage with its hash and who uploaded it (Phase 4), and every import batch can be undone (Phase 4). Restoring across a batch is just a series of restores.
+5. **Access.** The log table stays readable by `hub_admin` only. Editors read history through a security-definer function (`salon_history(table, row_id)`) that returns only display names, never emails, and only rows the caller can already see.
+6. **Tests.** An edit then a restore returns the old value with version +2 and two history entries; restoring after someone else edited conflicts; a deleted record restores with the same id; UPDATE or DELETE on the log is refused even for service_role; a viewer and a no-role user cannot call the history function.
+
 ---
 
 ## 9. Documents and environments
@@ -259,7 +276,7 @@ No editing is safe without identity, and there is no sign-in yet. Build it first
 |---|---|---|
 | **0** Decisions | Section 12 answered; Supabase region decided; second environment for previews created. | Recorded. |
 | **1** Foundation | Sign-in and roles (section 10). Apply migrations. Section 6 changes (ids, metadata, config tables, audit, RPC skeleton, safe `load_dataset`). Load the **published baseline** (`make_dataset.py` path). Seed hard-coded content (4.5). Add `gaps.ts`. | Signed-in viewer sees the page from Supabase; parity test green; computed gaps equal Marissa's 47; unauthenticated and no-role users are blocked. |
-| **2** Edit button | Edit mode and the pattern in 8.1, delivered **HVAC tab first**, then header and TVs, Equipment, Floor Plan and geometry fields, Safety, Lease, Dimensions, manual gap notes, discrepancy actions, Bed Models. Revert-to-source. | Each tab: edit, reload, a second user sees it, conflict message works, audit row written. |
+| **2** Edit button | Edit mode and the pattern in 8.1 (**with History and Restore from 8.5 built right after the first tabs, before the rest**), delivered **HVAC tab first**, then header and TVs, Equipment, Floor Plan and geometry fields, Safety, Lease, Dimensions, manual gap notes, discrepancy actions, Bed Models. Revert-to-source. | Each tab: edit, reload, a second user sees it, conflict message works, audit row written. |
 | **3** Documents | Section 9.1 including the 65-PDF bulk upload and On file or Missing. | Upload on one device, open on another through a signed link. |
 | **4** Upload to rebuild | Section 7: staging tables, parser port with golden parity test, three-way diff, review screen, apply, undo. **Order: Assets CSV, then Lease master and HVAC Quick Reference, then TV workbook, then the salon workbook.** | Unchanged re-upload shows 0 changes. A changed file shows exactly the right diff. A manual edit survives a later upload unless accepted. Undo restores. |
 | **5** Admin and polish | `/admin/access`, audit viewer with restore, Bed Models and config editors, optional drag-to-move rooms. | Per acceptance in section 13. |
