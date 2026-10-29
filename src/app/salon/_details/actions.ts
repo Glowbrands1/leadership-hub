@@ -2,11 +2,18 @@
 
 import { refresh } from "next/cache";
 import type { EditResult, HistoryData, RemovedRecord, Reply } from "@/lib/salon/edit";
+import type { FileHistoryEntry, SalonFile } from "@/lib/salon/files";
 import {
   applyAddHvacUnit,
   applyBedAdd,
   applyBedRemove,
   applyBedUpdate,
+  applyFileHistory,
+  applyFileList,
+  applyFileRemove,
+  applyFileRestore,
+  applyFileUpload,
+  applyFileUrl,
   applyHistory,
   applyHvacUpdate,
   applyRemoveHvacUnit,
@@ -141,4 +148,38 @@ export async function resolveDiscrepancy(input: DiscrepancyActionInput): Promise
 /** Administrators only (the database checks). */
 export async function updateSetting(input: SettingInput): Promise<EditResult> {
   return save((client) => applyUpdateSetting(client, input));
+}
+
+// ---- Documents -------------------------------------------------------------------------------------------------
+// Uploads are done here as the signed-in person; the browser never holds a storage key. They change no part of the
+// dataset, so there is no refresh(): the file list on the page reloads itself.
+
+async function act(apply: (client: SalonEditClient) => Promise<EditResult>): Promise<EditResult> {
+  const client = await clientFor();
+  return client ? apply(client) : NOT_ON;
+}
+
+export async function uploadFile(form: FormData): Promise<EditResult> {
+  const file = form.get("file");
+  return act((client) => applyFileUpload(client, { code: form.get("code"), file: file && typeof file === "object" ? file : null }));
+}
+
+export async function listFiles(input: { code: string; removed?: boolean }): Promise<Reply<SalonFile[]>> {
+  return read((client) => applyFileList(client, input));
+}
+
+export async function fileHistory(input: { code: string }): Promise<Reply<FileHistoryEntry[]>> {
+  return read((client) => applyFileHistory(client, input));
+}
+
+export async function removeFile(input: { id: string; expectedVersion: number }): Promise<EditResult> {
+  return act((client) => applyFileRemove(client, input));
+}
+
+export async function restoreFile(input: { id: string; expectedVersion: number }): Promise<EditResult> {
+  return act((client) => applyFileRestore(client, input));
+}
+
+export async function fileUrl(input: { id: string }): Promise<Reply<{ url: string }>> {
+  return read((client) => applyFileUrl(client, input));
 }

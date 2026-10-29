@@ -1,5 +1,6 @@
 import "server-only";
 
+import { FILE_BUCKET, SIGNED_URL_SECONDS, FILE_TYPES, extensionOf, looksLike, validateFileUpload, type FileHistoryEntry, type SalonFile } from "./files";
 import {
   DISCREPANCY_ACTIONS,
   validateDiscrepancyAction,
@@ -43,6 +44,13 @@ export interface SalonUpdateInput {
 export interface SalonEditClient {
   auth: { getUser(): PromiseLike<{ data: { user: unknown } }> };
   rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: DbError | null }>;
+  /** Storage as the signed-in person (documents). */
+  storage?: {
+    from(bucket: string): {
+      upload(path: string, body: Uint8Array, options: { contentType: string; upsert: boolean }): PromiseLike<{ error: { message: string; statusCode?: string | number } | null }>;
+      createSignedUrl(path: string, expiresIn: number, options?: { download?: string | boolean }): PromiseLike<{ data: { signedUrl: string } | null; error: { message: string } | null }>;
+    };
+  };
 }
 
 const unreadable: { ok: false; error: EditError } = { ok: false, error: { kind: "validation", message: "That change could not be read. Reload the page and try again." } };
@@ -330,4 +338,104 @@ export async function applyUpdateSetting(client: SalonEditClient, input: Setting
   const invalid = validateStaleYear(value);
   if (invalid) return { ok: false, error: invalid };
   return asVersion(await call(client, "salon_update_setting", { p_key: key, p_expected_version: expectedVersion, p_value: value }));
+}
+
+// ---- Documents (Phase 3) ------------------------------------------------------------------------------------------
+
+/** The uploaded file as the Server Action receives it (a File from the form). */
+export interface UploadedFile {
+  name: string;
+  size: number;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+const noStorage: { ok: false; error: EditError } = { ok: false, error: { kind: "unavailable", message: "File storage is not available here. Nothing was uploaded." } };
+
+/**
+ * Uploads a file as the signed-in person (never a service key) to <salon code>/<uuid>.<ext> in the private
+ * bucket, then registers it. The database reads the size and type from the stored object and checks them again.
+ */
+export async function applyFileUpload(client: SalonEditClient, input: { code: unknown; file: unknown }): Promise<EditResult> {
+  const { code, file } = (input ?? {}) as { code?: unknown; file?: Partial<UploadedFile> };
+  if (typeof code !== "string" || !SALON_CODE.test(code) || !file || typeof file.arrayBuffer !== "function") return unreadable;
+  const bad = validateFileUpload(file.name, file.size);
+  if (bad) return { ok: false, error: bad };
+  if (!client.storage) return noStorage;
+  try {
+    const {
+      data: { user },
+    } = await client.auth.getUser();
+    if (!user) return { ok: false, error: { kind: "signin", message: SESSION_EXPIRED_MESSAGE } };
+    const bytes = new Uint8Array(await file.arrayBuffer!());
+    const ext = extensionOf(file.name as string) as string;
+    if (bytes.length !== file.size || !looksLike(ext, bytes)) {
+      return { ok: false, error: { kind: "validation", message: "The file does not look like a real " + ext.toUpperCase() + " file" } };
+    }
+    const type = FILE_TYPES[ext];
+    const path = `${code}/${crypto.randomUUID()}.${type.ext}`;
+    const up = await client.storage.from(FILE_BUCKET).upload(path, bytes, { contentType: type.mime, upsert: false });
+    if (up.error) {
+      const status = String(up.error.statusCode ?? "");
+      if (status === "403" || /row-level security|not authorized|unauthorized/i.test(up.error.message)) {
+        return { ok: false, error: { kind: "forbidden", message: "You do not have permission to add files." } };
+      }
+      if (status === "413" || /too large|exceeded/i.test(up.error.message)) return { ok: false, error: { kind: "validation", message: "The file is too large (at most 25 MB)" } };
+      if (/jwt|expired/i.test(up.error.message)) return { ok: false, error: { kind: "signin", message: SESSION_EXPIRED_MESSAGE } };
+      return { ok: false, error: { kind: "unavailable", message: "The file could not be uploaded. Nothing was saved; try again in a moment." } };
+    }
+    const { data, error } = await client.rpc("salon_register_file", { p_code: code, p_path: path, p_name: (file.name as string).trim() });
+    if (error) return { ok: false, error: mapRpcError(error) };
+    const version = (data as { version?: unknown } | null)?.version;
+    return typeof version === "number" ? { ok: true, version } : { ok: false, error: mapRpcError({ code: "", message: "unexpected reply" }) };
+  } catch (e) {
+    return { ok: false, error: mapRpcError({ code: "", message: e instanceof Error ? e.message : "" }) };
+  }
+}
+
+export async function applyFileList(client: SalonEditClient, input: { code: unknown; removed?: unknown }): Promise<Reply<SalonFile[]>> {
+  const { code, removed } = (input ?? {}) as { code?: unknown; removed?: unknown };
+  if (typeof code !== "string" || !SALON_CODE.test(code)) return unreadable;
+  const r = await call(client, "salon_files", { p_code: code, p_removed: removed === true });
+  if (!r.ok) return r;
+  return Array.isArray(r.data) ? { ok: true, data: r.data as SalonFile[] } : { ok: false, error: mapRpcError({ code: "", message: "unexpected reply" }) };
+}
+
+export async function applyFileHistory(client: SalonEditClient, input: { code: unknown }): Promise<Reply<FileHistoryEntry[]>> {
+  const { code } = (input ?? {}) as { code?: unknown };
+  if (typeof code !== "string" || !SALON_CODE.test(code)) return unreadable;
+  const r = await call(client, "salon_file_history", { p_code: code });
+  if (!r.ok) return r;
+  return Array.isArray(r.data) ? { ok: true, data: r.data as FileHistoryEntry[] } : { ok: false, error: mapRpcError({ code: "", message: "unexpected reply" }) };
+}
+
+export async function applyFileRemove(client: SalonEditClient, input: { id: unknown; expectedVersion: unknown }): Promise<EditResult> {
+  const { id, expectedVersion } = (input ?? {}) as { id?: unknown; expectedVersion?: unknown };
+  if (!isUuid(id) || !goodVersion(expectedVersion)) return unreadable;
+  const r = await call(client, "salon_remove_file", { p_id: id, p_expected_version: expectedVersion });
+  return r.ok ? asVersion(r) : r;
+}
+
+export async function applyFileRestore(client: SalonEditClient, input: { id: unknown; expectedVersion: unknown }): Promise<EditResult> {
+  const { id, expectedVersion } = (input ?? {}) as { id?: unknown; expectedVersion?: unknown };
+  if (!isUuid(id) || !goodVersion(expectedVersion)) return unreadable;
+  const r = await call(client, "salon_restore_file", { p_id: id, p_expected_version: expectedVersion });
+  return r.ok ? asVersion(r) : r;
+}
+
+/** A link that works for five minutes, signed for the person who asked (the database says whether they may). */
+export async function applyFileUrl(client: SalonEditClient, input: { id: unknown }): Promise<Reply<{ url: string }>> {
+  const { id } = (input ?? {}) as { id?: unknown };
+  if (!isUuid(id)) return unreadable;
+  if (!client.storage) return noStorage;
+  const found = await call(client, "salon_file_path", { p_id: id });
+  if (!found.ok) return found;
+  const f = found.data as { path?: unknown; name?: unknown } | null;
+  if (!f || typeof f.path !== "string" || typeof f.name !== "string") return { ok: false, error: mapRpcError({ code: "", message: "unexpected reply" }) };
+  try {
+    const { data, error } = await client.storage.from(FILE_BUCKET).createSignedUrl(f.path, SIGNED_URL_SECONDS, { download: f.name });
+    if (error || !data) return { ok: false, error: { kind: "unavailable", message: "The file could not be opened. Try again in a moment." } };
+    return { ok: true, data: { url: data.signedUrl } };
+  } catch {
+    return { ok: false, error: { kind: "unavailable", message: "The file could not be opened. Try again in a moment." } };
+  }
 }

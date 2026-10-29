@@ -30,6 +30,8 @@ interface SalonCtx {
   gapItems: Record<string, GapItem[]> | null;
   /** A Leadership Hub administrator (may change settings). */
   isAdmin: boolean;
+  /** Uploaded files are available (database source): the Documents tab lists and opens them. */
+  filesEnabled: boolean;
   editMode: boolean;
   setEditMode: (on: boolean) => void;
   /** user id -> display name. */
@@ -91,6 +93,7 @@ export function SalonDetailsApp({
   sample = false,
   canEdit = false,
   isAdmin = false,
+  filesEnabled = false,
   names = {},
 }: {
   data: SalonDataset;
@@ -99,6 +102,7 @@ export function SalonDetailsApp({
   sample?: boolean;
   canEdit?: boolean;
   isAdmin?: boolean;
+  filesEnabled?: boolean;
   names?: Record<string, string>;
 }) {
   // Gaps are worked out live from the data (database source); other sources keep their stored list.
@@ -174,7 +178,7 @@ export function SalonDetailsApp({
     );
   }, []);
 
-  const ctx: SalonCtx = { data, today, disc, current: view.salon, room: view.room, openSalon, setTab, showRoom, goRoom, copy, sample, gapItems: live.items, canEdit, isAdmin: canEdit && isAdmin, editMode: canEdit && editMode, setEditMode, names };
+  const ctx: SalonCtx = { data, today, disc, current: view.salon, room: view.room, openSalon, setTab, showRoom, goRoom, copy, sample, gapItems: live.items, canEdit, isAdmin: canEdit && isAdmin, filesEnabled, editMode: canEdit && editMode, setEditMode, names };
   const salon: Salon | undefined = data.SALONS[view.salon];
   const tabs = salon ? SALON_TABS : PORT_TABS;
   const activeTab = tabs.some((t) => t[0] === view.tab) ? view.tab : tabs[0][0];

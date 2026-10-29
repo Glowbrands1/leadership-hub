@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
   // Lets the Salon Details flag-on build (SALON_V2=on) live beside the default
   // build during end-to-end tests. Unset everywhere else, including Vercel.
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  // Documents are uploaded through a Server Action (the Hub allows files up to 25 MB; the action refuses anything larger).
+  experimental: { serverActions: { bodySizeLimit: "27mb" } },
   // Real salon data and its source files must never be traced into a deployment.
   outputFileTracingExcludes: {
     "/**": ["data/private/**", "tools/**"],

@@ -1562,7 +1562,99 @@ def editing_tests(ids):
     first_entry = next(x['id'] for x in eh_['entries'] if any(c['column'] == 'dims' and c['after'] == '8 x 8' and c['before'] == '' for c in x['changes']))
     jcall(ids['editor'], f"select public.salon_restore_value('rooms', '{erid}', {e2_['version']}, 'dims', {first_entry})")
     check(scalar(f"select dims = '' from salon.rooms where id = '{erid}'") == 't', 'exact blank: History restore of the imported empty string puts "" back (not NULL)')
+
+    # ---- Documents (Phase 3): private bucket, storage policies, register / list / remove / restore / history ----
+    def new_path(ext='pdf', code=None):
+        return f"{code or brsal}/{uuid.uuid4()}.{ext}"
+
+    def put_object(path, size=1234, mime='application/pdf'):
+        psql(f"insert into storage.objects (bucket_id, name, metadata) values ('salon-documents', '{path}', '{json.dumps({'size': size, 'mimetype': mime})}'::jsonb)")
+
+    bucket = json.loads(scalar("select json_build_object('public', public, 'limit', file_size_limit, 'types', allowed_mime_types) from storage.buckets where id = 'salon-documents'"))
+    check(bucket['public'] is False and bucket['limit'] == 26214400 and len(bucket['types']) == 5 and 'application/pdf' in bucket['types'] and 'image/jpeg' in bucket['types'],
+          'documents: the bucket is private, 25 MB, five file types')
+    ins = lambda path, uid_: f"insert into storage.objects (bucket_id, name, owner, metadata) values ('salon-documents', '{path}', '{uid_}', '{{\"size\": 10, \"mimetype\": \"application/pdf\"}}'::jsonb)"
+    for who, role, uid_, label in [('viewer', 'authenticated', ids['viewer'], 'viewer'), ('signed in, no role', 'authenticated', ids['norole'], 'no-role user'), ('expired editor', 'authenticated', extra['editor_expired'], 'expired editor')]:
+        case(f'storage policy: {label} cannot upload', who, role, uid_, ins(new_path(), uid_), expect_err='row-level security')
+    case('storage policy: anonymous cannot upload', 'anonymous', 'anon', None, ins(new_path(), ids['editor']), expect_err='row-level security')
+    case('storage policy: editor cannot upload under an unknown salon', 'editor', 'authenticated', ids['editor'], ins(new_path(code='ZZ-NOPE'), ids['editor']), expect_err='row-level security')
+    case('storage policy: editor cannot use a path that is not <code>/<uuid>.<ext>', 'editor', 'authenticated', ids['editor'], ins(f'{brsal}/my file.pdf', ids['editor']), expect_err='row-level security')
+    case('storage policy: editor cannot upload another file type', 'editor', 'authenticated', ids['editor'], ins(new_path('exe'), ids['editor']), expect_err='row-level security')
+    case('storage policy: editor cannot upload outside the salon folders', 'editor', 'authenticated', ids['editor'], ins(f'{uuid.uuid4()}.pdf', ids['editor']), expect_err='row-level security')
+    good = new_path()
+    case('storage policy: editor can upload a pdf under a salon code', 'editor', 'authenticated', ids['editor'], ins(good, ids['editor']))
+    case('storage policy: viewer can read the object list', 'viewer', 'authenticated', ids['viewer'], f"select count(*) from storage.objects where name = '{good}'", expect_ok='1')
+    case('storage policy: a signed-in user with no role sees no objects', 'signed in, no role', 'authenticated', ids['norole'], f"select count(*) from storage.objects where name = '{good}'", expect_ok='0')
+    case('storage policy: nobody can delete an object through the API', 'editor', 'authenticated', ids['editor'],
+         f"with d as (delete from storage.objects where name = '{good}' returning 1) select count(*) from d", expect_ok='0')
+    case('storage policy: nobody can rename or overwrite an object through the API', 'editor', 'authenticated', ids['editor'],
+         f"with d as (update storage.objects set name = '{new_path()}' where name = '{good}' returning 1) select count(*) from d", expect_ok='0')
+    check(scalar(f"select count(*) from storage.objects where name = '{good}'") == '1', 'storage policy: the object is still there')
+
+    reg = lambda code, path, name: f"select public.salon_register_file('{code}', '{path}', '{name.replace(chr(39), chr(39) * 2)}')"
+    for who, role, uid_, label in [('viewer', 'authenticated', ids['viewer'], 'viewer'), ('signed in, no role', 'authenticated', ids['norole'], 'no-role user'), ('expired editor', 'authenticated', extra['editor_expired'], 'expired editor')]:
+        case(f'register file: {label} refused', who, role, uid_, reg(brsal, good, 'Lease.pdf'), expect_err='Not authorized')
+    case('file list: viewer allowed', 'viewer', 'authenticated', ids['viewer'], f"select public.salon_files('{brsal}')", expect_ok='[]')
+    case('file list: no-role user refused', 'signed in, no role', 'authenticated', ids['norole'], f"select public.salon_files('{brsal}')", expect_err='Not authorized')
+    case('register file: anonymous refused', 'anonymous', 'anon', None, reg(brsal, good, 'Lease.pdf'), expect_err='permission denied')
+    for label, nm, msg in [('blank name', '  ', 'name cannot be blank'), ('121-character name', 'a' * 117 + '.pdf', 'name is too long'), ('slash in name', 'a/b.pdf', 'cannot contain line breaks, slashes'),
+                           ('no extension', 'Lease', 'Only PDF, Word'), ('exe extension', 'run.exe', 'Only PDF, Word'), ('name type differs from the file', 'Lease.docx', 'file type does not match its name')]:
+        case(f'register file: {label} refused', 'editor', 'authenticated', ids['editor'], reg(brsal, good, nm), expect_err=msg)
+    case('register file: a path of another salon is refused', 'editor', 'authenticated', ids['editor'], reg('ZZ-NOPE', good, 'Lease.pdf'), expect_err='file location is not valid')
+    case('register file: a path that is not ours is refused', 'editor', 'authenticated', ids['editor'], reg(brsal, 'somewhere/else.pdf', 'Lease.pdf'), expect_err='file location is not valid')
+    case('register file: an object that was never uploaded is refused', 'editor', 'authenticated', ids['editor'], reg(brsal, new_path(), 'Lease.pdf'), expect_err='was not received')
+    big = new_path(); put_object(big, 26214401)
+    case('register file: over 25 MB refused (read from the stored object)', 'editor', 'authenticated', ids['editor'], reg(brsal, big, 'Big.pdf'), expect_err='too large')
+    empty_ = new_path(); put_object(empty_, 0)
+    case('register file: an empty file refused', 'editor', 'authenticated', ids['editor'], reg(brsal, empty_, 'Empty.pdf'), expect_err='file is empty')
+    wrong = new_path('docx'); put_object(wrong, 100, 'application/pdf')
+    case('register file: stored type that does not match the extension refused', 'editor', 'authenticated', ids['editor'], reg(brsal, wrong, 'Doc.docx'), expect_err='file type does not match')
+    f1 = jcall(ids['editor'], reg(brsal, good, "Owner's lease (signed).PDF"))
+    frow = json.loads(scalar(f"select json_build_object('name', name, 'size', size_bytes, 'mime', mime, 'by', uploaded_by, 'origin', origin, 'v', version, 'sort', sort, 'removed', removed_at) from salon.lease_files where id = '{f1['id']}'"))
+    check(set(f1) == {'id', 'version', 'updated_at'} and frow['name'] == "Owner's lease (signed).PDF" and frow['size'] == 10 and frow['mime'] == 'application/pdf' and frow['by'] == str(ids['editor'])
+          and frow['origin'] == 'manual' and frow['v'] == 1 and frow['removed'] is None, 'register file: saved with size and type from the stored object, uploader, origin manual; reply id/version/updated_at')
+    case('register file: the same object twice refused', 'editor', 'authenticated', ids['editor'], reg(brsal, good, 'Again.pdf'), expect_err='already added')
+    vf = jcall(ids['viewer'], f"select public.salon_files('{brsal}')")
+    ef = jcall(H, f"select public.salon_files('{brsal}')")
+    check(len(vf) == 1 and vf[0]['name'] == frow['name'] and vf[0]['uploaded_by'] is None and ef[0]['uploaded_by'] == str(ids['editor']), 'file list: viewers see the file without who uploaded it; editors also see who')
+    case('file list: viewers cannot ask for removed files', 'viewer', 'authenticated', ids['viewer'], f"select public.salon_files('{brsal}', true)", expect_err='Not authorized')
+    check(jcall(ids['viewer'], f"select public.salon_file_path('{f1['id']}')")['path'] == good, 'file path: a viewer can get the path to sign')
+    case('file path: no-role user refused', 'signed in, no role', 'authenticated', ids['norole'], f"select public.salon_file_path('{f1['id']}')", expect_err='Not authorized')
+    case('file path: unknown id is SL404', 'editor+viewer', 'authenticated', H, f"select public.salon_file_path('{ZERO}')", expect_err='no longer exists')
+    case('file table: no direct reads for a no-role user', 'signed in, no role', 'authenticated', ids['norole'], 'select count(*) from salon.lease_files', expect_ok='0')
+    case('file table: editors cannot write it directly', 'editor', 'authenticated', ids['editor'], "update salon.lease_files set name = 'x'", expect_err='permission denied')
+    for who, role, uid_, label in [('viewer', 'authenticated', ids['viewer'], 'viewer'), ('signed in, no role', 'authenticated', ids['norole'], 'no-role user'), ('expired editor', 'authenticated', extra['editor_expired'], 'expired editor')]:
+        case(f'remove file: {label} refused', who, role, uid_, f"select public.salon_remove_file('{f1['id']}', 1)", expect_err='Not authorized')
+        case(f'restore file: {label} refused', who, role, uid_, f"select public.salon_restore_file('{f1['id']}', 1)", expect_err='Not authorized')
+    case('remove file: stale version is a conflict', 'editor', 'authenticated', ids['editor'], f"select public.salon_remove_file('{f1['id']}', 7)", expect_err='Someone else changed this')
+    case('remove file: unknown id is SL404', 'editor', 'authenticated', ids['editor'], f"select public.salon_remove_file('{ZERO}', 1)", expect_err='no longer exists')
+    case('restore file: a file that is on file is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_file('{f1['id']}', 1)", expect_err='already back')
+    f2 = jcall(ids['editor'], f"select public.salon_remove_file('{f1['id']}', 1)")
+    check(f2['version'] == 2 and scalar(f"select removed_by = '{ids['editor']}' and removed_at is not null from salon.lease_files where id = '{f1['id']}'") == 't', 'remove file: marked removed with who and when')
+    check(scalar(f"select count(*) from storage.objects where name = '{good}'") == '1', 'remove file: the stored object is NOT deleted')
+    check(jcall(ids['viewer'], f"select public.salon_files('{brsal}')") == [] and len(jcall(H, f"select public.salon_files('{brsal}', true)")) == 1, 'remove file: gone for viewers, listed as removed for editors')
+    case('file path: a removed file cannot be downloaded', 'viewer', 'authenticated', ids['viewer'], f"select public.salon_file_path('{f1['id']}')", expect_err='no longer exists')
+    case('remove file: removing twice is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_remove_file('{f1['id']}', 2)", expect_err='already removed')
+    case('restore file: stale version is a conflict', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_file('{f1['id']}', 1)", expect_err='Someone else changed this')
+    f3 = jcall(ids['editor'], f"select public.salon_restore_file('{f1['id']}', 2)")
+    check(f3['version'] == 3 and scalar(f"select removed_at is null and removed_by is null from salon.lease_files where id = '{f1['id']}'") == 't' and len(jcall(ids['viewer'], f"select public.salon_files('{brsal}')")) == 1,
+          'restore file: back on file for viewers')
+    fh = jcall(H, f"select public.salon_file_history('{brsal}')")
+    check([x['action'] for x in fh] == ['restored', 'removed', 'uploaded'] and all(x['name'] == frow['name'] and x['by'] == str(ids['editor']) for x in fh), f'file history: uploaded, removed, restored, newest first {[x["action"] for x in fh]}')
+    case('file history: viewer-only refused', 'viewer', 'authenticated', ids['viewer'], f"select public.salon_file_history('{brsal}')", expect_err='Not authorized')
+    kinds_ = scalar(f"select string_agg(kind, ',' order by id) from app.audit_log where table_name = 'lease_files' and row_id = '{f1['id']}'")
+    check(kinds_ == 'edit,edit,restore', f'file audit: upload, remove and restore are all in the log with their kinds ({kinds_})')
+    # The per-salon limit of 100 files on file.
+    psql(f"""insert into salon.lease_files (salon_code, sort, storage_path, name, size_bytes, mime, origin)
+             select '{brsal}', 100 + g, '{brsal}/' || gen_random_uuid() || '.pdf', 'Filler ' || g || '.pdf', 10, 'application/pdf', 'manual' from generate_series(1, 98) g""")
+    hundredth = new_path(); put_object(hundredth)
+    jcall(ids['editor'], reg(brsal, hundredth, 'Hundredth.pdf'))
+    over = new_path(); put_object(over)
+    case('register file: the 101st file at a salon is refused', 'editor', 'authenticated', ids['editor'], reg(brsal, over, 'Over.pdf'), expect_err='already has 100 files')
+    n_before = scalar("select count(*) from salon.lease_files")
     import_dataset(force=True)  # leave a fresh baseline for the closing verify
+    check(scalar("select count(*) from salon.lease_files") == n_before and scalar(f"select count(*) from storage.objects where name = '{good}'") == '1',
+          'documents: a forced baseline reload keeps every uploaded file (they are not part of the baseline)')
     return failures
 
 

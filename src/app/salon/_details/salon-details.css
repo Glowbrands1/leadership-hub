@@ -358,3 +358,9 @@
 .stc .pend-box.confirmed,.stc .pend-box.resolved{opacity:.85}
 .stc .gaps li .ed-cancel{margin-left:8px}
 .stc ul.gaps li,.stc .pend-box dd,.stc .pend-box .t{overflow-wrap:anywhere;min-width:0}
+
+/* Uploaded files (Documents tab) */
+.stc .filerow{flex-wrap:wrap}
+.stc .filerow .filename{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.stc .filerow .fileactions{display:flex;gap:6px;flex-wrap:wrap}
+.stc .fileupload input[type=file]{max-width:100%;min-width:0}

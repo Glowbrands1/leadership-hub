@@ -31,6 +31,7 @@ import { LastEdited } from "./edit-ui";
 import { BedEditor, BedTools } from "./bed-edit";
 import { AddHvacUnit, HvacEditor, RemovedUnits } from "./hvac-edit";
 import { GapEditor, MarkResolved, RegisterActions, ResolvedFindings } from "./gap-edit";
+import { UploadedFiles } from "./files-ui";
 import { LeaseDocsEditor, LeaseEditor } from "./lease-edit";
 import { RoomEditor, RoomTools } from "./room-edit";
 import { SafetyEditor } from "./safety-edit";
@@ -1156,7 +1157,7 @@ function LeasePanel({ s }: { s: Salon }) {
 }
 
 function Documents({ s }: { s: Salon }) {
-  const { data, disc } = useSalon();
+  const { data, disc, filesEnabled } = useSalon();
   const docs = data.LEASES[s.code]?.documents ?? [];
   return (
     <div className="card" style={{ maxWidth: 900 }}>
@@ -1183,9 +1184,12 @@ function Documents({ s }: { s: Salon }) {
         <p style={ink3}>No documents found for this salon in the Leases folder.</p>
       )}
       <div className="note" style={{ marginTop: 12 }}>
-        Files are kept in {data.LEASE_META.folder || "the Leases folder"} and have not been uploaded to the Hub yet. Equipment manuals, permits, inspection reports and
-        photos aren&apos;t collected yet.
+        {filesEnabled
+          ? `The names above come from ${data.LEASE_META.folder || "the Leases folder"}. Files uploaded to the Hub are listed below.`
+          : `Files are kept in ${data.LEASE_META.folder || "the Leases folder"} and have not been uploaded to the Hub yet.`}{" "}
+        Equipment manuals, permits, inspection reports and photos aren&apos;t collected yet.
       </div>
+      {filesEnabled ? <UploadedFiles key={s.code} code={s.code} /> : null}
     </div>
   );
 }

@@ -45,3 +45,13 @@ This uses the Postgres server on the machine, with `supabase/tests/local_supabas
 5. In Vercel, set `SALON_DATA_SOURCE=supabase`, `LEADERSHIP_HUB_SUPABASE_URL` and `LEADERSHIP_HUB_SUPABASE_PUBLISHABLE_KEY` (the key is public by design; RLS protects the data). The Hub deliberately ignores the generic `NEXT_PUBLIC_SUPABASE_*` names so it can never pick up another app's project. Never put the service-role key in Vercel or in client code.
 
 **Rollback:** set `SALON_DATA_SOURCE` back (or turn `SALON_V2` off) in Vercel. To remove the data, `drop schema salon cascade;`.
+
+## Documents (Phase 3)
+
+`20261110120000_lease_files.sql` creates the private `salon-documents` bucket (25 MB; PDF, docx, xlsx, PNG, JPG), the
+`salon.lease_files` table, the policies on `storage.objects` (viewers read; editors insert only at
+`<salon code>/<uuid>.<ext>`; nobody updates or deletes through the API) and the RPCs. It writes to the `storage`
+schema, so it must be applied by a role that may (the project's `postgres` role). Files are uploaded by a Server
+Action as the signed-in person; removing a file only marks it removed, the object stays in the bucket. The local
+test database gets a minimal `storage` stand-in from `supabase/tests/local_supabase_stub.sql` (test only; the real
+Storage service enforces the bucket's size and type limits itself).

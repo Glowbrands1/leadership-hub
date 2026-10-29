@@ -69,7 +69,7 @@ export async function SalonDetailsRoute({ searchParams }: { searchParams: Search
     );
   }
   const { canEdit, isAdmin, names } = await loadEditContext();
-  return <SalonDetailsApp data={result.data} today={todayInCentral()} className={salonFontVariables} sample={result.sample} canEdit={canEdit} isAdmin={isAdmin} names={names} />;
+  return <SalonDetailsApp data={result.data} today={todayInCentral()} className={salonFontVariables} sample={result.sample} canEdit={canEdit} isAdmin={isAdmin} filesEnabled={process.env.SALON_DATA_SOURCE === "supabase"} names={names} />;
 }
 
 /** The prompt returns to the view that was asked for, minus the failed-attempt marker. */
