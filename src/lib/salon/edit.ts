@@ -17,6 +17,43 @@ export interface EditError {
 
 export type EditResult = { ok: true; version: number } | { ok: false; error: EditError };
 
+/** A read (history, removed records): the data, or the same kind of error a save gives. */
+export type Reply<T> = { ok: true; data: T } | { ok: false; error: EditError };
+
+export interface HistoryChange {
+  /** The name the edit functions use for the field (for HVAC units the database column). */
+  column: string;
+  before: unknown;
+  after: unknown;
+}
+
+export interface HistoryEntry {
+  id: number;
+  at: string;
+  /** Display name, or null when the person has no profile. */
+  by: string | null;
+  action: "insert" | "update" | "delete";
+  source: "edit" | "restore" | "import";
+  changes: HistoryChange[];
+}
+
+export interface HistoryData {
+  entries: HistoryEntry[];
+  /** The imported (source) values by field, or null when the record was added in the Hub. */
+  source: Record<string, unknown> | null;
+}
+
+export interface RemovedRecord {
+  audit_id: number;
+  row_id: string;
+  at: string;
+  by: string | null;
+  label: string;
+}
+
+/** Tables whose edits can be browsed and restored so far. */
+export const HISTORY_TABLES: readonly string[] = ["hvac_units", "salons"];
+
 export interface DbError {
   code?: string | null;
   message?: string | null;
@@ -106,6 +143,17 @@ export function validateHvacChanges(changes: Record<string, unknown>): EditError
   return null;
 }
 
+const HVAC_ADD_COLUMNS = ["tag", "pos", "make", "model", "tons", "sn", "type", "duct", "fuel", "location_note", "mfg", "installed"];
+
+/** Rules for a new HVAC unit: a tag is required, the rest is optional, same value rules as an edit. */
+export function validateHvacAdd(values: Record<string, unknown>): EditError | null {
+  if (typeof values.tag !== "string" || values.tag.trim() === "") return { kind: "validation", message: "tag cannot be blank", field: "tag" };
+  for (const column of Object.keys(values)) {
+    if (!HVAC_ADD_COLUMNS.includes(column)) return { kind: "validation", message: `Field ${column} cannot be set on a new unit` };
+  }
+  return validateHvacChanges(values);
+}
+
 const SALON_LIMITS: Record<string, number> = { brand_code: 40, phone: 40, address: 200, sqft: 12, as_of: 40, sheet: 60, tv_counter: 12, tv_lobby: 12, tv_note: 200, removed_note: 1000 };
 
 /** The same rules, and the same words, as public.salon_update_salon. Null when the value is fine. */
@@ -133,6 +181,7 @@ export function mapRpcError(error: DbError | null | undefined, columns: ColumnMa
   const code = error?.code ?? "";
   const message = error?.message ?? "";
   if (code === "22023") {
+    if (/^tag .* is already used/.test(message)) return { kind: "validation", message, field: columns.get("tag") };
     // "tons must be a number or blank", "tag cannot be blank", "Field age cannot be edited", ...
     const named = /^Field (\w+) cannot be edited/.exec(message)?.[1] ?? /^(\w+) (must|cannot|is)\b/.exec(message)?.[1];
     return { kind: "validation", message, field: named ? columns.get(named) : undefined };

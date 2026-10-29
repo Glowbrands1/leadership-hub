@@ -28,7 +28,7 @@ import {
 import type { Discrepancy, Room, Salon, SalonDataset } from "@/lib/salon/types";
 import { LampTable, LevelChip, PendBadge, PendBox, RowButton, StatusPill, cssVar, ink3, worstStatus } from "./parts";
 import { LastEdited } from "./edit-ui";
-import { HvacEditor } from "./hvac-edit";
+import { AddHvacUnit, HvacEditor, RemovedUnits } from "./hvac-edit";
 import { SalonEditor } from "./salon-edit";
 import { useSalon } from "./SalonDetailsApp";
 
@@ -800,6 +800,7 @@ function Hvac({ s }: { s: Salon }) {
         <Tile label="Average age" n={average ?? "—"} d="years, by manufacture date" />
         <Tile label="15+ years" n={st.old} d="units past typical RTU life" nStyle={st.old ? { color: "var(--warn)" } : undefined} />
       </div>
+      {editMode ? <AddHvacUnit code={s.code} /> : null}
       <div className="hv-grid">
         {units.map((u) => {
           const age = hvacAge(u, today);
@@ -859,6 +860,7 @@ function Hvac({ s }: { s: Salon }) {
           );
         })}
       </div>
+      {editMode ? <RemovedUnits code={s.code} count={units.length} /> : null}
       {units.flatMap((u) => disc.forHvac(u.tag)).filter((d, i, a) => a.indexOf(d) === i).map((d) => <PendBox key={d.id} d={d} />)}
       <div className="note" style={{ maxWidth: 820, marginTop: 14 }}>
         From the asset export dated Oct 6, 2026. Units are all gas-heat rooftop units unless noted. Orange cards are 15 years or older by manufacture date; retired

@@ -1,28 +1,59 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { applyHvacUpdate, applySalonUpdate, type HvacUpdateInput, type SalonEditClient, type SalonUpdateInput } from "@/lib/salon/edit.server";
-import type { EditResult } from "@/lib/salon/edit";
+import type { EditResult, HistoryData, RemovedRecord, Reply } from "@/lib/salon/edit";
+import {
+  applyAddHvacUnit,
+  applyHistory,
+  applyHvacUpdate,
+  applyRemoveHvacUnit,
+  applyRemovedRecords,
+  applyRestoreRecord,
+  applyRestoreValue,
+  applyRevertToSource,
+  applySalonUpdate,
+  type AddHvacInput,
+  type HistoryInput,
+  type HvacUpdateInput,
+  type RemoveHvacInput,
+  type RemovedInput,
+  type RestoreRecordInput,
+  type RestoreValueInput,
+  type RevertInput,
+  type SalonEditClient,
+  type SalonUpdateInput,
+} from "@/lib/salon/edit.server";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 
 /**
- * Saves one change. Runs as the signed-in person through a database function
- * (public.salon_update_hvac_unit, public.salon_update_salon); the role, version and value
- * checks are the database's. Anyone can POST to a Server Action, so nothing here relies
- * on the page having hidden the controls.
+ * Saves and reads for Salon Details editing. Every call runs as the signed-in person
+ * through a database function; the role, version and value checks are the database's.
+ * Anyone can POST to a Server Action, so nothing here relies on the page having hidden
+ * the controls.
  *
- * refresh() re-renders the page with fresh data (it reads the database on every
- * request, nothing is cached), so a saved change, or the newer version behind a
+ * After a save, refresh() re-renders the page with fresh data (it reads the database on
+ * every request, nothing is cached), so a saved change, or the newer version behind a
  * conflict, shows straight away.
  */
-async function save(apply: (client: SalonEditClient) => Promise<EditResult>): Promise<EditResult> {
+const NOT_ON = { ok: false, error: { kind: "forbidden", message: "Editing is not turned on in this environment." } } as const;
+
+async function clientFor(): Promise<SalonEditClient | null> {
   const config = supabaseConfig(process.env);
-  if (process.env.SALON_DATA_SOURCE !== "supabase" || !config) {
-    return { ok: false, error: { kind: "forbidden", message: "Editing is not turned on in this environment." } };
-  }
-  const result = await apply((await createRequestClient(config)) as unknown as SalonEditClient);
+  if (process.env.SALON_DATA_SOURCE !== "supabase" || !config) return null;
+  return (await createRequestClient(config)) as unknown as SalonEditClient;
+}
+
+async function save(apply: (client: SalonEditClient) => Promise<EditResult>): Promise<EditResult> {
+  const client = await clientFor();
+  if (!client) return NOT_ON;
+  const result = await apply(client);
   if (result.ok || result.error.kind === "conflict") refresh();
   return result;
+}
+
+async function read<T>(apply: (client: SalonEditClient) => Promise<Reply<T>>): Promise<Reply<T>> {
+  const client = await clientFor();
+  return client ? apply(client) : NOT_ON;
 }
 
 export async function updateHvacUnit(input: HvacUpdateInput): Promise<EditResult> {
@@ -31,4 +62,33 @@ export async function updateHvacUnit(input: HvacUpdateInput): Promise<EditResult
 
 export async function updateSalon(input: SalonUpdateInput): Promise<EditResult> {
   return save((client) => applySalonUpdate(client, input));
+}
+
+export async function addHvacUnit(input: AddHvacInput): Promise<EditResult> {
+  return save((client) => applyAddHvacUnit(client, input));
+}
+
+export async function removeHvacUnit(input: RemoveHvacInput): Promise<EditResult> {
+  return save((client) => applyRemoveHvacUnit(client, input));
+}
+
+/** A restore is a new edit: it goes through the same role, version and value rules. */
+export async function restoreValue(input: RestoreValueInput): Promise<EditResult> {
+  return save((client) => applyRestoreValue(client, input));
+}
+
+export async function revertToSource(input: RevertInput): Promise<EditResult> {
+  return save((client) => applyRevertToSource(client, input));
+}
+
+export async function restoreRecord(input: RestoreRecordInput): Promise<EditResult> {
+  return save((client) => applyRestoreRecord(client, input));
+}
+
+export async function getHistory(input: HistoryInput): Promise<Reply<HistoryData>> {
+  return read((client) => applyHistory(client, input));
+}
+
+export async function getRemovedRecords(input: RemovedInput): Promise<Reply<RemovedRecord[]>> {
+  return read((client) => applyRemovedRecords(client, input));
 }

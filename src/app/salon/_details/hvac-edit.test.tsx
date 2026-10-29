@@ -5,7 +5,17 @@ import { TODAY, makeFixture } from "@/lib/salon/test-fixture";
 import type { SalonDataset } from "@/lib/salon/types";
 
 const updateHvacUnit = vi.fn();
-vi.mock("./actions", () => ({ updateHvacUnit: (...a: unknown[]) => updateHvacUnit(...a), updateSalon: vi.fn() }));
+vi.mock("./actions", () => ({
+  updateHvacUnit: (...a: unknown[]) => updateHvacUnit(...a),
+  updateSalon: vi.fn(),
+  addHvacUnit: vi.fn(),
+  removeHvacUnit: vi.fn(),
+  restoreValue: vi.fn(),
+  revertToSource: vi.fn(),
+  restoreRecord: vi.fn(),
+  getHistory: vi.fn(async () => ({ ok: true, data: { entries: [], source: null } })),
+  getRemovedRecords: vi.fn(async () => ({ ok: true, data: [] })),
+}));
 
 const { SalonDetailsApp } = await import("./SalonDetailsApp");
 

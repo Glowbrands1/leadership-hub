@@ -314,3 +314,14 @@
 .stc .ed-save,.stc .ed-cancel{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
 .stc .ed-save{background:var(--accent);border-color:var(--accent);color:#fff}
 .stc .ed-error{flex-basis:100%;margin-left:118px;color:var(--warn);font-size:12.5px;font-weight:600}
+.stc .ed-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
+.stc .ed-pencil{white-space:nowrap}
+.stc .ed-history-wrap{flex-basis:100%}
+.stc .ed-history{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:10px 12px;margin:6px 0;width:100%}
+.stc .ed-history-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.stc .ed-history-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.stc .ed-history-who{font-size:12.5px;color:var(--ink-3)}
+.stc .ed-history-change{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.stc .ed-history-source{font-size:13px;margin-bottom:8px}
+.stc .ed-badge{border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:11.5px}
+.stc .ed-add input[type=text]{flex:1;min-width:140px;font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}

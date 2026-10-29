@@ -46,6 +46,7 @@ export function SalonEditor({ s, meta }: { s: Salon; meta: RowMeta }) {
             version={meta.version}
             validate={validateSalonChanges}
             save={(expectedVersion, changes) => updateSalon({ code: s.code, expectedVersion, changes })}
+            history={{ table: "salons", rowId: s.code }}
           />
         ))}
       </div>

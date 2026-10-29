@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { applyHvacUpdate, applySalonUpdate } = await import("./edit.server");
+const { applyAddHvacUnit, applyHistory, applyHvacUpdate, applyRemoveHvacUnit, applyRemovedRecords, applyRestoreRecord, applyRestoreValue, applyRevertToSource, applySalonUpdate } = await import("./edit.server");
 
 const ID = "0a709e15-6aab-4e88-9d5d-1f2d3c4b5a69";
 
@@ -98,5 +98,80 @@ describe("applySalonUpdate", () => {
   it("an unreachable database is a retryable error", async () => {
     const r = await applySalonUpdate(client(new TypeError("fetch failed")), { code: "KS-LAW", expectedVersion: 1, changes: { phone: "402-555-0100" } });
     expect(r).toMatchObject({ ok: false, error: { kind: "unavailable" } });
+  });
+});
+
+describe("history and restore calls", () => {
+  const ok = (data: unknown) => client({ data, error: null });
+
+  it("history: allow-listed table and a sane row id only; passes the reply through", async () => {
+    const c = ok({ entries: [{ id: 1 }], source: { make: "x" } });
+    expect(await applyHistory(c, { table: "hvac_units", rowId: ID })).toEqual({ ok: true, data: { entries: [{ id: 1 }], source: { make: "x" } } });
+    expect(c.rpc).toHaveBeenCalledWith("salon_history", { p_table: "hvac_units", p_row_id: ID });
+    const d = ok({});
+    for (const input of [{ table: "audit_log", rowId: "1" }, { table: "hvac_units", rowId: "" }, { table: "hvac_units", rowId: "x".repeat(81) }, undefined]) {
+      expect((await applyHistory(d, input as never)).ok).toBe(false);
+    }
+    expect(d.rpc).not.toHaveBeenCalled();
+  });
+
+  it("history: a viewer's refusal is a permission message, never raw", async () => {
+    const r = await applyHistory(client({ data: null, error: { code: "42501", message: "Not authorized to read Salon history" } }), { table: "hvac_units", rowId: ID });
+    expect(r).toMatchObject({ ok: false, error: { kind: "forbidden" } });
+  });
+
+  it("restore value: sends the entry and the expected version; conflict maps to the conflict message", async () => {
+    const c = ok({ id: ID, version: 6, updated_at: "x" });
+    expect(await applyRestoreValue(c, { table: "hvac_units", id: ID, expectedVersion: 5, column: "make", auditId: 12 })).toEqual({ ok: true, version: 6 });
+    expect(c.rpc).toHaveBeenCalledWith("salon_restore_value", { p_table: "hvac_units", p_id: ID, p_expected_version: 5, p_column: "make", p_audit_id: 12 });
+    const stale = client({ data: null, error: { code: "SL409", message: "x" } });
+    expect(await applyRestoreValue(stale, { table: "hvac_units", id: ID, expectedVersion: 4, column: "make", auditId: 12 })).toMatchObject({ error: { kind: "conflict", message: "Someone else changed this. Review and retry." } });
+  });
+
+  it("restore value and revert reject bad input before any call", async () => {
+    const c = ok({});
+    for (const input of [
+      { table: "hvac_units", id: ID, expectedVersion: 0, column: "make", auditId: 1 },
+      { table: "hvac_units", id: ID, expectedVersion: 1, column: "make; drop", auditId: 1 },
+      { table: "hvac_units", id: ID, expectedVersion: 1, column: "make", auditId: -1 },
+      { table: "nope", id: ID, expectedVersion: 1, column: "make", auditId: 1 },
+    ]) {
+      expect((await applyRestoreValue(c, input as never)).ok).toBe(false);
+    }
+    expect((await applyRevertToSource(c, { table: "hvac_units", id: ID, expectedVersion: 1, column: "a b" })).ok).toBe(false);
+    expect(c.rpc).not.toHaveBeenCalled();
+    const r = ok({ id: ID, version: 3 });
+    expect(await applyRevertToSource(r, { table: "salons", id: "KS-LAW", expectedVersion: 2, column: "tv_note" })).toEqual({ ok: true, version: 3 });
+    expect(r.rpc).toHaveBeenCalledWith("salon_revert_to_source", { p_table: "salons", p_id: "KS-LAW", p_expected_version: 2, p_column: "tv_note" });
+  });
+
+  it("add, remove, restore record and removed list call the right functions", async () => {
+    const a = ok({ id: ID, version: 1 });
+    expect(await applyAddHvacUnit(a, { code: "KS-LAW", values: { tag: "T-1" } })).toEqual({ ok: true, version: 1 });
+    expect(a.rpc).toHaveBeenCalledWith("salon_add_hvac_unit", { p_code: "KS-LAW", p_values: { tag: "T-1" } });
+    expect((await applyAddHvacUnit(a, { code: "KS-LAW", values: { pos: "x" } })).ok).toBe(false); // no tag
+    const rm = ok({ id: ID, removed: true });
+    expect(await applyRemoveHvacUnit(rm, { id: ID, expectedVersion: 3 })).toEqual({ ok: true, version: 3 });
+    expect(rm.rpc).toHaveBeenCalledWith("salon_remove_hvac_unit", { p_id: ID, p_expected_version: 3 });
+    expect((await applyRemoveHvacUnit(rm, { id: "nope", expectedVersion: 3 })).ok).toBe(false);
+    const rr = ok({ id: ID, version: 2 });
+    expect(await applyRestoreRecord(rr, { table: "hvac_units", auditId: 31 })).toEqual({ ok: true, version: 2 });
+    expect(rr.rpc).toHaveBeenCalledWith("salon_restore_row", { p_table: "hvac_units", p_audit_id: 31 });
+    expect((await applyRestoreRecord(rr, { table: "salons", auditId: 31 })).ok).toBe(false);
+    const list = ok([{ audit_id: 31, row_id: ID, at: "x", by: null, label: "Unit" }]);
+    expect(await applyRemovedRecords(list, { table: "hvac_units", code: "KS-LAW" })).toMatchObject({ ok: true, data: [{ audit_id: 31 }] });
+    expect(list.rpc).toHaveBeenCalledWith("salon_removed_records", { p_table: "hvac_units", p_salon_code: "KS-LAW" });
+  });
+
+  it("without a session none of them reach the database", async () => {
+    const c = client({ data: null, error: null }, null);
+    expect(await applyHistory(c, { table: "hvac_units", rowId: ID })).toMatchObject({ error: { kind: "signin" } });
+    expect(await applyRestoreRecord(c, { table: "hvac_units", auditId: 1 })).toMatchObject({ error: { kind: "signin" } });
+    expect(c.rpc).not.toHaveBeenCalled();
+  });
+
+  it("an unreachable database is a retryable error for reads and writes", async () => {
+    expect(await applyHistory(client(new TypeError("fetch failed")), { table: "hvac_units", rowId: ID })).toMatchObject({ error: { kind: "unavailable" } });
+    expect(await applyRemoveHvacUnit(client(new TypeError("fetch failed")), { id: ID, expectedVersion: 1 })).toMatchObject({ error: { kind: "unavailable" } });
   });
 });

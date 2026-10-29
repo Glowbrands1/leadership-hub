@@ -1,16 +1,21 @@
 import "server-only";
 
 import {
+  HISTORY_TABLES,
   SALON_CODE,
   SALON_COLUMN_TO_KEY,
   SESSION_EXPIRED_MESSAGE,
   isUuid,
   mapRpcError,
+  validateHvacAdd,
   validateHvacChanges,
   validateSalonChanges,
   type DbError,
   type EditError,
   type EditResult,
+  type HistoryData,
+  type RemovedRecord,
+  type Reply,
 } from "./edit";
 
 export interface HvacUpdateInput {
@@ -28,10 +33,10 @@ export interface SalonUpdateInput {
 /** The parts of a Supabase client the edit path uses, so tests can supply a stand-in. */
 export interface SalonEditClient {
   auth: { getUser(): PromiseLike<{ data: { user: unknown } }> };
-  rpc(fn: "salon_update_hvac_unit" | "salon_update_salon", args: Record<string, unknown>): PromiseLike<{ data: unknown; error: DbError | null }>;
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: DbError | null }>;
 }
 
-const unreadable: EditResult = { ok: false, error: { kind: "validation", message: "That change could not be read. Reload the page and try again." } };
+const unreadable: { ok: false; error: EditError } = { ok: false, error: { kind: "validation", message: "That change could not be read. Reload the page and try again." } };
 
 /**
  * Saves one change as the signed-in person. Everything arrives from the browser, so the
@@ -77,4 +82,117 @@ export async function applySalonUpdate(client: SalonEditClient, input: SalonUpda
   if (typeof code !== "string" || !SALON_CODE.test(code) || !goodVersion(expectedVersion)) return unreadable;
   if (!goodChanges(changes)) return { ok: false, error: { kind: "validation", message: "No changes given" } };
   return run(client, "salon_update_salon", { p_code: code, p_expected_version: expectedVersion, p_changes: changes }, validateSalonChanges(changes), SALON_COLUMN_TO_KEY);
+}
+
+// ---- History and restore -----------------------------------------------------------------
+
+type Rpc = "salon_history" | "salon_removed_records" | "salon_restore_value" | "salon_revert_to_source" | "salon_add_hvac_unit" | "salon_remove_hvac_unit" | "salon_restore_row";
+
+async function call(client: SalonEditClient, fn: Rpc, args: Record<string, unknown>, columns?: ReadonlyMap<string, string>): Promise<Reply<unknown>> {
+  try {
+    const {
+      data: { user },
+    } = await client.auth.getUser();
+    if (!user) return { ok: false, error: { kind: "signin", message: SESSION_EXPIRED_MESSAGE } };
+    const { data, error } = await client.rpc(fn as never, args);
+    if (error) return { ok: false, error: mapRpcError(error, columns) };
+    return { ok: true, data };
+  } catch (e) {
+    return { ok: false, error: mapRpcError({ code: "", message: e instanceof Error ? e.message : "" }) };
+  }
+}
+
+const asVersion = (r: Reply<unknown>): EditResult => {
+  if (!r.ok) return r;
+  const version = (r.data as { version?: unknown } | null)?.version;
+  return typeof version === "number" ? { ok: true, version } : { ok: false, error: mapRpcError({ code: "", message: "unexpected reply" }) };
+};
+
+const goodTable = (t: unknown): t is string => typeof t === "string" && HISTORY_TABLES.includes(t);
+const goodRowId = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= 80;
+const goodAudit = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) > 0;
+const columnsOf = (table: string) => (table === "salons" ? SALON_COLUMN_TO_KEY : undefined);
+
+export interface HistoryInput {
+  table: string;
+  rowId: string;
+}
+
+export async function applyHistory(client: SalonEditClient, input: HistoryInput): Promise<Reply<HistoryData>> {
+  const { table, rowId } = (input ?? {}) as Partial<HistoryInput>;
+  if (!goodTable(table) || !goodRowId(rowId)) return unreadable;
+  const r = await call(client, "salon_history", { p_table: table, p_row_id: rowId });
+  if (!r.ok) return r;
+  const d = r.data as Partial<HistoryData> | null;
+  return d && Array.isArray(d.entries) ? { ok: true, data: { entries: d.entries, source: d.source ?? null } } : { ok: false, error: mapRpcError({ code: "", message: "unexpected reply" }) };
+}
+
+export interface RestoreValueInput {
+  table: string;
+  id: string;
+  expectedVersion: number;
+  column: string;
+  auditId: number;
+}
+
+export async function applyRestoreValue(client: SalonEditClient, input: RestoreValueInput): Promise<EditResult> {
+  const { table, id, expectedVersion, column, auditId } = (input ?? {}) as Partial<RestoreValueInput>;
+  if (!goodTable(table) || !goodRowId(id) || !goodVersion(expectedVersion) || typeof column !== "string" || !/^\w{1,40}$/.test(column) || !goodAudit(auditId)) return unreadable;
+  return asVersion(await call(client, "salon_restore_value", { p_table: table, p_id: id, p_expected_version: expectedVersion, p_column: column, p_audit_id: auditId }, columnsOf(table)));
+}
+
+export type RevertInput = Omit<RestoreValueInput, "auditId">;
+
+export async function applyRevertToSource(client: SalonEditClient, input: RevertInput): Promise<EditResult> {
+  const { table, id, expectedVersion, column } = (input ?? {}) as Partial<RevertInput>;
+  if (!goodTable(table) || !goodRowId(id) || !goodVersion(expectedVersion) || typeof column !== "string" || !/^\w{1,40}$/.test(column)) return unreadable;
+  return asVersion(await call(client, "salon_revert_to_source", { p_table: table, p_id: id, p_expected_version: expectedVersion, p_column: column }, columnsOf(table)));
+}
+
+export interface AddHvacInput {
+  code: string;
+  values: Record<string, unknown>;
+}
+
+export async function applyAddHvacUnit(client: SalonEditClient, input: AddHvacInput): Promise<EditResult> {
+  const { code, values } = (input ?? {}) as Partial<AddHvacInput>;
+  if (typeof code !== "string" || !SALON_CODE.test(code) || !goodChanges(values)) return unreadable;
+  const invalid = validateHvacAdd(values);
+  if (invalid) return { ok: false, error: invalid };
+  return asVersion(await call(client, "salon_add_hvac_unit", { p_code: code, p_values: values }));
+}
+
+export interface RemoveHvacInput {
+  id: string;
+  expectedVersion: number;
+}
+
+export async function applyRemoveHvacUnit(client: SalonEditClient, input: RemoveHvacInput): Promise<EditResult> {
+  const { id, expectedVersion } = (input ?? {}) as Partial<RemoveHvacInput>;
+  if (!isUuid(id) || !goodVersion(expectedVersion)) return unreadable;
+  const r = await call(client, "salon_remove_hvac_unit", { p_id: id, p_expected_version: expectedVersion });
+  return r.ok ? { ok: true, version: expectedVersion } : r;
+}
+
+export interface RestoreRecordInput {
+  table: string;
+  auditId: number;
+}
+
+export async function applyRestoreRecord(client: SalonEditClient, input: RestoreRecordInput): Promise<EditResult> {
+  const { table, auditId } = (input ?? {}) as Partial<RestoreRecordInput>;
+  if (table !== "hvac_units" || !goodAudit(auditId)) return unreadable;
+  return asVersion(await call(client, "salon_restore_row", { p_table: table, p_audit_id: auditId }));
+}
+
+export interface RemovedInput {
+  table: string;
+  code: string;
+}
+
+export async function applyRemovedRecords(client: SalonEditClient, input: RemovedInput): Promise<Reply<RemovedRecord[]>> {
+  const { table, code } = (input ?? {}) as Partial<RemovedInput>;
+  if (table !== "hvac_units" || typeof code !== "string" || !SALON_CODE.test(code)) return unreadable;
+  const r = await call(client, "salon_removed_records", { p_table: table, p_salon_code: code });
+  return r.ok && Array.isArray(r.data) ? { ok: true, data: r.data as RemovedRecord[] } : r.ok ? { ok: false, error: mapRpcError({ code: "", message: "unexpected reply" }) } : r;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateHvacChanges, validateSalonChanges } from "./edit";
+import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateHvacAdd, validateHvacChanges, validateSalonChanges } from "./edit";
 
 const field = (key: string) => HVAC_FIELDS.find((f) => f.key === key)!;
 
@@ -96,5 +96,20 @@ describe("validateSalonChanges (same rules and words as public.salon_update_salo
   it("maps database 22023 messages to the salon field names", () => {
     expect(mapRpcError({ code: "22023", message: "address is too long (at most 200 characters)" }, SALON_COLUMN_TO_KEY).field).toBe("address");
     expect(mapRpcError({ code: "22023", message: 'tv_note must be text' }, SALON_COLUMN_TO_KEY).field).toBe("tvNote");
+  });
+});
+
+describe("validateHvacAdd", () => {
+  it("needs a tag and only the fields a new unit can have", () => {
+    expect(validateHvacAdd({ tag: "T-1", tons: 3.5, mfg: "Jan 2024" })).toBeNull();
+    expect(validateHvacAdd({ pos: "Roof" })).toMatchObject({ message: "tag cannot be blank", field: "tag" });
+    expect(validateHvacAdd({ tag: " " })).toMatchObject({ message: "tag cannot be blank" });
+    expect(validateHvacAdd({ tag: "T-1", age: 3 })).toMatchObject({ message: "Field age cannot be set on a new unit" });
+    expect(validateHvacAdd({ tag: "T-1", retired: true })).toMatchObject({ message: "Field retired cannot be set on a new unit" });
+    expect(validateHvacAdd({ tag: "T-1", tons: "x" })).toMatchObject({ message: "tons must be a number or blank" });
+  });
+
+  it("maps the database's 'tag is already used' message to the tag field", () => {
+    expect(mapRpcError({ code: "22023", message: "tag T-1 is already used at this salon" })).toMatchObject({ kind: "validation", field: "tag" });
   });
 });

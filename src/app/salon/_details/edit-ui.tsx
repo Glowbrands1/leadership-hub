@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { SESSION_EXPIRED_MESSAGE, parseInput, type EditError, type EditResult, type FieldDef } from "@/lib/salon/edit";
 import type { RowMeta } from "@/lib/salon/types";
+import { HistoryPanel } from "./history-ui";
 import { useSalon } from "./SalonDetailsApp";
 
 /** The Edit switch. Rendered for editors only; viewers never get the button. */
@@ -63,6 +64,7 @@ export function EditableField({
   version,
   validate,
   save,
+  history,
 }: {
   /** e.g. "hvac-<row id>" or "salon-<code>"; test ids are <prefix>-<field key>-edit/-input/-save/-cancel. */
   testPrefix: string;
@@ -72,8 +74,11 @@ export function EditableField({
   version: number;
   validate: (changes: Record<string, unknown>) => EditError | null;
   save: (expectedVersion: number, changes: Record<string, unknown>) => Promise<EditResult>;
+  /** Where this field's history lives; editors get a History button beside the pencil. */
+  history?: { table: string; rowId: string };
 }) {
   const [open, setOpen] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [draft, setDraft] = useState<string | boolean>("");
   const [error, setError] = useState<EditError | null>(null);
   const [pending, start] = useTransition();
@@ -148,8 +153,26 @@ export function EditableField({
           <button type="button" className="ed-pencil" data-testid={`${tid}-edit`} aria-label={`Edit ${field.label}`} onClick={begin}>
             ✎
           </button>
+          {history ? (
+            <button type="button" className="ed-pencil" data-testid={`${tid}-history`} aria-label={`History of ${field.label}`} aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)}>
+              History
+            </button>
+          ) : null}
         </>
       )}
+      {showHistory && history ? (
+        <div className="ed-history-wrap">
+          <HistoryPanel
+            table={history.table}
+            rowId={history.rowId}
+            version={version}
+            columns={[field.column]}
+            labels={{ [field.column]: field.label }}
+            current={{ [field.column]: field.kind === "boolean" ? initial === true : initial }}
+            onClose={() => setShowHistory(false)}
+          />
+        </div>
+      ) : null}
       {error ? (
         <div className="ed-error" role="alert" data-testid="edit-error" data-kind={error.kind}>
           <span data-testid={error.kind === "conflict" ? "conflict-message" : undefined}>{error.message}</span>
