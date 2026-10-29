@@ -22,7 +22,10 @@ import json, os, pwd, secrets, shutil, subprocess, sys, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
-DATASET = os.path.join(ROOT, 'data', 'private', 'salon-details.json')
+# LOCAL_DB_DATASET=sample runs everything on the fictional sample set (no company
+# data needed, works in any environment); the default is the real private dataset.
+SAMPLE = os.environ.get('LOCAL_DB_DATASET') == 'sample'
+DATASET = os.path.join(ROOT, 'src', 'lib', 'salon', 'sample-dataset.json') if SAMPLE else os.path.join(ROOT, 'data', 'private', 'salon-details.json')
 REGISTER = os.path.join(ROOT, 'data', 'private', 'salon-import', 'discrepancies.json')
 BASE = os.path.join(ROOT, 'data', 'private', 'local-db')
 PGDATA = os.path.join(BASE, 'pgdata')
@@ -111,9 +114,9 @@ def write_private(name, text):
     return path
 
 
-def import_dataset():
+def import_dataset(force=False):
     raw = open(DATASET, encoding='utf-8').read()
-    reg = json.load(open(REGISTER, encoding='utf-8'))['expected']
+    reg = {'liveSha256': None, 'baselineSalonsJsonSha256': None} if SAMPLE else json.load(open(REGISTER, encoding='utf-8'))['expected']
     source = {
         'liveSha256': reg['liveSha256'], 'liveVersion': reg.get('liveVersion'),
         'livePublishedApprox': reg.get('livePublishedApprox'), 'baselineSha256': reg['baselineSalonsJsonSha256'],
@@ -121,7 +124,7 @@ def import_dataset():
     tag = 'd' + secrets.token_hex(8)
     assert f'${tag}$' not in raw
     sql = (f"set role service_role;\n"
-           f"select salon.load_dataset(${tag}${raw}${tag}$::json, ${tag}${json.dumps(source)}${tag}$::jsonb);\n")
+           f"select salon.load_dataset(${tag}${raw}${tag}$::json, ${tag}${json.dumps(source)}${tag}$::jsonb, {'true' if force else 'false'});\n")
     path = write_private('import.sql', sql)
     try:
         out = psql(file=path).stdout.strip()
@@ -165,7 +168,8 @@ def strict_diff(a, b, path='$', any_field_order=False, out=None):
 
 def verify(viewer):
     source = json.load(open(DATASET, encoding='utf-8'))
-    rebuilt = json.loads(psql(as_user(viewer, 'select public.salon_dataset()')).stdout.strip().splitlines()[-1])
+    out = psql(as_user(viewer, 'select public.salon_dataset()')).stdout
+    rebuilt = json.loads(out[out.index('{'):])  # whole output: the JSON may span lines (indented sources)
     problems = []
 
     diffs = strict_diff(source, rebuilt)
@@ -235,6 +239,11 @@ def verify(viewer):
     return problems
 
 
+_SRC = json.load(open(DATASET, encoding='utf-8'))
+SALON_COUNT = len(_SRC['SALONS'])
+FIRST_DISCREPANCY = _SRC['HUB']['discrepancies'][0]['id']
+
+
 def access_tests():
     """Each case: who, statement, expected outcome ('ok:<value>' or 'denied')."""
     ids = {k: uuid.uuid4() for k in ('viewer', 'norole', 'expired', 'editor', 'admin')}
@@ -256,8 +265,8 @@ def access_tests():
         ('expired viewer', ids['expired'], 'select count(*) from salon.leases', 'ok:0'),
         ('editor only (no viewer role)', ids['editor'], 'select public.salon_dataset() is not null', 'denied'),
         ('viewer', ids['viewer'], 'select public.salon_dataset() is not null', 'ok:t'),
-        ('viewer', ids['viewer'], 'select count(*) from salon.salons', 'ok:15'),
-        ('viewer', ids['viewer'], "update salon.discrepancies set status = 'pending' where id = 'D-06'", 'denied'),
+        ('viewer', ids['viewer'], 'select count(*) from salon.salons', f'ok:{SALON_COUNT}'),
+        ('viewer', ids['viewer'], f"update salon.discrepancies set status = 'pending' where id = '{FIRST_DISCREPANCY}'", 'denied'),
         ('viewer', ids['viewer'], "delete from salon.discrepancies", 'denied'),
         ('viewer', ids['viewer'], "insert into salon.data_gaps values ('KS-LAW', 999, 'x')", 'denied'),
         ('viewer', ids['viewer'], 'truncate salon.rooms', 'denied'),
@@ -275,15 +284,109 @@ def access_tests():
         passed = (got == expect) if expect != 'denied' else (got == 'denied' and ('permission denied' in p.stderr or 'Not authorized' in p.stderr))
         failures += not passed
         print(f'    {"PASS" if passed else "FAIL"}  {who:30} {sql[:70]:72} -> {got if got != "denied" else "refused"}')
-    return ids['viewer'], failures
+    return ids['viewer'], failures, ids
+
+
+def as_role(role, user_id, sql):
+    claims = json.dumps({'sub': str(user_id), 'role': role}) if user_id else ''
+    return f"begin; set local role {role}; set local request.jwt.claims = '{claims}'; {sql}; commit;"
+
+
+def editing_tests(ids):
+    """Phase 1 foundation: ids, metadata, audit, the write RPC pattern, the loader guard."""
+    extra = {k: uuid.uuid4() for k in ('editor_expired', 'viewer_editor')}
+    psql('insert into auth.users (id, email) values ' + ', '.join(f"('{v}', '{k}@example.test')" for k, v in extra.items()))
+    psql(f"""insert into app.user_roles (user_id, role, expires_at) values
+      ('{extra['editor_expired']}', 'salon_editor', now() - interval '1 day'),
+      ('{extra['viewer_editor']}', 'salon_viewer', null),
+      ('{extra['viewer_editor']}', 'salon_editor', null)""")
+    unit_id, version, make = psql("select id, version, make from salon.hvac_units order by salon_code, sort limit 1").stdout.strip().split('|')
+    rpc = lambda v, changes: f"select public.salon_update_hvac_unit('{unit_id}', {v}, '{json.dumps(changes)}'::jsonb)"
+    failures = 0
+
+    def case(label, who, role, uid, sql, expect_ok=None, expect_err=None):
+        nonlocal failures
+        p = psql(as_role(role, uid, sql), check=False)
+        out = (p.stdout.strip().splitlines() or [''])[-1]
+        if expect_err is not None:
+            ok = p.returncode != 0 and expect_err in p.stderr
+        else:
+            ok = p.returncode == 0 and (expect_ok is None or out == expect_ok)
+        failures += not ok
+        print(f'    {"PASS" if ok else "FAIL"}  {who:26} {label:62} -> {"refused" if p.returncode else out[:40]}')
+        if not ok and p.returncode:
+            print('          ' + p.stderr.strip().splitlines()[0][:150])
+        return out
+
+    def scalar(sql):
+        return psql(sql).stdout.strip()
+
+    print('- Editing foundation tests:')
+    print(f'    (unit {unit_id[:8]}.. at version {version}, make "{make}")')
+    tables = ['rooms', 'room_equipment', 'hvac_units', 'removed_beds', 'fixtures', 'doors', 'legend_items',
+              'lease_documents', 'lease_actions', 'billbacks']
+    missing = [t for t in tables if int(scalar(f"select count(*) from salon.{t} where id is null or source_snapshot is null")) != 0]
+    unique = [t for t in tables if scalar(f"select count(distinct id) = count(*) from salon.{t}") != 't']
+    ok = not missing and not unique
+    failures += not ok
+    print(f'    {"PASS" if ok else "FAIL"}  every row has a unique id and an import snapshot {missing or unique or ""}')
+
+    case('viewer cannot call the write RPC', 'viewer', 'authenticated', ids['viewer'], rpc(version, {'make': 'X'}), expect_err='Not authorized')
+    case('no-role user cannot call it', 'signed in, no role', 'authenticated', ids['norole'], rpc(version, {'make': 'X'}), expect_err='Not authorized')
+    case('anonymous cannot call it', 'anonymous', 'anon', None, rpc(version, {'make': 'X'}), expect_err='permission denied')
+    case('expired editor is refused', 'expired editor', 'authenticated', extra['editor_expired'], rpc(version, {'make': 'X'}), expect_err='Not authorized')
+    case('editor cannot write tables directly', 'editor', 'authenticated', ids['editor'], "update salon.hvac_units set make = 'X'", expect_err='permission denied')
+    case('editor cannot touch the audit log', 'editor', 'authenticated', ids['editor'], "delete from app.audit_log", expect_err='permission denied')
+    case('field outside the whitelist is refused', 'editor', 'authenticated', ids['editor'], rpc(version, {'age': 3}), expect_err='cannot be edited')
+    case('empty change is refused', 'editor', 'authenticated', ids['editor'], rpc(version, {}), expect_err='No changes given')
+    case('unknown id is SL404', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_hvac_unit('{uuid.uuid4()}', 1, '{{\"make\":\"X\"}}'::jsonb)", expect_err='no longer exists')
+    case('editor edits a unit (version 1 -> 2)', 'editor', 'authenticated', ids['editor'], rpc(version, {'make': 'Edited Make', 'tons': 4.5}) .replace('select ', "select (") + ")->>'version'", expect_ok='2')
+    case('stale version is a conflict', 'editor', 'authenticated', ids['editor'], rpc(version, {'make': 'Other'}), expect_err='Someone else changed this')
+    case('second edit with the new version works', 'admin', 'authenticated', ids['admin'], rpc(2, {'retired': True}).replace('select ', "select (") + ")->>'origin'", expect_ok='manual')
+    case('editor+viewer combined role works', 'viewer and editor', 'authenticated', extra['viewer_editor'], rpc(3, {'model': 'Edited Model'}).replace('select ', "select (") + ")->>'version'", expect_ok='4')
+
+    audit = scalar(f"select count(*) from app.audit_log where table_name = 'hvac_units' and row_id = '{unit_id}' and action = 'update' and user_id is not null")
+    ok = audit == '3'
+    failures += not ok
+    print(f'    {"PASS" if ok else "FAIL"}  three successful edits wrote three audit rows with the user ({audit})')
+    first = scalar(f"select before ->> 'make' || ' -> ' || (after ->> 'make') from app.audit_log where row_id = '{unit_id}' order by id limit 1")
+    ok = first == f'{make} -> Edited Make'
+    failures += not ok
+    print(f'    {"PASS" if ok else "FAIL"}  audit row keeps before and after values ({first})')
+    snap = scalar(f"select (source_snapshot ->> 'make') = '{make}' and origin = 'manual' and version = 4 from salon.hvac_units where id = '{unit_id}'")
+    failures += snap != 't'
+    print(f'    {"PASS" if snap == "t" else "FAIL"}  import snapshot is kept; the row is now origin manual at version 4')
+    case('audit log: admin can read it', 'admin', 'authenticated', ids['admin'], "select count(*) > 0 from app.audit_log", expect_ok='t')
+    case('audit log: viewer sees nothing', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from app.audit_log', expect_ok='0')
+    case('config tables: viewer reads sheets', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from salon.source_sheets', expect_ok='19')
+    case('config tables: no-role sees nothing', 'signed in, no role', 'authenticated', ids['norole'], 'select count(*) from salon.fill_levels', expect_ok='0')
+    case('config tables: viewer cannot edit', 'viewer', 'authenticated', ids['viewer'], "update salon.fill_levels set level = 'x'", expect_err='permission denied')
+
+    case('loader refuses to wipe edited data', 'service role', 'service_role', None, "select salon.load_dataset('{}'::json)", expect_err='refusing to overwrite')
+    case('loader keeps the old, unguarded entry point closed', 'service role', 'service_role', None, "select salon.load_dataset_unchecked('{}'::json, '{}'::jsonb)", expect_err='permission denied')
+    case('editors cannot run the loader', 'editor', 'authenticated', ids['editor'], "select salon.load_dataset('{}'::json, '{}'::jsonb, true)", expect_err='permission denied')
+    edited_left = scalar(f"select version from salon.hvac_units where id = '{unit_id}'")
+    failures += edited_left != '4'
+    print(f'    {"PASS" if edited_left == "4" else "FAIL"}  the refused load left the edit in place (version {edited_left})')
+
+    import_dataset(force=True)
+    left = scalar("select count(*) from salon.hvac_units where version > 1 or origin = 'manual'")
+    gone = scalar(f"select count(*) from salon.hvac_units where id = '{unit_id}'")
+    ok = left == '0' and gone == '0'
+    failures += not ok
+    print(f'    {"PASS" if ok else "FAIL"}  forced load restores the baseline (edited rows left {left}); audit not flooded: '
+          f'{scalar("select count(*) from app.audit_log")} rows')
+    return failures
 
 
 def check():
     up()
     reset()
     import_dataset()
-    viewer, failures = access_tests()
+    viewer, failures, ids = access_tests()
     problems = verify(viewer)
+    failures += editing_tests(ids)
+    problems += verify(viewer)  # the forced reload must round-trip again
     ok = not problems and not failures
     for p in problems:
         print('    PROBLEM', p)
