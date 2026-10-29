@@ -297,3 +297,20 @@
   .stc .plan svg{min-width:min(calc(var(--plan-w) * .85px),900px)}
   .stc .tab{padding:11px 13px}
 }
+
+/* Editing (Hub addition): only rendered for editors, so viewers see none of this. */
+.stc .ed-bar{display:flex;align-items:center;gap:12px;margin:0 0 14px;flex-wrap:wrap}
+.stc .ed-toggle{font:inherit;font-weight:600;padding:6px 14px;border-radius:999px;border:1px solid var(--accent);background:var(--surface);color:var(--accent);cursor:pointer}
+.stc .ed-toggle.on{background:var(--accent);color:#fff}
+.stc .ed-hint{font-size:12.5px;color:var(--ink-3)}
+.stc .ed-last{font-size:12.5px;color:var(--ink-3);margin-top:8px}
+.stc .ed-fields{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;display:grid;gap:4px}
+.stc .ed-field{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.stc .ed-label{width:110px;color:var(--ink-3);flex:none}
+.stc .ed-value{flex:1;min-width:0;overflow-wrap:anywhere}
+.stc .ed-pencil{font:inherit;border:0;background:none;cursor:pointer;color:var(--accent);padding:2px 6px}
+.stc .ed-form{display:flex;align-items:center;gap:6px;flex:1;min-width:0;flex-wrap:wrap}
+.stc .ed-form input[type=text]{flex:1;min-width:120px;font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.stc .ed-save,.stc .ed-cancel{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.stc .ed-save{background:var(--accent);border-color:var(--accent);color:#fff}
+.stc .ed-error{flex-basis:100%;margin-left:118px;color:var(--warn);font-size:12.5px;font-weight:600}

@@ -8,7 +8,7 @@ import { makeFixture } from "./test-fixture";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: () => [] }) }));
 
-const { contentChecksum, loadEncrypted, loadFromDatabase, loadSalonDataset } = await import("./data.server");
+const { contentChecksum, editContextFrom, loadEditContext, loadEncrypted, loadFromDatabase, loadSalonDataset } = await import("./data.server");
 const { encryptDataset } = await import("./dataset-crypto");
 
 function client(user: unknown, result: { data: unknown; error: { code?: string } | null }) {
@@ -151,5 +151,35 @@ describe("loadSalonDataset", () => {
     expect((await loadSalonDataset({ SALON_DATA_FILE: file })).status).toBe("ok");
     expect((await loadSalonDataset({ SALON_DATA_FILE: file, VERCEL_ENV: "production" })).status).toBe("blocked");
     expect(await loadSalonDataset({ SALON_DATA_FILE: path.join(dir, "absent.json") })).toEqual({ status: "missing" });
+  });
+});
+
+describe("editContextFrom", () => {
+  const rpcs = (roles: unknown, names: unknown = {}, rolesError: unknown = null) => ({
+    rpc: async (fn: string) => (fn === "hub_my_roles" ? { data: roles, error: rolesError } : { data: names, error: null }),
+  });
+
+  it("lets editors and admins edit, and passes the display names on", async () => {
+    expect(await editContextFrom(rpcs(["salon_editor", "salon_viewer"], { u1: "Edie" }))).toEqual({ canEdit: true, names: { u1: "Edie" } });
+    expect((await editContextFrom(rpcs(["hub_admin"]))).canEdit).toBe(true);
+  });
+
+  it("viewers and people without a role get no controls", async () => {
+    expect((await editContextFrom(rpcs(["salon_viewer"]))).canEdit).toBe(false);
+    expect((await editContextFrom(rpcs([]))).canEdit).toBe(false);
+  });
+
+  it("hides the controls when the lookup fails", async () => {
+    expect((await editContextFrom(rpcs(["salon_editor"], {}, { code: "500" }))).canEdit).toBe(false);
+    expect(await editContextFrom({ rpc: async () => { throw new Error("down"); } })).toEqual({ canEdit: false, names: {} });
+  });
+
+  it("drops names that are not text", async () => {
+    expect((await editContextFrom(rpcs(["salon_editor"], { u1: "Edie", u2: 5 }))).names).toEqual({ u1: "Edie" });
+  });
+
+  it("no editing outside the database source", async () => {
+    expect(await loadEditContext({ SALON_DATA_SOURCE: "sample" })).toEqual({ canEdit: false, names: {} });
+    expect(await loadEditContext({ SALON_DATA_SOURCE: "supabase" })).toEqual({ canEdit: false, names: {} });
   });
 });

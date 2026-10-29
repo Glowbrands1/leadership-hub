@@ -173,6 +173,7 @@ def verify(viewer):
     problems = []
     # The page's keys are compared strictly; `meta` (row versions) is an extra key the page ignores.
     meta = rebuilt.pop('meta', None)
+    ids = rebuilt.pop('ids', None)
     print(f'- Row metadata: {"present" if meta is not None else "MISSING"} beside the page keys (checked below)')
     if meta is None:
         problems.append('meta key missing from salon_dataset()')
@@ -204,6 +205,17 @@ def verify(viewer):
         print(f'- Row metadata: one entry per row in {len(tbl)} tables, fields version/origin/updated_by/updated_at'
               f'{"" if not bad_meta else " MISMATCH " + str(bad_meta)}; freshly loaded rows are version 1, origin import: {"yes" if not fresh else "NO " + str(fresh)}')
         problems += bad_meta + [f'{t}: freshly loaded rows are not version 1 / import' for t in fresh]
+
+    if ids is None:
+        problems.append('ids key missing from salon_dataset()')
+    else:
+        # ids.hvac_units[code][i] must be the row behind SALONS[code].hvac[i] (same tag, same order).
+        rows = json.loads(psql("select coalesce(json_object_agg(c, t), '{}') from (select salon_code c, json_agg(json_build_object('id', id, 'tag', tag) order by sort) t "
+                               "from salon.hvac_units group by salon_code) x").stdout.strip())
+        bad_ids = [c for c, s_ in source['SALONS'].items()
+                   if [r['tag'] for r in rows.get(c, [])] != [u['tag'] for u in s_['hvac']] or [r['id'] for r in rows.get(c, [])] != ids['hvac_units'].get(c, [])]
+        print(f'- Row ids: ids.hvac_units lines up with each salon\'s hvac list (same order, same tags): {"yes" if not bad_ids else "NO " + str(bad_ids)}')
+        problems += [f'ids.hvac_units mismatch for {c}' for c in bad_ids]
 
     S = source['SALONS']
     expected = {
@@ -413,6 +425,33 @@ def editing_tests(ids):
     ok = m['version'] == 4 and m['origin'] == 'manual' and m['updated_by'] == str(ids['editor']) and m['updated_at']
     failures += not ok
     print(f'    {"PASS" if ok else "FAIL"}  salon_dataset() meta shows the edit: version 4, origin manual, last edited by the user ({m["version"]}, {m["origin"]})')
+    # Eight editors save the same unit at the same version at once: exactly one wins, seven get SL409.
+    race_id, race_v = scalar("select id, version from salon.hvac_units where id <> '%s' order by salon_code, sort limit 1" % unit_id).split('|')
+    procs = []
+    for i in range(8):
+        sql = as_role('authenticated', ids['editor'], "select public.salon_update_hvac_unit('%s', %s, '{\"sn\":\"RACE-%d\"}'::jsonb)->>'version'" % (race_id, race_v, i))
+        procs.append(subprocess.Popen([pg_bin('psql'), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', SOCK, '-U', 'postgres', '-d', DB, '-c', sql],
+                                      text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+    results = [(p_.communicate(), p_.returncode) for p_ in procs]
+    won = sum(1 for (_, _), rc in results if rc == 0)
+    conflicts = sum(1 for (_, err), rc in results if rc != 0 and 'Someone else changed this' in err)
+    final = scalar(f"select version from salon.hvac_units where id = '{race_id}'")
+    ok = won == 1 and conflicts == 7 and final == str(int(race_v) + 1)
+    failures += not ok
+    print(f'    {"PASS" if ok else "FAIL"}  8 simultaneous edits of one unit: {won} won, {conflicts} told "Someone else changed this", version {race_v} -> {final}')
+    scalar(f"update salon.hvac_units set sn = (source_snapshot ->> 'sn'), version = {race_v}, origin = 'import', updated_by = null, updated_at = null where id = '{race_id}'")
+
+    # Display names for 'Last edited by' (names only; no email; no write grants).
+    scalar(f"insert into app.profiles (user_id, display_name) values ('{ids['editor']}', 'Edie Editor'), ('{ids['viewer']}', 'Vic Viewer')")
+    case('display names: viewer reads names', 'viewer', 'authenticated', ids['viewer'], "select public.hub_display_names() ->> '%s'" % ids['editor'], expect_ok='Edie Editor')
+    case('display names: result holds names only', 'viewer', 'authenticated', ids['viewer'], "select count(*) from json_each_text(public.hub_display_names()) where value like '%@%'", expect_ok='0')
+    case('display names: no-role user refused', 'signed in, no role', 'authenticated', ids['norole'], 'select public.hub_display_names()', expect_err='Not authorized')
+    case('display names: expired viewer refused', 'expired viewer', 'authenticated', ids['expired'], 'select public.hub_display_names()', expect_err='Not authorized')
+    case('display names: anonymous refused', 'anonymous', 'anon', None, 'select public.hub_display_names()', expect_err='permission denied')
+    case('display names: viewer cannot write profiles', 'viewer', 'authenticated', ids['viewer'], "update app.profiles set display_name = 'x'", expect_err='permission denied')
+    case('display names: editor cannot insert profiles', 'editor', 'authenticated', ids['editor'], "insert into app.profiles values (gen_random_uuid(), 'x')", expect_err='permission denied')
+    case('display names: no-role user reads no profile rows', 'signed in, no role', 'authenticated', ids['norole'], 'select count(*) from app.profiles', expect_ok='0')
+    case('display names: blank name refused by the table', 'service role', 'service_role', None, "insert into app.profiles values ('%s', '  ')" % ids['admin'], expect_err='violates check constraint')
     case('audit log: admin can read it', 'admin', 'authenticated', ids['admin'], "select count(*) > 0 from app.audit_log", expect_ok='t')
     case('audit log: viewer sees nothing', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from app.audit_log', expect_ok='0')
     case('config tables: viewer reads sheets', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from salon.source_sheets', expect_ok='19')

@@ -27,6 +27,7 @@ import {
 } from "@/lib/salon/calc";
 import type { Discrepancy, Room, Salon, SalonDataset } from "@/lib/salon/types";
 import { LampTable, LevelChip, PendBadge, PendBox, RowButton, StatusPill, cssVar, ink3, worstStatus } from "./parts";
+import { EditToggle, HvacEditor, LastEdited } from "./hvac-edit";
 import { useSalon } from "./SalonDetailsApp";
 
 export function SalonHead({ s }: { s: Salon }) {
@@ -721,8 +722,12 @@ function Systems({ s }: { s: Salon }) {
 }
 
 function Hvac({ s }: { s: Salon }) {
-  const { data, today, disc } = useSalon();
-  const units = (s.hvac ?? []).slice().sort((a, b) => Number(a.retired) - Number(b.retired) || a.pos.localeCompare(b.pos));
+  const { data, today, disc, editMode } = useSalon();
+  // Each unit keeps the id of the database row behind it (same order as the list), for editing.
+  const rowIds = data.ids?.hvac_units?.[s.code];
+  const units = (s.hvac ?? [])
+    .map((u, i) => ({ ...u, rowId: rowIds?.length === s.hvac.length ? rowIds[i] : undefined }))
+    .sort((a, b) => Number(a.retired) - Number(b.retired) || a.pos.localeCompare(b.pos));
   const st = hvacStats(s, today);
   if (!units.length)
     return (
@@ -739,6 +744,7 @@ function Hvac({ s }: { s: Salon }) {
   const perTon = sqftPerTon(s.sqft, st.tons);
   return (
     <>
+      <EditToggle />
       {Q?.service ? (
         <div className="card" style={{ marginBottom: 18 }}>
           <h3>Who pays, per the lease</h3>
@@ -796,7 +802,7 @@ function Hvac({ s }: { s: Salon }) {
           const old = age != null && age >= 15;
           const flags = disc.forHvac(u.tag);
           return (
-            <div className={`hv ${u.retired ? "retired" : old ? "old" : ""}`} key={u.tag}>
+            <div className={`hv ${u.retired ? "retired" : old ? "old" : ""}`} key={u.rowId ?? u.tag}>
               <div className="top">
                 <div className="pos">
                   {u.pos}
@@ -843,6 +849,8 @@ function Hvac({ s }: { s: Salon }) {
                   <PendBadge items={flags} />
                 </div>
               ) : null}
+              {u.rowId ? <LastEdited id={u.rowId} meta={data.meta?.hvac_units?.[u.rowId]} /> : null}
+              {editMode && u.rowId && data.meta?.hvac_units?.[u.rowId] ? <HvacEditor id={u.rowId} unit={u} meta={data.meta.hvac_units[u.rowId]} /> : null}
             </div>
           );
         })}

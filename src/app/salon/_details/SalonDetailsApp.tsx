@@ -22,6 +22,12 @@ interface SalonCtx {
   copy: (value: string) => void;
   /** The fictional sample set is showing: source lines say so instead of naming company files. */
   sample: boolean;
+  /** The signed-in person may edit; the edit controls exist only then (the database checks again on save). */
+  canEdit: boolean;
+  editMode: boolean;
+  setEditMode: (on: boolean) => void;
+  /** user id -> display name. */
+  names: Record<string, string>;
 }
 
 const Ctx = createContext<SalonCtx | null>(null);
@@ -72,7 +78,21 @@ function restoreTarget(codes: ReadonlySet<string>): string | null {
 }
 
 /** sample: the data is the fictional sample set, which the banner states on every view. */
-export function SalonDetailsApp({ data, today, className = "", sample = false }: { data: SalonDataset; today: string; className?: string; sample?: boolean }) {
+export function SalonDetailsApp({
+  data,
+  today,
+  className = "",
+  sample = false,
+  canEdit = false,
+  names = {},
+}: {
+  data: SalonDataset;
+  today: string;
+  className?: string;
+  sample?: boolean;
+  canEdit?: boolean;
+  names?: Record<string, string>;
+}) {
   const params = useSearchParams();
   const pathname = usePathname();
   const codes = useMemo(() => new Set(Object.keys(data.SALONS)), [data]);
@@ -90,6 +110,7 @@ export function SalonDetailsApp({ data, today, className = "", sample = false }:
     initial.fromUrl ? { salon: initial.salon, tab: initial.tab ?? tabsFor(initial.salon)[0], room: initial.room } : null,
   );
   const view: View = chosen ?? (restored ? viewFor(restored) : { salon: initial.salon, tab: initial.tab ?? tabsFor(initial.salon)[0], room: initial.room });
+  const [editMode, setEditMode] = useState(false);
   const [toastText, setToastText] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollToRoom = useRef<string | null>(null);
@@ -142,7 +163,7 @@ export function SalonDetailsApp({ data, today, className = "", sample = false }:
     );
   }, []);
 
-  const ctx: SalonCtx = { data, today, disc, current: view.salon, room: view.room, openSalon, setTab, showRoom, goRoom, copy, sample };
+  const ctx: SalonCtx = { data, today, disc, current: view.salon, room: view.room, openSalon, setTab, showRoom, goRoom, copy, sample, canEdit, editMode: canEdit && editMode, setEditMode, names };
   const salon: Salon | undefined = data.SALONS[view.salon];
   const tabs = salon ? SALON_TABS : PORT_TABS;
   const activeTab = tabs.some((t) => t[0] === view.tab) ? view.tab : tabs[0][0];

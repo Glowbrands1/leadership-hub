@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { todayInCentral } from "@/lib/salon/calc";
-import { loadSalonDataset } from "@/lib/salon/data.server";
+import { loadEditContext, loadSalonDataset } from "@/lib/salon/data.server";
 import { GATE_COOKIE, salonAccess } from "@/lib/salon/gate.server";
 import { salonFontVariables } from "./fonts";
 import { SalonDetailsApp } from "./SalonDetailsApp";
@@ -68,7 +68,8 @@ export async function SalonDetailsRoute({ searchParams }: { searchParams: Search
       </div>
     );
   }
-  return <SalonDetailsApp data={result.data} today={todayInCentral()} className={salonFontVariables} sample={result.sample} />;
+  const { canEdit, names } = await loadEditContext();
+  return <SalonDetailsApp data={result.data} today={todayInCentral()} className={salonFontVariables} sample={result.sample} canEdit={canEdit} names={names} />;
 }
 
 /** The prompt returns to the view that was asked for, minus the failed-attempt marker. */

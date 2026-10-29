@@ -69,6 +69,44 @@ export async function loadFromDatabase(client: SalonDatabaseClient): Promise<Dat
   return checked(data);
 }
 
+export interface EditContext {
+  canEdit: boolean;
+  /** user id -> display name, for "Last edited by". */
+  names: Record<string, string>;
+}
+
+const NO_EDITING: EditContext = { canEdit: false, names: {} };
+
+export interface EditContextClient {
+  rpc(fn: "hub_my_roles" | "hub_display_names"): PromiseLike<{ data: unknown; error: unknown }>;
+}
+
+/**
+ * Whether the signed-in person may edit (an active salon_editor or hub_admin role) and the
+ * names to show beside edits. This only decides whether the controls appear; the database
+ * checks the role again on every save. If either lookup fails the controls stay hidden.
+ */
+export async function loadEditContext(env: Env = process.env): Promise<EditContext> {
+  if (env.SALON_DATA_SOURCE !== "supabase") return NO_EDITING;
+  const config = supabaseConfig(env);
+  if (!config) return NO_EDITING;
+  return editContextFrom(await createRequestClient(config));
+}
+
+export async function editContextFrom(client: EditContextClient): Promise<EditContext> {
+  try {
+    const [roles, names] = await Promise.all([client.rpc("hub_my_roles"), client.rpc("hub_display_names")]);
+    const list = !roles.error && Array.isArray(roles.data) ? (roles.data as unknown[]) : [];
+    const known = !names.error && names.data && typeof names.data === "object" && !Array.isArray(names.data) ? (names.data as Record<string, unknown>) : {};
+    return {
+      canEdit: list.includes("salon_editor") || list.includes("hub_admin"),
+      names: Object.fromEntries(Object.entries(known).filter((e): e is [string, string] => typeof e[1] === "string")),
+    };
+  } catch {
+    return NO_EDITING;
+  }
+}
+
 let openedReported = false;
 
 export function loadEncrypted(privateKey: string | undefined, file: EncryptedDataset): DatasetResult {
