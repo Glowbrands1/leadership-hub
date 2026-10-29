@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { applyAddHvacUnit, applyHistory, applyHvacUpdate, applyRemoveHvacUnit, applyRemovedRecords, applyRestoreRecord, applyRestoreValue, applyRevertToSource, applySalonUpdate } = await import("./edit.server");
+const { applyBedAdd, applyBedRemove, applyBedUpdate, applyAddHvacUnit, applyHistory, applyHvacUpdate, applyRemoveHvacUnit, applyRemovedRecords, applyRestoreRecord, applyRestoreValue, applyRevertToSource, applySalonUpdate } = await import("./edit.server");
 
 const ID = "0a709e15-6aab-4e88-9d5d-1f2d3c4b5a69";
 
@@ -173,5 +173,48 @@ describe("history and restore calls", () => {
   it("an unreachable database is a retryable error for reads and writes", async () => {
     expect(await applyHistory(client(new TypeError("fetch failed")), { table: "hvac_units", rowId: ID })).toMatchObject({ error: { kind: "unavailable" } });
     expect(await applyRemoveHvacUnit(client(new TypeError("fetch failed")), { id: ID, expectedVersion: 1 })).toMatchObject({ error: { kind: "unavailable" } });
+  });
+});
+
+describe("beds", () => {
+  const BED = "0a709e15-6aab-4e88-9d5d-1f2d3c4b5a69";
+  it("update: sends id, expected version and changes; rejects bad input before the call", async () => {
+    const c = client({ data: { id: BED, version: 2, updated_at: "x" }, error: null });
+    expect(await applyBedUpdate(c, { id: BED, expectedVersion: 1, changes: { sn: "A1", notes: ["x"] } })).toEqual({ ok: true, version: 2 });
+    expect(c.rpc).toHaveBeenCalledWith("salon_update_bed", { p_id: BED, p_expected_version: 1, p_changes: { sn: "A1", notes: ["x"] } });
+    const d = client({ data: null, error: null });
+    for (const input of [{ id: "nope", expectedVersion: 1, changes: { sn: "A" } }, { id: BED, expectedVersion: 0, changes: { sn: "A" } }, { id: BED, expectedVersion: 1, changes: { level: "l1" } }, { id: BED, expectedVersion: 1, changes: { notes: "x" } }]) {
+      expect((await applyBedUpdate(d, input as never)).ok).toBe(false);
+    }
+    expect(d.rpc).not.toHaveBeenCalled();
+  });
+
+  it("update: database refusals map to field messages, conflicts and permission", async () => {
+    const run = (error: { code: string; message: string }) => applyBedUpdate(client({ data: null, error }), { id: BED, expectedVersion: 1, changes: { sn: "A" } });
+    expect(await run({ code: "22023", message: "sn A is already used by another bed at this salon" })).toMatchObject({ error: { kind: "validation", field: "sn" } });
+    expect(await run({ code: "SL409", message: "x" })).toMatchObject({ error: { kind: "conflict" } });
+    expect(await run({ code: "SL404", message: "x" })).toMatchObject({ error: { kind: "gone" } });
+    expect(await run({ code: "42501", message: "x" })).toMatchObject({ error: { kind: "forbidden" } });
+  });
+
+  it("add and remove call the right functions and need a model / a valid id", async () => {
+    const a = client({ data: { id: BED, version: 1 }, error: null });
+    expect(await applyBedAdd(a, { roomId: BED, values: { model: "m1", sn: "Z" } })).toEqual({ ok: true, version: 1 });
+    expect(a.rpc).toHaveBeenCalledWith("salon_add_bed", { p_room_id: BED, p_values: { model: "m1", sn: "Z" } });
+    expect((await applyBedAdd(a, { roomId: BED, values: { sn: "Z" } })).ok).toBe(false);
+    expect((await applyBedAdd(a, { roomId: "x", values: { model: "m1" } })).ok).toBe(false);
+    const r = client({ data: { id: BED, removed: true }, error: null });
+    expect(await applyBedRemove(r, { id: BED, expectedVersion: 4 })).toEqual({ ok: true, version: 4 });
+    expect(r.rpc).toHaveBeenCalledWith("salon_remove_bed", { p_id: BED, p_expected_version: 4 });
+  });
+
+  it("restore of beds goes through the same checked calls", async () => {
+    const c = client({ data: { id: BED, version: 3 }, error: null });
+    expect(await applyRestoreValue(c, { table: "room_equipment", id: BED, expectedVersion: 2, column: "notes", auditId: 9 })).toEqual({ ok: true, version: 3 });
+    expect(await applyRestoreRecord(c, { table: "room_equipment", auditId: 9 })).toEqual({ ok: true, version: 3 });
+    expect((await applyRestoreRecord(c, { table: "salons", auditId: 9 })).ok).toBe(false);
+    const list = client({ data: [{ audit_id: 9, row_id: BED, at: "x", by: null, label: "Rm 1", room_row_id: BED }], error: null });
+    expect(await applyRemovedRecords(list, { table: "room_equipment", code: "KS-LAW" })).toMatchObject({ ok: true });
+    expect((await applyHistory(client({ data: { entries: [], source: null }, error: null }), { table: "room_equipment", rowId: BED })).ok).toBe(true);
   });
 });

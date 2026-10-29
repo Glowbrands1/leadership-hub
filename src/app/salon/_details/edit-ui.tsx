@@ -49,6 +49,7 @@ export function EditableField({
   validate,
   save,
   history,
+  options,
 }: {
   /** e.g. "hvac-<row id>" or "salon-<code>"; test ids are <prefix>-<field key>-edit/-input/-save/-cancel. */
   testPrefix: string;
@@ -60,6 +61,8 @@ export function EditableField({
   save: (expectedVersion: number, changes: Record<string, unknown>) => Promise<EditResult>;
   /** Where this field's history lives; editors get a History button beside the pencil. */
   history?: { table: string; rowId: string };
+  /** For a select field: the choices. */
+  options?: { value: string; label: string }[];
 }) {
   const [open, setOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -111,6 +114,26 @@ export function EditableField({
         >
           {field.kind === "boolean" ? (
             <input type="checkbox" data-testid={`${tid}-input`} aria-label={field.label} checked={draft === true} onChange={(e) => setDraft(e.target.checked)} disabled={pending} />
+          ) : field.kind === "select" ? (
+            <select data-testid={`${tid}-input`} aria-label={field.label} value={String(draft)} onChange={(e) => setDraft(e.target.value)} disabled={pending}>
+              {!(options ?? []).some((o) => o.value === String(draft)) ? <option value={String(draft)}>{String(draft) || "—"}</option> : null}
+              {(options ?? []).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          ) : field.kind === "lines" ? (
+            <textarea
+              data-testid={`${tid}-input`}
+              aria-label={field.label}
+              aria-invalid={error ? true : undefined}
+              value={String(draft)}
+              placeholder={field.hint}
+              rows={3}
+              onChange={(e) => setDraft(e.target.value)}
+              disabled={pending}
+            />
           ) : (
             <input
               type="text"
@@ -152,7 +175,7 @@ export function EditableField({
             version={version}
             columns={[field.column]}
             labels={{ [field.column]: field.label }}
-            current={{ [field.column]: field.kind === "boolean" ? initial === true : initial }}
+            current={{ [field.column]: field.kind === "boolean" ? initial === true : field.kind === "lines" ? String(initial).split("\n").filter(Boolean) : initial }}
             onClose={() => setShowHistory(false)}
           />
         </div>

@@ -214,6 +214,13 @@ def verify(viewer):
                                "from salon.hvac_units group by salon_code) x").stdout.strip())
         bad_ids = [c for c, s_ in source['SALONS'].items()
                    if [r['tag'] for r in rows.get(c, [])] != [u['tag'] for u in s_['hvac']] or [r['id'] for r in rows.get(c, [])] != ids['hvac_units'].get(c, [])]
+        bad_rooms = [c for c, s_ in source['SALONS'].items() if len(ids.get('rooms', {}).get(c, [])) != len(s_['rooms'])
+                     or [len(x) for x in ids.get('room_equipment', {}).get(c, [])] != [len(r_.get('equip', [])) for r_ in s_['rooms']]]
+        bed_sn = json.loads(psql("select coalesce(json_object_agg(e.id, e.sn), '{}') from salon.room_equipment e").stdout.strip())
+        bad_beds = [c for c, s_ in source['SALONS'].items() for i, r_ in enumerate(s_['rooms'])
+                    if [bed_sn.get(b_) for b_ in ids['room_equipment'].get(c, [[]] * len(s_['rooms']))[i]] != [e_['sn'] for e_ in r_.get('equip', [])]]
+        print(f'- Row ids: ids.rooms / ids.room_equipment line up with every room and bed (same order, same serials): {"yes" if not bad_rooms and not bad_beds else "NO " + str(bad_rooms + bad_beds)}')
+        problems += [f'ids rooms/beds mismatch for {c}' for c in bad_rooms + bad_beds]
         print(f'- Row ids: ids.hvac_units lines up with each salon\'s hvac list (same order, same tags): {"yes" if not bad_ids else "NO " + str(bad_ids)}')
         problems += [f'ids.hvac_units mismatch for {c}' for c in bad_ids]
 
@@ -705,6 +712,145 @@ def editing_tests(ids):
     back_sorts = [int(x) for x in scalar(f"select string_agg(sort::text, ',' order by sort) from salon.hvac_units where salon_code = '{empty_sal}'").split(',')]
     check(back_sorts == sorted([int(x[2]) for x in rows_e] + [max([int(x[2]) for x in rows_e] or [0]) + 1]) or back_sorts[:len(rows_e)] == sorted(int(x[2]) for x in rows_e),
           f'empty salon: everything removed is back at its old position(s) {back_sorts}')
+
+    # ---- 2c-3: restoring a removed unit must not duplicate a tag; Equipment (beds) --------------
+    ux = scalar(f"select id || '|' || version || '|' || tag from salon.hvac_units where salon_code = '{sal3}' order by sort limit 1 offset 1")
+    xid, xver, xtag = ux.split('|')
+    jcall(ids['editor'], f"select public.salon_remove_hvac_unit('{xid}', {xver})")
+    dup = jcall(ids['editor'], f"select public.salon_add_hvac_unit('{sal3}', jsonb_build_object('tag', '{xtag}'))")
+    check(bool(dup['id']), 'tag reuse: a new unit may take the tag of a removed one')
+    jcall(ids['editor'], f"select public.salon_remove_hvac_unit('{dup['id']}', 1)")
+    aud_x = scalar(f"select id from app.audit_log where table_name = 'hvac_units' and row_id = '{xid}' and action = 'delete' order by id desc limit 1")
+    aud_d = scalar(f"select id from app.audit_log where table_name = 'hvac_units' and row_id = '{dup['id']}' and action = 'delete' order by id desc limit 1")
+    jcall(ids['editor'], f"select public.salon_restore_row('hvac_units', {aud_x})")
+    case('tag reuse: restoring the second unit with the same tag is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_row('hvac_units', {aud_d})", expect_err='already used at this salon. Rename that unit first')
+    check(scalar(f"select count(*) from salon.hvac_units where salon_code = '{sal3}' and lower(btrim(tag)) = lower('{xtag}')") == '1', 'tag reuse: only one unit holds the tag')
+    # restore_value on the tag column goes through update, so it is guarded too.
+    xcur = scalar(f"select version from salon.hvac_units where id = '{xid}'")
+    jcall(ids['editor'], f"select public.salon_update_hvac_unit('{xid}', {xcur}, jsonb_build_object('tag', 'RENAMED-X'))")
+    jcall(ids['editor'], f"select public.salon_add_hvac_unit('{sal3}', jsonb_build_object('tag', '{xtag}'))")
+    rename_entry = scalar(f"select id from app.audit_log where table_name = 'hvac_units' and row_id = '{xid}' and action = 'update' order by id desc limit 1")
+    case('tag reuse: restore_value of the old tag is refused while another unit has it', 'editor', 'authenticated', ids['editor'],
+         f"select public.salon_restore_value('hvac_units', '{xid}', {int(xcur) + 1}, 'tag', {rename_entry})", expect_err='already used at this salon')
+
+    # Beds
+    bed = psql("select e.id || '|' || e.version || '|' || e.salon_code || '|' || e.sn || '|' || e.model || '|' || r.id || '|' || e.sort from salon.room_equipment e "
+               "join salon.rooms r on r.salon_code = e.salon_code and r.sort = e.room_sort order by e.salon_code, e.room_sort, e.sort limit 1").stdout.strip()
+    bid, bver, bsal, bsn, bmodel, broom, bsort = bed.split('|')
+    other_bed = psql(f"select e.id || '|' || e.version || '|' || e.sn from salon.room_equipment e where e.salon_code = '{bsal}' and e.id <> '{bid}' and e.sn <> '' order by e.room_sort, e.sort limit 1").stdout.strip()
+    obid, obver, obsn = other_bed.split('|')
+    model2 = scalar(f"select model_key from salon.equipment_models where model_key <> '{bmodel}' order by sort limit 1")
+    bupd = lambda v, ch, i=None: f"select public.salon_update_bed('{i or bid}', {v}, '{json.dumps(ch)}'::jsonb)"
+    for who, role, uid, label in [('viewer', 'authenticated', ids['viewer'], 'viewer'), ('signed in, no role', 'authenticated', ids['norole'], 'no-role user'),
+                                  ('expired editor', 'authenticated', extra['editor_expired'], 'expired editor')]:
+        case(f'bed edit: {label} refused', who, role, uid, bupd(bver, {'sn': 'X'}), expect_err='Not authorized')
+        case(f'bed add: {label} refused', who, role, uid, f"select public.salon_add_bed('{broom}', '{{\"model\":\"{bmodel}\"}}'::jsonb)", expect_err='Not authorized')
+        case(f'bed remove: {label} refused', who, role, uid, f"select public.salon_remove_bed('{bid}', {bver})", expect_err='Not authorized')
+    for fn, args in [('salon_update_bed', f"'{bid}', 1, '{{\"sn\":\"X\"}}'::jsonb"), ('salon_add_bed', f"'{broom}', '{{\"model\":\"{bmodel}\"}}'::jsonb"), ('salon_remove_bed', f"'{bid}', 1")]:
+        case(f'{fn}: anonymous refused', 'anonymous', 'anon', None, f'select public.{fn}({args})', expect_err='permission denied')
+    case('bed edit: editor cannot write the table directly', 'editor', 'authenticated', ids['editor'], "update salon.room_equipment set sn = 'x'", expect_err='permission denied')
+    for label, ch, msg in [
+        ('unknown model', {'model': 'nope'}, 'is not a known bed model'), ('blank model', {'model': ' '}, 'model cannot be blank'), ('model over 60', {'model': 'm' * 61}, 'model is too long'),
+        ('sn over 60', {'sn': 's' * 61}, 'sn is too long (at most 60 characters)'), ('time over 40', {'time': 't' * 41}, 'time is too long'), ('variant over 60', {'variant': 'v' * 61}, 'variant is too long'),
+        ('installed over 40', {'installed': 'i' * 41}, 'installed is too long'), ('number in a text field', {'sn': 5}, 'sn must be text'), ('newline in sn', {'sn': 'a\nb'}, 'sn cannot contain line breaks'),
+        ('notes not a list', {'notes': 'x'}, 'notes must be a list of text'), ('note not text', {'notes': [1]}, 'notes must be a list of text'),
+        ('21 notes', {'notes': ['n'] * 21}, 'notes has too many items'), ('note over 200', {'notes': ['n' * 201]}, 'notes has a note longer than 200'), ('newline in a note', {'notes': ['a\nb']}, 'notes cannot contain line breaks'),
+        ('level is not a bed field', {'level': 'l1'}, 'cannot be edited'), ('empty change', {}, 'No changes given')]:
+        case(f'bed validation: {label} refused', 'editor', 'authenticated', ids['editor'], bupd(bver, ch), expect_err=msg)
+    case('bed edit: unknown bed is SL404', 'editor', 'authenticated', ids['editor'], bupd(1, {'sn': 'X'}, str(uuid.uuid4())), expect_err='no longer exists')
+    case('bed edit: serial already used by another bed at the salon (any case) refused', 'editor', 'authenticated', ids['editor'], bupd(bver, {'sn': f' {obsn.lower()} '}), expect_err='already used by another bed')
+    b1 = jcall(ids['editor'], bupd(bver, {'model': model2, 'sn': 'BED-NEW-1', 'time': '15 min', 'notes': [' first ', '', 'second'], 'installed': '', 'mfg': 'Jan 1, 2020'}))
+    row = json.loads(scalar(f"select json_build_object('model', model, 'sn', sn, 'notes', notes, 'installed', installed, 'mfg', mfg, 'origin', origin, 'v', version, 'by', updated_by) from salon.room_equipment where id = '{bid}'"))
+    check(set(b1) == {'id', 'version', 'updated_at'} and row['model'] == model2 and row['notes'] == ['first', 'second'] and row['installed'] is None and row['mfg'] == 'Jan 1, 2020' and row['origin'] == 'manual' and row['v'] == 2 and row['by'] == str(ids['editor']),
+          f'bed edit: saved, trimmed, blank notes dropped, cleared installed is NULL, reply keys {sorted(b1)}')
+    ds = jcall(ids['viewer'], 'select public.salon_dataset()')
+    rooms_ = ds['SALONS'][bsal]['rooms']
+    ridx = next(i for i, r_ in enumerate(rooms_) if ds['ids']['rooms'][bsal][i] == broom)
+    beds_ = rooms_[ridx]['equip']
+    bi = ds['ids']['room_equipment'][bsal][ridx].index(bid)
+    check(beds_[bi]['sn'] == 'BED-NEW-1' and 'installed' not in beds_[bi] and beds_[bi]['notes'] == ['first', 'second'], 'bed edit: the dataset shows the edit; a cleared optional field is left out; ids line up with rooms and beds')
+    case('bed edit: stale version is a conflict', 'editor', 'authenticated', ids['editor'], bupd(bver, {'sn': 'BED-NEW-2'}), expect_err='Someone else changed this')
+    bh = jcall(H, f"select public.salon_history('room_equipment', '{bid}')")
+    cols_ = sorted(c['column'] for c in bh['entries'][0]['changes'])
+    check(len(bh['entries']) == 1 and {'model', 'mfg', 'notes', 'sn', 'time'} <= set(cols_) and bh['source'] is not None and bh['source']['sn'] == bsn,
+          f'bed history: one entry with the changed fields only ({cols_}), source values included')
+    notes_entry = bh['entries'][0]['id']
+    rn = jcall(ids['editor'], f"select public.salon_restore_value('room_equipment', '{bid}', 2, 'notes', {notes_entry})")
+    check(scalar(f"select notes::jsonb = '[]'::jsonb or notes::jsonb = (select (before -> 'notes') from app.audit_log where id = {notes_entry}) from salon.room_equipment where id = '{bid}'") == 't' and rn['version'] == 3, 'bed restore: notes list restored from history as a new edit')
+    rs = jcall(ids['editor'], f"select public.salon_revert_to_source('room_equipment', '{bid}', 3, 'sn')")
+    check(scalar(f"select sn from salon.room_equipment where id = '{bid}'") == bsn and rs['version'] == 4, 'bed revert to source: the imported serial is back')
+    jcall(ids['editor'], bupd(4, {'sn': 'TMP-SN'}))
+    sn_entry = scalar(f"select id from app.audit_log where table_name = 'room_equipment' and row_id = '{bid}' and action = 'update' order by id desc limit 1")
+    jcall(ids['editor'], f"select public.salon_update_bed('{obid}', {obver}, jsonb_build_object('sn', '{bsn}'))")
+    if bsn.strip():
+        case('bed restore: restoring a serial another bed now holds is refused', 'editor', 'authenticated', ids['editor'],
+             f"select public.salon_restore_value('room_equipment', '{bid}', 5, 'sn', {sn_entry})", expect_err='already used by another bed')
+    jcall(ids['editor'], f"select public.salon_update_bed('{obid}', {int(obver) + 1}, jsonb_build_object('sn', '{obsn}'))")
+    jcall(ids['editor'], bupd(5, {'sn': bsn}))
+    # Add a bed; position never reuses a removed bed's; room that had no list now has one.
+    empty_room = psql("select r.id || '|' || r.salon_code || '|' || r.sort from salon.rooms r where not exists (select 1 from salon.room_equipment e where e.salon_code = r.salon_code and e.room_sort = r.sort) order by r.salon_code, r.sort limit 1").stdout.strip()
+    if empty_room:
+        erid, esal, esort = empty_room.split('|')
+        scalar(f"update salon.rooms set equip_present = false where id = '{erid}'")
+        ab = jcall(ids['editor'], f"select public.salon_add_bed('{erid}', jsonb_build_object('model', '{bmodel}', 'sn', 'ADD-1'))")
+        row = json.loads(scalar(f"select json_build_object('sort', e.sort, 'origin', e.origin, 'v', e.version, 'snap', e.source_snapshot is null, 'present', r.equip_present) from salon.room_equipment e join salon.rooms r on r.id = '{erid}' where e.id = '{ab['id']}'"))
+        check(row['sort'] == 1 and row['origin'] == 'manual' and row['v'] == 1 and row['snap'] and row['present'], 'bed add: origin manual, first position, no imported original, the room now lists its beds')
+    case('bed add: model required', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_bed('{broom}', '{{\"sn\":\"Q\"}}'::jsonb)", expect_err='model cannot be blank')
+    case('bed add: off-list field refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_bed('{broom}', jsonb_build_object('model', '{bmodel}', 'level', 'l1'))", expect_err='cannot be set on a new bed')
+    case('bed add: unknown room is SL404', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_bed('{uuid.uuid4()}', jsonb_build_object('model', '{bmodel}'))", expect_err='no longer exists')
+    case('bed add: duplicate serial at the salon refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_bed('{broom}', jsonb_build_object('model', '{bmodel}', 'sn', upper('{obsn}')))", expect_err='already used by another bed')
+    ab2 = jcall(ids['editor'], f"select public.salon_add_bed('{broom}', jsonb_build_object('model', '{bmodel}', 'sn', ''))")
+    ab3 = jcall(ids['editor'], f"select public.salon_add_bed('{broom}', jsonb_build_object('model', '{bmodel}', 'sn', ''))")
+    check(ab2['id'] != ab3['id'], 'bed add: blank serials may repeat')
+    procs = []
+    for i in range(8):
+        sql = as_role('authenticated', ids['editor'], f"select public.salon_add_bed('{broom}', jsonb_build_object('model', '{bmodel}', 'sn', 'PAR-{i}'))->>'id'")
+        procs.append(subprocess.Popen([pg_bin('psql'), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', SOCK, '-U', 'postgres', '-d', DB, '-c', sql], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+    res_ = [(q.communicate(), q.returncode) for q in procs]
+    broom_row = psql(f"select salon_code || '|' || sort from salon.rooms where id = '{broom}'").stdout.strip().split('|')
+    nsorts = scalar(f"select count(distinct sort) = count(*) from salon.room_equipment where salon_code = '{broom_row[0]}' and room_sort = {broom_row[1]}")
+    check(all(rc == 0 for _, rc in res_) and nsorts == 't', '8 simultaneous bed adds in one room: all saved, distinct positions')
+    procs = []
+    cur_bv = scalar(f"select version from salon.room_equipment where id = '{bid}'")
+    for i in range(8):
+        sql = as_role('authenticated', ids['editor'], f"select public.salon_update_bed('{bid}', {cur_bv}, '{{\"time\":\"{i} min\"}}'::jsonb)->>'version'")
+        procs.append(subprocess.Popen([pg_bin('psql'), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', SOCK, '-U', 'postgres', '-d', DB, '-c', sql], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+    res_ = [(q.communicate(), q.returncode) for q in procs]
+    won = sum(1 for (_, _), rc in res_ if rc == 0)
+    conflicts = sum(1 for (_, err), rc in res_ if rc != 0 and 'Someone else changed this' in err)
+    check(won == 1 and conflicts == 7, f'8 simultaneous bed edits: {won} won, {conflicts} told "Someone else changed this"')
+    # Remove, list, restore.
+    rv_ = scalar(f"select version from salon.room_equipment where id = '{ab2['id']}'")
+    case('bed remove: stale version is a conflict', 'editor', 'authenticated', ids['editor'], f"select public.salon_remove_bed('{ab2['id']}', {int(rv_) + 3})", expect_err='Someone else changed this')
+    case('bed remove: unknown bed is SL404', 'editor', 'authenticated', ids['editor'], f"select public.salon_remove_bed('{uuid.uuid4()}', 1)", expect_err='no longer exists')
+    sole = psql(f"select r.id || '|' || r.salon_code || '|' || r.sort from salon.rooms r where (select count(*) from salon.room_equipment e where e.salon_code = r.salon_code and e.room_sort = r.sort) = 1 order by r.salon_code, r.sort limit 1").stdout.strip()
+    srid, ssal, ssort = sole.split('|')
+    sbed = psql(f"select id || '|' || version || '|' || sort || '|' || sn from salon.room_equipment where salon_code = '{ssal}' and room_sort = {ssort}").stdout.strip()
+    sbid, sbver, sbsort, sbsn = sbed.split('|')
+    jcall(ids['editor'], f"select public.salon_remove_bed('{sbid}', {sbver})")
+    ds = jcall(ids['viewer'], 'select public.salon_dataset()')
+    ridx = ds['ids']['rooms'][ssal].index(srid)
+    check(ds['SALONS'][ssal]['rooms'][ridx].get('equip') == [], 'bed remove: a room whose last bed was removed reads equip [] (the list stays present)')
+    full = json.loads(scalar(f"select before from app.audit_log where table_name = 'room_equipment' and row_id = '{sbid}' and action = 'delete'"))
+    check(full['sn'] == sbsn and full['sort'] == int(sbsort) and 'source_snapshot' in full and full['room_sort'] == int(ssort), 'bed remove: the audit log keeps the full before-image (position, room, imported original)')
+    rl = jcall(H, f"select public.salon_removed_records('room_equipment', '{ssal}')")
+    mine = [x for x in rl if x['row_id'] == sbid]
+    check(len(mine) == 1 and mine[0]['room_row_id'] == srid and 'Rm' in mine[0]['label'], f'removed beds: listed with the room and a label ({mine[0]["label"] if mine else ""})')
+    aud_b = scalar(f"select id from app.audit_log where table_name = 'room_equipment' and row_id = '{sbid}' and action = 'delete'")
+    case('bed restore record: viewer refused', 'viewer', 'authenticated', ids['viewer'], f"select public.salon_restore_row('room_equipment', {aud_b})", expect_err='Not authorized')
+    rr = jcall(ids['editor'], f"select public.salon_restore_row('room_equipment', {aud_b})")
+    back = json.loads(scalar(f"select json_build_object('sort', sort, 'v', version, 'snap', source_snapshot is not null, 'sn', sn) from salon.room_equipment where id = '{sbid}'"))
+    check(back['sort'] == int(sbsort) and back['v'] == int(sbver) + 1 and back['snap'] and back['sn'] == sbsn and set(rr) == {'id', 'version', 'updated_at'}, f'bed restore record: same id, same position {sbsort}, version +1, imported original kept')
+    case('bed restore record: a second restore is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_row('room_equipment', {aud_b})", expect_err='already back')
+    # A removed bed whose serial another bed now holds cannot come back until that is changed.
+    sb2 = psql(f"select id || '|' || version from salon.room_equipment where id = '{sbid}'").stdout.strip().split('|')
+    jcall(ids['editor'], f"select public.salon_remove_bed('{sb2[0]}', {sb2[1]})")
+    jcall(ids['editor'], f"select public.salon_add_bed('{srid}', jsonb_build_object('model', '{bmodel}', 'sn', '{sbsn}'))")
+    aud_b2 = scalar(f"select max(id) from app.audit_log where table_name = 'room_equipment' and row_id = '{sbid}' and action = 'delete'")
+    if sbsn.strip():
+        case('bed restore record: serial now held by another bed is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_row('room_equipment', {aud_b2})", expect_err='already used by another bed')
+    # Rooms: removing every bed then restoring all keeps positions.
+    case('history: room_equipment is allowed, a table outside the list is not', 'viewer and editor', 'authenticated', H, hist('rooms_x', '1'), expect_err='History is not available')
 
     case('audit log: admin can read it', 'admin', 'authenticated', ids['admin'], "select count(*) > 0 from app.audit_log", expect_ok='t')
     case('audit log: viewer sees nothing', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from app.audit_log', expect_ok='0')

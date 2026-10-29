@@ -1,12 +1,15 @@
 import "server-only";
 
 import {
+  BED_COLUMN_TO_KEY,
   HISTORY_TABLES,
   SALON_CODE,
   SALON_COLUMN_TO_KEY,
   SESSION_EXPIRED_MESSAGE,
   isUuid,
   mapRpcError,
+  validateBedAdd,
+  validateBedChanges,
   validateHvacAdd,
   validateHvacChanges,
   validateSalonChanges,
@@ -86,7 +89,7 @@ export async function applySalonUpdate(client: SalonEditClient, input: SalonUpda
 
 // ---- History and restore -----------------------------------------------------------------
 
-type Rpc = "salon_history" | "salon_removed_records" | "salon_restore_value" | "salon_revert_to_source" | "salon_add_hvac_unit" | "salon_remove_hvac_unit" | "salon_restore_row";
+type Rpc = "salon_update_bed" | "salon_add_bed" | "salon_remove_bed" | "salon_history" | "salon_removed_records" | "salon_restore_value" | "salon_revert_to_source" | "salon_add_hvac_unit" | "salon_remove_hvac_unit" | "salon_restore_row";
 
 async function call(client: SalonEditClient, fn: Rpc, args: Record<string, unknown>, columns?: ReadonlyMap<string, string>): Promise<Reply<unknown>> {
   try {
@@ -111,7 +114,8 @@ const asVersion = (r: Reply<unknown>): EditResult => {
 const goodTable = (t: unknown): t is string => typeof t === "string" && HISTORY_TABLES.includes(t);
 const goodRowId = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= 80;
 const goodAudit = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) > 0;
-const columnsOf = (table: string) => (table === "salons" ? SALON_COLUMN_TO_KEY : undefined);
+const columnsOf = (table: string) => (table === "salons" ? SALON_COLUMN_TO_KEY : table === "room_equipment" ? BED_COLUMN_TO_KEY : undefined);
+const RECORD_TABLES = ["hvac_units", "room_equipment"];
 
 export interface HistoryInput {
   table: string;
@@ -181,7 +185,7 @@ export interface RestoreRecordInput {
 
 export async function applyRestoreRecord(client: SalonEditClient, input: RestoreRecordInput): Promise<EditResult> {
   const { table, auditId } = (input ?? {}) as Partial<RestoreRecordInput>;
-  if (table !== "hvac_units" || !goodAudit(auditId)) return unreadable;
+  if (typeof table !== "string" || !RECORD_TABLES.includes(table) || !goodAudit(auditId)) return unreadable;
   return asVersion(await call(client, "salon_restore_row", { p_table: table, p_audit_id: auditId }));
 }
 
@@ -192,7 +196,44 @@ export interface RemovedInput {
 
 export async function applyRemovedRecords(client: SalonEditClient, input: RemovedInput): Promise<Reply<RemovedRecord[]>> {
   const { table, code } = (input ?? {}) as Partial<RemovedInput>;
-  if (table !== "hvac_units" || typeof code !== "string" || !SALON_CODE.test(code)) return unreadable;
+  if (typeof table !== "string" || !RECORD_TABLES.includes(table) || typeof code !== "string" || !SALON_CODE.test(code)) return unreadable;
   const r = await call(client, "salon_removed_records", { p_table: table, p_salon_code: code });
   return r.ok && Array.isArray(r.data) ? { ok: true, data: r.data as RemovedRecord[] } : r.ok ? { ok: false, error: mapRpcError({ code: "", message: "unexpected reply" }) } : r;
+}
+
+// ---- Beds in rooms ---------------------------------------------------------------------------
+
+export interface BedUpdateInput {
+  id: string;
+  expectedVersion: number;
+  changes: Record<string, unknown>;
+}
+
+export async function applyBedUpdate(client: SalonEditClient, input: BedUpdateInput): Promise<EditResult> {
+  const { id, expectedVersion, changes } = (input ?? {}) as Partial<BedUpdateInput>;
+  if (!isUuid(id) || !goodVersion(expectedVersion)) return unreadable;
+  if (!goodChanges(changes)) return { ok: false, error: { kind: "validation", message: "No changes given" } };
+  const invalid = validateBedChanges(changes);
+  if (invalid) return { ok: false, error: invalid };
+  return asVersion(await call(client, "salon_update_bed", { p_id: id, p_expected_version: expectedVersion, p_changes: changes }, BED_COLUMN_TO_KEY));
+}
+
+export interface BedAddInput {
+  roomId: string;
+  values: Record<string, unknown>;
+}
+
+export async function applyBedAdd(client: SalonEditClient, input: BedAddInput): Promise<EditResult> {
+  const { roomId, values } = (input ?? {}) as Partial<BedAddInput>;
+  if (!isUuid(roomId) || !goodChanges(values)) return unreadable;
+  const invalid = validateBedAdd(values);
+  if (invalid) return { ok: false, error: invalid };
+  return asVersion(await call(client, "salon_add_bed", { p_room_id: roomId, p_values: values }, BED_COLUMN_TO_KEY));
+}
+
+export async function applyBedRemove(client: SalonEditClient, input: RemoveHvacInput): Promise<EditResult> {
+  const { id, expectedVersion } = (input ?? {}) as Partial<RemoveHvacInput>;
+  if (!isUuid(id) || !goodVersion(expectedVersion)) return unreadable;
+  const r = await call(client, "salon_remove_bed", { p_id: id, p_expected_version: expectedVersion });
+  return r.ok ? { ok: true, version: expectedVersion } : r;
 }

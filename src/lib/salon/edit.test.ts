@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateHvacAdd, validateHvacChanges, validateSalonChanges } from "./edit";
+import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateBedAdd, validateBedChanges, validateHvacAdd, validateHvacChanges, validateSalonChanges, BED_COLUMN_TO_KEY } from "./edit";
 
 const field = (key: string) => HVAC_FIELDS.find((f) => f.key === key)!;
 
@@ -120,5 +120,46 @@ describe("validateHvacAdd", () => {
 
   it("maps the database's 'tag is already used' message to the tag field", () => {
     expect(mapRpcError({ code: "22023", message: "tag T-1 is already used at this salon" })).toMatchObject({ kind: "validation", field: "tag" });
+  });
+});
+
+describe("validateBedChanges / validateBedAdd (same rules and words as public.salon_update_bed)", () => {
+  it("accepts good values", () => {
+    expect(validateBedChanges({ model: "sampleshaper", sn: "SN-1", time: "20 min", notes: ["a", "b"], installed: "", mfg: "Jan 1, 2020" })).toBeNull();
+    expect(validateBedChanges({ notes: [] })).toBeNull();
+    expect(validateBedAdd({ model: "sampleshaper" })).toBeNull();
+  });
+
+  it.each([
+    [{ model: " " }, "model cannot be blank", "model"],
+    [{ model: "m".repeat(61) }, "model is too long (at most 60 characters)", "model"],
+    [{ sn: "s".repeat(61) }, "sn is too long (at most 60 characters)", "sn"],
+    [{ time: "t".repeat(41) }, "time is too long (at most 40 characters)", "time"],
+    [{ sn: 5 }, "sn must be text", "sn"],
+    [{ sn: "a\nb" }, "sn cannot contain line breaks or control characters", "sn"],
+    [{ notes: "x" }, "notes must be a list of text", "notes"],
+    [{ notes: [1] }, "notes must be a list of text", "notes"],
+    [{ notes: Array(21).fill("n") }, "notes has too many items (at most 20)", "notes"],
+    [{ notes: ["n".repeat(201)] }, "notes has a note longer than 200 characters", "notes"],
+    [{ notes: ["a\nb"] }, "notes cannot contain line breaks or control characters", "notes"],
+    [{ level: "l1" }, "Field level cannot be edited", undefined],
+    [{}, "No changes given", undefined],
+  ])("refuses %j", (changes, message, field) => {
+    expect(validateBedChanges(changes)).toEqual({ kind: "validation", message, ...(field ? { field } : {}) });
+  });
+
+  it("a new bed needs a model and only bed fields", () => {
+    expect(validateBedAdd({ sn: "x" })).toMatchObject({ message: "model cannot be blank", field: "model" });
+    expect(validateBedAdd({ model: "m", level: "l1" })).toMatchObject({ message: "Field level cannot be set on a new bed" });
+  });
+
+  it("maps database messages to the bed field", () => {
+    expect(mapRpcError({ code: "22023", message: "sn X is already used by another bed at this salon" }, BED_COLUMN_TO_KEY)).toMatchObject({ kind: "validation", field: "sn" });
+    expect(mapRpcError({ code: "22023", message: "notes has a note longer than 200 characters" }, BED_COLUMN_TO_KEY).field).toBe("notes");
+    expect(mapRpcError({ code: "22023", message: "model nope is not a known bed model" }, BED_COLUMN_TO_KEY)).toMatchObject({ kind: "validation" });
+  });
+
+  it("maps the restore-a-duplicate-tag message to the tag field", () => {
+    expect(mapRpcError({ code: "22023", message: "tag X is already used at this salon. Rename that unit first, then restore." })).toMatchObject({ field: "tag" });
   });
 });

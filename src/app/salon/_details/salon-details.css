@@ -333,3 +333,6 @@
 .stc .hv{min-width:0;overflow-wrap:anywhere}
 .stc .hv .top > *{min-width:0}
 .stc .hv .pos,.stc .hv .model,.stc .hv .maker,.stc .hv .sn{overflow-wrap:anywhere}
+.stc .ed-form textarea,.stc .ed-form select{flex:1;min-width:120px;font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.stc .eq{min-width:0;overflow-wrap:anywhere}
+.stc .eq-grid > *{min-width:0}

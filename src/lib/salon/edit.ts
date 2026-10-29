@@ -49,10 +49,12 @@ export interface RemovedRecord {
   at: string;
   by: string | null;
   label: string;
+  /** For a removed bed: the id of the room it was in. */
+  room_row_id?: string | null;
 }
 
 /** Tables whose edits can be browsed and restored so far. */
-export const HISTORY_TABLES: readonly string[] = ["hvac_units", "salons"];
+export const HISTORY_TABLES: readonly string[] = ["hvac_units", "salons", "room_equipment"];
 
 export interface DbError {
   code?: string | null;
@@ -64,7 +66,8 @@ export interface FieldDef {
   key: string;
   column: string;
   label: string;
-  kind: "text" | "number" | "boolean";
+  /** text; number (blank or a number); boolean; select (one of the options); lines (a list, one item per line). */
+  kind: "text" | "number" | "boolean" | "select" | "lines";
   hint?: string;
 }
 export type HvacFieldDef = FieldDef;
@@ -99,10 +102,23 @@ export const SALON_FIELDS: readonly FieldDef[] = [
   { key: "removedNote", column: "removed_note", label: "Removed-beds note", kind: "text" },
 ];
 
+/** A bed in a room. `model` is picked from the known bed models, notes are one per line. */
+export const BED_FIELDS: readonly FieldDef[] = [
+  { key: "model", column: "model", label: "Model", kind: "select" },
+  { key: "sn", column: "sn", label: "Serial number", kind: "text" },
+  { key: "time", column: "time", label: "Session time", kind: "text", hint: "Like 20 min" },
+  { key: "variant", column: "variant", label: "Variant", kind: "text" },
+  { key: "installed", column: "installed", label: "Installed", kind: "text" },
+  { key: "mfg", column: "mfg", label: "Manufactured", kind: "text" },
+  { key: "article", column: "article", label: "Article", kind: "text" },
+  { key: "notes", column: "notes", label: "Notes", kind: "lines", hint: "One note per line" },
+];
+
 type ColumnMap = ReadonlyMap<string, string>;
 const columnMap = (fields: readonly FieldDef[]): ColumnMap => new Map(fields.map((f) => [f.column, f.key]));
 const COLUMN_TO_KEY = columnMap(HVAC_FIELDS);
 const SALON_COLUMN_TO_KEY = columnMap(SALON_FIELDS);
+export const BED_COLUMN_TO_KEY = columnMap(BED_FIELDS);
 const MFG = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4}$/;
 
 export const SESSION_EXPIRED_MESSAGE = "Your session has expired. Sign in again, then retry.";
@@ -110,8 +126,14 @@ export const SESSION_EXPIRED_MESSAGE = "Your session has expired. Sign in again,
 export const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
 /** Turns what was typed into the value the database takes (tons: a number or ""). */
-export function parseInput(field: FieldDef, raw: string | boolean): string | number | boolean {
+export function parseInput(field: FieldDef, raw: string | boolean): string | number | boolean | string[] {
   if (field.kind === "boolean") return raw === true;
+  if (field.kind === "lines") {
+    return String(raw)
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+  }
   const text = String(raw).trim();
   if (field.kind === "number") {
     if (text === "") return "";
@@ -161,6 +183,42 @@ export function validateHvacAdd(values: Record<string, unknown>): EditError | nu
   return validateHvacChanges(values);
 }
 
+const BED_LIMITS: Record<string, number> = { model: 60, sn: 60, time: 40, variant: 60, installed: 40, mfg: 40, article: 60 };
+const BED_ADD_COLUMNS = ["model", "sn", "time", "variant", "notes", "installed", "mfg", "article"];
+
+/** The same rules, and the same words, as public.salon_update_bed. (Whether a model is a known one is the database's call.) */
+export function validateBedChanges(changes: Record<string, unknown>): EditError | null {
+  const entries = Object.entries(changes);
+  if (!entries.length) return { kind: "validation", message: "No changes given" };
+  for (const [column, v] of entries) {
+    const key = BED_COLUMN_TO_KEY.get(column);
+    if (!key) return { kind: "validation", message: `Field ${column} cannot be edited` };
+    const fail = (message: string): EditError => ({ kind: "validation", message, field: key });
+    if (column === "notes") {
+      if (!Array.isArray(v) || v.some((n) => typeof n !== "string")) return fail("notes must be a list of text");
+      if (v.length > 20) return fail("notes has too many items (at most 20)");
+      if (v.some((n: string) => n.trim().length > 200)) return fail("notes has a note longer than 200 characters");
+      if (v.some((n: string) => CONTROL.test(n))) return fail("notes cannot contain line breaks or control characters");
+      continue;
+    }
+    if (typeof v !== "string") return fail(`${column} must be text`);
+    const t = v.trim();
+    if (t.length > BED_LIMITS[column]) return fail(`${column} is too long (at most ${BED_LIMITS[column]} characters)`);
+    if (CONTROL.test(t)) return fail(`${column} cannot contain line breaks or control characters`);
+    if (column === "model" && t === "") return fail("model cannot be blank");
+  }
+  return null;
+}
+
+/** A new bed needs a model; the rest is optional. */
+export function validateBedAdd(values: Record<string, unknown>): EditError | null {
+  if (typeof values.model !== "string" || values.model.trim() === "") return { kind: "validation", message: "model cannot be blank", field: "model" };
+  for (const column of Object.keys(values)) {
+    if (!BED_ADD_COLUMNS.includes(column)) return { kind: "validation", message: `Field ${column} cannot be set on a new bed` };
+  }
+  return validateBedChanges(values);
+}
+
 const SALON_LIMITS: Record<string, number> = { brand_code: 40, phone: 40, address: 200, sqft: 12, as_of: 40, sheet: 60, tv_counter: 12, tv_lobby: 12, tv_note: 200, removed_note: 1000 };
 
 /** The same rules, and the same words, as public.salon_update_salon. Null when the value is fine. */
@@ -188,9 +246,10 @@ export function mapRpcError(error: DbError | null | undefined, columns: ColumnMa
   const code = error?.code ?? "";
   const message = error?.message ?? "";
   if (code === "22023") {
-    if (/^tag .* is already used/.test(message)) return { kind: "validation", message, field: columns.get("tag") };
+    const used = /^(\w+) .*is already used/.exec(message)?.[1];
+    if (used) return { kind: "validation", message, field: columns.get(used) };
     // "tons must be a number or blank", "tag cannot be blank", "Field age cannot be edited", ...
-    const named = /^Field (\w+) cannot be edited/.exec(message)?.[1] ?? /^(\w+) (must|cannot|is)\b/.exec(message)?.[1];
+    const named = /^Field (\w+) cannot be edited/.exec(message)?.[1] ?? /^(\w+) (must|cannot|is|has)\b/.exec(message)?.[1];
     return { kind: "validation", message, field: named ? columns.get(named) : undefined };
   }
   if (code === "SL409") return { kind: "conflict", message: CONFLICT_MESSAGE };

@@ -254,5 +254,11 @@ export interface SalonDataset {
   HUB: HubMeta;
   meta?: DatasetMeta;
   /** Which row each list entry is, in list order: ids.hvac_units[salon code][i] is SALONS[code].hvac[i]. */
-  ids?: { hvac_units?: Record<string, string[]> };
+  ids?: {
+    hvac_units?: Record<string, string[]>;
+    /** ids.rooms[code][i] is SALONS[code].rooms[i]. */
+    rooms?: Record<string, string[]>;
+    /** ids.room_equipment[code][i][j] is the j-th bed (equip[j]) of SALONS[code].rooms[i]. */
+    room_equipment?: Record<string, string[][]>;
+  };
 }

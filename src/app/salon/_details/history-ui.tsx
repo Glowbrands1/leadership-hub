@@ -5,8 +5,10 @@ import type { EditError, HistoryData, HistoryEntry } from "@/lib/salon/edit";
 import { getHistory, restoreValue, revertToSource } from "./actions";
 import { explainFailure } from "./explain-failure";
 
-const text = (v: unknown): string => (v === null || v === undefined || v === "" ? "—" : typeof v === "boolean" ? (v ? "Yes" : "No") : String(v));
-const same = (a: unknown, b: unknown) => (a === null || a === undefined ? "" : String(a)) === (b === null || b === undefined ? "" : String(b));
+const text = (v: unknown): string =>
+  Array.isArray(v) ? (v.length ? v.join(" · ") : "—") : v === null || v === undefined || v === "" ? "—" : typeof v === "boolean" ? (v ? "Yes" : "No") : String(v);
+const same = (a: unknown, b: unknown) =>
+  Array.isArray(a) || Array.isArray(b) ? JSON.stringify(a ?? []) === JSON.stringify(b ?? []) : (a === null || a === undefined ? "" : String(a)) === (b === null || b === undefined ? "" : String(b));
 
 const SOURCE_LABEL: Record<HistoryEntry["source"], string> = { edit: "Edit", restore: "Restore", import: "Import" };
 

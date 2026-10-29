@@ -28,6 +28,7 @@ import {
 import type { Discrepancy, Room, Salon, SalonDataset } from "@/lib/salon/types";
 import { LampTable, LevelChip, PendBadge, PendBox, RowButton, StatusPill, cssVar, ink3, worstStatus } from "./parts";
 import { LastEdited } from "./edit-ui";
+import { BedEditor, BedTools } from "./bed-edit";
 import { AddHvacUnit, HvacEditor, RemovedUnits } from "./hvac-edit";
 import { SalonEditor } from "./salon-edit";
 import { useSalon } from "./SalonDetailsApp";
@@ -469,8 +470,12 @@ function RoomDetail({ s, id, models }: { s: Salon; id: string | null; models: Sa
 }
 
 function EquipmentPanel({ s }: { s: Salon }) {
-  const { data, goRoom, disc } = useSalon();
+  const { data, goRoom, disc, editMode } = useSalon();
   const rooms = s.rooms.filter((r) => r.id);
+  // Row ids behind the rooms and beds (database source only), for editing.
+  const roomIds = data.ids?.rooms?.[s.code];
+  const bedIds = data.ids?.room_equipment?.[s.code];
+  const bedCount = s.rooms.reduce((n, r) => n + (r.equip?.length ?? 0), 0);
   const salonLevel = disc.forSalon(s.code).filter((d) => d.area === "equipment" && !(d.rooms ?? []).some((x) => x.salon === s.code));
   return (
     <>
@@ -522,8 +527,12 @@ function EquipmentPanel({ s }: { s: Salon }) {
                       </button>
                     </div>,
                   ];
-                return es.map((e, i) => (
-                  <div className="eq" style={cssVar("--c", L.color)} key={`${r.id}-${i}`}>
+                const roomIdx = s.rooms.indexOf(r);
+                return es.map((e, i) => {
+                  const bedId = bedIds?.[roomIdx]?.[i];
+                  const bedMeta = bedId ? data.meta?.room_equipment?.[bedId] : undefined;
+                  return (
+                  <div className="eq" style={cssVar("--c", L.color)} key={bedId ?? `${r.id}-${i}`}>
                     <div className="top">
                       <div className="rm">
                         Rm {r.id}
@@ -552,17 +561,21 @@ function EquipmentPanel({ s }: { s: Salon }) {
                         <PendBadge items={flags} />
                       </div>
                     ) : null}
+                    {bedId ? <LastEdited id={bedId} meta={bedMeta} /> : null}
+                    {editMode && bedId && bedMeta ? <BedEditor id={bedId} bed={e} meta={bedMeta} models={data.MODELS} /> : null}
                     <button type="button" className="goto" onClick={() => goRoom(r.id!)}>
                       View on floor plan →
                     </button>
                   </div>
-                ));
+                  );
+                });
               })}
             </div>
           </div>
         );
       })}
       <EmptyRoomFlags s={s} />
+      {editMode ? <BedTools s={s} roomIds={roomIds} models={data.MODELS} bedCount={bedCount} /> : null}
       {s.removed.length ? (
         <div className="level-block">
           <div className="level-head" style={cssVar("--c", "var(--room)")}>

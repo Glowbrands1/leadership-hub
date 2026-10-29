@@ -4,6 +4,9 @@ import { refresh } from "next/cache";
 import type { EditResult, HistoryData, RemovedRecord, Reply } from "@/lib/salon/edit";
 import {
   applyAddHvacUnit,
+  applyBedAdd,
+  applyBedRemove,
+  applyBedUpdate,
   applyHistory,
   applyHvacUpdate,
   applyRemoveHvacUnit,
@@ -13,6 +16,8 @@ import {
   applyRevertToSource,
   applySalonUpdate,
   type AddHvacInput,
+  type BedAddInput,
+  type BedUpdateInput,
   type HistoryInput,
   type HvacUpdateInput,
   type RemoveHvacInput,
@@ -91,4 +96,16 @@ export async function getHistory(input: HistoryInput): Promise<Reply<HistoryData
 
 export async function getRemovedRecords(input: RemovedInput): Promise<Reply<RemovedRecord[]>> {
   return read((client) => applyRemovedRecords(client, input));
+}
+
+export async function updateBed(input: BedUpdateInput): Promise<EditResult> {
+  return save((client) => applyBedUpdate(client, input));
+}
+
+export async function addBed(input: BedAddInput): Promise<EditResult> {
+  return save((client) => applyBedAdd(client, input));
+}
+
+export async function removeBed(input: RemoveHvacInput): Promise<EditResult> {
+  return save((client) => applyBedRemove(client, input));
 }
