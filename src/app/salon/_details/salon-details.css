@@ -364,3 +364,16 @@
 .stc .filerow .filename{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
 .stc .filerow .fileactions{display:flex;gap:6px;flex-wrap:wrap}
 .stc .fileupload input[type=file]{max-width:100%;min-width:0}
+
+/* Import review */
+.stc .imp-kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:4px 14px;margin:6px 0;font-size:12.5px}
+.stc .imp-kv dt{color:var(--ink-3);font-size:11px}
+.stc .imp-kv dd{margin:0;overflow-wrap:anywhere}
+.stc .imp-cols{border-collapse:collapse;width:100%;font-size:12.5px;display:block;overflow-x:auto}
+.stc .imp-cols th,.stc .imp-cols td{padding:3px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.stc .imp-choice label{margin-right:10px;white-space:nowrap}
+.stc .imp-head{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
+.stc .imp-skip{margin-left:auto;font-size:12.5px}
+.stc .imp-op{font-size:11px;padding:1px 7px;border-radius:99px;background:var(--surface-2);border:1px solid var(--line)}
+.stc .imp-op-conflict,.stc .imp-op-conflict_remove{background:#fde8e1;border-color:#e9b3a3}
+.stc .imp-batch{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}

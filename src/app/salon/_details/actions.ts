@@ -3,6 +3,8 @@
 import { refresh } from "next/cache";
 import type { EditResult, HistoryData, RemovedRecord, Reply } from "@/lib/salon/edit";
 import type { FileHistoryEntry, SalonFile } from "@/lib/salon/files";
+import type { ImportBatch, ImportPreview } from "@/lib/salon/import";
+import { applyImportApply, applyImportList, applyImportPreview, applyImportUndo, type ImportApplyResult } from "@/lib/salon/import.server";
 import {
   applyAddHvacUnit,
   applyBedAdd,
@@ -190,4 +192,32 @@ export async function restoreFile(input: { id: string; expectedVersion: number }
 
 export async function fileUrl(input: { id: string }): Promise<Reply<{ url: string }>> {
   return read((client) => applyFileUrl(client, input));
+}
+
+// ---- Upload-to-rebuild (administrators; the database checks the role) ----------------------------------------------
+
+/** The dry run of an uploaded dataset (the text of the file the source parser wrote). */
+export async function previewImport(input: { text: string }): Promise<Reply<ImportPreview>> {
+  return read((client) => applyImportPreview(client, input));
+}
+
+/** Applies a reviewed import as one batch; refresh() re-renders the page with the new data. */
+export async function applyImport(input: { review: string; choices: unknown; note: string }): Promise<Reply<ImportApplyResult>> {
+  const client = await clientFor();
+  if (!client) return NOT_ON;
+  const result = await applyImportApply(client, input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function undoImport(input: { batch: string; onlyUntouched?: boolean }): Promise<Reply<{ batch: string; undone: number; skipped: number }>> {
+  const client = await clientFor();
+  if (!client) return NOT_ON;
+  const result = await applyImportUndo(client, input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function listImports(): Promise<Reply<ImportBatch[]>> {
+  return read((client) => applyImportList(client));
 }

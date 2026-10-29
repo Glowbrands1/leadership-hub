@@ -1681,6 +1681,394 @@ def editing_tests(ids):
     return failures
 
 
+class Harness:
+    """A few helpers for tests that need the database as different people (used by the import tests)."""
+
+    def __init__(self, ids):
+        self.ids = ids
+        self.failures = 0
+
+    def scalar(self, sql):
+        return psql(sql).stdout.strip()
+
+    def check(self, ok, label):
+        self.failures += not ok
+        print(f'    {"PASS" if ok else "FAIL"}  {label}')
+
+    def run(self, uid, sql, role='authenticated'):
+        return psql(as_role(role, uid, sql), check=False)
+
+    def case(self, label, uid, sql, expect_ok=None, expect_err=None, role='authenticated'):
+        p = self.run(uid, sql, role)
+        out = (p.stdout.strip().splitlines() or [''])[-1]
+        ok = (p.returncode != 0 and expect_err in p.stderr) if expect_err is not None else (p.returncode == 0 and (expect_ok is None or out == expect_ok))
+        self.failures += not ok
+        print(f'    {"PASS" if ok else "FAIL"}  {label} -> {"refused" if p.returncode else out[:40]}')
+        if not ok:
+            print('          ' + (p.stderr.strip().splitlines() or [out])[0][:200])
+        return out
+
+    def j(self, uid, sql, role='authenticated'):
+        p = self.run(uid, sql, role)
+        assert p.returncode == 0, p.stderr
+        text = p.stdout
+        start = min(i for i in (text.find('{'), text.find('[')) if i >= 0)
+        return json.JSONDecoder().raw_decode(text[start:])[0]
+
+    def jfile(self, uid, sql, role='authenticated', check=True):
+        """Like j, for a statement too large for the command line (written to a file first)."""
+        path = write_private('call.sql', as_role(role, uid, sql))
+        try:
+            p = psql(file=path, check=False)
+        finally:
+            os.remove(path)
+        if p.returncode != 0:
+            if check:
+                raise AssertionError(p.stderr)
+            return p
+        text = p.stdout
+        start = min(i for i in (text.find('{'), text.find('[')) if i >= 0)
+        return json.JSONDecoder().raw_decode(text[start:])[0]
+
+    def dataset(self):
+        """What a signed-in viewer's page is built from, without the Hub's extra keys."""
+        d = self.j(self.ids['viewer'], 'select public.salon_dataset()')
+        for k in ('meta', 'ids', 'gapctx'):
+            d.pop(k, None)
+        return d
+
+    def preview(self, candidate, uid=None):
+        tag = 'c' + secrets.token_hex(6)
+        raw = json.dumps(candidate, ensure_ascii=False)
+        return self.jfile(uid or self.ids['admin'], f"select public.salon_import_preview(${tag}${raw}${tag}$::json)")
+
+    def apply(self, review, choices=None, note='Test import', uid=None, check=True):
+        tag = 'c' + secrets.token_hex(6)
+        return self.jfile(uid or self.ids['admin'], f"select public.salon_import_apply('{review}', ${tag}${json.dumps(choices or {})}${tag}$::jsonb, '{note}')", check=check)
+
+
+def source_copy():
+    return json.loads(json.dumps(_SRC))
+
+
+def import_tests(ids):
+    """Upload-to-rebuild: review, apply as one batch, undo (4b, 4c)."""
+    h = Harness(ids)
+    print('- Import tests (review, apply, undo):')
+    admin, editor, viewer = ids['admin'], ids['editor'], ids['viewer']
+
+    # People who may not import
+    cand0 = source_copy()
+    for label, uid in [('viewer', viewer), ('editor', editor), ('signed in, no role', ids['norole'])]:
+        tag = 'c' + secrets.token_hex(4)
+        h.case(f'import: {label} cannot review', uid, f"select public.salon_import_preview(${tag}${{\"SALONS\":{{}}}}${tag}$::json)", expect_err='Only a Leadership Hub administrator')
+        h.case(f'import: {label} cannot apply', uid, f"select public.salon_import_apply('{uuid.uuid4()}', '{{}}'::jsonb, 'x')", expect_err='Only a Leadership Hub administrator')
+        h.case(f'import: {label} cannot undo', uid, f"select public.salon_undo_import('{uuid.uuid4()}')", expect_err='Only a Leadership Hub administrator')
+        h.case(f'import: {label} cannot list imports', uid, 'select public.salon_import_batches()', expect_err='Only a Leadership Hub administrator')
+    h.case('import: anonymous refused', None, "select public.salon_import_preview('{}'::json)", expect_err='permission denied', role='anon')
+    h.case('import: tables are closed to everyone', admin, 'select count(*) from salon.import_reviews', expect_err='permission denied')
+    h.case('import: not a dataset is refused', admin, "select public.salon_import_preview('{\"x\":1}'::json)", expect_err='not a Salon Details dataset')
+
+    # The upload equals what was imported: no differences at all
+    r0 = h.preview(cand0)
+    h.check(r0['items'] == [] and r0['summary']['conflicts'] == 0 and r0['summary']['blocked'] == 0, f'import: a candidate equal to the baseline shows no differences ({len(r0["items"])} items)')
+
+    # ---- A new source: everything changes at once, no Hub edits in the way -------------------------------------
+    S = next(iter(_SRC['SALONS']))
+    def mutated():
+        c = source_copy()
+        sal = c['SALONS'][S]
+        bi = next(i for i, r in enumerate(sal['rooms']) if r.get('equip'))
+        model = sal['rooms'][bi]['equip'][0]['model']
+        sal['rooms'][bi]['dims'] = "9'9 \u00d7 9'9"
+        sal['rooms'][bi]['equip'][0]['sn'] = 'IMP-SN-1'
+        sal['rooms'][bi]['equip'][0]['notes'] = ['changed note']
+        sal['rooms'].append({'id': 'IMP1', 'x': 1, 'y': 1, 'w': 50, 'h': 50, 'level': 'l2', 'equip': [{'model': model, 'sn': 'IMP-SN-2', 'time': '12 min', 'variant': '', 'notes': []}], 'dims': "8' \u00d7 8'"})
+        sal['hvac'][0]['make'] = 'NewMake'
+        sal['hvac'].append({**sal['hvac'][0], 'tag': sal['code'] + '-IMP', 'sn': 'HV-IMP', 'make': 'Imp Air'})
+        gone = sal['fixtures'].pop()
+        sal['fixCounts'] = {}
+        for f in sal['fixtures']:
+            sal['fixCounts'][f['key']] = sal['fixCounts'].get(f['key'], 0) + 1
+        sal['doors'][0]['w'] = sal['doors'][0]['w'] + 5
+        sal['legend'].append('New legend item')
+        sal['gaps'].append('New finding from the sheet.')
+        sal['tv']['counter'] = '65"'
+        sal['phone'] = '(913) 555-0199'
+        L = c['LEASES'][S]
+        L['cam']['cap'] = 'Cap 4%'
+        L['hvacLease']['gaps'] = L['hvacLease']['gaps'] + ['A new lease gap']
+        L['documents'] = L['documents'] + ['New Doc.pdf']
+        c['ACTIONS'][0]['status'] = 'Done'
+        c['ACTIONS'].append({**c['ACTIONS'][0], 'n': max(a['n'] for a in c['ACTIONS']) + 1, 'action': 'A new action', 'status': 'Open'})
+        c['BILLBACKS'][0]['status'] = 'Paid'
+        c['BILLBACKS'].append({**c['BILLBACKS'][0], 'what': 'A new billback'})
+        c['MODELS']['impmodel'] = {**next(iter(c['MODELS'].values())), 'name': 'Import Model', 'short': 'Import'}
+        first = next(iter(c['MODELS']))
+        c['MODELS'][first]['time'] = '99 min'
+        new = json.loads(json.dumps(sal))
+        new['code'] = 'ZZ-NEW'
+        new['name'] = 'Brand New'
+        for r in new['rooms']:
+            r.pop('baseline', None)
+            for e in r.get('equip', []):
+                e['sn'] = 'NEW-' + e['sn']
+        for u in new['hvac']:
+            u['tag'] = 'ZZ-NEW-' + u['tag'][-3:]
+            u['sn'] = 'NEW-' + u['sn']
+        new.pop('baselineGaps', None)
+        c['SALONS']['ZZ-NEW'] = new
+        return c, gone, bi
+
+    before_c = h.dataset()
+    cand_c, gone_fixture, bi_c = mutated()
+    rc = h.preview(cand_c)
+    ops = rc['summary']['ops']
+    h.check(ops.get('conflict', 0) == 0 and ops.get('add', 0) > 10 and ops.get('update', 0) >= 8 and ops.get('remove', 0) == 1 and rc['summary']['blocked'] == 0, f'import: the dry run shows adds, updates and one removal, no conflicts: {ops}')
+    h.check(rc['summary']['byTable'].get('fixtures', {}).get('remove') == 1 and 'ZZ-NEW' in rc['summary']['bySalon'], 'import: the summary is by table and by salon')
+    before_stamp = h.scalar("select stamp from salon.import_reviews order by created_at desc limit 1")
+    h.case('import: apply needs a note', admin, f"select public.salon_import_apply('{rc['review']}', '{{}}'::jsonb, '  ')", expect_err='note cannot be blank')
+    ap = h.apply(rc['review'], note='Fall source update')
+    print('    applied:', json.dumps(ap['changes'])[:300])
+    after_c = h.dataset()
+    diffs = strict_diff(cand_c, after_c)
+    h.check(not diffs, f'import: after applying, the dataset equals the uploaded one exactly (values, types, key order, list order): {diffs[:6]}')
+    h.case('import: a review can be applied once', admin, f"select public.salon_import_apply('{rc['review']}', '{{}}'::jsonb, 'again')", expect_err='already applied')
+
+    # The batch is audited as one import under one id
+    batch = ap['batch']
+    kinds = h.scalar(f"select string_agg(distinct kind || ':' || coalesce(user_id::text, 'system'), ',') from app.audit_log where batch_id = '{batch}'")
+    n_rows = int(h.scalar(f"select count(*) from app.audit_log where batch_id = '{batch}'"))
+    h.check(kinds == f'import:{admin}' and n_rows > 100, f'import: every change of the batch is audited as kind import by the person who applied it ({n_rows} rows, {kinds})')
+    h.check(int(h.scalar(f"select count(*) from salon.import_batches where id = '{batch}' and note = 'Fall source update' and created_by = '{admin}'")) == 1, 'import: the batch is recorded with its note')
+    lst = h.j(admin, 'select public.salon_import_batches()')
+    h.check(len(lst) == 1 and lst[0]['id'] == batch and lst[0]['undoneAt'] is None and lst[0]['summary']['changes']['rooms']['add'] == 34, 'import: the list of imports shows it')
+    rid = h.scalar(f"select id from salon.rooms where salon_code = '{S}' and sort = {bi_c + 1}")
+    room = json.loads(h.scalar(f"select json_build_object('origin', origin, 'version', version, 'snap', source_snapshot ->> 'dims', 'dims', dims) from salon.rooms where id = '{rid}'"))
+    h.check(room['origin'] == 'import' and room['version'] == 2 and room['snap'] == room['dims'], 'import: a record that took the source is origin import, version +1, and its imported original is the new source value')
+    hist = h.j(ids['editor'] if False else admin, f"select public.salon_history('rooms', '{rid}')")
+    h.check(hist['entries'][0]['source'] == 'import' and hist['entries'][0]['kind'] == 'import', 'import: History labels the change as an import')
+    h.check(hist['source']['dims'] == room['dims'], 'import: "revert to imported value" now means the new source value')
+
+    # Undo puts everything back in one action
+    ud = h.j(admin, f"select public.salon_undo_import('{batch}')")
+    h.check(ud['undone'] > 100 and ud['skipped'] == 0, f"import: undo reverts every row of the batch in one action ({ud})")
+    back = h.dataset()
+    h.check(not strict_diff(before_c, back), f'import: after the undo the dataset is identical to before the import: {strict_diff(before_c, back)[:6]}')
+    h.case('import: an import can be undone once', admin, f"select public.salon_undo_import('{batch}')", expect_err='already undone')
+    h.check(h.scalar(f"select (undone_at is not null)::text from salon.import_batches where id = '{batch}'") == 'true', 'import: the batch shows as undone')
+    h.check(h.scalar(f"select string_agg(distinct kind, ',') from app.audit_log where kind <> 'import' and restored_from is not null and id > (select min(id) from app.audit_log where batch_id = '{batch}')") == 'revert', 'import: the undo rows are audited as reverts')
+    again = h.preview(cand_c)
+    h.check(again['summary']['ops'] == ops, f"import: after the undo the same upload shows the same changes again (the imported originals are back): {again['summary']['ops']}")
+
+    # ---- Hub edits and source changes meet ----------------------------------------------------------------------
+    def rowv(table, where):
+        i, v = h.scalar(f"select id || '|' || version from salon.{table} where {where} order by sort limit 1").split('|')
+        return i, int(v)
+
+    rm_id, rm_v = rowv('rooms', f"salon_code = '{S}' and sort = {bi_c + 1}")
+    bed_id, bed_v = rowv('room_equipment', f"salon_code = '{S}' and room_sort = {bi_c + 1}")
+    d0_id, d0_v = rowv('doors', f"salon_code = '{S}' and sort = 1")
+    d1_id, d1_v = rowv('doors', f"salon_code = '{S}' and sort = 2")
+    hv1_id, hv1_v = rowv('hvac_units', f"salon_code = '{S}' and sort = 2")
+    S_phone_v = int(h.scalar(f"select version from salon.salons where code = '{S}'"))
+    lease_v = int(h.scalar(f"select version from salon.leases where salon_code = '{S}'"))
+    d0_w = float(h.scalar(f"select w from salon.doors where id = '{d0_id}'"))
+    h.j(editor, f"select public.salon_update_room('{rm_id}', {rm_v}, '{{\"dims\":\"6 x 6\"}}'::jsonb)")
+    h.j(editor, f"select public.salon_update_bed('{bed_id}', {bed_v}, '{{\"sn\":\"HUB-SN-1\"}}'::jsonb)")
+    h.j(editor, f"select public.salon_update_salon('{S}', {S_phone_v}, '{{\"phone\":\"(913) 555-0100\"}}'::jsonb)")
+    h.j(editor, f"select public.salon_update_lease('{S}', {lease_v}, '{{\"cam_risk\":\"Hub risk\"}}'::jsonb)")
+    h.j(editor, f"select public.salon_update_hvac_unit('{hv1_id}', {hv1_v}, '{{\"make\":\"Hub Make\"}}'::jsonb)")
+    h.j(editor, f"select public.salon_update_door('{d0_id}', {d0_v}, '{{\"w\":{d0_w + 1}}}'::jsonb)")
+    h.j(editor, f"select public.salon_remove_door('{d1_id}', {d1_v})")
+    base_f = h.dataset()
+    cand_f, _, _ = mutated()
+    rf = h.preview(cand_f)
+    conf = {(i['table']): i for i in rf['items'] if i['op'] == 'conflict'}
+    h.check(set(conf) == {'rooms', 'room_equipment', 'salons', 'doors'}, f"import: only the fields both sides changed are conflicts ({sorted(conf)})")
+    h.check([c['col'] for c in conf['rooms']['cols'] if c['st'] == 'conflict'] == ['dims'] and conf['rooms']['cols'][0]['cur'] == '6 x 6', 'import: a conflict shows base, Hub and upload values')
+    lease_item = next(i for i in rf['items'] if i['table'] == 'leases')
+    h.check([c['col'] for c in lease_item['cols']] == ['cam.cap', 'hvac_lease.gaps'] and all(c['st'] == 'take' for c in lease_item['cols']), 'import: a Hub edit of one key of an object does not collide with a source change to another key')
+    h.check(any(i['op'] == 'kept_removed' and i['table'] == 'doors' for i in rf['items']), 'import: a record someone removed on purpose stays removed while the source still has it')
+    h.case('import: conflicts must be decided first', admin, f"select public.salon_import_apply('{rf['review']}', '{{}}'::jsonb, 'x')", expect_err='Decide every conflict first')
+    choices = {conf['rooms']['item']: {'dims': 'hub'}, conf['room_equipment']['item']: 'source', conf['salons']['item']: {'phone': 'source'}, conf['doors']['item']: {'w': 'hub'}}
+    apf = h.apply(rf['review'], choices, note='With Hub edits')
+    rm_now = json.loads(h.scalar(f"select json_build_object('dims', dims, 'origin', origin, 'snap', source_snapshot ->> 'dims') from salon.rooms where id = '{rm_id}'"))
+    h.check(rm_now['dims'] == '6 x 6' and rm_now['origin'] == 'manual' and rm_now['snap'] == cand_f['SALONS'][S]['rooms'][bi_c]['dims'], 'import: "keep Hub" keeps the Hub value, the record stays Hub-edited, the imported original moves to the new source value')
+    h.check(h.scalar(f"select sn from salon.room_equipment where id = '{bed_id}'") == 'IMP-SN-1' and h.scalar(f"select phone from salon.salons where code = '{S}'") == '(913) 555-0199', 'import: "take source" replaces the Hub value')
+    h.check(float(h.scalar(f"select w from salon.doors where id = '{d0_id}'")) == d0_w + 1, 'import: a door the Hub edited keeps the Hub width')
+    cam = json.loads(h.scalar(f"select cam::text from salon.leases where salon_code = '{S}'"))
+    h.check(cam['cap'] == 'Cap 4%' and cam['risk'] == 'Hub risk', 'import: the source key was taken and the Hub-edited key kept')
+    h.check(h.scalar(f"select make from salon.hvac_units where id = '{hv1_id}'") == 'Hub Make' and h.scalar(f"select count(*) from salon.doors where id = '{d1_id}'") == '0', 'import: Hub edits and Hub removals outside the changes stay')
+    h.j(admin, f"select public.salon_undo_import('{apf['batch']}')")
+    h.check(not strict_diff(base_f, h.dataset()), f'import: undo after a mixed import restores the dataset exactly: {strict_diff(base_f, h.dataset())[:5]}')
+
+    # A source that drops a record the Hub edited is a conflict too
+    cand_k = source_copy()
+    cand_k['SALONS'][S]['doors'].pop(0)
+    rk = h.preview(cand_k)
+    ck = next(i for i in rk['items'] if i['op'] == 'conflict_remove')
+    h.check(ck['table'] == 'doors', 'import: a record the source dropped but the Hub edited needs a decision')
+    h.case('import: ...and is not removed until decided', admin, f"select public.salon_import_apply('{rk['review']}', '{{}}'::jsonb, 'x')", expect_err='Decide every conflict first')
+    h.apply(rk['review'], {ck['item']: 'hub'})
+    h.check(h.scalar(f"select count(*) from salon.doors where id = '{d0_id}'") == '1', 'import: keeping the edited record keeps it')
+    rk2 = h.preview(cand_k)
+    ap2 = h.apply(rk2['review'], {next(i for i in rk2['items'] if i['op'] == 'conflict_remove')['item']: 'source'})
+    h.check(h.scalar(f"select count(*) from salon.doors where id = '{d0_id}'") == '0', 'import: choosing the source removes it')
+    h.j(admin, f"select public.salon_undo_import('{ap2['batch']}')")
+    h.check(h.scalar(f"select w from salon.doors where id = '{d0_id}'") == str(d0_w + 1).rstrip('0').rstrip('.') or float(h.scalar(f"select w from salon.doors where id = '{d0_id}'")) == d0_w + 1, 'import: undoing a removal brings the record back with its Hub edit')
+
+    # Values must pass the edit rules
+    cand_i = source_copy()
+    cand_i['SALONS'][S]['rooms'].append({'id': 'BAD1', 'x': 1, 'y': 1, 'w': 5, 'h': 5, 'level': 'l9', 'equip': []})
+    S2 = list(_SRC['SALONS'])[1]
+    cand_i['SALONS'][S2]['phone'] = '(913) 555-0123'
+    ri = h.preview(cand_i)
+    bad = next(i for i in ri['items'] if i['problems'])
+    h.check(ri['summary']['blocked'] == 1 and 'level must be one of' in bad['problems'][0]['message'], f"import: a value that fails the edit rules is blocked and says why ({bad['problems']})")
+    h.case('import: ...and is not applied unless skipped', admin, f"select public.salon_import_apply('{ri['review']}', '{{}}'::jsonb, 'x')", expect_err='do not pass the edit rules')
+    api = h.apply(ri['review'], {bad['item']: 'skip'})
+    h.check(h.scalar(f"select count(*) from salon.rooms where room_id = 'BAD1'") == '0' and h.scalar(f"select phone from salon.salons where code = '{S2}'") == '(913) 555-0123', 'import: skipping the blocked record applies the rest')
+
+    # An undo is refused when a record changed after the import, unless only the untouched ones are undone
+    sv = int(h.scalar(f"select version from salon.salons where code = '{S2}'"))
+    h.j(editor, f"select public.salon_update_salon('{S2}', {sv}, '{{\"address\":\"1 Changed Way\"}}'::jsonb)")
+    h.case('import: undo is refused while a record of the batch changed after it', admin, f"select public.salon_undo_import('{api['batch']}')", expect_err='records changed after this import')
+    part = h.j(admin, f"select public.salon_undo_import('{api['batch']}', true)")
+    h.check(part['skipped'] == 1 and h.scalar(f"select address from salon.salons where code = '{S2}'") == '1 Changed Way', f"import: 'undo only the untouched ones' skips the changed record ({part})")
+
+    # ---- Two things at once -----------------------------------------------------------------------------------------
+    import random, subprocess as _sp, time as _time
+    S2 = list(_SRC['SALONS'])[1]
+    cand_h = source_copy()
+    cand_h['SALONS'][S2]['rooms'][0]['dims'] = "5' × 5'"
+    cand_h2 = source_copy()
+    cand_h2['SALONS'][S2]['rooms'][1]['dims'] = "6' × 6'"
+    rh, rh2 = h.preview(cand_h), h.preview(cand_h2)
+    r2_id, r2_v = rowv('rooms', f"salon_code = '{S2}' and sort = 1")
+    sql_a = as_role('authenticated', admin, f"select public.salon_import_apply('{rh['review']}', '{{}}'::jsonb, 'slow'); select pg_sleep(3)")
+    path_a = write_private('slow_apply.sql', sql_a)
+    pa = _sp.Popen([pg_bin('psql'), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', SOCK, '-U', 'postgres', '-d', DB, '-f', path_a], text=True, stdout=_sp.PIPE, stderr=_sp.PIPE)
+    _time.sleep(1)
+    t0 = _time.time()
+    pb = h.run(editor, f"select public.salon_update_room('{r2_id}', {r2_v}, '{{\"dims\":\"4 x 4\"}}'::jsonb)")
+    waited = _time.time() - t0
+    pc = h.run(admin, f"select public.salon_import_apply('{rh2['review']}', '{{}}'::jsonb, 'second')")
+    oa, ea = pa.communicate()
+    os.remove(path_a)
+    h.check(pa.returncode == 0 and pb.returncode != 0 and 'Someone else changed this' in pb.stderr and waited > 1.5,
+            f'import: a Hub edit of a record the import is changing waits for it, then is told someone else changed it (waited {waited:.1f}s)')
+    h.check(pc.returncode != 0 and 'The data changed since this review' in pc.stderr, 'import: a second review made before the first import is refused once it has run')
+    h.check(h.scalar(f"select dims from salon.rooms where id = '{r2_id}'") == "5' × 5'", 'import: the first import is the one that stands')
+
+    # ---- Fuzz: random Hub edits, a random new source, random decisions, apply, undo -> the dataset is as before -------------
+    owner_edits = [
+        ('rooms', 'dims', lambda r: f"'{r.randint(5, 12)} x {r.randint(5, 12)}'"),
+        ('room_equipment', 'sn', lambda r: f"'HUB-{r.randint(100, 999)}'"),
+        ('hvac_units', 'make', lambda r: f"'HubMake{r.randint(1, 9)}'"),
+        ('doors', 'w', lambda r: str(r.randint(20, 90))),
+        ('leases', 'owner', lambda r: f"'Hub Owner {r.randint(1, 9)}'"),
+        ('salons', 'phone', lambda r: f"'(913) 555-{r.randint(1000, 9999)}'"),
+        ('lease_actions', 'status', lambda r: f"'HubStatus{r.randint(1, 9)}'"),
+        ('billbacks', 'notes', lambda r: f"'hub note {r.randint(1, 99)}'"),
+    ]
+    pk = {'salons': 'code', 'leases': 'salon_code'}
+
+    def fuzz_candidate(r):
+        c = source_copy()
+        codes = list(c['SALONS'])
+        for _ in range(r.randint(4, 9)):
+            kind = r.choice(['dims', 'sn', 'make', 'door', 'phone', 'owner', 'action', 'bill', 'room', 'hvac', 'fixture', 'gap', 'legend'])
+            sal = c['SALONS'][r.choice(codes)]
+            if kind == 'dims':
+                rooms = [x for x in sal['rooms'] if 'dims' in x]
+                if rooms: r.choice(rooms)['dims'] = f"{r.randint(5, 12)}' × {r.randint(5, 12)}'"
+            elif kind == 'sn':
+                rooms = [x for x in sal['rooms'] if x.get('equip')]
+                if rooms: r.choice(rooms)['equip'][0]['sn'] = f'FZ-{r.randint(100, 999)}'
+            elif kind == 'make' and sal['hvac']:
+                r.choice(sal['hvac'])['make'] = f'FuzzAir{r.randint(1, 9)}'
+            elif kind == 'door' and sal['doors']:
+                r.choice(sal['doors'])['w'] = r.randint(20, 90)
+            elif kind == 'phone':
+                sal['phone'] = f'(913) 555-{r.randint(1000, 9999)}'
+            elif kind == 'owner':
+                c['LEASES'][r.choice(list(c['LEASES']))]['owner'] = f'Fuzz Owner {r.randint(1, 9)}'
+            elif kind == 'action':
+                c['ACTIONS'][r.randrange(len(c['ACTIONS']))]['status'] = f'FuzzStatus{r.randint(1, 9)}'
+            elif kind == 'bill' and c['BILLBACKS']:
+                c['BILLBACKS'][r.randrange(len(c['BILLBACKS']))]['notes'] = f'fuzz note {r.randint(1, 99)}'
+            elif kind == 'room':
+                sal['rooms'].append({'id': f'F{r.randint(10, 99)}', 'x': 1, 'y': 1, 'w': 40, 'h': 40, 'level': 'empty', 'label': 'Empty', 'dims': ''})
+            elif kind == 'hvac' and len(sal['hvac']) > 1:
+                sal['hvac'].pop(r.randrange(len(sal['hvac'])))
+            elif kind == 'fixture' and sal['fixtures']:
+                sal['fixtures'].pop(r.randrange(len(sal['fixtures'])))
+                sal['fixCounts'] = {}
+                for f in sal['fixtures']:
+                    sal['fixCounts'][f['key']] = sal['fixCounts'].get(f['key'], 0) + 1
+            elif kind == 'gap':
+                sal['gaps'] = sal['gaps'] + [f'Fuzz finding {r.randint(1, 99)}']
+            elif kind == 'legend':
+                sal['legend'] = sal['legend'] + [f'Fuzz legend {r.randint(1, 99)}']
+        return c
+
+    fuzz_bad = []
+    fuzz_ops = {}
+    for seed in range(6):
+        r = random.Random(20261029 + seed)
+        # Hub edits straight in the tables (as people's edits leave them: version +1, origin manual)
+        for _ in range(r.randint(5, 10)):
+            tbl, col, val = r.choice(owner_edits)
+            n = int(h.scalar(f"select count(*) from salon.{tbl}"))
+            key = pk.get(tbl, 'id')
+            rid_ = h.scalar(f"select {key} from salon.{tbl} order by {key} limit 1 offset {r.randrange(n)}")
+            psql(f"update salon.{tbl} set {col} = {val(r)}, version = version + 1, origin = 'manual' where {key} = '{rid_}'")
+        if r.random() < 0.7:
+            n = int(h.scalar("select count(*) from salon.hvac_units"))
+            psql(f"delete from salon.hvac_units where id = (select id from salon.hvac_units order by id limit 1 offset {r.randrange(n)})")
+        before = h.dataset()
+        cand = fuzz_candidate(r)
+        rv = h.preview(cand)
+        for k_, v_ in rv['summary']['ops'].items():
+            fuzz_ops[k_] = fuzz_ops.get(k_, 0) + v_
+        choices = {}
+        for it in rv['items']:
+            if it['problems']:
+                choices[it['item']] = 'skip'
+            elif it['op'] == 'conflict_remove':
+                choices[it['item']] = r.choice(['hub', 'source'])
+            elif it['op'] == 'conflict':
+                choices[it['item']] = {c['col']: r.choice(['hub', 'source']) for c in it['cols'] if c['st'] == 'conflict'}
+        res = h.apply(rv['review'], choices, note=f'fuzz {seed}', check=False)
+        if isinstance(res, subprocess.CompletedProcess) if False else hasattr(res, 'returncode'):
+            fuzz_bad.append((seed, 'apply failed', res.stderr.strip()[:200]))
+            continue
+        un = h.j(admin, f"select public.salon_undo_import('{res['batch']}')")
+        d = strict_diff(before, h.dataset())
+        if d:
+            fuzz_bad.append((seed, d[:3]))
+    h.check(not fuzz_bad, f'import: fuzz (6 rounds of random Hub edits, a random new source, random decisions, apply, undo) leaves the dataset exactly as before {fuzz_bad[:3]} (changes seen: {fuzz_ops})')
+
+    # A review goes stale when anything it covers changes
+    h.j(ids['editor'], f"select public.salon_update_room('{rid}', {room['version'] - 1}, '{{\"dims\":\"7 x 7\"}}'::jsonb)") if False else None
+    rid_now = h.scalar(f"select id from salon.rooms where salon_code = '{S}' order by sort limit 1")
+    rv_now = h.scalar(f"select version from salon.rooms where id = '{rid_now}'")
+    h.j(editor, f"select public.salon_update_room('{rid_now}', {rv_now}, '{{\"dims\":\"6 x 6\"}}'::jsonb)")
+    h.case('import: a review is refused once the data changed after it', admin, f"select public.salon_import_apply('{again['review']}', '{{}}'::jsonb, 'stale')", expect_err='The data changed since this review')
+    # (restore the edit so the next scenario starts from the baseline)
+    import_dataset(force=True)
+    return h.failures
+
+
+def _unused():
+    h = None
+    admin = None
+    if True:
+        pass
+    return h.failures
+
+
 def check():
     up()
     reset()
@@ -1688,6 +2076,7 @@ def check():
     viewer, failures, ids = access_tests()
     problems = verify(viewer)
     failures += editing_tests(ids)
+    failures += import_tests(ids)
     problems += verify(viewer)  # the forced reload must round-trip again
     ok = not problems and not failures
     for p in problems:

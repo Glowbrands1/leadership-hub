@@ -9,7 +9,7 @@ import { useSalon } from "./SalonDetailsApp";
 
 /** The Edit switch. Rendered for editors only; viewers never get the button. */
 export function EditToggle() {
-  const { canEdit, editMode, setEditMode } = useSalon();
+  const { canEdit, isAdmin, filesEnabled, editMode, setEditMode } = useSalon();
   if (!canEdit) return null;
   return (
     <div className="ed-bar" data-hub-addition="">
@@ -17,6 +17,11 @@ export function EditToggle() {
         {editMode ? "Done editing" : "Edit"}
       </button>
       {editMode ? <span className="ed-hint">Use the pencil beside a value. Age and status are worked out automatically. Editable: salon facts and TVs, HVAC, Equipment, Safety & Systems, Floor Plan rooms, Lease (and the action and billback registers on the portfolio Leases tab).</span> : null}
+      {editMode && isAdmin && filesEnabled ? (
+        <a className="ed-cancel" href="/salon/import" data-testid="import-link" style={{ marginLeft: 8, textDecoration: "none" }}>
+          Import source data →
+        </a>
+      ) : null}
     </div>
   );
 }
