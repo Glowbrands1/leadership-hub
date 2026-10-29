@@ -27,6 +27,8 @@ These ignored files exist only where they were placed. A cloud workspace loses t
 | `encrypt-dataset.mjs` | Encrypts `data/private/salon-details.json` into `src/lib/salon/salon-dataset.enc.json` with the public key `salon-data-public-key.txt` (it cannot decrypt) | Yes |
 | `salon-data-public-key.txt` | Public half of the Salon Details key pair; safe to commit | Yes |
 | `make_sample.py` | Writes the fictional sample set `src/lib/salon/sample-dataset.json` (no company data) | Yes |
+| `parse_sources.py` | Rebuilds the dataset straight from the source files (Phase 4a), and compares it with an existing dataset | Yes |
+| `tests/` | Synthetic source generator and tests for `parse_sources.py` (fictional data only) | Yes |
 | `local_db.py` | Tests the Supabase migrations and the import on a local Postgres: exact round trip, counts, discrepancies, access rules (see `supabase/README.md`) | Yes |
 
 ## Rebuild Marissa's page (unchanged)
@@ -36,6 +38,25 @@ cd tools/salon-import/build && python3 run_build.py   # needs openpyxl; writes .
 ```
 
 Note: the ZIP's scripts and sources predate her published page. Rebuilding from them **drops 47 room records** (41 spa labels and 6 equipment changes). That's why the Hub reads her published page and keeps the ZIP values as the baseline. See the source discrepancy report in `data/private/docs/salon-details/`.
+
+## Rebuild from the source files (parse_sources.py)
+
+A faithful, importable port of her pipeline. It reads the source files from one folder, recognised by their structure (sheets, CSV header), not their names, so newer dated files work. Her hard-coded tables (bed models and lamps, TV sizes, notes, tonnage minimums, sheet and location maps) are read from `build/*.py` at run time; `--config file.json` overrides any of them.
+
+```bash
+# folder holds: salon workbook, assets export CSV, Lease Portfolio Master, HVAC Quick Reference, lease_docs.json (TV workbook optional)
+python3 -I tools/salon-import/parse_sources.py --sources <folder> --out <dataset.json>
+python3 -I tools/salon-import/parse_sources.py --sources <folder> --diff-against <old.json> --report <diff.json>
+python3 -I tools/salon-import/parse_sources.py --sources <folder> --run-report <run.json>   # what was read, skipped, unmatched, counted
+python3 -I -m unittest discover -s tools/salon-import/tests     # golden + rule tests, no real data needed
+```
+
+- Output is byte-identical to her `build.py`'s `salons.json` for the same inputs. The golden test proves it on synthetic sources by running her unmodified scripts beside the port.
+- The diff matches rows by natural keys (salon code, room id or label plus nearest position, bed serial, HVAC tag, billback store plus item, action number). Geometry moves within 0.15 px count as unchanged. Hub-only fields (`HUB`, `baseline`, `baselineGaps`) are not compared.
+- Unknown sheets, models, locations and unassigned documents are warnings, as in her build; `--strict` makes them errors. A missing salon sheet or source file is always an error.
+- The run report (also inside the diff report as `run`) lists the sources used, ignored and skipped sheets, unknown sheets, unmapped models and locations, unassigned documents and counts per salon. The diff report adds `geometryMoves`: rooms, fixtures and doors that moved by more than the tolerance.
+- The TV sizes workbook is only checked, not used: differences from her typed TV table are reported (`tvDifferences`). Using it as the source is Phase 4b.
+- Keep real source files and outputs outside the repository (for example under `data/private/`).
 
 ## Build the Hub dataset
 
