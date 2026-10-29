@@ -37,6 +37,20 @@ cd tools/salon-import/build && python3 run_build.py   # needs openpyxl; writes .
 
 Note: the ZIP's scripts and sources predate her published page. Rebuilding from them **drops 47 room records** (41 spa labels and 6 equipment changes). That's why the Hub reads her published page and keeps the ZIP values as the baseline. See the source discrepancy report in `data/private/docs/salon-details/`.
 
+## Rebuild from source files (parse_sources.py)
+
+`parse_sources.py` runs Marissa's own scripts (the `build/` folder, or a newer copy given with `--pipeline`) on a folder of source files and writes a dataset, then compares datasets. It reads only the folder you give it, writes only `--out`/`--report` (her scripts run in a scratch folder), and never touches the database.
+
+```bash
+python3 -I tools/salon-import/parse_sources.py parse --sources <folder> --out dataset.json --report report.json [--pipeline <her newest build folder>]
+python3 -I tools/salon-import/parse_sources.py diff dataset.json data/private/salon-details.json     # or her published page .html
+python3 -I tools/salon-import/parse_sources.py diff <A> <B> --json diffs.json --max 100 --ignore gaps,documents
+```
+
+Source files (exactly one of each in the folder): `SALON DETAILS*.xlsx`, `Assets Export*.csv`, `Lease_Portfolio_Master*.xlsx`, `HVAC Quick Reference*.xlsx`, and optionally `lease_docs.json` (the folder listing; without it `documents` is left out and not compared). TV sizes are hard-coded in her `build.py`. The `build/` copy here is the ZIP version, which predates her published page (it drops 47 room records): point `--pipeline` at her newest scripts to match the page. `diff` ignores the Hub's own additions (`HUB`, `baseline`, `baselineGaps`, `meta`, `ids`, `gapctx`) and lines up rooms by number, HVAC units by tag and actions by number.
+
+`make_synthetic_sources.py <folder>` writes invented source files in her layouts (no company data); `test_parse_sources.py` (`npm run test:import`) parses them and checks the result against `fixtures/synthetic-dataset.json`, input problems, warnings and the diff. After a deliberate change to the fixtures or her scripts run it with `--update` and review the diff of the fixture.
+
 ## Build the Hub dataset
 
 ```bash
