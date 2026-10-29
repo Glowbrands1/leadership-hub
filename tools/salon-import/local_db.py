@@ -1877,7 +1877,7 @@ def model_tests(ids):
     h.case('bed restore: refused while its model is removed', editor, f"select public.salon_restore_row('room_equipment', {bed_entry})", expect_err='Bring the model back first')
     rr = h.j(editor, f"select public.salon_restore_row('equipment_models', {ent['audit_id']})")
     back = h.dataset()['MODELS'][a1['key']]
-    h.check(rr['key'] == a1['key'] and back == nb, 'model restore: the removed model is back exactly as it was (same key)')
+    h.check(rr['id'] == a1['key'] and back == nb, 'model restore: the removed model is back exactly as it was (same key)')
     h.case('model restore: already back is refused', editor, f"select public.salon_restore_row('equipment_models', {ent['audit_id']})", expect_err='already back')
     h.case('bed restore: works again once the model is back', editor, f"select public.salon_restore_row('room_equipment', {bed_entry})")
     h.case('model restore: a viewer cannot', viewer, f"select public.salon_restore_row('equipment_models', {ent['audit_id']})", expect_err='Not authorized')
