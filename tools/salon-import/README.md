@@ -47,13 +47,15 @@ A faithful, importable port of her pipeline. It reads the source files from one 
 # folder holds: salon workbook, assets export CSV, Lease Portfolio Master, HVAC Quick Reference, lease_docs.json (TV workbook optional)
 python3 -I tools/salon-import/parse_sources.py --sources <folder> --out <dataset.json>
 python3 -I tools/salon-import/parse_sources.py --sources <folder> --diff-against <old.json> --report <diff.json>
+python3 -I tools/salon-import/parse_sources.py --sources <folder> --run-report <run.json>   # what was read, skipped, unmatched, counted
 python3 -I -m unittest discover -s tools/salon-import/tests     # golden + rule tests, no real data needed
 ```
 
 - Output is byte-identical to her `build.py`'s `salons.json` for the same inputs. The golden test proves it on synthetic sources by running her unmodified scripts beside the port.
 - The diff matches rows by natural keys (salon code, room id or label plus nearest position, bed serial, HVAC tag, billback store plus item, action number). Geometry moves within 0.15 px count as unchanged. Hub-only fields (`HUB`, `baseline`, `baselineGaps`) are not compared.
 - Unknown sheets, models, locations and unassigned documents are warnings, as in her build; `--strict` makes them errors. A missing salon sheet or source file is always an error.
-- Not yet: the TV sizes workbook is recognised but not read (her build uses the typed TV table). Reading it is Phase 4b.
+- The run report (also inside the diff report as `run`) lists the sources used, ignored and skipped sheets, unknown sheets, unmapped models and locations, unassigned documents and counts per salon. The diff report adds `geometryMoves`: rooms, fixtures and doors that moved by more than the tolerance.
+- The TV sizes workbook is only checked, not used: differences from her typed TV table are reported (`tvDifferences`). Using it as the source is Phase 4b.
 - Keep real source files and outputs outside the repository (for example under `data/private/`).
 
 ## Build the Hub dataset

@@ -119,13 +119,44 @@ class Synthetic(unittest.TestCase):
         report = json.load(open(rep))
         self.assertEqual(report['summary']['changes'], 0)
         self.assertEqual(report['changes'], [])
-        self.assertEqual(report['sources']['salon_workbook'], 'SALON DETAILS (synthetic).xlsx')
+        run = report['run']
+        self.assertEqual(run['sources']['salon_workbook'], 'SALON DETAILS (synthetic).xlsx')
+        self.assertEqual(run['ignoredSheets'], ['UV Beds', 'Beds', 'O-Q St (Closed)', 'OLD WORNALL!'])
+        self.assertEqual(run['skippedSalonSheets'], ['KS - OLA', 'Crunch'])
+        self.assertEqual((run['unknownSheets'], run['unmappedModels']), ([], []))
+        self.assertEqual(run['unmappedAssetLocations'], ['NE Somewhere Else'])
+        self.assertEqual(run['unmappedLeaseRows'], [{'sheet': 'CD', 'location': 'Somewhere Unknown'}])
+        self.assertEqual(run['unassignedDocuments'], 1)
+        self.assertEqual(run['totals']['salons'], 15)
+        self.assertEqual(run['counts']['KS-LAW']['rooms'], len(self.data['SALONS']['KS-LAW']['rooms']))
+        # The synthetic TV workbook says Lawrence 55 / 48" with no note: same as her typed table, so no difference.
+        self.assertEqual((run['tvDifferences'], run['tvUnmatchedStores']), ([], []))
 
     def test_strict_mode_refuses_warnings(self):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaises(SystemExit) as e:
                 ps.main(['--sources', self.sources, '--out', os.path.join(self.tmp, 'x.json'), '--strict'])
         self.assertIn('UNMAPPED LOCATION', str(e.exception))
+
+
+class TvCheck(unittest.TestCase):
+    def test_sizes_normalised_and_differences_reported(self):
+        self.assertEqual([ps._size(v) for v in (42, 42.0, '42', '42"', ' 42 " ', '42 in', '', None, 'n/a')],
+                         ['42"', '42"', '42"', '42"', '42"', '42"', '', '', 'n/a'])
+        tmp = tempfile.mkdtemp()
+        try:
+            path = os.path.join(tmp, 'tv.xlsx')
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            for row in [['Store', 'TV 1', 'TV 2', 'Notes'], ['KS Lawrence ', 55, '50', None], ['kearney', '55"', None, 'new'], ['Nowhere', 1, 2, None]]:
+                ws.append(row)
+            wb.save(path)
+            diffs, unmatched = ps.tv_differences(path, ps.load_config())
+        finally:
+            shutil.rmtree(tmp)
+        self.assertEqual(diffs, [{'salon': 'KS-LAW', 'field': 'lobby', 'config': '48"', 'workbook': '50"'},
+                                 {'salon': 'NE-KEA', 'field': 'note', 'config': '', 'workbook': 'new'}])
+        self.assertEqual(unmatched, ['Nowhere'])
 
 
 class SourceDetection(unittest.TestCase):
@@ -336,6 +367,8 @@ class Diff(unittest.TestCase):
         rep = self.diff(lambda d: move(d, 0.2))
         self.assertEqual(rep['summary']['byTable'], {'rooms': {'add': 0, 'change': 1, 'remove': 0}, 'fixtures': {'add': 0, 'change': 1, 'remove': 0}})
         self.assertEqual(list(rep['changes'][0]['fields']), ['x'])
+        self.assertEqual(rep['summary']['geometryMoves'], 2)
+        self.assertEqual(rep['geometryMoves'][0]['table'], 'rooms')
 
     def test_field_change_add_and_remove(self):
         def mutate(d):

@@ -684,8 +684,11 @@ def diff_datasets(old, new, tol=GEOMETRY_TOLERANCE):
         t[c['kind']] += 1
         if c['salon']:
             by_salon[c['salon']] = by_salon.get(c['salon'], 0) + 1
-    return {'summary': {'changes': len(changes), 'byTable': by_table, 'bySalon': dict(sorted(by_salon.items())), 'tolerance': tol},
-            'changes': changes}
+    moves = [{'table': c['table'], 'salon': c['salon'], 'key': c['key'], 'fields': {k: v for k, v in c['fields'].items() if k in GEOMETRY}}
+             for c in changes if c['kind'] == 'change' and any(k in GEOMETRY for k in c['fields'])]
+    return {'summary': {'changes': len(changes), 'byTable': by_table, 'bySalon': dict(sorted(by_salon.items())), 'tolerance': tol,
+                        'geometryMoves': len(moves)},
+            'geometryMoves': moves, 'changes': changes}
 
 
 # ---- dump_leases.py: a workbook's non-empty rows as text --------------------------
@@ -793,43 +796,118 @@ def write_json(obj, path):
         json.dump(obj, f, indent=None)
 
 
+def _size(v):
+    """TV size as '42"': trailing spaces, quotes, inch marks and 42.0 normalised."""
+    t = str(v if v is not None else '').strip().replace('\u201d', '"').replace("''", '"').rstrip('"').strip()
+    t = re.sub(r'\s*(in|inch|inches)\.?$', '', t, flags=re.I)
+    if re.fullmatch(r'\d+(\.0+)?', t):
+        t = str(int(float(t)))
+    return f'{t}"' if re.fullmatch(r'\d+', t) else t
+
+
+def tv_differences(path, C):
+    """Compare the TV sizes workbook with the typed TV table (4a reads it only to check)."""
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    rows = list(wb.worksheets[0].iter_rows(values_only=True))
+    wb.close()
+    start = next((i + 1 for i, r in enumerate(rows) if any(isinstance(v, str) and re.search(r'\bTV\b', v) for v in r)), 0)
+    names = {**{k.lower(): v for k, v in C.LOC.items()}, **{k.lower(): v for k, v in C.LOC2CODE.items()}}
+    diffs, unmatched, seen = [], [], set()
+    for r in rows[start:]:
+        r = list(r) + [None] * 4
+        store = str(r[0] or '').strip()
+        if not store:
+            continue
+        key = store.lower()
+        code = names.get(key) or next((c for n, c in names.items() if key.startswith(n) or n in key), None)
+        if not code:
+            unmatched.append(store)
+            continue
+        seen.add(code)
+        typed = C.TV.get(code, ('', '', ''))
+        for field, cfg, wbv in (('counter', typed[0], _size(r[1])), ('lobby', typed[1], _size(r[2])),
+                                ('note', typed[2], str(r[3] or '').strip())):
+            if (_size(cfg) if field != 'note' else cfg.strip()) != wbv:
+                diffs.append({'salon': code, 'field': field, 'config': cfg, 'workbook': wbv})
+    return diffs, unmatched
+
+
+def run_report(data, sources, C, events, sheetnames, tv=None):
+    """Machine-readable summary of a run: what was read, skipped, unmatched, and counted."""
+    by = lambda kind: [e[1:] for e in events if e[0] == kind]
+    counts = {}
+    for code, s in data['SALONS'].items():
+        counts[code] = {'rooms': len(s['rooms']), 'numberedRooms': sum(1 for r in s['rooms'] if r.get('id')),
+                        'beds': sum(len(r.get('equip', [])) for r in s['rooms']), 'hvac': len(s['hvac']), 'fixtures': len(s['fixtures']),
+                        'doors': len(s['doors']), 'removed': len(s['removed']), 'gaps': len(s['gaps'])}
+    totals = {k: sum(c[k] for c in counts.values()) for k in next(iter(counts.values()), {})}
+    totals.update({'salons': len(counts), 'models': len(data['MODELS']), 'leases': len(data['LEASES']),
+                   'actions': len(data['ACTIONS']), 'billbacks': len(data['BILLBACKS'])})
+    return {
+        'sources': {k: os.path.basename(v) for k, v in sorted(sources.items())},
+        'notSourceFiles': [x[0] for x in by('NOT A SOURCE FILE')],
+        'ignoredSheets': [t for t in sheetnames if t in C.IGNORED_SHEETS],
+        'skippedSalonSheets': [t for t, (code, _, _) in C.SHEETS.items() if code in C.SKIP and t in sheetnames],
+        'unknownSheets': [x[0] for x in by('UNKNOWN SHEET')],
+        'unmappedModels': [{'salon': x[0], 'model': x[1]} for x in by('UNMAPPED MODEL')],
+        'unmappedAssetLocations': [x[0] for x in by('UNMAPPED LOCATION')],
+        'unmappedLeaseRows': [{'sheet': e[0][3:], 'location': e[1]} for e in events if e[0].startswith('?? ')],
+        'unassignedDocuments': next((int(x[0]) for x in by('UNASSIGNED DOCUMENTS')), 0),
+        'tvDifferences': (tv or ([], []))[0],
+        'tvUnmatchedStores': (tv or ([], []))[1],
+        'counts': counts,
+        'totals': totals,
+    }
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--sources', required=True, help='folder holding the source files')
     ap.add_argument('--out', help='write the rebuilt dataset here')
     ap.add_argument('--config', help='JSON overriding her hard-coded tables (keys: MODELS, TV, NOTES, MINTONS, SHEETS, ...)')
     ap.add_argument('--diff-against', help='existing dataset JSON to compare with')
-    ap.add_argument('--report', help='write the comparison here (with --diff-against)')
+    ap.add_argument('--report', help='write the comparison (with --diff-against) and the run report here')
+    ap.add_argument('--run-report', help='write the run report (sources, skipped and unmatched items, counts) here')
     ap.add_argument('--tolerance', type=float, default=GEOMETRY_TOLERANCE, help='geometry tolerance in px (default 0.15)')
     ap.add_argument('--strict', action='store_true', help='unknown sheets, models, locations or documents are errors')
     a = ap.parse_args(argv)
-    if not a.out and not a.diff_against:
-        ap.error('give --out and/or --diff-against')
+    if not a.out and not a.diff_against and not a.run_report:
+        ap.error('give --out, --diff-against or --run-report')
 
-    warnings = []
+    events = []
     def warn(*parts):
-        warnings.append(' '.join(str(p) for p in parts))
+        events.append(tuple(str(p) for p in parts))
         print('warning:', *parts, file=sys.stderr)
 
     C = load_config(a.config)
     sources, unknown = find_sources(a.sources, C)
     for name in unknown:
         warn('NOT A SOURCE FILE', name)
+    tv = None
     if 'tv_sizes' in sources:
-        print('note: the TV sizes workbook is recognised but not read; TV sizes come from the TV table in build/build.py '
-              '(or --config), as in her build', file=sys.stderr)
+        tv = tv_differences(sources['tv_sizes'], C)
+        for d in tv[0]:
+            print(f"note: TV {d['salon']} {d['field']}: typed table {d['config']!r}, workbook {d['workbook']!r} (the typed table is used, as in her build)", file=sys.stderr)
+        for store in tv[1]:
+            print(f'note: TV workbook store not matched to a salon: {store!r}', file=sys.stderr)
     data = build_dataset(sources, C, warn)
-    if a.strict and warnings:
-        raise SystemExit('strict: ' + '; '.join(warnings))
+    wb = openpyxl.load_workbook(sources['salon_workbook'], read_only=True)
+    sheetnames = list(wb.sheetnames)
+    wb.close()
+    run = run_report(data, sources, C, events, sheetnames, tv)
+    if a.strict and events:
+        raise SystemExit('strict: ' + '; '.join(' '.join(e) for e in events))
     if a.out:
         write_json(data, a.out)
-        print(f'wrote {a.out}: {len(data["SALONS"])} salons, {sum(len(s["rooms"]) for s in data["SALONS"].values())} rooms, '
-              f'{sum(len(s["hvac"]) for s in data["SALONS"].values())} HVAC units, {len(data["LEASES"])} leases')
+        t = run['totals']
+        print(f"wrote {a.out}: {t['salons']} salons, {t['rooms']} rooms, {t['hvac']} HVAC units, {t['leases']} leases")
+    if a.run_report:
+        with open(a.run_report, 'w', encoding='utf-8') as f:
+            json.dump(run, f, indent=1, ensure_ascii=False)
     if a.diff_against:
         old = json.load(open(a.diff_against, encoding='utf-8'))
         report = diff_datasets(old, data, a.tolerance)
-        report['warnings'] = warnings
-        report['sources'] = {k: os.path.basename(v) for k, v in sorted(sources.items())}
+        report['run'] = run
         if a.report:
             with open(a.report, 'w', encoding='utf-8') as f:
                 json.dump(report, f, indent=1, ensure_ascii=False)
