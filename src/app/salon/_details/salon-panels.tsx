@@ -736,11 +736,19 @@ function Hvac({ s }: { s: Salon }) {
   const st = hvacStats(s, today);
   if (!units.length)
     return (
-      <div className="soon-card">
-        <span className="tag">No data</span>
-        <h3>HVAC</h3>
-        <p>No units for this salon in the asset export.</p>
-      </div>
+      <>
+        <div className="soon-card">
+          <span className="tag">No data</span>
+          <h3>HVAC</h3>
+          <p>No units for this salon in the asset export.</p>
+        </div>
+        {editMode ? (
+          <>
+            <AddHvacUnit code={s.code} />
+            <RemovedUnits code={s.code} count={0} />
+          </>
+        ) : null}
+      </>
     );
   const average = avg(st.ages);
   const L = data.LEASES[s.code];

@@ -328,3 +328,8 @@
 /* Long unbroken values (an address that is a URL, a long sheet name) wrap instead of widening the page. */
 .stc .head > div{min-width:0;max-width:100%}
 .stc .head .sub > span,.stc .asof{min-width:0;overflow-wrap:anywhere}
+/* One very long pasted value must not widen the HVAC tab for everyone. */
+.stc .hv-grid > *{min-width:0}
+.stc .hv{min-width:0;overflow-wrap:anywhere}
+.stc .hv .top > *{min-width:0}
+.stc .hv .pos,.stc .hv .model,.stc .hv .maker,.stc .hv .sn{overflow-wrap:anywhere}

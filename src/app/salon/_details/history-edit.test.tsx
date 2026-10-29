@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TODAY, makeFixture } from "@/lib/salon/test-fixture";
 import type { SalonDataset } from "@/lib/salon/types";
 
@@ -54,6 +54,8 @@ async function open(canEdit: boolean) {
   if (canEdit) await user.click(screen.getByTestId("edit-toggle"));
   return user;
 }
+
+afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/salon");
@@ -179,5 +181,66 @@ describe("History and restore (HVAC)", () => {
     const err = await screen.findByTestId("edit-error");
     expect(err).toHaveTextContent(/try again/i);
     expect(err).not.toHaveTextContent(/no access/i);
+  });
+
+  it("a conflict from a stale History panel stays visible after the list refreshes, with a note that it did", async () => {
+    m.restoreValue.mockResolvedValue({ ok: false, error: { kind: "conflict", message: "Someone else changed this. Review and retry." } });
+    const user = userEvent.setup();
+    const { rerender } = render(<SalonDetailsApp data={data()} today={TODAY} canEdit />);
+    await user.selectOptions(document.getElementById("stc-salon-select") as HTMLSelectElement, "KS-TST");
+    await user.click(screen.getByRole("tab", { name: "HVAC" }));
+    await user.click(screen.getByTestId("edit-toggle"));
+    await user.click(screen.getByTestId(`hvac-${U1}-make-history`));
+    await user.click(within((await screen.findAllByTestId("history-entry"))[0]).getByTestId("restore-value"));
+    expect(await screen.findByTestId("conflict-message")).toBeInTheDocument();
+    expect(screen.getByTestId("history-refreshed")).toHaveTextContent("The list has been refreshed.");
+    // The page refreshes with the newer version (the Server Action does this); the message must survive the reload.
+    const newer = data();
+    newer.meta!.hvac_units[U1] = { ...newer.meta!.hvac_units[U1], version: 5 };
+    const calls = m.getHistory.mock.calls.length;
+    rerender(<SalonDetailsApp data={newer} today={TODAY} canEdit />);
+    await waitFor(() => expect(m.getHistory.mock.calls.length).toBeGreaterThan(calls));
+    expect(screen.getByTestId("conflict-message")).toBeInTheDocument();
+    // The next click uses the new version and clears the old message.
+    m.restoreValue.mockResolvedValue({ ok: true, version: 6 });
+    await user.click(within((await screen.findAllByTestId("history-entry"))[0]).getByTestId("restore-value"));
+    expect(m.restoreValue).toHaveBeenLastCalledWith(expect.objectContaining({ expectedVersion: 5 }));
+    await waitFor(() => expect(screen.queryByTestId("conflict-message")).toBeNull());
+  });
+
+  it("History after the session ended says to sign in", async () => {
+    m.getHistory.mockRejectedValue(new Error("unexpected response"));
+    vi.stubGlobal("fetch", vi.fn(async () => ({ type: "opaqueredirect", status: 0 })));
+    const user = await open(true);
+    await user.click(screen.getByTestId(`hvac-${U2}-make-history`));
+    const err = await screen.findByTestId("edit-error");
+    expect(err).toHaveAttribute("data-kind", "signin");
+    expect(err).toHaveTextContent("Your session has expired. Sign in again, then retry.");
+  });
+
+  it("a salon with no HVAC units still offers Add a unit and the Removed units list while editing", async () => {
+    m.getRemovedRecords.mockResolvedValue({ ok: true, data: [{ audit_id: 7, row_id: U3, at: "2026-10-30T16:00:00Z", by: null, label: "Unit 1 · NE-1" }] });
+    m.restoreRecord.mockResolvedValue({ ok: true, version: 2 });
+    const user = userEvent.setup();
+    render(<SalonDetailsApp data={data()} today={TODAY} canEdit />);
+    await user.selectOptions(document.getElementById("stc-salon-select") as HTMLSelectElement, "NE-DMO");
+    await user.click(screen.getByRole("tab", { name: "HVAC" }));
+    expect(screen.queryByTestId("hvac-add-open")).toBeNull(); // not while Edit is off
+    await user.click(screen.getByTestId("edit-toggle"));
+    expect(screen.getByTestId("hvac-add-open")).toBeInTheDocument();
+    const entry = await screen.findByTestId("hvac-removed-entry");
+    await user.click(within(entry).getByTestId("restore-record"));
+    expect(m.restoreRecord).toHaveBeenCalledWith({ table: "hvac_units", auditId: 7 });
+    expect(m.getRemovedRecords).toHaveBeenCalledWith({ table: "hvac_units", code: "NE-DMO" });
+  });
+
+  it("viewers see only the plain empty state for a salon with no HVAC units", async () => {
+    const user = userEvent.setup();
+    render(<SalonDetailsApp data={data()} today={TODAY} canEdit={false} />);
+    await user.selectOptions(document.getElementById("stc-salon-select") as HTMLSelectElement, "NE-DMO");
+    await user.click(screen.getByRole("tab", { name: "HVAC" }));
+    expect(screen.getByText("No units for this salon in the asset export.")).toBeInTheDocument();
+    expect(screen.queryByTestId("hvac-add-open")).toBeNull();
+    expect(m.getRemovedRecords).not.toHaveBeenCalled();
   });
 });

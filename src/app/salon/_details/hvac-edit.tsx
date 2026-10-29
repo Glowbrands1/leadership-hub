@@ -5,6 +5,7 @@ import { HVAC_FIELDS, parseInput, validateHvacAdd, validateHvacChanges, type Edi
 import type { HvacUnit, RowMeta } from "@/lib/salon/types";
 import { addHvacUnit, getRemovedRecords, removeHvacUnit, restoreRecord, updateHvacUnit } from "./actions";
 import { EditableField } from "./edit-ui";
+import { explainFailure } from "./explain-failure";
 import { HistoryPanel } from "./history-ui";
 
 const initialOf = (f: FieldDef, u: HvacUnit): string | boolean => {
@@ -19,7 +20,6 @@ const shownOf = (f: FieldDef, u: HvacUnit) => {
 };
 
 const LABELS = Object.fromEntries(HVAC_FIELDS.map((f) => [f.column, f.label]));
-const UNREACHABLE: EditError = { kind: "unavailable", message: "Could not reach the server. Nothing was changed; try again in a moment." };
 
 function ErrorLine({ error }: { error: EditError | null }) {
   if (!error) return null;
@@ -45,7 +45,7 @@ export function HvacEditor({ id, unit, meta }: { id: string; unit: HvacUnit; met
         if (!r.ok) setError(r.error);
         else setConfirming(false);
       } catch {
-        setError(UNREACHABLE);
+        setError(await explainFailure());
       }
     });
 
@@ -119,7 +119,7 @@ export function AddHvacUnit({ code }: { code: string }) {
           setDraft({});
         } else setError(r.error);
       } catch {
-        setError(UNREACHABLE);
+        setError(await explainFailure());
       }
     });
   };
@@ -190,7 +190,9 @@ export function RemovedUnits({ code, count }: { code: string; count: number }) {
         if (r.ok) setList(r.data);
         else setError(r.error);
       },
-      () => live && setError(UNREACHABLE),
+      () => {
+        if (live) void explainFailure().then((e) => live && setError(e));
+      },
     );
     return () => {
       live = false;
@@ -220,7 +222,7 @@ export function RemovedUnits({ code, count }: { code: string; count: number }) {
                       setTick((n) => n + 1);
                     }
                   } catch {
-                    setError(UNREACHABLE);
+                    setError(await explainFailure());
                   }
                 })
               }

@@ -122,6 +122,9 @@ export function parseInput(field: FieldDef, raw: string | boolean): string | num
 
 export const parseHvacInput = parseInput;
 
+const HVAC_LIMITS: Record<string, number> = { tag: 40, pos: 40, make: 60, model: 60, style: 40, sn: 60, type: 40, duct: 40, fuel: 40, location_note: 200, installed: 40, retired_date: 40 };
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+
 /** The same rules, and the same words, as public.salon_update_hvac_unit. Null when the value is fine. */
 export function validateHvacChanges(changes: Record<string, unknown>): EditError | null {
   const entries = Object.entries(changes);
@@ -132,11 +135,15 @@ export function validateHvacChanges(changes: Record<string, unknown>): EditError
     const fail = (message: string): EditError => ({ kind: "validation", message, field: key });
     if (column === "tons") {
       if (!((typeof v === "number" && Number.isFinite(v) && v >= 0) || v === "")) return fail("tons must be a number or blank");
+      if (typeof v === "number" && v > 1000) return fail("tons must be at most 1000");
     } else if (column === "retired") {
       if (typeof v !== "boolean") return fail("retired must be true or false");
     } else {
       if (typeof v !== "string") return fail(`${column} must be text`);
-      if (column === "tag" && v.trim() === "") return fail("tag cannot be blank");
+      const t = v.trim();
+      if (column in HVAC_LIMITS && t.length > HVAC_LIMITS[column]) return fail(`${column} is too long (at most ${HVAC_LIMITS[column]} characters)`);
+      if (CONTROL.test(t)) return fail(`${column} cannot contain line breaks or control characters`);
+      if (column === "tag" && t === "") return fail("tag cannot be blank");
       if (column === "mfg" && v !== "" && !MFG.test(v)) return fail('mfg must look like "Mar 2019" or be blank');
     }
   }

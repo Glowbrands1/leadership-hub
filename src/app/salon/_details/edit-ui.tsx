@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { SESSION_EXPIRED_MESSAGE, parseInput, type EditError, type EditResult, type FieldDef } from "@/lib/salon/edit";
+import { parseInput, type EditError, type EditResult, type FieldDef } from "@/lib/salon/edit";
 import type { RowMeta } from "@/lib/salon/types";
+import { explainFailure } from "./explain-failure";
 import { HistoryPanel } from "./history-ui";
 import { useSalon } from "./SalonDetailsApp";
 
@@ -36,23 +37,6 @@ export function LastEdited({ id, meta }: { id: string; meta: RowMeta | undefined
       {when(meta.updated_at) ? ` · ${when(meta.updated_at)}` : ""}
     </div>
   );
-}
-
-/**
- * A failed call to the server has two common causes the browser cannot tell apart: the
- * session ended (the request proxy answers with a redirect to /login) or the server is
- * unreachable. Ask the page itself, without following redirects, to find out which.
- */
-async function explainFailure(): Promise<EditError> {
-  try {
-    const res = await fetch(window.location.href, { method: "HEAD", redirect: "manual", credentials: "same-origin", cache: "no-store" });
-    if (res.type === "opaqueredirect" || res.status === 401 || (res.status >= 300 && res.status < 400)) {
-      return { kind: "signin", message: SESSION_EXPIRED_MESSAGE };
-    }
-  } catch {
-    // Not reachable at all: fall through to the retry message.
-  }
-  return { kind: "unavailable", message: "Could not reach the server. Nothing was saved; try again in a moment." };
 }
 
 /** One field: its value, a pencil, and while open an input with Save and Cancel. */

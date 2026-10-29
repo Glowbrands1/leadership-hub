@@ -367,9 +367,11 @@ def editing_tests(ids):
         return psql(sql).stdout.strip()
 
     def scrub_audit(sql):
-        # Test clean-up only: the log refuses UPDATE/DELETE/TRUNCATE for every role, so the
-        # superuser skips its triggers for this one session (as a DBA would never do in production).
-        psql('set session_replication_role = replica; ' + sql)
+        # Test clean-up only: the log refuses UPDATE/DELETE/TRUNCATE for every role and even for
+        # the owner in replica mode, so the guards are switched off for this one transaction and
+        # put back (as ALWAYS triggers). A DBA would never do this in production.
+        psql('alter table app.audit_log disable trigger audit_log_no_update_delete, disable trigger audit_log_no_truncate; '
+             + sql + '; alter table app.audit_log enable always trigger audit_log_no_update_delete, enable always trigger audit_log_no_truncate')
 
     print('- Editing foundation tests:')
     print(f'    (unit {unit_id[:8]}.. at version {version}, make "{make}")')
@@ -661,6 +663,48 @@ def editing_tests(ids):
     check(scalar(f"select kind || ',' || restored_from from app.audit_log where table_name = 'hvac_units' and row_id = '{tid}' and action = 'insert' order by id desc limit 1") == f'restore,{aud}', 'restore record: audited as a restore pointing at the removal')
     rl = jcall(H, f"select public.salon_removed_records('hvac_units', '{sal3}')")
     check(all(x['row_id'] != tid for x in rl), 'removed records: a restored record no longer appears')
+
+    # ---- 2c-2b: limits, tag uniqueness, empty salon, owner hardening ---------------------------
+    p_ = psql("set session_replication_role = replica; delete from app.audit_log", check=False)
+    check(p_.returncode != 0 and 'append-only' in p_.stderr, 'audit log: the owner cannot skip the guard with session_replication_role = replica')
+    p_ = psql("set session_replication_role = replica; truncate app.audit_log", check=False)
+    check(p_.returncode != 0 and 'append-only' in p_.stderr, 'audit log: nor truncate it that way')
+    uid_l = uid3
+    cur_l = scalar(f"select version from salon.hvac_units where id = '{uid_l}'")
+    for label, changes, msg in [
+        ('tag over 40', {'tag': 'T' * 41}, 'tag is too long (at most 40 characters)'), ('make over 60', {'make': 'm' * 61}, 'make is too long (at most 60 characters)'),
+        ('location over 200', {'location_note': 'w' * 201}, 'location_note is too long (at most 200 characters)'), ('5000-char tag', {'tag': 'T' * 5000}, 'is too long'),
+        ('100000-char make', {'make': 'm' * 100000}, 'is too long'), ('line break in model', {'model': 'a\nb'}, 'cannot contain line breaks'),
+        ('tab in sn', {'sn': 'a\tb'}, 'cannot contain line breaks'), ('tons over 1000', {'tons': 1001}, 'tons must be at most 1000')]:
+        case(f'hvac limits: {label} refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_hvac_unit('{uid_l}', {cur_l}, '{json.dumps(changes)}'::jsonb)", expect_err=msg)
+    case('hvac limits: add with a 5000-char tag refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_hvac_unit('{sal3}', '{json.dumps({'tag': 'T' * 5000})}'::jsonb)", expect_err='is too long')
+    case('hvac limits: values at the limit are accepted', 'editor', 'authenticated', ids['editor'],
+         f"select (public.salon_update_hvac_unit('{uid_l}', {cur_l}, '{json.dumps({'make': 'm' * 60, 'location_note': 'w' * 200, 'tons': 1000})}'::jsonb)->>'version')::int > 0", expect_ok='t')
+    scalar(f"update salon.hvac_units set make = (source_snapshot ->> 'make'), location_note = (source_snapshot ->> 'location_note'), tons = (source_snapshot -> 'tons')::json, version = {cur_l}, origin = 'import' where id = '{uid_l}'")
+    # Tag uniqueness ignores case and surrounding spaces, on add and on edit.
+    other = scalar(f"select tag from salon.hvac_units where salon_code = '{sal3}' and id <> '{uid_l}' order by sort limit 1")
+    case('tag unique: add with the same tag in another case refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_hvac_unit('{sal3}', jsonb_build_object('tag', ' {other.lower()}  '))", expect_err='already used')
+    case('tag unique: renaming a unit to another unit\'s tag (other case) refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_hvac_unit('{uid_l}', {cur_l}, jsonb_build_object('tag', '{other.upper()}'))", expect_err='already used')
+    case('tag unique: keeping or re-saving its own tag is fine', 'editor', 'authenticated', ids['editor'], f"select (public.salon_update_hvac_unit('{uid_l}', {cur_l}, jsonb_build_object('tag', upper('{tag3}'))))->>'version'", expect_ok=str(int(cur_l) + 1))
+    scalar(f"update salon.hvac_units set tag = '{tag3}', version = {cur_l}, origin = 'import' where id = '{uid_l}'")
+    # A salon with no HVAC units at all: everything removed can be listed and restored, and a unit can be added.
+    empty_sal = scalar("select code from salon.salons where code not in (select salon_code from salon.hvac_units) order by sort limit 1")
+    if not empty_sal:
+        empty_sal = scalar("select salon_code from salon.hvac_units group by salon_code order by count(*) limit 1")
+    rows_e = [r.split('|') for r in scalar(f"select string_agg(id || '|' || version || '|' || sort, E'\\n' order by sort) from salon.hvac_units where salon_code = '{empty_sal}'").splitlines() if r]
+    for rid, rver, _ in rows_e:
+        jcall(ids['editor'], f"select public.salon_remove_hvac_unit('{rid}', {rver})")
+    check(scalar(f"select count(*) from salon.hvac_units where salon_code = '{empty_sal}'") == '0', f'empty salon: every unit of {empty_sal} removed ({len(rows_e)})')
+    rl = jcall(H, f"select public.salon_removed_records('hvac_units', '{empty_sal}')")
+    check(len(rl) == len(rows_e), f'empty salon: all {len(rl)} removed units are listed')
+    ae = jcall(ids['editor'], f"select public.salon_add_hvac_unit('{empty_sal}', '{{\"tag\":\"EMPTY-NEW\"}}'::jsonb)")
+    check(ae['version'] == 1, 'empty salon: a unit can be added')
+    jcall(ids['editor'], f"select public.salon_remove_hvac_unit('{ae['id']}', 1)")
+    for r_ in jcall(H, f"select public.salon_removed_records('hvac_units', '{empty_sal}')"):
+        jcall(ids['editor'], f"select public.salon_restore_row('hvac_units', {r_['audit_id']})")
+    back_sorts = [int(x) for x in scalar(f"select string_agg(sort::text, ',' order by sort) from salon.hvac_units where salon_code = '{empty_sal}'").split(',')]
+    check(back_sorts == sorted([int(x[2]) for x in rows_e] + [max([int(x[2]) for x in rows_e] or [0]) + 1]) or back_sorts[:len(rows_e)] == sorted(int(x[2]) for x in rows_e),
+          f'empty salon: everything removed is back at its old position(s) {back_sorts}')
 
     case('audit log: admin can read it', 'admin', 'authenticated', ids['admin'], "select count(*) > 0 from app.audit_log", expect_ok='t')
     case('audit log: viewer sees nothing', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from app.audit_log', expect_ok='0')

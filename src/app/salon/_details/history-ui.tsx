@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import type { EditError, HistoryData, HistoryEntry } from "@/lib/salon/edit";
 import { getHistory, restoreValue, revertToSource } from "./actions";
+import { explainFailure } from "./explain-failure";
 
 const text = (v: unknown): string => (v === null || v === undefined || v === "" ? "—" : typeof v === "boolean" ? (v ? "Yes" : "No") : String(v));
 const same = (a: unknown, b: unknown) => (a === null || a === undefined ? "" : String(a)) === (b === null || b === undefined ? "" : String(b));
@@ -49,30 +50,31 @@ export function HistoryPanel({
     getHistory({ table, rowId }).then(
       (r) => {
         if (!live) return;
-        if (r.ok) {
-          setData(r.data);
-          setError(null);
-        } else setError(r.error);
+        // A message from the last action (for example a conflict) stays until the next action: only the list changes here.
+        if (r.ok) setData(r.data);
+        else setError(r.error);
       },
-      () => live && setError({ kind: "unavailable", message: "Could not load the history. Try again in a moment." }),
+      () => {
+        if (live) void explainFailure().then((e) => live && setError(e));
+      },
     );
     return () => {
       live = false;
     };
   }, [table, rowId, version, tick]);
 
-  const run = (action: () => Promise<{ ok: boolean; error?: EditError }>) =>
+  const run = (action: () => Promise<{ ok: boolean; error?: EditError }>) => {
+    setError(null);
     start(async () => {
       try {
         const r = await action();
-        if (r.ok) {
-          setError(null);
-          setTick((n) => n + 1);
-        } else setError(r.error ?? null);
+        if (r.ok) setTick((n) => n + 1);
+        else setError(r.error ?? null);
       } catch {
-        setError({ kind: "unavailable", message: "Could not reach the server. Nothing was changed; try again in a moment." });
+        setError(await explainFailure());
       }
     });
+  };
 
   const shown = (data?.entries ?? [])
     .map((e) => ({ ...e, changes: columns ? e.changes.filter((c) => columns.includes(c.column)) : e.changes }))
@@ -128,6 +130,7 @@ export function HistoryPanel({
       {error ? (
         <div className="ed-error" role="alert" data-testid="edit-error" data-kind={error.kind} style={{ marginLeft: 0 }}>
           <span data-testid={error.kind === "conflict" ? "conflict-message" : undefined}>{error.message}</span>
+          {error.kind === "conflict" ? <span data-testid="history-refreshed"> The list has been refreshed.</span> : null}
         </div>
       ) : null}
     </div>

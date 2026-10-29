@@ -18,9 +18,18 @@ describe("validateHvacChanges (same rules and words as the database function)", 
     [{ make: 5 }, "make must be text", "make"],
     [{ age: 3 }, "Field age cannot be edited", undefined],
     [{}, "No changes given", undefined],
+    [{ tag: "T".repeat(41) }, "tag is too long (at most 40 characters)", "tag"],
+    [{ make: "m".repeat(100000) }, "make is too long (at most 60 characters)", "make"],
+    [{ location_note: "w".repeat(201) }, "location_note is too long (at most 200 characters)", "where"],
+    [{ model: "a\nb" }, "model cannot contain line breaks or control characters", "model"],
+    [{ tons: 1001 }, "tons must be at most 1000", "tons"],
   ])("refuses %j", (changes, message, fieldKey) => {
     expect(validateHvacChanges(changes)).toEqual({ kind: "validation", message, ...(fieldKey ? { field: fieldKey } : {}) });
   });
+});
+
+it("values at the limits are accepted", () => {
+  expect(validateHvacChanges({ tag: "T".repeat(40), make: "m".repeat(60), location_note: "w".repeat(200), tons: 1000 })).toBeNull();
 });
 
 describe("parseHvacInput", () => {
