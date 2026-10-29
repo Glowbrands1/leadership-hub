@@ -30,6 +30,7 @@ import { LampTable, LevelChip, PendBadge, PendBox, RowButton, StatusPill, cssVar
 import { LastEdited } from "./edit-ui";
 import { BedEditor, BedTools } from "./bed-edit";
 import { AddHvacUnit, HvacEditor, RemovedUnits } from "./hvac-edit";
+import { SafetyEditor } from "./safety-edit";
 import { SalonEditor } from "./salon-edit";
 import { useSalon } from "./SalonDetailsApp";
 
@@ -700,6 +701,7 @@ function Dimensions({ s }: { s: Salon }) {
 }
 
 function Systems({ s }: { s: Salon }) {
+  const { data, editMode } = useSalon();
   const cards = systemCards(s);
   return (
     <>
@@ -735,6 +737,7 @@ function Systems({ s }: { s: Salon }) {
         Counts come from markers on the sheet map; the legend text is copied as written (for example &quot;Fire Ext(2) SpSys&quot; means two extinguishers and a
         sprinkler system).
       </div>
+      {editMode ? <SafetyEditor s={s} data={data} /> : null}
     </>
   );
 }

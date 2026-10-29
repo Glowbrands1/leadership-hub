@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateBedAdd, validateBedChanges, validateHvacAdd, validateHvacChanges, validateSalonChanges, BED_COLUMN_TO_KEY } from "./edit";
+import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateBedAdd, validateBedChanges, validateDoorAdd, validateDoorChanges, validateFixtureAdd, validateFixtureChanges, validateLegendAdd, validateLegendChanges, parseInput, FIXTURE_FIELDS, validateHvacAdd, validateHvacChanges, validateSalonChanges, BED_COLUMN_TO_KEY } from "./edit";
 
 const field = (key: string) => HVAC_FIELDS.find((f) => f.key === key)!;
 
@@ -163,5 +163,50 @@ describe("validateBedChanges / validateBedAdd (same rules and words as public.sa
 
   it("maps the restore-a-duplicate-tag message to the tag field", () => {
     expect(mapRpcError({ code: "22023", message: "tag X is already used at this salon. Rename that unit first, then restore." })).toMatchObject({ field: "tag" });
+  });
+});
+
+describe("fixtures, doors and legend items (same rules and words as the database functions)", () => {
+  it("accepts good values, including a marker just outside the plan", () => {
+    expect(validateFixtureChanges({ fixture_key: "mw", what: "Main water shut-off", x: -30, y: 5000, inside: false })).toBeNull();
+    expect(validateDoorChanges({ label: "Front Door", x: 20, y: -30, w: 60, h: 20.5 })).toBeNull();
+    expect(validateLegendChanges({ item: "X = Exit sign" })).toBeNull();
+  });
+
+  it.each([
+    [validateFixtureChanges, { fixture_key: "E X" }, "fixture_key must be letters or digits, like EX, F or mw", "key"],
+    [validateFixtureChanges, { fixture_key: "ABCDEFG" }, "fixture_key is too long (at most 6 characters)", "key"],
+    [validateFixtureChanges, { what: " " }, "what cannot be blank", "what"],
+    [validateFixtureChanges, { x: -1001 }, "x must be a number between -1000 and 5000", "x"],
+    [validateFixtureChanges, { y: "5" }, "y must be a number between -1000 and 5000", "y"],
+    [validateFixtureChanges, { x: 1.2345 }, "x can have at most 3 decimals", "x"],
+    [validateFixtureChanges, { inside: "yes" }, "inside must be true or false", "inside"],
+    [validateFixtureChanges, { sort: 1 }, "Field sort cannot be edited", undefined],
+    [validateDoorChanges, { w: 0 }, "w must be a number between 1 and 5000", "w"],
+    [validateDoorChanges, { h: 5001 }, "h must be a number between 1 and 5000", "h"],
+    [validateDoorChanges, { label: "L".repeat(41) }, "label is too long (at most 40 characters)", "label"],
+    [validateDoorChanges, { label: "a\nb" }, "label cannot contain line breaks or control characters", "label"],
+    [validateLegendChanges, { item: " " }, "item cannot be blank", "item"],
+    [validateLegendChanges, { item: "L".repeat(201) }, "item is too long (at most 200 characters)", "item"],
+    [validateLegendChanges, { item: 5 }, "item must be text", "item"],
+    [validateLegendChanges, {}, "No changes given", undefined],
+  ])("refuses %#", (fn, changes, message, field) => {
+    expect(fn(changes as never)).toEqual({ kind: "validation", message, ...(field ? { field } : {}) });
+  });
+
+  it("new rows need their required fields and nothing off-list", () => {
+    expect(validateFixtureAdd({ fixture_key: "EX", x: 1 })).toMatchObject({ message: "y is required", field: "y" });
+    expect(validateFixtureAdd({ fixture_key: "EX", x: 1, y: 2 })).toBeNull();
+    expect(validateFixtureAdd({ fixture_key: "EX", x: 1, y: 2, sort: 3 })).toMatchObject({ message: "Field sort cannot be set on a new fixture" });
+    expect(validateDoorAdd({ label: "D", x: 1, y: 1, w: 2 })).toMatchObject({ message: "h is required" });
+    expect(validateLegendAdd({})).toMatchObject({ message: "item is required" });
+  });
+
+  it("decimal input becomes a number; junk is passed on so the rule words come from one place", () => {
+    const x = FIXTURE_FIELDS.find((f) => f.key === "x")!;
+    expect(parseInput(x, " 12.5 ")).toBe(12.5);
+    expect(parseInput(x, "-30")).toBe(-30);
+    expect(parseInput(x, "")).toBe("");
+    expect(parseInput(x, "abc")).toBe("abc");
   });
 });

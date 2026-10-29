@@ -342,3 +342,7 @@
 .stc .level-head{flex-wrap:wrap;min-width:0}
 .stc .level-head h3,.stc .level-head .meta{min-width:0;overflow-wrap:anywhere}
 .stc .eq .time{white-space:normal;max-width:100%}
+/* Safety & Systems: a very long legend line wraps instead of widening the tab; edit-mode summaries too. */
+.stc .sys-grid > *{min-width:0}
+.stc .sys{min-width:0;overflow-wrap:anywhere}
+.stc .ed-history-list summary{overflow-wrap:anywhere}

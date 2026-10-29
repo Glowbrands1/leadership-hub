@@ -219,6 +219,11 @@ def verify(viewer):
         bed_sn = json.loads(psql("select coalesce(json_object_agg(e.id, e.sn), '{}') from salon.room_equipment e").stdout.strip())
         bad_beds = [c for c, s_ in source['SALONS'].items() for i, r_ in enumerate(s_['rooms'])
                     if [bed_sn.get(b_) for b_ in ids['room_equipment'].get(c, [[]] * len(s_['rooms']))[i]] != [e_['sn'] for e_ in r_.get('equip', [])]]
+        bad_fdl = [c for c, s_ in source['SALONS'].items()
+                   if len(ids.get('fixtures', {}).get(c, [])) != len(s_['fixtures']) or len(ids.get('doors', {}).get(c, [])) != len(s_['doors'])
+                   or len(ids.get('legend_items', {}).get(c, [])) != len(s_['legend'])]
+        print(f'- Row ids: ids.fixtures / doors / legend_items have one id per row at every salon: {"yes" if not bad_fdl else "NO " + str(bad_fdl)}')
+        problems += [f'ids fixtures/doors/legend mismatch for {c}' for c in bad_fdl]
         print(f'- Row ids: ids.rooms / ids.room_equipment line up with every room and bed (same order, same serials): {"yes" if not bad_rooms and not bad_beds else "NO " + str(bad_rooms + bad_beds)}')
         problems += [f'ids rooms/beds mismatch for {c}' for c in bad_rooms + bad_beds]
         print(f'- Row ids: ids.hvac_units lines up with each salon\'s hvac list (same order, same tags): {"yes" if not bad_ids else "NO " + str(bad_ids)}')
@@ -923,6 +928,134 @@ def editing_tests(ids):
             os.remove(path_)
         check(p_.returncode != 0 and 'Unknown field "' in p_.stderr and 'surprise' in p_.stderr.lower() and where in p_.stderr, f'loader: an unknown field on a {label} is refused with its path ({(p_.stderr.strip().splitlines() or [""])[0][:110]})')
     check(scalar("select (select count(*) from salon.rooms) || '/' || (select count(*) from salon.room_equipment)") == before_counts, 'loader: the refused loads changed nothing')
+
+    # ---- Safety & Systems: fixtures, doors, legend items ---------------------------------------
+    S4 = psql("select salon_code from salon.fixtures group by salon_code order by count(*) desc, salon_code limit 1").stdout.strip()
+    fcounts = lambda: json.loads(scalar(f"select fix_counts::text from salon.salons where code = '{S4}'"))
+    fx = psql(f"select id || '|' || version || '|' || fixture_key || '|' || sort from salon.fixtures where salon_code = '{S4}' order by sort limit 1").stdout.strip()
+    fxid, fxver, fxkey, fxsort = fx.split('|')
+    dr = psql(f"select id || '|' || version || '|' || sort from salon.doors where salon_code = '{S4}' order by sort limit 1").stdout.strip()
+    drid, drver, drsort = dr.split('|')
+    lg = psql(f"select id || '|' || version || '|' || sort from salon.legend_items where salon_code = '{S4}' order by sort limit 1").stdout.strip()
+    lgid, lgver, lgsort = lg.split('|')
+    ZERO = '00000000-0000-4000-8000-000000000000'
+    fams = [('fixture', 'salon_update_fixture', 'salon_add_fixture', 'salon_remove_fixture', fxid, '{"x":10}', '{"fixture_key":"EX","x":1,"y":1}'),
+            ('door', 'salon_update_door', 'salon_add_door', 'salon_remove_door', drid, '{"x":10}', '{"label":"D","x":1,"y":1,"w":2,"h":2}'),
+            ('legend item', 'salon_update_legend_item', 'salon_add_legend_item', 'salon_remove_legend_item', lgid, '{"item":"X = y"}', '{"item":"X = y"}')]
+    for name, upd, add, rem, rid, uj, aj in fams:
+        for who, role, uid, label in [('viewer', 'authenticated', ids['viewer'], 'viewer'), ('signed in, no role', 'authenticated', ids['norole'], 'no-role user'),
+                                      ('expired editor', 'authenticated', extra['editor_expired'], 'expired editor')]:
+            case(f'{name} update: {label} refused', who, role, uid, f"select public.{upd}('{rid}', 1, '{uj}'::jsonb)", expect_err='Not authorized')
+            case(f'{name} add: {label} refused', who, role, uid, f"select public.{add}('{S4}', '{aj}'::jsonb)", expect_err='Not authorized')
+            case(f'{name} remove: {label} refused', who, role, uid, f"select public.{rem}('{rid}', 1)", expect_err='Not authorized')
+        for fn, args in [(upd, f"'{rid}', 1, '{uj}'::jsonb"), (add, f"'{S4}', '{aj}'::jsonb"), (rem, f"'{rid}', 1")]:
+            case(f'{fn}: anonymous refused', 'anonymous', 'anon', None, f'select public.{fn}({args})', expect_err='permission denied')
+        case(f'{name} update: unknown id is SL404', 'editor', 'authenticated', ids['editor'], f"select public.{upd}('{ZERO}', 1, '{uj}'::jsonb)", expect_err='no longer exists')
+        case(f'{name} remove: unknown id is SL404', 'editor', 'authenticated', ids['editor'], f"select public.{rem}('{ZERO}', 1)", expect_err='no longer exists')
+        case(f'{name} add: unknown salon is SL404', 'editor', 'authenticated', ids['editor'], f"select public.{add}('ZZ-NOPE', '{aj}'::jsonb)", expect_err='no longer exists')
+    case('fixtures/doors/legend: editor cannot write the tables directly', 'editor', 'authenticated', ids['editor'], "update salon.fixtures set x = 1", expect_err='permission denied')
+    for label, fn, args, msg in [
+        ('fixture key with a space', 'salon_update_fixture', ('fixture_key', 'E X'), 'fixture_key must be letters or digits'), ('fixture key too long', 'salon_update_fixture', ('fixture_key', 'ABCDEFG'), 'fixture_key is too long'),
+        ('blank what', 'salon_update_fixture', ('what', ' '), 'what cannot be blank'), ('x negative', 'salon_update_fixture', ('x', -1001), 'x must be a number between -1000 and 5000'),
+        ('y over 5000', 'salon_update_fixture', ('y', 5001), 'y must be a number between -1000 and 5000'), ('x as text', 'salon_update_fixture', ('x', '5'), 'x must be a number'),
+        ('x with 4 decimals', 'salon_update_fixture', ('x', 1.2345), 'x can have at most 3 decimals'), ('inside as text', 'salon_update_fixture', ('inside', 'yes'), 'inside must be true or false'),
+        ('off-list field', 'salon_update_fixture', ('sort', 1), 'cannot be edited'),
+        ('door w zero', 'salon_update_door', ('w', 0), 'w must be a number between 1 and 5000'), ('door h over 5000', 'salon_update_door', ('h', 5001), 'h must be a number between 1 and 5000'),
+        ('door label blank', 'salon_update_door', ('label', ''), 'label cannot be blank'), ('door label 41', 'salon_update_door', ('label', 'L' * 41), 'label is too long (at most 40 characters)'),
+        ('door label newline', 'salon_update_door', ('label', 'a\nb'), 'cannot contain line breaks'), ('door off-list', 'salon_update_door', ('version', 9), 'cannot be edited'),
+        ('legend blank', 'salon_update_legend_item', ('item', ' '), 'item cannot be blank'), ('legend 201', 'salon_update_legend_item', ('item', 'L' * 201), 'item is too long (at most 200 characters)'),
+        ('legend newline', 'salon_update_legend_item', ('item', 'a\nb'), 'cannot contain line breaks'), ('legend number', 'salon_update_legend_item', ('item', 5), 'item must be text')]:
+        rid_ = fxid if 'fixture' in fn else drid if 'door' in fn else lgid
+        ver_ = fxver if 'fixture' in fn else drver if 'door' in fn else lgver
+        case(f'safety validation: {label} refused', 'editor', 'authenticated', ids['editor'], f"select public.{fn}('{rid_}', {ver_}, '{json.dumps({args[0]: args[1]})}'::jsonb)", expect_err=msg)
+    case('safety validation: empty change refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_door('{drid}', {drver}, '{{}}'::jsonb)", expect_err='No changes given')
+    case('fixture add: key, x and y are required', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_fixture('{S4}', '{{\"fixture_key\":\"EX\"}}'::jsonb)", expect_err='x is required')
+    case('door add: every field is required', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_door('{S4}', '{{\"label\":\"D\",\"x\":1,\"y\":1,\"w\":2}}'::jsonb)", expect_err='h is required')
+    # Fixtures keep salons.fix_counts consistent.
+    c0 = fcounts()
+    n_key = c0.get(fxkey, 0)
+    new_key = 'AP' if 'AP' not in c0 else 'SW'
+    if new_key in c0:
+        new_key = 'P'
+    f1 = jcall(ids['editor'], f"select public.salon_update_fixture('{fxid}', {fxver}, jsonb_build_object('fixture_key', '{new_key}', 'x', 33.5))")
+    c1 = fcounts()
+    exp = dict(c0)
+    exp[fxkey] = exp.get(fxkey, 0) - 1
+    if exp[fxkey] <= 0:
+        del exp[fxkey]
+    exp[new_key] = exp.get(new_key, 0) + 1
+    check(c1 == exp and [k for k in c1 if k in c0] == [k for k in c0 if k in c1], f'fixture edit: changing the key moves one count ({fxkey} -> {new_key}), card order kept {list(c1)}')
+    check(set(f1) == {'id', 'version', 'updated_at'} and scalar(f"select x from salon.fixtures where id = '{fxid}'") == '33.5', 'fixture edit: saved, reply keys id/version/updated_at')
+    case('fixture edit: stale version is a conflict', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_fixture('{fxid}', {fxver}, jsonb_build_object('x', 1))", expect_err='Someone else changed this')
+    fa = jcall(ids['editor'], f"select public.salon_add_fixture('{S4}', jsonb_build_object('fixture_key', 'EX', 'x', 5, 'y', 6))")
+    frow = json.loads(scalar(f"select json_build_object('what', what, 'inside', inside, 'origin', origin, 'v', version, 'sort', sort, 'snap', source_snapshot is null) from salon.fixtures where id = '{fa['id']}'"))
+    c2 = fcounts()
+    check(frow['what'] and frow['inside'] and frow['origin'] == 'manual' and frow['v'] == 1 and frow['snap'] and c2.get('EX', 0) == c1.get('EX', 0) + 1, f'fixture add: default text "{frow["what"]}", inside, origin manual, count +1')
+    jcall(ids['editor'], f"select public.salon_remove_fixture('{fa['id']}', 1)")
+    check(fcounts().get('EX', 0) == c1.get('EX', 0), 'fixture remove: count -1')
+    # A key that reaches 0 is dropped; a brand-new key is appended at the end.
+    only = jcall(ids['editor'], f"select public.salon_add_fixture('{S4}', jsonb_build_object('fixture_key', 'TTT', 'what', 'Test thing', 'x', 1, 'y', 1))")
+    check(list(fcounts())[-1] == 'TTT' and fcounts()['TTT'] == 1, 'fixture add: a key the salon did not have is appended at the end of the counts')
+    jcall(ids['editor'], f"select public.salon_remove_fixture('{only['id']}', 1)")
+    check('TTT' not in fcounts(), 'fixture remove: a key whose count reaches 0 is dropped')
+    # Restore a removed fixture: same id and position, count +1.
+    aud_f = scalar(f"select max(id) from app.audit_log where table_name = 'fixtures' and row_id = '{fa['id']}' and action = 'delete'")
+    rf = jcall(ids['editor'], f"select public.salon_restore_row('fixtures', {aud_f})")
+    back = json.loads(scalar(f"select json_build_object('sort', sort, 'v', version, 'x', x) from salon.fixtures where id = '{fa['id']}'"))
+    check(back['sort'] == frow['sort'] and back['v'] == 2 and set(rf) == {'id', 'version', 'updated_at'} and fcounts().get('EX', 0) == c1.get('EX', 0) + 1, f'fixture restore record: same id and position {frow["sort"]}, count +1')
+    case('fixture restore record: a second restore is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_row('fixtures', {aud_f})", expect_err='already back')
+    fh = jcall(H, f"select public.salon_history('fixtures', '{fxid}')")
+    check(len(fh['entries']) == 1 and {c['column'] for c in fh['entries'][0]['changes']} == {'fixture_key', 'x'} and fh['source']['fixture_key'] == fxkey, 'fixture history: changed fields and the imported values')
+    before_rev = fcounts().get(fxkey, 0)
+    jcall(ids['editor'], f"select public.salon_revert_to_source('fixtures', '{fxid}', {f1['version']}, 'fixture_key')")
+    check(fcounts().get(fxkey, 0) == before_rev + 1 and scalar(f"select fixture_key from salon.fixtures where id = '{fxid}'") == fxkey, 'fixture revert to source: the imported key is back and the counts follow')
+    rl = jcall(H, f"select public.salon_removed_records('fixtures', '{S4}')")
+    check(isinstance(rl, list) and all('label' in x for x in rl), 'fixture removed list answers')
+    # Doors.
+    d1 = jcall(ids['editor'], f"select public.salon_update_door('{drid}', {drver}, jsonb_build_object('label', ' Back Door ', 'x', 12.25, 'w', 40))")
+    check(scalar(f"select label from salon.doors where id = '{drid}'") == 'Back Door' and set(d1) == {'id', 'version', 'updated_at'}, 'door edit: saved and trimmed')
+    da = jcall(ids['editor'], f"select public.salon_add_door('{S4}', jsonb_build_object('label', 'Side', 'x', 1, 'y', 2, 'w', 3, 'h', 4))")
+    jcall(ids['editor'], f"select public.salon_remove_door('{da['id']}', 1)")
+    ar = scalar(f"select max(id) from app.audit_log where table_name = 'doors' and row_id = '{da['id']}' and action = 'delete'")
+    jcall(ids['editor'], f"select public.salon_restore_row('doors', {ar})")
+    check(scalar(f"select label || '|' || version from salon.doors where id = '{da['id']}'") == 'Side|2', 'door remove + restore: same id, version +1')
+    dh = jcall(H, f"select public.salon_history('doors', '{drid}')")
+    jcall(ids['editor'], f"select public.salon_restore_value('doors', '{drid}', {d1['version']}, 'label', {dh['entries'][0]['id']})")
+    check(scalar(f"select label from salon.doors where id = '{drid}'") != 'Back Door', 'door restore_value: the old label is back')
+    # Legend items.
+    l1 = jcall(ids['editor'], f"select public.salon_update_legend_item('{lgid}', {lgver}, jsonb_build_object('item', ' NEW = thing '))")
+    check(scalar(f"select item from salon.legend_items where id = '{lgid}'") == 'NEW = thing', 'legend edit: saved and trimmed')
+    la = jcall(ids['editor'], f"select public.salon_add_legend_item('{S4}', jsonb_build_object('item', 'Z = zed'))")
+    check(int(scalar(f"select sort from salon.legend_items where id = '{la['id']}'")) > int(lgsort), 'legend add: appended after the existing items')
+    ds = jcall(ids['viewer'], 'select public.salon_dataset()')
+    check(ds['SALONS'][S4]['legend'][-1] == 'Z = zed' and ds['ids']['legend_items'][S4][-1] == la['id'] and ds['ids']['fixtures'][S4][0] == fxid and ds['ids']['doors'][S4][0] == drid, 'ids.fixtures/doors/legend_items line up with the dataset order')
+    # Empty state: remove every legend item of a salon, list them, restore all.
+    legs = [r_.split('|') for r_ in scalar(f"select string_agg(id || '|' || version, E'\\n' order by sort) from salon.legend_items where salon_code = '{S4}'").splitlines()]
+    for rid_, ver_ in legs:
+        jcall(ids['editor'], f"select public.salon_remove_legend_item('{rid_}', {ver_})")
+    check(scalar(f"select count(*) from salon.legend_items where salon_code = '{S4}'") == '0', 'legend: a salon can have no legend items at all')
+    lrl = jcall(H, f"select public.salon_removed_records('legend_items', '{S4}')")
+    check(len(lrl) == len(legs), f'legend: all {len(lrl)} removed items are listed')
+    ne = jcall(ids['editor'], f"select public.salon_add_legend_item('{S4}', jsonb_build_object('item', 'Brand new'))")
+    for x_ in lrl:
+        jcall(ids['editor'], f"select public.salon_restore_row('legend_items', {x_['audit_id']})")
+    check(scalar(f"select count(*) from salon.legend_items where salon_code = '{S4}'") == str(len(legs) + 1), 'legend: everything removed is back, the new item kept')
+    # Parallel.
+    procs = []
+    for i in range(8):
+        sql = as_role('authenticated', ids['editor'], f"select public.salon_add_fixture('{S4}', jsonb_build_object('fixture_key', 'EX', 'x', {i}, 'y', 1))->>'id'")
+        procs.append(subprocess.Popen([pg_bin('psql'), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', SOCK, '-U', 'postgres', '-d', DB, '-c', sql], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+    res_ = [(q.communicate(), q.returncode) for q in procs]
+    cnt_ex = scalar(f"select count(*) from salon.fixtures where salon_code = '{S4}' and fixture_key = 'EX'")
+    check(all(rc == 0 for _, rc in res_) and scalar(f"select count(distinct sort) = count(*) from salon.fixtures where salon_code = '{S4}'") == 't' and fcounts().get('EX', 0) == int(cnt_ex), '8 simultaneous fixture adds: all saved, distinct positions, counts exact')
+    procs = []
+    cur_fv = scalar(f"select version from salon.fixtures where id = '{fxid}'")
+    for i in range(8):
+        sql = as_role('authenticated', ids['editor'], f"select public.salon_update_fixture('{fxid}', {cur_fv}, '{{\"x\":{i + 100}}}'::jsonb)->>'version'")
+        procs.append(subprocess.Popen([pg_bin('psql'), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', SOCK, '-U', 'postgres', '-d', DB, '-c', sql], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+    res_ = [(q.communicate(), q.returncode) for q in procs]
+    won = sum(1 for (_, _), rc in res_ if rc == 0)
+    check(won == 1 and sum(1 for (_, e_), rc in res_ if rc and 'Someone else changed this' in e_) == 7, f'8 simultaneous fixture edits: {won} won, the rest told "Someone else changed this"')
 
     case('audit log: admin can read it', 'admin', 'authenticated', ids['admin'], "select count(*) > 0 from app.audit_log", expect_ok='t')
     case('audit log: viewer sees nothing', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from app.audit_log', expect_ok='0')

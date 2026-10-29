@@ -10,6 +10,9 @@ import {
   applyHistory,
   applyHvacUpdate,
   applyRemoveHvacUnit,
+  applyRowAdd,
+  applyRowRemove,
+  applyRowUpdate,
   applyRemovedRecords,
   applyRestoreRecord,
   applyRestoreValue,
@@ -24,6 +27,9 @@ import {
   type RemovedInput,
   type RestoreRecordInput,
   type RestoreValueInput,
+  type RowAddInput,
+  type RowRemoveInput,
+  type RowUpdateInput,
   type RevertInput,
   type SalonEditClient,
   type SalonUpdateInput,
@@ -108,4 +114,17 @@ export async function addBed(input: BedAddInput): Promise<EditResult> {
 
 export async function removeBed(input: RemoveHvacInput): Promise<EditResult> {
   return save((client) => applyBedRemove(client, input));
+}
+
+/** Fixtures, doors and legend items (kind says which). */
+export async function updateRow(input: RowUpdateInput): Promise<EditResult> {
+  return save((client) => applyRowUpdate(client, input));
+}
+
+export async function addRow(input: RowAddInput): Promise<EditResult> {
+  return save((client) => applyRowAdd(client, input));
+}
+
+export async function removeRow(input: RowRemoveInput): Promise<EditResult> {
+  return save((client) => applyRowRemove(client, input));
 }

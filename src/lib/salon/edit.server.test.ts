@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { applyBedAdd, applyBedRemove, applyBedUpdate, applyAddHvacUnit, applyHistory, applyHvacUpdate, applyRemoveHvacUnit, applyRemovedRecords, applyRestoreRecord, applyRestoreValue, applyRevertToSource, applySalonUpdate } = await import("./edit.server");
+const { applyRowAdd, applyRowRemove, applyRowUpdate, applyBedAdd, applyBedRemove, applyBedUpdate, applyAddHvacUnit, applyHistory, applyHvacUpdate, applyRemoveHvacUnit, applyRemovedRecords, applyRestoreRecord, applyRestoreValue, applyRevertToSource, applySalonUpdate } = await import("./edit.server");
 
 const ID = "0a709e15-6aab-4e88-9d5d-1f2d3c4b5a69";
 
@@ -216,5 +216,64 @@ describe("beds", () => {
     const list = client({ data: [{ audit_id: 9, row_id: BED, at: "x", by: null, label: "Rm 1", room_row_id: BED }], error: null });
     expect(await applyRemovedRecords(list, { table: "room_equipment", code: "KS-LAW" })).toMatchObject({ ok: true });
     expect((await applyHistory(client({ data: { entries: [], source: null }, error: null }), { table: "room_equipment", rowId: BED })).ok).toBe(true);
+  });
+});
+
+describe("fixtures, doors, legend items", () => {
+  const ROW = "0a709e15-6aab-4e88-9d5d-1f2d3c4b5a69";
+  const reply = (version = 2) => client({ data: { id: ROW, version, updated_at: "x" }, error: null });
+
+  it("update calls the right function for each kind with the checked changes", async () => {
+    for (const [kind, rpc, changes] of [
+      ["fixture", "salon_update_fixture", { x: 5 }],
+      ["door", "salon_update_door", { label: "Back" }],
+      ["legend", "salon_update_legend_item", { item: "E = Emergency light" }],
+    ] as const) {
+      const c = reply();
+      expect(await applyRowUpdate(c, { kind, id: ROW, expectedVersion: 1, changes })).toEqual({ ok: true, version: 2 });
+      expect(c.rpc).toHaveBeenCalledWith(rpc, { p_id: ROW, p_expected_version: 1, p_changes: changes });
+    }
+  });
+
+  it("rejects unknown kinds, bad ids and bad values before any call", async () => {
+    const c = reply();
+    for (const input of [
+      { kind: "room", id: ROW, expectedVersion: 1, changes: { x: 1 } },
+      { kind: "toString", id: ROW, expectedVersion: 1, changes: { x: 1 } },
+      { kind: "fixture", id: "nope", expectedVersion: 1, changes: { x: 1 } },
+      { kind: "fixture", id: ROW, expectedVersion: 0, changes: { x: 1 } },
+      { kind: "fixture", id: ROW, expectedVersion: 1, changes: { x: 99999 } },
+      { kind: "door", id: ROW, expectedVersion: 1, changes: { w: 0 } },
+      { kind: "legend", id: ROW, expectedVersion: 1, changes: { item: "" } },
+    ]) {
+      expect((await applyRowUpdate(c, input as never)).ok).toBe(false);
+    }
+    expect(c.rpc).not.toHaveBeenCalled();
+  });
+
+  it("add and remove", async () => {
+    const a = reply(1);
+    expect(await applyRowAdd(a, { kind: "fixture", code: "KS-LAW", values: { fixture_key: "EX", x: 1, y: 2 } })).toEqual({ ok: true, version: 1 });
+    expect(a.rpc).toHaveBeenCalledWith("salon_add_fixture", { p_code: "KS-LAW", p_values: { fixture_key: "EX", x: 1, y: 2 } });
+    expect((await applyRowAdd(a, { kind: "door", code: "KS-LAW", values: { label: "D" } })).ok).toBe(false);
+    expect((await applyRowAdd(a, { kind: "legend", code: "bad code!", values: { item: "x" } })).ok).toBe(false);
+    const r = client({ data: { id: ROW, removed: true }, error: null });
+    expect(await applyRowRemove(r, { kind: "legend", id: ROW, expectedVersion: 3 })).toEqual({ ok: true, version: 3 });
+    expect(r.rpc).toHaveBeenCalledWith("salon_remove_legend_item", { p_id: ROW, p_expected_version: 3 });
+  });
+
+  it("database refusals map to the page's fields, conflicts and permission", async () => {
+    const run = (error: { code: string; message: string }) => applyRowUpdate(client({ data: null, error }), { kind: "door", id: ROW, expectedVersion: 1, changes: { x: 1 } });
+    expect(await run({ code: "22023", message: "w must be a number between 1 and 5000" })).toMatchObject({ error: { kind: "validation", field: "w" } });
+    expect(await run({ code: "SL409", message: "x" })).toMatchObject({ error: { kind: "conflict" } });
+    expect(await run({ code: "42501", message: "x" })).toMatchObject({ error: { kind: "forbidden" } });
+  });
+
+  it("history and restore accept the three tables", async () => {
+    const c = client({ data: { entries: [], source: null }, error: null });
+    for (const table of ["fixtures", "doors", "legend_items"]) expect((await applyHistory(c, { table, rowId: ROW })).ok).toBe(true);
+    const d = client({ data: { id: ROW, version: 3 }, error: null });
+    expect(await applyRestoreRecord(d, { table: "doors", auditId: 5 })).toEqual({ ok: true, version: 3 });
+    expect(await applyRestoreValue(d, { table: "fixtures", id: ROW, expectedVersion: 2, column: "x", auditId: 5 })).toEqual({ ok: true, version: 3 });
   });
 });

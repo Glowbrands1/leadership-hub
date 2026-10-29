@@ -262,5 +262,8 @@ export interface SalonDataset {
     rooms?: Record<string, string[]>;
     /** ids.room_equipment[code][i][j] is the j-th bed (equip[j]) of SALONS[code].rooms[i]. */
     room_equipment?: Record<string, string[][]>;
+    fixtures?: Record<string, string[]>;
+    doors?: Record<string, string[]>;
+    legend_items?: Record<string, string[]>;
   };
 }

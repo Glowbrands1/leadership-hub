@@ -54,7 +54,7 @@ export interface RemovedRecord {
 }
 
 /** Tables whose edits can be browsed and restored so far. */
-export const HISTORY_TABLES: readonly string[] = ["hvac_units", "salons", "room_equipment"];
+export const HISTORY_TABLES: readonly string[] = ["hvac_units", "salons", "room_equipment", "fixtures", "doors", "legend_items"];
 
 export interface DbError {
   code?: string | null;
@@ -66,8 +66,8 @@ export interface FieldDef {
   key: string;
   column: string;
   label: string;
-  /** text; number (blank or a number); boolean; select (one of the options); lines (a list, one item per line). */
-  kind: "text" | "number" | "boolean" | "select" | "lines";
+  /** text; number (blank or a number); decimal (a required number); boolean; select (one of the options); lines (a list, one item per line). */
+  kind: "text" | "number" | "decimal" | "boolean" | "select" | "lines";
   hint?: string;
 }
 export type HvacFieldDef = FieldDef;
@@ -136,6 +136,7 @@ export function parseInput(field: FieldDef, raw: string | boolean): string | num
       .filter(Boolean);
   }
   const text = String(raw).trim();
+  if (field.kind === "decimal") return /^-?[0-9]+(\.[0-9]+)?$/.test(text) ? Number(text) : text; // junk is passed on so the message comes from one place
   if (field.kind === "number") {
     if (text === "") return "";
     return /^[0-9]+(\.[0-9]+)?$/.test(text) ? Number(text) : text; // a non-number is passed on so the message comes from one place
@@ -277,3 +278,103 @@ export function bedRoomProblem(roomId: string | null | undefined, level: string)
   const label = level === "empty" ? "Empty" : level === "util" ? "Utility" : level || "unknown";
   return `${roomId ? `Rm ${roomId}` : "This space"} is listed as ${label} on the plan. Change the room first (Floor Plan editing is coming), then add the bed.`;
 }
+
+// ---- Fixtures, doors and legend items (Safety & Systems) ---------------------------------------------
+
+export type RowKind = "fixture" | "door" | "legend";
+
+export const FIXTURE_FIELDS: readonly FieldDef[] = [
+  { key: "key", column: "fixture_key", label: "Type", kind: "select" },
+  { key: "what", column: "what", label: "Name", kind: "text" },
+  { key: "x", column: "x", label: "Map x", kind: "decimal", hint: "-1000 to 5000" },
+  { key: "y", column: "y", label: "Map y", kind: "decimal", hint: "-1000 to 5000" },
+  { key: "inside", column: "inside", label: "Inside the salon", kind: "boolean" },
+];
+export const DOOR_FIELDS: readonly FieldDef[] = [
+  { key: "label", column: "label", label: "Label", kind: "text" },
+  { key: "x", column: "x", label: "Map x", kind: "decimal", hint: "-1000 to 5000" },
+  { key: "y", column: "y", label: "Map y", kind: "decimal", hint: "-1000 to 5000" },
+  { key: "w", column: "w", label: "Width", kind: "decimal", hint: "1 to 5000" },
+  { key: "h", column: "h", label: "Height", kind: "decimal", hint: "1 to 5000" },
+];
+export const LEGEND_FIELDS: readonly FieldDef[] = [{ key: "item", column: "item", label: "Legend text", kind: "text" }];
+
+const FIXTURE_COLUMNS = columnMap(FIXTURE_FIELDS);
+const DOOR_COLUMNS = columnMap(DOOR_FIELDS);
+const LEGEND_COLUMNS = columnMap(LEGEND_FIELDS);
+
+function checkText(column: string, v: unknown, max: number, required: boolean, key?: string): EditError | null {
+  const fail = (message: string): EditError => ({ kind: "validation", message, field: key });
+  if (typeof v !== "string") return fail(`${column} must be text`);
+  const t = v.trim();
+  if (t.length > max) return fail(`${column} is too long (at most ${max} characters)`);
+  if (CONTROL.test(t)) return fail(`${column} cannot contain line breaks or control characters`);
+  if (required && t === "") return fail(`${column} cannot be blank`);
+  return null;
+}
+
+function checkNumber(column: string, v: unknown, lo: number, hi: number, key?: string): EditError | null {
+  const fail = (message: string): EditError => ({ kind: "validation", message, field: key });
+  if (typeof v !== "number" || !Number.isFinite(v) || v < lo || v > hi) return fail(`${column} must be a number between ${lo} and ${hi}`);
+  if (Math.round(v * 1000) / 1000 !== v) return fail(`${column} can have at most 3 decimals`);
+  return null;
+}
+
+function validateWith(changes: Record<string, unknown>, columns: ReadonlyMap<string, string>, check: (column: string, v: unknown, key: string) => EditError | null): EditError | null {
+  const entries = Object.entries(changes);
+  if (!entries.length) return { kind: "validation", message: "No changes given" };
+  for (const [column, v] of entries) {
+    const key = columns.get(column);
+    if (!key) return { kind: "validation", message: `Field ${column} cannot be edited` };
+    const err = check(column, v, key);
+    if (err) return err;
+  }
+  return null;
+}
+
+/** The same rules, and the same words, as public.salon_update_fixture. */
+export const validateFixtureChanges = (changes: Record<string, unknown>) =>
+  validateWith(changes, FIXTURE_COLUMNS, (c, v, key) => {
+    if (c === "fixture_key") return checkText(c, v, 6, true, key) ?? (/^[A-Za-z0-9/]+$/.test((v as string).trim()) ? null : { kind: "validation", message: "fixture_key must be letters or digits, like EX, F or mw", field: key });
+    if (c === "what") return checkText(c, v, 60, true, key);
+    if (c === "inside") return typeof v === "boolean" ? null : { kind: "validation", message: "inside must be true or false", field: key };
+    return checkNumber(c, v, -1000, 5000, key);
+  });
+
+export const validateDoorChanges = (changes: Record<string, unknown>) =>
+  validateWith(changes, DOOR_COLUMNS, (c, v, key) => (c === "label" ? checkText(c, v, 40, true, key) : checkNumber(c, v, c === "w" || c === "h" ? 1 : -1000, 5000, key)));
+
+export const validateLegendChanges = (changes: Record<string, unknown>) => validateWith(changes, LEGEND_COLUMNS, (c, v, key) => checkText(c, v, 200, true, key));
+
+function requireAll(values: Record<string, unknown>, required: string[], kind: string, others: readonly FieldDef[]): EditError | null {
+  for (const r of required) if (!(r in values)) return { kind: "validation", message: `${r} is required`, field: others.find((f) => f.column === r)?.key };
+  for (const c of Object.keys(values)) if (!others.some((f) => f.column === c)) return { kind: "validation", message: `Field ${c} cannot be set on a new ${kind}` };
+  return null;
+}
+
+export const validateFixtureAdd = (v: Record<string, unknown>) => requireAll(v, ["fixture_key", "x", "y"], "fixture", FIXTURE_FIELDS) ?? validateFixtureChanges(v);
+export const validateDoorAdd = (v: Record<string, unknown>) => requireAll(v, ["label", "x", "y", "w", "h"], "door", DOOR_FIELDS) ?? validateDoorChanges(v);
+export const validateLegendAdd = (v: Record<string, unknown>) => requireAll(v, ["item"], "legend item", LEGEND_FIELDS) ?? validateLegendChanges(v);
+
+/** What each kind of row is called in the database and in the page. */
+export interface RowKindDef {
+  kind: RowKind;
+  table: string;
+  noun: string;
+  plural: string;
+  updateRpc: string;
+  addRpc: string;
+  removeRpc: string;
+  fields: readonly FieldDef[];
+  columns: ReadonlyMap<string, string>;
+  validateChanges: (c: Record<string, unknown>) => EditError | null;
+  validateAdd: (c: Record<string, unknown>) => EditError | null;
+}
+
+export const ROW_KINDS: Record<RowKind, RowKindDef> = {
+  fixture: { kind: "fixture", table: "fixtures", noun: "fixture", plural: "fixtures", updateRpc: "salon_update_fixture", addRpc: "salon_add_fixture", removeRpc: "salon_remove_fixture", fields: FIXTURE_FIELDS, columns: FIXTURE_COLUMNS, validateChanges: validateFixtureChanges, validateAdd: validateFixtureAdd },
+  door: { kind: "door", table: "doors", noun: "door", plural: "doors", updateRpc: "salon_update_door", addRpc: "salon_add_door", removeRpc: "salon_remove_door", fields: DOOR_FIELDS, columns: DOOR_COLUMNS, validateChanges: validateDoorChanges, validateAdd: validateDoorAdd },
+  legend: { kind: "legend", table: "legend_items", noun: "legend item", plural: "legend items", updateRpc: "salon_update_legend_item", addRpc: "salon_add_legend_item", removeRpc: "salon_remove_legend_item", fields: LEGEND_FIELDS, columns: LEGEND_COLUMNS, validateChanges: validateLegendChanges, validateAdd: validateLegendAdd },
+};
+
+export const ROW_KIND_BY_TABLE: Record<string, RowKindDef> = Object.fromEntries(Object.values(ROW_KINDS).map((k) => [k.table, k]));
