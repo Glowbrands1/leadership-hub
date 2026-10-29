@@ -11,7 +11,6 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:import": "python3 -I tools/salon-import/test_parse_sources.py",
     "test:e2e": "playwright test",
     "test:e2e:salon": "E2E_SALON_V2=1 playwright test --project=salon-desktop --project=salon-mobile",
     "test:e2e:sample": "E2E_SALON_SAMPLE=1 playwright test --project=sample-desktop --project=sample-mobile",
