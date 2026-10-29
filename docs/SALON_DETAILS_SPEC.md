@@ -26,7 +26,7 @@ So there are two capabilities, and the page must **look identical** to what the 
 | **B** | **Upload to regenerate** | Authorised people upload the source files (Excel workbook, HVAC asset export, lease master) and the Hub **rebuilds the pages from them, in the same look as the report**, after a review step. |
 | **C** | **Upload documents** | Permits, lease PDFs and floorplan files attach to a salon and open from the Documents and Lease tabs. |
 
-> **Interpretation to confirm (Q1):** "upload a file and make it look like the report" is read here as **B**: upload Marissa's workbook and the Hub produces these pages. If it instead meant **C** only (a PDF shown inside the report style), C is already covered and B can be dropped. See section 11.
+> **Confirmed (Q1, Pauline, Oct 29):** "upload a file and make it look like the report" means **B**: upload the workbook and the Hub produces the pages in the dashboard's look. **C** (documents) is also kept. Both are in scope.
 
 ---
 
@@ -65,6 +65,7 @@ Anything calculated stays calculated. Only the underlying facts are editable.
 | S5 | Her own ZIP is **stale**: rebuilding from it drops **47 room records** (41 spa labels, 6 equipment changes) that her published page has. | The published page, not the workbook, is the truth today. **The first load must come from the published page** (existing `make_dataset.py` path). Workbook upload is only used for later *changes*. |
 | S6 | Five inputs exist: the SALON DETAILS workbook, TV sizes, the HVAC asset export (CSV), the Lease Portfolio Master, and the HVAC Quick Reference. Several come from other systems and refresh periodically. | Import must work **per source**, so refreshing the HVAC asset export doesn't touch rooms or leases. |
 | S7 | Once the app is editable, a workbook that people also keep editing creates **two sources of truth**, which is the exact thing the team wants to remove. | Decide a cutover rule (Q2): after go-live the Hub is the master for room and equipment data, and the workbook is retired. Uploads remain for the sources that genuinely come from elsewhere (HVAC export, lease master). |
+| S8a | The real August 31 workbook has **21 sheets**: `UV Beds`, `Beds` (about 195 rows of lamp specs, no merges), 15 salon floor-plan sheets (`KS - LAW`, `KS - MAN`, `KS - OP`, `KS - SHA`, `NE - GI`, `NE - KEARNEY`, `NE - L27`, `NE - L-O`, `NE - L-PL`, `NE - O-C`, `NE - O-M`, `NE - O-P`, `MO - LIB`, `MO - StJoe`, `MO-Wornall`), and four that must be ignored: `Crunch`, `KS - OLA` (**hidden**), `O-Q St (Closed)`, `OLD WORNALL!`. Sheet names are inconsistent (`MO-Wornall` has no spaces, `OLD WORNALL!` has punctuation). | Config stores sheet name to salon code and an explicit **ignore list** that includes **all four** (the write-up names only Olathe and Crunch). Match names exactly, and show a clear error if one of the 15 is renamed or missing. |
 | S8 | The screenshot shows **15 salons**, and her parser lists **17** sheets. The write-up confirms **Olathe (closed) and the 2020 Crunch tab are left out on purpose.** | Scope is 15 salons. Record Olathe and Crunch as **explicitly excluded sheets** in config, so the importer ignores them deliberately instead of silently. |
 | S9 | **Data Gaps are not typed in. The build computes them** by cross-checking the sources: a mapped room with no bed, a bed for a room that isn't drawn, a blank serial, a missing dimension, a declared count ("4ea") that doesn't match the rooms listed, empty or inactive rooms, a sheet with a stale date, emergency lights in the legend but not on the map, an HVAC unit with no make or serial. The orange count in the sidebar is that list. "Fix the source, rebuild, and the gap disappears." | In the Hub, gaps must be **computed live from the current data** by the same rules, so that fixing a value removes its gap. They are **not** an editable list. The stored gap text from the import is kept only as the parity baseline. |
 | S10 | The **Lease tab's numbered "gaps and risks"** are different: they come from the Lease Portfolio Master (HVAC lease gaps). | These are stored text and **are** editable. Do not confuse them with the computed Data Gaps tab. |
@@ -140,7 +141,9 @@ Nothing is ever truncated and re-created.
 | B. Keep Python as a Vercel Python function | No port. | Two runtimes. Python also has to read the same private files. |
 | C. Supabase Edge Function (Deno) | Close to the data. | Excel libraries and execution limits are riskier. |
 
-**Recommendation: A**, guarded by a **golden-file parity test**: run the Python pipeline and the TypeScript parser on the same input files and require identical output for every salon after canonical ordering. Marissa's ZIP already contains the outputs to use as the oracle. **Verify early** that the chosen library exposes cell fills and merged ranges, since the whole parser depends on them. If it doesn't, fall back to B.
+**Recommendation: A**, guarded by a **golden-file parity test**: run the Python pipeline and the TypeScript parser on the same input files and require identical output for every salon after canonical ordering. Marissa's ZIP already contains the outputs to use as the oracle.
+
+**Feasibility check done (Oct 29, on the real August 31 workbook, in a scratch folder, no app code):** `exceljs` 4.4.0 reads the workbook in under a second and reports the **same merged-range counts** as `openpyxl` on the sheets tried (29 on KS - LAW, 70 on MO - StJoe, 0 on Beds) and exposes cell fill colours. One caution: `openpyxl` reports fills on **empty** cells, and `exceljs` only does so if the cell is visited with `includeEmpty` on, so the port must iterate empty cells too. The golden parity test is what proves the fills match. If parity fails on some sheet, option B is the fallback.
 
 ### 7.3 Rules
 
@@ -214,7 +217,7 @@ Work one phase per session and commit between phases. See `EDITING_SPEC.md` sect
 
 | # | Question | Who | Default if unanswered |
 |---|---|---|---|
-| Q1 | Does "upload and make it look like the report" mean **uploading the source workbook to regenerate the pages** (B), or only **attaching documents** (C)? | Marissa, Maddie | Build both, B after C |
+| ~~Q1~~ | ~~Upload to regenerate pages, or documents only?~~ **Resolved: upload to regenerate (B), plus documents (C).** | Pauline | Done |
 | Q2 | After go-live, is the **Hub the master** for rooms and equipment, with the Excel workbook retired? | Marissa | Yes |
 | Q3 | Which sources will keep refreshing from other systems (HVAC asset export, lease master, TV sizes)? How often? | Marissa, Kurt | HVAC export and lease master only |
 | Q4 | Is a shareable **Export report** needed in v1? | Maddie | No |
