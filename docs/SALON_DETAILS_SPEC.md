@@ -274,7 +274,7 @@ The agent should proceed on the defaults and surface the question in the PR desc
 |---|---|---|---|
 | Q1 | ~~Upload to regenerate pages, or documents only?~~ **Resolved: upload rebuilds all details, with an Edit button, plus documents.** | Pauline | Done |
 | Q2 | Recreate the Supabase project in `us-east-1`? | Pauline, Kurt | Yes, before loading data |
-| Q3 | After go-live, is the Hub the master for rooms and equipment (workbook retired)? Which files keep arriving from other systems (assets export, lease master, TV sizes)? | Marissa | Hub is master. Assets export and lease master keep arriving. Workbook upload stays available. |
+| ~~Q3~~ | ~~After go-live, is the Hub the master for rooms and equipment (workbook retired)?~~ **Resolved (Pauline, Oct 29): the Leadership Hub is the master. The app runs on Vercel and its data lives in Supabase. The old workbook and Marissa's artifact go stale and are not written back to.** Still open: which files keep arriving from other systems (assets export, lease master, TV sizes). | Pauline | Hub is master. Assets export and lease master keep arriving. Workbook upload stays available. |
 | Q4 | Is a shareable **Export report** (standalone HTML or PDF) needed? | Maddie | Not in v1 |
 | Q5 | Drag-to-move rooms on the canvas? | Marissa | v2. Numeric fields in v1. |
 | Q6 | Who edits? Can Corey ever edit? | Maddie | Marissa, Maddie, Kurt edit. Corey views. |
