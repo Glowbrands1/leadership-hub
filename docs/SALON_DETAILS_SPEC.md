@@ -76,8 +76,11 @@ These were checked on Oct 29 against the real files Marissa supplied. Trust them
 ### 4.2 How the floor plan is read (so a port is feasible)
 The salon sheets draw each floor plan as **coloured, merged cells on a grid** (26 to 70 merged ranges, 5 to 9 fill colours per sheet). The parser reads cells, merges, fill colours, column widths and row heights, keeps relative positions, and converts to pixel positions (columns × 7.2, rows × 1.7, rounded to 0.1). Fill colour maps to bed level. Fixture codes (EX, F, T, S, M, R, OD, mw …) become markers. Plans are to position, not to scale.
 
-### 4.3 Marissa's published data (the truth today)
-The published page embeds exactly: 15 salons, 387 rooms, 49 HVAC units, 47 gaps, 240 fixtures, 33 doors, 30 bed models, 15 leases, 21 actions, 6 billbacks. The data shape is `src/lib/salon/types.ts` (`SalonDataset`).
+### 4.3 Two datasets exist: the package build (baseline) and the published page (the truth today)
+- **Package build (the ZIP, `salons.json` and `salon-details.html` in Marissa's Oct 21 package).** This is what her Python scripts produce from the five source files. It holds exactly: 15 salons, 387 rooms, 49 HVAC units, 47 gaps, 240 fixtures, 33 doors, 30 bed models, 15 leases, 21 actions, 6 billbacks. The repo treats it as the **baseline**.
+- **Published page (the live artifact, `STC_Salon_Details.html`) is the truth the Hub serves today.** It differs from the package build in **47 room records** (41 spa labels, 6 equipment changes) and in the **gap lists of two salons** (Kearney shows 2 gaps and Lincoln O shows 2 in the Hub; the package build gives 1 and 3). `make_dataset.py` keeps the live values and stores the baseline value beside them (`room.baseline`, `salon.baselineGaps`). Total gaps are 47 either way.
+- The data shape is `src/lib/salon/types.ts` (`SalonDataset`).
+- QA note (Oct 29): QA's real-data tests (size, speed, exact round trip, gap rules) ran on the **package build**, not the published page. They remain valid for those purposes, but anything about the 47 room differences or the 23 discrepancies needs the private bundle.
 
 ### 4.4 Reproducibility: what a rebuild gives
 Rebuilding from the five source files with Marissa's scripts reproduces the published data **exactly for models, leases, actions, billbacks and lease meta**. It differs only in **geometry: 36 of 387 rooms (10 salons) have x or y off by exactly 0.1**, plus some fixture and door positions in 5 salons. Also, her own ZIP is older than her published page, and a rebuild from the ZIP drops **47 room records** (41 spa labels, 6 equipment changes) that the published page has. **So the first load must come from the published data, not from the workbook.**
