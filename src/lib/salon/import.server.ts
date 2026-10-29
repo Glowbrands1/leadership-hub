@@ -2,6 +2,7 @@ import "server-only";
 
 import { SESSION_EXPIRED_MESSAGE, isUuid, type DbError, type EditError, type Reply } from "./edit";
 import type { SalonEditClient } from "./edit.server";
+import { SOURCE_BUCKET, SOURCE_PATH, SOURCE_TYPES, validateSourceFiles } from "./sources";
 import { IMPORT_MAX_TEXT, validateCandidateText, type ImportBatch, type ImportChoices, type ImportPreview } from "./import";
 
 const unreadable: { ok: false; error: EditError } = { ok: false, error: { kind: "validation", message: "That request could not be read. Reload the page and try again." } };
@@ -79,4 +80,90 @@ export async function applyImportList(client: SalonEditClient): Promise<Reply<Im
   const r = await call<ImportBatch[]>(client, "salon_import_batches", {});
   if (!r.ok) return r;
   return Array.isArray(r.data) ? r : { ok: false, error: importError({ code: "", message: "unexpected reply" }) };
+}
+
+// ---- Rebuild from the Excel/CSV files (the Python function does the parsing) ---------------------------------------
+
+export interface PreparedSource {
+  path: string;
+  signedUrl: string;
+  token: string;
+  contentType: string;
+  name: string;
+}
+
+/** One-time upload addresses for the five source files, all under one new folder of the private sources bucket. */
+export async function applySourcePrepare(client: SalonEditClient, input: { files: unknown }): Promise<Reply<PreparedSource[]>> {
+  const { files } = (input ?? {}) as { files?: unknown };
+  if (!Array.isArray(files) || files.length === 0 || files.length > 5) return unreadable;
+  const bad = validateSourceFiles(files as { name: unknown; size: unknown }[]);
+  if (bad) return { ok: false, error: bad };
+  if (!client.storage) return { ok: false, error: { kind: "unavailable", message: "File storage is not available here. Nothing was uploaded." } };
+  try {
+    const {
+      data: { user },
+    } = await client.auth.getUser();
+    if (!user) return { ok: false, error: { kind: "signin", message: SESSION_EXPIRED_MESSAGE } };
+    const folder = crypto.randomUUID();
+    const out: PreparedSource[] = [];
+    for (const f of files as { name: string }[]) {
+      const path = `${folder}/${f.name}`;
+      const { data, error } = await client.storage.from(SOURCE_BUCKET).createSignedUploadUrl(path);
+      if (error || !data) {
+        if (/row-level security|not authorized|unauthorized|403/i.test(error?.message ?? "")) return { ok: false, error: { kind: "forbidden", message: "Only a Leadership Hub administrator can import source data." } };
+        if (/jwt|expired/i.test(error?.message ?? "")) return { ok: false, error: { kind: "signin", message: SESSION_EXPIRED_MESSAGE } };
+        return { ok: false, error: { kind: "unavailable", message: "The files could not be uploaded. Nothing was changed; try again in a moment." } };
+      }
+      const ext = f.name.split(".").pop()!.toLowerCase();
+      out.push({ path, signedUrl: data.signedUrl, token: data.token, contentType: SOURCE_TYPES[ext] ?? "application/octet-stream", name: f.name });
+    }
+    return { ok: true, data: out };
+  } catch {
+    return { ok: false, error: importError({ code: "", message: "" }) };
+  }
+}
+
+type Fetcher = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+/**
+ * Asks the parse function (as the signed-in person: it checks the role itself and reads the files from the private
+ * bucket with the same token) for the dataset, then reviews it exactly like an uploaded dataset file.
+ */
+export async function applyRebuildPreview(
+  client: SalonEditClient,
+  input: { paths: unknown; origin: unknown },
+  fetcher: Fetcher = fetch as unknown as Fetcher,
+): Promise<Reply<ImportPreview>> {
+  const { paths, origin } = (input ?? {}) as { paths?: unknown; origin?: unknown };
+  if (!Array.isArray(paths) || paths.length < 4 || paths.length > 5 || !paths.every((p) => typeof p === "string" && SOURCE_PATH.test(p))) return unreadable;
+  if (new Set((paths as string[]).map((p) => p.split("/")[0])).size !== 1) return unreadable;
+  if (typeof origin !== "string" || !/^https?:\/\/[A-Za-z0-9.:-]+$/.test(origin)) return unreadable;
+  const bad = validateSourceFiles((paths as string[]).map((p) => ({ name: p.split("/")[1], size: 1 })));
+  if (bad) return { ok: false, error: bad };
+  try {
+    const {
+      data: { user },
+    } = await client.auth.getUser();
+    if (!user || !client.auth.getSession) return { ok: false, error: { kind: "signin", message: SESSION_EXPIRED_MESSAGE } };
+    const token = (await client.auth.getSession()).data.session?.access_token;
+    if (!token) return { ok: false, error: { kind: "signin", message: SESSION_EXPIRED_MESSAGE } };
+    const res = await fetcher(`${origin}/api/salon_parse`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ files: (paths as string[]).map((path) => ({ bucket: SOURCE_BUCKET, path })) }),
+    });
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; dataset?: unknown; code?: string; message?: string } | null;
+    if (res.status === 401) return { ok: false, error: { kind: "signin", message: SESSION_EXPIRED_MESSAGE } };
+    if (res.status === 403) return { ok: false, error: { kind: "forbidden", message: "Only a Leadership Hub administrator can import source data." } };
+    if (!res.ok || !body || body.ok !== true || !body.dataset || typeof body.dataset !== "object") {
+      const msg = typeof body?.message === "string" && body.message ? body.message : "The files could not be read. Nothing was changed; try again in a moment.";
+      return { ok: false, error: { kind: body && body.ok === false && res.status < 500 ? "validation" : "unavailable", message: msg } };
+    }
+    const r = await call<ImportPreview>(client, "salon_import_preview", { p_candidate: body.dataset });
+    if (!r.ok) return r;
+    const d = r.data;
+    return d && typeof d.review === "string" && Array.isArray(d.items) && d.summary ? r : { ok: false, error: importError({ code: "", message: "unexpected reply" }) };
+  } catch {
+    return { ok: false, error: { kind: "unavailable", message: "The files could not be read. Nothing was changed; try again in a moment." } };
+  }
 }

@@ -17,7 +17,8 @@ import {
   type ImportPreview,
   type Side,
 } from "@/lib/salon/import";
-import { applyImport, listImports, previewImport, undoImport } from "../_details/actions";
+import { SOURCE_ACCEPT, SOURCE_LABELS, sourceKind, validateSourceFiles } from "@/lib/salon/sources";
+import { applyImport, listImports, prepareSourceUploads, previewImport, rebuildPreview, undoImport } from "../_details/actions";
 import { explainFailure } from "../_details/explain-failure";
 
 const COUNT_ORDER: ImportOp[] = ["add", "update", "conflict", "remove", "conflict_remove", "kept_removed", "snapshot"];
@@ -149,6 +150,8 @@ export function ImportScreen() {
   const [undoError, setUndoError] = useState<EditError | null>(null);
   const [tick, setTick] = useState(0);
   const [pending, start] = useTransition();
+  const [sources, setSources] = useState<File[]>([]);
+  const [rebuilding, setRebuilding] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -193,6 +196,53 @@ export function ImportScreen() {
         setChoices({});
       } catch {
         setError(await explainFailure());
+      }
+    });
+  };
+
+  const rebuild = () => {
+    const bad = validateSourceFiles(sources.map((f) => ({ name: f.name, size: f.size })));
+    if (bad) {
+      setError(bad);
+      return;
+    }
+    start(async () => {
+      setError(null);
+      setResult(null);
+      setConfirming(false);
+      try {
+        setRebuilding("Uploading the files…");
+        const prep = await prepareSourceUploads({ files: sources.map((f) => ({ name: f.name, size: f.size })) });
+        if (!prep.ok) {
+          setError(prep.error);
+          return;
+        }
+        for (const target of prep.data) {
+          const file = sources.find((f) => f.name === target.name)!;
+          const body = new FormData();
+          body.append("cacheControl", "3600");
+          body.append("", new Blob([file], { type: target.contentType }));
+          const res = await fetch(target.signedUrl, { method: "PUT", body, headers: { "x-upsert": "false" } });
+          if (!res.ok) {
+            setError({
+              kind: res.status === 401 || res.status === 403 ? "forbidden" : res.status === 413 ? "validation" : "unavailable",
+              message: res.status === 413 ? `${file.name} is too large (at most 25 MB)` : res.status === 401 || res.status === 403 ? "Only a Leadership Hub administrator can import source data." : `${file.name} could not be uploaded. Nothing was changed; try again in a moment.`,
+            });
+            return;
+          }
+        }
+        setRebuilding("Reading the files…");
+        const r = await rebuildPreview({ paths: prep.data.map((t) => t.path) });
+        if (!r.ok) {
+          setError(r.error);
+          return;
+        }
+        setPreview(r.data);
+        setChoices({});
+      } catch {
+        setError(await explainFailure());
+      } finally {
+        setRebuilding("");
       }
     });
   };
@@ -275,6 +325,34 @@ export function ImportScreen() {
         </button>
         {fileName && text !== null ? <div className="ed-hint">{fileName}</div> : null}
         <Problem error={error} />
+      </div>
+
+      <div className="card" style={{ maxWidth: 900, marginTop: 18 }} data-testid="imp-rebuild">
+        <h3>Or rebuild from the Excel and CSV files</h3>
+        <p className="ed-hint">Choose the source files together: {Object.values(SOURCE_LABELS).join(", ")}. They are read on the server with Marissa&apos;s own scripts, then reviewed below like a dataset file.</p>
+        <input
+          type="file"
+          multiple
+          accept={SOURCE_ACCEPT}
+          data-testid="imp-sources"
+          onChange={(e) => {
+            setSources(Array.from(e.target.files ?? []));
+            setPreview(null);
+            setError(null);
+          }}
+        />{" "}
+        <button type="button" className="ed-save" data-testid="imp-rebuild-go" disabled={sources.length === 0 || pending} onClick={rebuild}>
+          {rebuilding || "Rebuild and review"}
+        </button>
+        {sources.length ? (
+          <ul className="doclist" data-testid="imp-source-list">
+            {sources.map((f) => (
+              <li key={f.name}>
+                {f.name} <span className="ed-hint">· {sourceKind(f.name) ? SOURCE_LABELS[sourceKind(f.name)!] : "not a source file"}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
 
       {preview ? (

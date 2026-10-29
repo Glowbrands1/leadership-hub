@@ -43,7 +43,7 @@ export interface SalonUpdateInput {
 
 /** The parts of a Supabase client the edit path uses, so tests can supply a stand-in. */
 export interface SalonEditClient {
-  auth: { getUser(): PromiseLike<{ data: { user: unknown } }> };
+  auth: { getUser(): PromiseLike<{ data: { user: unknown } }>; getSession?(): PromiseLike<{ data: { session: { access_token: string } | null } }> };
   rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: DbError | null }>;
   /** Storage as the signed-in person (documents). */
   storage?: {

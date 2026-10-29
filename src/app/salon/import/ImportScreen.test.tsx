@@ -3,12 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImportItem, ImportPreview } from "@/lib/salon/import";
 
-const m = { previewImport: vi.fn(), applyImport: vi.fn(), undoImport: vi.fn(), listImports: vi.fn() };
+const m = { previewImport: vi.fn(), applyImport: vi.fn(), undoImport: vi.fn(), listImports: vi.fn(), prepareSourceUploads: vi.fn(), rebuildPreview: vi.fn() };
 vi.mock("../_details/actions", () => ({
   previewImport: (...a: unknown[]) => m.previewImport(...a),
   applyImport: (...a: unknown[]) => m.applyImport(...a),
   undoImport: (...a: unknown[]) => m.undoImport(...a),
   listImports: (...a: unknown[]) => m.listImports(...a),
+  prepareSourceUploads: (...a: unknown[]) => m.prepareSourceUploads(...a),
+  rebuildPreview: (...a: unknown[]) => m.rebuildPreview(...a),
 }));
 
 const { ImportScreen } = await import("./ImportScreen");
@@ -155,5 +157,57 @@ describe("Import screen", () => {
     await user.click(screen.getByTestId("imp-undo-partial-b1"));
     expect(m.undoImport).toHaveBeenLastCalledWith({ batch: "b1", onlyUntouched: true });
     await waitFor(() => expect(m.listImports).toHaveBeenCalledTimes(2));
+  });
+
+  describe("rebuild from the Excel/CSV files", () => {
+    const FILES = ["SALON DETAILS (August 31, 2026).xlsx", "Assets Export 20261006.csv", "Lease_Portfolio_Master.xlsx", "HVAC Quick Reference - Sun Tan City.xlsx"];
+    const folder = "0a709e15-6aab-4e88-9d5d-1f2d3c4b5a69";
+    const prep = FILES.map((name) => ({ name, path: `${folder}/${name}`, signedUrl: `https://files.example/upload/${encodeURIComponent(name)}?token=t`, token: "t", contentType: "application/octet-stream" }));
+    const pick = (user: ReturnType<typeof userEvent.setup>, names = FILES) => user.upload(screen.getByTestId("imp-sources"), names.map((n) => new File(["data"], n)));
+
+    it("uploads each file straight to the sources bucket, asks the server to parse them, and shows the same review", async () => {
+      m.prepareSourceUploads.mockResolvedValue({ ok: true, data: prep });
+      m.rebuildPreview.mockResolvedValue({ ok: true, data: preview([added]) });
+      const put = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, status: 200 } as Response);
+      const user = userEvent.setup({ applyAccept: false });
+      render(<ImportScreen />);
+      await pick(user);
+      expect(screen.getByTestId("imp-source-list")).toHaveTextContent("SALON DETAILS workbook");
+      await user.click(screen.getByTestId("imp-rebuild-go"));
+      expect(await screen.findByTestId("imp-summary")).toBeInTheDocument();
+      expect(m.prepareSourceUploads).toHaveBeenCalledWith({ files: FILES.map((name) => ({ name, size: 4 })) });
+      expect(put).toHaveBeenCalledTimes(4);
+      expect((put.mock.calls[0] as [string, RequestInit])[1].method).toBe("PUT");
+      expect(m.rebuildPreview).toHaveBeenCalledWith({ paths: prep.map((p) => p.path) });
+      put.mockRestore();
+    });
+
+    it("says what is missing or not a source file before uploading anything", async () => {
+      const user = userEvent.setup({ applyAccept: false });
+      render(<ImportScreen />);
+      await pick(user, FILES.slice(0, 3));
+      await user.click(screen.getByTestId("imp-rebuild-go"));
+      expect(await screen.findByTestId("imp-error")).toHaveTextContent("Missing: HVAC Quick Reference");
+      await pick(user, [...FILES, "notes.txt"]);
+      await user.click(screen.getByTestId("imp-rebuild-go"));
+      expect(await screen.findByTestId("imp-error")).toHaveTextContent("not one of the source files");
+      expect(m.prepareSourceUploads).not.toHaveBeenCalled();
+    });
+
+    it("shows a failed upload, and a parse error from the function in its own words", async () => {
+      m.prepareSourceUploads.mockResolvedValue({ ok: true, data: prep });
+      const put = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 500 } as Response);
+      const user = userEvent.setup({ applyAccept: false });
+      render(<ImportScreen />);
+      await pick(user);
+      await user.click(screen.getByTestId("imp-rebuild-go"));
+      expect(await screen.findByTestId("imp-error")).toHaveTextContent("could not be uploaded");
+      expect(m.rebuildPreview).not.toHaveBeenCalled();
+      put.mockResolvedValue({ ok: true, status: 200 } as Response);
+      m.rebuildPreview.mockResolvedValue({ ok: false, error: { kind: "validation", message: "UNMAPPED LOCATION NE Nowhere stopped the build" } });
+      await user.click(screen.getByTestId("imp-rebuild-go"));
+      expect(await screen.findByTestId("imp-error")).toHaveTextContent("UNMAPPED LOCATION");
+      put.mockRestore();
+    });
   });
 });

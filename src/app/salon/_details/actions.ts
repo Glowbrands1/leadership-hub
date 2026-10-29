@@ -1,9 +1,11 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { headers } from "next/headers";
 import type { EditResult, HistoryData, RemovedRecord, Reply } from "@/lib/salon/edit";
 import type { FileHistoryEntry, SalonFile } from "@/lib/salon/files";
 import type { ImportBatch, ImportPreview } from "@/lib/salon/import";
+import { applyRebuildPreview, applySourcePrepare, type PreparedSource } from "@/lib/salon/import.server";
 import { applyImportApply, applyImportList, applyImportPreview, applyImportUndo, type ImportApplyResult } from "@/lib/salon/import.server";
 import {
   applyAddHvacUnit,
@@ -220,4 +222,17 @@ export async function undoImport(input: { batch: string; onlyUntouched?: boolean
 
 export async function listImports(): Promise<Reply<ImportBatch[]>> {
   return read((client) => applyImportList(client));
+}
+
+/** Upload addresses for the source files of a rebuild (administrators). */
+export async function prepareSourceUploads(input: { files: { name: string; size: number }[] }): Promise<Reply<PreparedSource[]>> {
+  return read((client) => applySourcePrepare(client, input));
+}
+
+/** Parses the uploaded source files (Python function) and reviews the result like an uploaded dataset. */
+export async function rebuildPreview(input: { paths: string[] }): Promise<Reply<ImportPreview>> {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return read((client) => applyRebuildPreview(client, { paths: input.paths, origin: `${proto}://${host}` }));
 }
