@@ -2,7 +2,7 @@
 
 Status: **plan only, no code written.**
 Companion to [`EDITING_SPEC.md`](./EDITING_SPEC.md). That spec covers sign-in, roles, audit, environments and the other Hub pages. **This spec supersedes its Phase 2 and Phase 3 for Salon Details only.**
-Sources: the Oct 21 meeting (Marissa and Maddie on Salon Details), the screenshot of the current page, and a read of `tools/salon-import/`, `supabase/migrations/` and `src/lib/salon/`.
+Sources: the Oct 21 meeting (Marissa and Maddie on Salon Details), the screenshot of the current page, **Marissa's "How the Salon Details page was built" write-up (Word document and README, Oct 21)**, and a read of `tools/salon-import/`, `supabase/migrations/` and `src/lib/salon/`.
 
 > **AGENTS.md applies.** This is Next 16.4 with `cacheComponents` on. Read the matching guide in `node_modules/next/dist/docs/` before writing code (Server Actions, route handlers, caching and revalidation, request interception).
 
@@ -15,7 +15,8 @@ From the Oct 21 meeting:
 - Salon Details is Marissa's "favourite artifact". It currently lives in Claude and Teams. The goal is to **build it into the Hub, and then the artifact goes away**.
 - "The appropriate users will have access to **keep it updated**, so it will be removed from an artifact completely."
 - "**Change as little as possible about it**, because we like the setup right now."
-- Marissa will hand over the source files: a "how this was built" document and a ZIP of every file the build references.
+- Marissa's write-up says the page "replaces the SALON DETAILS spreadsheet as the reference for all 15 Sun Tan City salons". Her current update routine is: replace a source file, run the Python build, and send her the output to republish at the existing link. **The Hub removes that manual republish step.**
+- She supplied a "how this was built" document and a ZIP of every file the build references.
 
 So there are two capabilities, and the page must **look identical** to what the screenshot shows:
 
@@ -64,7 +65,13 @@ Anything calculated stays calculated. Only the underlying facts are editable.
 | S5 | Her own ZIP is **stale**: rebuilding from it drops **47 room records** (41 spa labels, 6 equipment changes) that her published page has. | The published page, not the workbook, is the truth today. **The first load must come from the published page** (existing `make_dataset.py` path). Workbook upload is only used for later *changes*. |
 | S6 | Five inputs exist: the SALON DETAILS workbook, TV sizes, the HVAC asset export (CSV), the Lease Portfolio Master, and the HVAC Quick Reference. Several come from other systems and refresh periodically. | Import must work **per source**, so refreshing the HVAC asset export doesn't touch rooms or leases. |
 | S7 | Once the app is editable, a workbook that people also keep editing creates **two sources of truth**, which is the exact thing the team wants to remove. | Decide a cutover rule (Q2): after go-live the Hub is the master for room and equipment data, and the workbook is retired. Uploads remain for the sources that genuinely come from elsewhere (HVAC export, lease master). |
-| S8 | The screenshot shows **15 salons**, but Marissa's parser knows **17** sheets (it also lists Olathe and Crunch). | Confirm which are in scope (Q6). The importer must not silently drop or add a salon. |
+| S8 | The screenshot shows **15 salons**, and her parser lists **17** sheets. The write-up confirms **Olathe (closed) and the 2020 Crunch tab are left out on purpose.** | Scope is 15 salons. Record Olathe and Crunch as **explicitly excluded sheets** in config, so the importer ignores them deliberately instead of silently. |
+| S9 | **Data Gaps are not typed in. The build computes them** by cross-checking the sources: a mapped room with no bed, a bed for a room that isn't drawn, a blank serial, a missing dimension, a declared count ("4ea") that doesn't match the rooms listed, empty or inactive rooms, a sheet with a stale date, emergency lights in the legend but not on the map, an HVAC unit with no make or serial. The orange count in the sidebar is that list. "Fix the source, rebuild, and the gap disappears." | In the Hub, gaps must be **computed live from the current data** by the same rules, so that fixing a value removes its gap. They are **not** an editable list. The stored gap text from the import is kept only as the parity baseline. |
+| S10 | The **Lease tab's numbered "gaps and risks"** are different: they come from the Lease Portfolio Master (HVAC lease gaps). | These are stored text and **are** editable. Do not confuse them with the computed Data Gaps tab. |
+| S11 | The **65 lease PDFs** (`Desktop\Claude\Leases`) are **not** in the package. The page doesn't read them: it reads the Lease Portfolio Master built from them. The Documents tab only lists their file names. | The PDFs need a one-time **bulk upload** and name matching (section 8). The Lease tab's data does not depend on them. |
+| S12 | A **short list of hand-typed corrections** lives in `build.py`: which sheet columns hold each salon's map, and the lease tonnage minimums for Lincoln 27th, Lawrence and Pacific. | These become editable config and fields (`salon.source_sheets`, `salon.lease_min_tons`), not code. |
+| S13 | **Every tab says which source file it came from and the file's date.** "To keep the page honest." | Keep this on every tab. After an edit it also shows how many values were changed in the app and by whom (section 6). |
+| S14 | Marissa's rule for refreshing is: "replace a file in `sources/` keeping the same file name." The files carry dates in their names (`SALON DETAILS (August 31, 2026).xlsx`, `Assets Export 20261006.csv`). | The importer identifies a source by **name pattern plus a structure check** (expected sheets and headers), not by exact name, so a newer dated file is accepted. |
 
 ---
 
@@ -78,8 +85,9 @@ Anything calculated stays calculated. Only the underlying facts are editable.
    - `salon.import_batches` (id, source kind, file name, sha256, uploaded_by, status: `staged | applied | rejected | undone`, counts).
    - `salon.import_changes` (batch id, table, row key, `kind: add | change | remove`, before, after, `status: pending | accepted | rejected | conflict`).
 6. **Documents:** `salon.documents (id, salon_code, category, file_name, storage_path, size, mime, uploaded_by, uploaded_at, deleted_at)`. `lease_documents` links to it, matched by file name to the names already stored.
-7. **Discrepancy workflow:** `salon.discrepancies` gains `resolved_by`, `resolved_at`, `resolution_note`, and its status set gains `confirmed` and `resolved`. Both original values are always kept.
-8. **Write functions:** `salon.update_*` RPCs checking `salon_editor` or `hub_admin`, using `where version = expected`, bumping `version`, and returning the new row. No write grants for browser roles.
+7. **Computed gaps:** the nine gap rules from S9 move into a shared TypeScript module (`src/lib/salon/gaps.ts`) used by both the page and the importer. The stored `salon.data_gaps` rows remain as the baseline snapshot only. A parity test requires the computed result to equal Marissa's stored gaps for the baseline data.
+8. **Discrepancy workflow:** `salon.discrepancies` gains `resolved_by`, `resolved_at`, `resolution_note`, and its status set gains `confirmed` and `resolved`. Both original values are always kept.
+9. **Write functions:** `salon.update_*` RPCs checking `salon_editor` or `hub_admin`, using `where version = expected`, bumping `version`, and returning the new row. No write grants for browser roles.
 
 ---
 
@@ -95,10 +103,12 @@ Anything calculated stays calculated. Only the underlying facts are editable.
 | Dimensions | Room dimensions | |
 | Safety & Systems | Fixtures (exit sign, extinguisher …), doors, legend, fixture counts | |
 | HVAC | Add, edit, retire units (tag, make, model, tons, serial, fuel, install and manufacture dates, notes) | Age and service status recompute as today. |
-| Data Gaps | Add, edit, **mark resolved** | The orange sidebar count updates. |
-| Lease | Landlord, dates, options, notice deadline, status, required action, owner, CAM, HVAC lease terms; lease actions and billbacks | |
+| Data Gaps | **Not editable.** Computed live from the data (S9). | You fix the underlying value (a serial, a dimension, a room's bed) and the gap and the orange sidebar count disappear. Optional v2: let an editor **acknowledge** a gap with a note so it is shown as known rather than hidden. |
+| Lease | Landlord, dates, options, notice deadline, status, required action, owner, CAM, HVAC lease terms, **numbered gaps and risks**; lease actions and billbacks; tonnage minimums | Day counts on notice dates stay live. |
 | Documents | Section 8 | |
 | Portfolio tabs | **Derived, not editable** | Except **Bed Models & Lamps**, which is admin-editable. |
+
+**Provenance line (S13).** Each tab keeps its "Source: file, dated X" line. When values on that tab have been edited in the app, it adds "N values edited in the Hub · last by Name, date".
 
 **Discrepancies ("23 items awaiting confirmation").** The banner today says "nothing is resolved automatically", which stays true. Editors get explicit actions per item: *Confirm newer value*, *Keep original*, *Mark disputed*, each with a required note and a log entry. Editing a record that has an open discrepancy prompts "resolve this item too?". The banner wording changes from "Read-only view" to a neutral line such as "Last updated by X on date".
 
@@ -136,6 +146,7 @@ Nothing is ever truncated and re-created.
 
 - **Match rows by natural key, not position:** salon by code; room by room id (unnumbered spaces by label plus position); bed by serial number; HVAC unit by tag; lease by salon code; document by file name.
 - **An unknown sheet, salon or bed model is an error with a clear message**, not a guess. It points the admin to the config tables in section 5.
+- **Excluded sheets** (Olathe, Crunch) are listed in config and ignored on purpose. Any *other* unknown sheet is an error.
 - **Hash and shape checks** like `make_dataset.py`'s: refuse files that are the wrong source type or have missing sheets.
 - **Large files:** Excel up to 25 MB. Upload straight to Storage, then parse from Storage. Do not push the file through a Vercel request body. Run the parse in a function with an appropriate `maxDuration`, and show progress.
 - **First load is not an upload.** It uses the published-page path (S5).
@@ -150,6 +161,7 @@ Nothing is ever truncated and re-created.
 - **Documents tab:** list per salon in the existing style, with inline preview for PDFs and images.
 - **Lease tab:** the document names already stored in `lease_documents` become real links when a file with the same name is uploaded.
 - **Floor Plan tab:** an uploaded floorplan appears as a **"Reference plan"** beside the generated plan. It does not replace the generated plan.
+- **One-time bulk upload of the 65 lease PDFs** (S11): drag a folder, and each file is matched to a salon through the file names already stored in `lease_docs.json` / `salon.lease_documents`. Unmatched files go to a "needs a salon" list instead of being guessed. The Documents tab then shows each name as **On file** (linked) or **Missing** (name known, no upload yet).
 - Soft delete (kept 30 days) so a mistake is recoverable.
 
 ---
@@ -167,9 +179,9 @@ Sign-in, roles, audit log and per-environment databases come from `EDITING_SPEC.
 | Phase | Deliverable | Done when |
 |---|---|---|
 | S0 | Answers to section 11. Marissa resolves or schedules the 23 open items and confirms the salon list. | Decisions recorded. |
-| S1 | Apply migrations and add stable ids, metadata, config tables and the write RPC skeleton. Load the **published page** data as the baseline. | Page reads from Supabase and matches `e2e` parity tests. |
+| S1 | Apply migrations and add stable ids, metadata, config tables and the write RPC skeleton. Load the **published page** data as the baseline. Move the gap rules into `gaps.ts`. | Page reads from Supabase, matches `e2e` parity tests, and computed gaps equal Marissa's. |
 | S2 | Edit in place, **HVAC tab first** (simplest, highest value), then header, Data Gaps, Equipment, Safety, Lease, Dimensions, Floor Plan labels, discrepancy actions. | Each tab: edit, reload, another user sees it, conflict message works. |
-| S3 | Documents and floorplan uploads. | Upload on one device, open on another via signed link. |
+| S3 | Documents and floorplan uploads, including the 65-PDF bulk upload. | Upload on one device, open on another via signed link. Documents tab shows On file or Missing correctly. |
 | S4 | Upload and regenerate: port the parser, golden parity test, staging tables, review screen, apply and undo. Start with the **HVAC asset export and Lease master** (they refresh from other systems), then the salon workbook. | Re-uploading an unchanged file shows "0 changes". A changed file shows exactly the right diff. |
 | S5 | Optional Export, and a geometry editor if wanted. | Per Q4 and Q5. |
 
@@ -182,6 +194,7 @@ Work one phase per session and commit between phases. See `EDITING_SPEC.md` sect
 **Automated (no Claude usage needed):**
 - Existing `e2e/salon-details-parity.spec.ts` stays green at every phase. It is the "looks like Marissa's report" guarantee.
 - `local_db.py` additions: viewer cannot write; editor can; stale version rejected; audit row correct; import apply is atomic; undo restores; manual edits survive a re-import; unchanged re-import yields zero changes.
+- Gap rules: each of the nine rules has a test case, and changing the underlying value removes the gap.
 - Golden parity: TypeScript parser output equals the Python pipeline output for every sheet.
 - Vitest: field validation, conflict messages, natural-key matching, discrepancy actions.
 - `check_leaks.py` extended: no uploaded or real data in git, builds or logs.
@@ -190,6 +203,7 @@ Work one phase per session and commit between phases. See `EDITING_SPEC.md` sect
 1. Marissa edits an HVAC service date. Maddie sees it after a refresh.
 2. Both edit the same field. One gets the conflict message.
 3. Marissa resolves a discrepancy with a note, and the banner count drops from 23 to 22.
+3b. Marissa fills in a blank serial and the salon's orange Data Gaps count drops by one.
 4. Upload a lease PDF in the Lease tab. Open it on another device.
 5. Upload the HVAC export. The review screen shows only HVAC changes. Apply, then undo.
 6. A person without the editor role sees no Edit controls and cannot upload.
@@ -205,10 +219,12 @@ Work one phase per session and commit between phases. See `EDITING_SPEC.md` sect
 | Q3 | Which sources will keep refreshing from other systems (HVAC asset export, lease master, TV sizes)? How often? | Marissa, Kurt | HVAC export and lease master only |
 | Q4 | Is a shareable **Export report** needed in v1? | Maddie | No |
 | Q5 | Do people need to **move or resize rooms** on the floor plan in the app, or is that import-only? | Marissa | Import-only in v1 |
-| Q6 | Which salons are in scope: the **15 shown**, or the **17** in the parser (Olathe, Crunch)? | Marissa | The 15 shown |
 | Q7 | Who may edit and who may only view? Can Maddie edit, or only Marissa? | Maddie | Marissa, Maddie, Kurt edit |
-| Q8 | The two hidden tabs (Electrical & Wiring, Vendors): in scope? | Marissa | No |
-| Q9 | Where is her "how this was built" document and full source ZIP, and who keeps the master copy? | Marissa | She shares both for the import |
+| Q8 | The two scaffolded tabs (Electrical & Wiring, Vendors) are "waiting on a source". Is there a source yet? If so, what is it? | Marissa | Not in v1 |
+| Q9 | Where do the 65 lease PDFs live today and who uploads them? | Marissa | She uploads from `Desktop\Claude\Leases` |
+| Q10 | Should an editor be able to **acknowledge** a computed gap (known and accepted) without fixing it? | Marissa | No, v2 |
+
+Resolved by Marissa's write-up: the scope is the **15** salons (Olathe and Crunch are excluded on purpose).
 
 ---
 
