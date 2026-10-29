@@ -17,5 +17,8 @@ export async function signIn(_prev: LoginState, form: FormData): Promise<LoginSt
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   // One message for every failure, so it cannot be used to find out who has an account.
   if (error) return { error: "That email and password did not work." };
+  // Straight to the no-access page when the account has no active role.
+  const { data: roles, error: rolesError } = await supabase.rpc("hub_my_roles");
+  if (!rolesError && Array.isArray(roles) && roles.length === 0) redirect("/no-access");
   redirect(safeNextPath(form.get("next")));
 }

@@ -2,6 +2,7 @@ import "server-only";
 
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { hardenCookie } from "@/lib/hub-auth";
 
 /**
  * The Leadership Hub project's URL and publishable key. The key is public by design
@@ -27,7 +28,7 @@ export async function createRequestClient(config: { url: string; key: string }) 
       getAll: () => store.getAll(),
       setAll: (cookies) => {
         try {
-          cookies.forEach(({ name, value, options }) => store.set(name, value, options));
+          cookies.forEach(({ name, value, options }) => store.set(name, value, hardenCookie(options, process.env)));
         } catch {
           // Called from a Server Component: the proxy has already refreshed the session.
         }

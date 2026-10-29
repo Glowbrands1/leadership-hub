@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { authDecision, hubAuthEnabled } from "@/lib/hub-auth";
+import { authDecision, hardenCookie, hubAuthEnabled, hubAuthMisconfigured } from "@/lib/hub-auth";
 
 /**
  * Sign-in gate for the Leadership Hub (Next.js 16 "proxy", formerly middleware).
@@ -10,6 +10,7 @@ import { authDecision, hubAuthEnabled } from "@/lib/hub-auth";
  * this only keeps the interface honest.
  */
 export async function proxy(request: NextRequest) {
+  if (hubAuthMisconfigured(process.env)) return unavailable("Sign-in is required but not configured for this environment.");
   if (!hubAuthEnabled(process.env)) return NextResponse.next();
 
   let response = NextResponse.next({ request });
@@ -19,7 +20,7 @@ export async function proxy(request: NextRequest) {
       setAll: (cookies) => {
         cookies.forEach(({ name, value }) => request.cookies.set(name, value));
         response = NextResponse.next({ request });
-        cookies.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        cookies.forEach(({ name, value, options }) => response.cookies.set(name, value, hardenCookie(options, process.env)));
       },
     },
   });
@@ -28,14 +29,15 @@ export async function proxy(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  let roles: string[] | null = null;
+  let roles: string[] | null | "error" = null;
   if (user) {
-    const { data } = await supabase.rpc("hub_my_roles");
-    roles = Array.isArray(data) ? (data as string[]) : [];
+    const { data, error } = await supabase.rpc("hub_my_roles");
+    roles = error || !Array.isArray(data) ? "error" : (data as string[]);
   }
 
   const { pathname, search } = request.nextUrl;
   const decision = authDecision(pathname, search, roles);
+  if (decision.action === "unavailable") return unavailable("The Leadership Hub could not check your access just now. Please try again in a minute.");
   if (decision.action === "redirect") {
     const redirect = NextResponse.redirect(new URL(decision.to, request.url));
     // Keep any refreshed session cookies on the redirect too.
@@ -43,6 +45,13 @@ export async function proxy(request: NextRequest) {
     return redirect;
   }
   return response;
+}
+
+function unavailable(message: string) {
+  return new NextResponse(`<!doctype html><meta charset="utf-8"><title>Temporarily unavailable</title><p style="font:16px system-ui;margin:3rem auto;max-width:32rem">${message}</p>`, {
+    status: 503,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "30" },
+  });
 }
 
 export const config = {
