@@ -342,14 +342,33 @@ def editing_tests(ids):
     case('expired editor is refused', 'expired editor', 'authenticated', extra['editor_expired'], rpc(version, {'make': 'X'}), expect_err='Not authorized')
     case('editor cannot write tables directly', 'editor', 'authenticated', ids['editor'], "update salon.hvac_units set make = 'X'", expect_err='permission denied')
     case('editor cannot touch the audit log', 'editor', 'authenticated', ids['editor'], "delete from app.audit_log", expect_err='permission denied')
+    for label, changes, msg in [
+        ('tons text', {'tons': 'abc'}, 'tons must be a number'), ('tons negative', {'tons': -1}, 'tons must be a number'),
+        ('retired text', {'retired': 'yes'}, 'retired must be true or false'), ('mfg format', {'mfg': '2019-03'}, 'mfg must look like'),
+        ('blank tag', {'tag': '  '}, 'tag cannot be blank'), ('number in a text field', {'make': 5}, 'make must be text')]:
+        case(f'validation: {label} refused', 'editor', 'authenticated', ids['editor'], rpc(version, changes), expect_err=msg)
+    case('validation: blank tons and "Mar 2019" accepted', 'editor', 'authenticated', ids['editor'],
+         "select public.salon_update_hvac_unit('%s', %s, '{\"tons\":\"\",\"mfg\":\"Mar 2019\"}'::jsonb)->>'version'" % (unit_id, version), expect_ok='2')
+    scalar(f"update salon.hvac_units set version = 1, origin = 'import', make = '{make}', mfg = (source_snapshot ->> 'mfg'), tons = (source_snapshot -> 'tons')::json where id = '{unit_id}'")
+    scalar("truncate app.audit_log")
     case('field outside the whitelist is refused', 'editor', 'authenticated', ids['editor'], rpc(version, {'age': 3}), expect_err='cannot be edited')
     case('empty change is refused', 'editor', 'authenticated', ids['editor'], rpc(version, {}), expect_err='No changes given')
     case('unknown id is SL404', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_hvac_unit('{uuid.uuid4()}', 1, '{{\"make\":\"X\"}}'::jsonb)", expect_err='no longer exists')
     case('editor edits a unit (version 1 -> 2)', 'editor', 'authenticated', ids['editor'], rpc(version, {'make': 'Edited Make', 'tons': 4.5}) .replace('select ', "select (") + ")->>'version'", expect_ok='2')
     case('stale version is a conflict', 'editor', 'authenticated', ids['editor'], rpc(version, {'make': 'Other'}), expect_err='Someone else changed this')
-    case('second edit with the new version works', 'admin', 'authenticated', ids['admin'], rpc(2, {'retired': True}).replace('select ', "select (") + ")->>'origin'", expect_ok='manual')
+    case('second edit with the new version works', 'admin', 'authenticated', ids['admin'], rpc(2, {'retired': True}).replace('select ', "select (") + ")->>'version'", expect_ok='3')
     case('editor+viewer combined role works', 'viewer and editor', 'authenticated', extra['viewer_editor'], rpc(3, {'model': 'Edited Model'}).replace('select ', "select (") + ")->>'version'", expect_ok='4')
 
+    # QA: an end user setting the old audit-skip / batch GUCs must still be audited under their own id.
+    before_n = int(scalar("select count(*) from app.audit_log"))
+    case('GUC forgery: editor sets bulk_load and batch_id, edit still audited', 'editor', 'authenticated', ids['editor'],
+         "select set_config('salon.bulk_load','on',true), set_config('salon.batch_id','%s',true); %s" % (uuid.uuid4(), rpc(4, {'sn': 'FORGED'}).replace('select ', "select (") + ")->>'version'"), expect_ok='5')
+    forged = scalar(f"select count(*) from app.audit_log where user_id = '{ids['editor']}' and batch_id is null and (after ->> 'sn') = 'FORGED'")
+    ok = int(scalar("select count(*) from app.audit_log")) == before_n + 1 and forged == '1'
+    failures += not ok
+    print(f'    {"PASS" if ok else "FAIL"}  forged GUCs wrote an audit row under the editor, with no batch id')
+    scalar(f"update salon.hvac_units set sn = (source_snapshot ->> 'sn'), version = 4 where id = '{unit_id}'")
+    scalar("delete from app.audit_log where (after ->> 'sn') = 'FORGED'")
     audit = scalar(f"select count(*) from app.audit_log where table_name = 'hvac_units' and row_id = '{unit_id}' and action = 'update' and user_id is not null")
     ok = audit == '3'
     failures += not ok
@@ -364,6 +383,7 @@ def editing_tests(ids):
     case('audit log: admin can read it', 'admin', 'authenticated', ids['admin'], "select count(*) > 0 from app.audit_log", expect_ok='t')
     case('audit log: viewer sees nothing', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from app.audit_log', expect_ok='0')
     case('config tables: viewer reads sheets', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from salon.source_sheets', expect_ok='19')
+    case('config tables: closed sheet has its exact workbook name', 'viewer', 'authenticated', ids['viewer'], "select count(*) from salon.source_sheets where sheet_name = 'O-Q St (Closed)' and ignored", expect_ok='1')
     case('config tables: no-role sees nothing', 'signed in, no role', 'authenticated', ids['norole'], 'select count(*) from salon.fill_levels', expect_ok='0')
     case('config tables: viewer cannot edit', 'viewer', 'authenticated', ids['viewer'], "update salon.fill_levels set level = 'x'", expect_err='permission denied')
 
@@ -381,6 +401,15 @@ def editing_tests(ids):
     failures += not ok
     print(f'    {"PASS" if ok else "FAIL"}  forced load restores the baseline (edited rows left {left}); audit not flooded: '
           f'{scalar("select count(*) from app.audit_log")} rows')
+
+    # QA: a delete leaves no edited row behind, but it is audited, and that blocks an unforced load.
+    scalar("delete from salon.hvac_units where id = (select id from salon.hvac_units limit 1)")
+    case('loader refuses after a person deletes a row', 'service role', 'service_role', None, "select salon.load_dataset('{}'::json)", expect_err='refusing to overwrite')
+    import_dataset(force=True)
+    forced = scalar("select forced from salon.imports order by id desc limit 1")
+    ok = forced == 't' and scalar("select loaded_by is null from salon.imports order by id desc limit 1") == 't'
+    failures += not ok
+    print(f'    {"PASS" if ok else "FAIL"}  a forced load that wiped edits is recorded as forced in salon.imports')
     return failures
 
 
