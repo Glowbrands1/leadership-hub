@@ -476,3 +476,36 @@ describe("documents", () => {
     expect(await applyFileUrl(c, { id: "nope" })).toMatchObject({ ok: false });
   });
 });
+
+describe("bed models", () => {
+  it("update and remove address the model by its key (p_key), add takes only the values", async () => {
+    const u = client({ data: { key: "demo4", version: 4 }, error: null });
+    expect(await applyRowUpdate(u, { kind: "model", id: "demo4", expectedVersion: 3, changes: { name: "N", lamps: [["Top", 1, "w", "p", ""]] } })).toEqual({ ok: true, version: 4 });
+    expect(u.rpc).toHaveBeenCalledWith("salon_update_model", { p_key: "demo4", p_expected_version: 3, p_changes: { name: "N", lamps: [["Top", 1, "w", "p", ""]] } });
+    const a = client({ data: { key: "newmodel", version: 1 }, error: null });
+    expect(await applyRowAdd(a, { kind: "model", code: "", values: { name: "New", short: "N", maker: "M", level: "l1" } })).toEqual({ ok: true, version: 1 });
+    expect(a.rpc).toHaveBeenCalledWith("salon_add_model", { p_values: { name: "New", short: "N", maker: "M", level: "l1" } });
+    const r = client({ data: { key: "demo4", removed: true }, error: null });
+    expect(await applyRowRemove(r, { kind: "model", id: "demo4", expectedVersion: 3 })).toEqual({ ok: true, version: 3 });
+    expect(r.rpc).toHaveBeenCalledWith("salon_remove_model", { p_key: "demo4", p_expected_version: 3 });
+  });
+  it("refuses a key that is not a model key, and bad values, before calling the database", async () => {
+    const c = client({ data: null, error: null });
+    for (const id of ["../x", "Demo4", "", "a".repeat(31), ID]) expect((await applyRowUpdate(c, { kind: "model", id, expectedVersion: 1, changes: { name: "x" } })).ok).toBe(false);
+    expect((await applyRowRemove(c, { kind: "model", id: "BAD KEY", expectedVersion: 1 })).ok).toBe(false);
+    expect((await applyRowUpdate(c, { kind: "model", id: "demo4", expectedVersion: 1, changes: { total: 500 } })).ok).toBe(false);
+    expect((await applyRowAdd(c, { kind: "model", code: "", values: { name: "x" } })).ok).toBe(false);
+    expect(c.rpc).not.toHaveBeenCalled();
+  });
+  it("shows the database's refusal while beds use the model", async () => {
+    const c = client({ data: null, error: { code: "22023", message: "3 beds use this model: remove or change them first" } });
+    expect(await applyRowRemove(c, { kind: "model", id: "demo4", expectedVersion: 1 })).toMatchObject({ ok: false, error: { kind: "validation", message: "3 beds use this model: remove or change them first" } });
+  });
+  it("history, restore and the removed list accept models", async () => {
+    const h = client({ data: { entries: [], source: null }, error: null });
+    expect((await applyHistory(h, { table: "equipment_models", rowId: "demo4" })).ok).toBe(true);
+    expect((await applyRestoreRecord(client({ data: { key: "demo4", version: 2 }, error: null }), { table: "equipment_models", auditId: 5 })).ok).toBe(true);
+    expect((await applyRemovedRecords(client({ data: [], error: null }), { table: "equipment_models", code: "*" })).ok).toBe(true);
+    expect((await applyRestoreValue(client({ data: { key: "demo4", version: 5 }, error: null }), { table: "equipment_models", id: "demo4", expectedVersion: 4, column: "lamp_note", auditId: 9 })).ok).toBe(true);
+  });
+});

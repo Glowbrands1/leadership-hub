@@ -1751,6 +1751,174 @@ def source_copy():
     return json.loads(json.dumps(_SRC))
 
 
+def model_tests(ids):
+    """Bed Models & Lamps: edit, add, remove, history and restore."""
+    import subprocess as _sp, time as _time
+    h = Harness(ids)
+    admin, editor, viewer, norole = ids['admin'], ids['editor'], ids['viewer'], ids['norole']
+    print('- Bed model tests:')
+    # an editor who can read history, and an expired editor
+    both = uuid.uuid4()
+    gone = uuid.uuid4()
+    psql(f"insert into auth.users (id, email) values ('{both}', 'both@example.test'), ('{gone}', 'gone@example.test')")
+    psql(f"insert into app.user_roles (user_id, role, expires_at) values ('{both}', 'salon_viewer', null), ('{both}', 'salon_editor', null), ('{gone}', 'salon_editor', now() - interval '1 day')")
+    used = h.scalar("select model_key from salon.equipment_models m where exists (select 1 from salon.room_equipment e where e.model = m.model_key) order by sort limit 1")
+    unused_total = h.scalar("select model_key from salon.equipment_models where total is null order by sort limit 1")
+    mver = lambda k: int(h.scalar(f"select version from salon.equipment_models where model_key = '{k}'"))
+    mupd = lambda k, v, ch: f"select public.salon_update_model('{k}', {v}, '{json.dumps(ch)}'::jsonb)"
+    madd = lambda vals: f"select public.salon_add_model('{json.dumps(vals).replace(chr(39), chr(39) * 2)}'::jsonb)"
+    mrem = lambda k, v: f"select public.salon_remove_model('{k}', {v})"
+    base_models = h.dataset()['MODELS']
+    h.check(unused_total is not None and used is not None, f'models: the sample has a model with beds ({used}) and one without a total ({unused_total})')
+
+    for label, uid in [('viewer', viewer), ('signed in, no role', norole), ('expired editor', gone)]:
+        h.case(f'model update: {label} refused', uid, mupd(used, 1, {'name': 'x'}), expect_err='Not authorized')
+        h.case(f'model add: {label} refused', uid, madd({'name': 'x', 'short': 'x', 'maker': 'x', 'level': 'l1'}), expect_err='Not authorized')
+        h.case(f'model remove: {label} refused', uid, mrem(unused_total, 1), expect_err='Not authorized')
+    for fn in (mupd(used, 1, {'name': 'x'}), madd({'name': 'x', 'short': 'x', 'maker': 'x', 'level': 'l1'}), mrem(unused_total, 1)):
+        h.case('model: anonymous refused', None, fn, expect_err='permission denied', role='anon')
+    h.case('model: an editor cannot write the table directly', editor, "update salon.equipment_models set name = 'x'", expect_err='permission denied')
+
+    lamp = ['Top', 24, '200w', 'P-1', 'A lamp']
+    for label, ch, msg in [
+        ('name blank', {'name': ' '}, 'name cannot be blank'), ('name over 80', {'name': 'n' * 81}, 'name is too long (at most 80 characters)'),
+        ('name newline', {'name': 'a\nb'}, 'name cannot contain line breaks'), ('short blank', {'short': ''}, 'short cannot be blank'), ('maker blank', {'maker': ''}, 'maker cannot be blank'),
+        ('level not in the list', {'level': 'l9'}, 'level must be one of'), ('time over 20', {'time': 't' * 21}, 'time is too long'),
+        ('total 0', {'total': 0}, 'total must be a whole number from 1 to 99'), ('total 100', {'total': 100}, 'total must be a whole number from 1 to 99'),
+        ('total text', {'total': 'x'}, 'total must be a whole number'), ('total 1.5', {'total': 1.5}, 'total must be a whole number'),
+        ('lamps not a list', {'lamps': 'x'}, 'lamps must be a list of lamp rows'), ('lamps 41 rows', {'lamps': [lamp] * 41}, 'lamps has too many rows (at most 40)'),
+        ('lamp row of 4', {'lamps': [lamp[:4]]}, 'lamp row 1 must have 5 parts'), ('lamp row not a list', {'lamps': ['x']}, 'lamp row 1 must have 5 parts'),
+        ('lamp count negative', {'lamps': [['Top', -1, 'w', 'p', 'd']]}, 'count must be a whole number from 0 to 999'), ('lamp count 1000', {'lamps': [['Top', 1000, 'w', 'p', 'd']]}, 'count must be a whole number'),
+        ('lamp count text', {'lamps': [['Top', '5', 'w', 'p', 'd']]}, 'count must be a whole number'), ('lamp position blank', {'lamps': [[' ', 1, 'w', 'p', 'd']]}, 'position cannot be blank'),
+        ('lamp text not text', {'lamps': [['Top', 1, 5, 'p', 'd']]}, 'must be text'), ('lamp description newline', {'lamps': [['Top', 1, 'w', 'p', 'a\nb']]}, 'cannot contain line breaks'),
+        ('lamp description over 200', {'lamps': [['Top', 1, 'w', 'p', 'd' * 201]]}, 'description is at most 200'), ('lamp watts over 40', {'lamps': [['Top', 1, 'w' * 41, 'p', 'd']]}, 'at most 40 characters'),
+        ('lamp note over 600', {'lamp_note': 'n' * 601}, 'lamp_note is too long'), ('model key is not editable', {'model_key': 'x'}, 'cannot be edited'), ('sort is not editable', {'sort': 1}, 'cannot be edited'),
+        ('empty change', {}, 'No changes given')]:
+        h.case(f'model validation: {label} refused', editor, mupd(used, mver(used), ch), expect_err=msg)
+    h.case('model update: unknown key is SL404', editor, mupd('nosuchmodel', 1, {'name': 'x'}), expect_err='no longer exists')
+
+    # update
+    v0 = mver(used)
+    orig = base_models[used]
+    new_lamps = [['Top', 12, '160w', 'NEW-1', 'New top lamp'], ['Bottom', 12, '160w', 'NEW-2', ''], ['Starters', 24, '80–225w', '—', 'Starters']]
+    r1 = h.j(editor, mupd(used, v0, {'name': '  Renamed Model ', 'short': 'Renamed', 'maker': 'New Maker', 'time': '11 min', 'total': 77, 'lamps': new_lamps, 'lamp_note': 'A note'}))
+    row = json.loads(h.scalar(f"select json_build_object('name', name, 'short', short, 'v', version, 'origin', origin, 'by', updated_by, 'total', total, 'note', lamp_note, 'lamps', lamps) from salon.equipment_models where model_key = '{used}'"))
+    h.check(set(r1) == {'key', 'version', 'updated_at'} and r1['key'] == used and row['name'] == 'Renamed Model' and row['v'] == v0 + 1 and row['origin'] == 'manual' and row['by'] == str(editor)
+            and row['total'] == 77 and row['note'] == 'A note' and row['lamps'] == new_lamps, 'model update: trimmed, versioned, origin manual, lamps stored exactly; reply key/version/updated_at')
+    ds = h.dataset()
+    h.check(ds['MODELS'][used]['lamps'] == new_lamps and ds['MODELS'][used]['lampNote'] == 'A note' and ds['MODELS'][used]['total'] == 77 and list(ds['MODELS']).index(used) == list(base_models).index(used),
+            'model update: the page data shows it in the same position, lamps exactly as sent')
+    h.check(h.j(viewer, 'select public.salon_dataset()')['meta']['equipment_models'][used]['version'] == v0 + 1, 'model update: the row metadata follows')
+    h.case('model update: stale version is a conflict', editor, mupd(used, v0, {'name': 'x'}), expect_err='Someone else changed this')
+    hist = h.j(both, f"select public.salon_history('equipment_models', '{used}')")
+    cols = {c['column'] for x in hist['entries'] for c in x['changes']}
+    h.check({'name', 'short', 'maker', 'time', 'total', 'lamps', 'lamp_note'} <= cols and hist['source']['name'] == orig['name'], f'model history: the changed fields and the imported values ({sorted(cols)})')
+    e1 = hist['entries'][0]['id']
+    r2 = h.j(editor, f"select public.salon_restore_value('equipment_models', '{used}', {r1['version']}, 'name', {e1})")
+    h.check(h.scalar(f"select name from salon.equipment_models where model_key = '{used}'") == orig['name'], 'model restore_value: the earlier name is back')
+    r3 = h.j(editor, mupd(used, r2['version'], {'name': 'Again'}))
+    rv = h.j(editor, f"select public.salon_revert_to_source('equipment_models', '{used}', {r3['version']}, 'name')")
+    h.check(h.scalar(f"select name from salon.equipment_models where model_key = '{used}'") == orig['name'], 'model revert to imported value: the imported name is back')
+    h.case('model revert: already the imported value is refused', editor, f"select public.salon_revert_to_source('equipment_models', '{used}', {rv['version']}, 'name')", expect_err='already in place')
+    kinds = h.scalar(f"select string_agg(kind, ',' order by id) from app.audit_log where table_name = 'equipment_models' and row_id = '{used}'")
+    h.check(kinds == 'edit,restore,edit,revert', f'model audit: kinds edit, restore, edit, revert ({kinds})')
+    # exact empty values: lamp note and total
+    ver = mver(used)
+    h.j(editor, mupd(used, ver, {'lamp_note': '', 'total': None}))
+    h.check(h.scalar(f"select lamp_note is null and total is null from salon.equipment_models where model_key = '{used}'") == 't', 'model update: a blank note and total are NULL (not on file)')
+    ver = mver(used)
+    h.j(editor, f"select public.salon_revert_to_source('equipment_models', '{used}', {ver}, 'lamp_note')") if orig.get('lampNote') is not None else None
+    # a model without a total: edit, then revert -> still NULL, the key leaves the page data again
+    st = base_models[unused_total]
+    sv = mver(unused_total)
+    s1 = h.j(editor, mupd(unused_total, sv, {'total': 5, 'lamp_note': 'x'}))
+    h.check(h.dataset()['MODELS'][unused_total].get('total') == 5, 'model: a total can be added to a model that had none')
+    s2 = h.j(editor, f"select public.salon_revert_to_source('equipment_models', '{unused_total}', {s1['version']}, 'total')")
+    s3 = h.j(editor, f"select public.salon_revert_to_source('equipment_models', '{unused_total}', {s2['version']}, 'lamp_note')") if 'lampNote' in st or True else None
+    back = h.dataset()['MODELS'][unused_total]
+    h.check(('total' not in back) == ('total' not in st) and back.get('lampNote') == st.get('lampNote') and list(back) == list(st), 'model revert: NULL stays NULL and "" stays "" (the page data is exactly as imported again)')
+
+    # add
+    for label, vals, msg in [('without a name', {'short': 's', 'maker': 'm', 'level': 'l1'}, 'name is required'), ('without a level', {'name': 'n', 'short': 's', 'maker': 'm'}, 'level is required'),
+                             ('with a key', {'name': 'n', 'short': 's', 'maker': 'm', 'level': 'l1', 'model_key': 'x'}, 'cannot be set on a new model'),
+                             ('with a bad level', {'name': 'n', 'short': 's', 'maker': 'm', 'level': 'l9'}, 'level must be one of'), ('with bad lamps', {'name': 'n', 'short': 's', 'maker': 'm', 'level': 'l1', 'lamps': 'x'}, 'lamps must be a list')]:
+        h.case(f'model add: {label} refused', editor, madd(vals), expect_err=msg)
+    nm = {'name': "Fuzz & Co's Model 5!", 'short': 'Fuzz 5', 'maker': 'Fuzz Co', 'level': 'l2', 'time': '12 min', 'total': 40, 'lamps': [['Top', 20, '120w', 'F-1', '']]}
+    max_sort = int(h.scalar('select max(sort) from salon.equipment_models'))
+    a1 = h.j(editor, madd(nm))
+    arow = json.loads(h.scalar(f"select json_build_object('sort', sort, 'origin', origin, 'v', version, 'snap', source_snapshot is null, 'by', updated_by) from salon.equipment_models where model_key = '{a1['key']}'"))
+    h.check(a1['key'] == 'fuzzcosmodel5' and arow['sort'] == max_sort + 1 and arow['origin'] == 'manual' and arow['v'] == 1 and arow['snap'] and arow['by'] == str(editor), f"model add: key from the name ({a1['key']}), last position, origin manual, no imported original")
+    a2 = h.j(editor, madd(nm))
+    h.check(a2['key'] == 'fuzzcosmodel52', f"model add: the same name gets a different key ({a2['key']})")
+    h.j(editor, mrem(a2['key'], a2['version']))
+    a3 = h.j(editor, madd(nm))
+    h.check(a3['key'] == 'fuzzcosmodel53' and int(h.scalar(f"select sort from salon.equipment_models where model_key = '{a3['key']}'")) > max_sort + 2, f"model add: a removed model's key and position are never reused ({a3['key']})")
+    nb = h.dataset()['MODELS'][a1['key']]
+    h.check(nb == {'name': "Fuzz & Co's Model 5!", 'short': 'Fuzz 5', 'maker': 'Fuzz Co', 'level': 'l2', 'time': '12 min', 'total': 40, 'lamps': [['Top', 20, '120w', 'F-1', '']]}, f'model add: the page data has the same shape as an imported model ({list(nb)})')
+    # the bed dropdown source: a new model can be used by a bed
+    room = h.scalar("select id from salon.rooms where level in ('l1','l2','l3','l4','vpro','spa') and room_id is not null order by salon_code, sort limit 1")
+    b1 = h.j(editor, f"select public.salon_add_bed('{room}', jsonb_build_object('model', '{a1['key']}'))")
+    h.check(h.scalar(f"select model from salon.room_equipment where id = '{b1['id']}'") == a1['key'], 'model: a bed can use the new model')
+    n_beds = int(h.scalar(f"select count(*) from salon.room_equipment where model = '{used}'"))
+    h.case('model remove: refused while beds use it', editor, mrem(used, mver(used)), expect_err=f'{n_beds} bed' + ('s use this model: remove or change them first' if n_beds != 1 else ' uses this model: remove or change it first'))
+    h.case('model remove: refused while a bed uses a NEW model too', editor, mrem(a1['key'], a1['version']), expect_err='1 bed uses this model: remove or change it first')
+    h.case('model remove: stale version is a conflict', editor, mrem(a3['key'], 99), expect_err='Someone else changed this')
+    h.case('model remove: unknown key is SL404', editor, mrem('nosuchmodel', 1), expect_err='no longer exists')
+    # remove the bed, then the model; both come back through History in the right order
+    bed_v = int(h.scalar(f"select version from salon.room_equipment where id = '{b1['id']}'"))
+    h.j(editor, f"select public.salon_remove_bed('{b1['id']}', {bed_v})")
+    m1v = mver(a1['key'])
+    h.j(editor, mrem(a1['key'], m1v))
+    h.check(a1['key'] not in h.dataset()['MODELS'], 'model remove: gone from the page data')
+    rem = h.j(both, "select public.salon_removed_records('equipment_models', '*')")
+    ent = next(x for x in rem if x['row_id'] == a1['key'])
+    h.check(ent['label'].startswith("Fuzz & Co's Model 5!"), f"model removed list: shows the removed model by name ({ent['label']})")
+    bed_entry = h.scalar(f"select max(id) from app.audit_log where table_name = 'room_equipment' and action = 'delete' and row_id = '{b1['id']}'")
+    h.case('bed restore: refused while its model is removed', editor, f"select public.salon_restore_row('room_equipment', {bed_entry})", expect_err='Bring the model back first')
+    rr = h.j(editor, f"select public.salon_restore_row('equipment_models', {ent['audit_id']})")
+    back = h.dataset()['MODELS'][a1['key']]
+    h.check(rr['key'] == a1['key'] and back == nb, 'model restore: the removed model is back exactly as it was (same key)')
+    h.case('model restore: already back is refused', editor, f"select public.salon_restore_row('equipment_models', {ent['audit_id']})", expect_err='already back')
+    h.case('bed restore: works again once the model is back', editor, f"select public.salon_restore_row('room_equipment', {bed_entry})")
+    h.case('model restore: a viewer cannot', viewer, f"select public.salon_restore_row('equipment_models', {ent['audit_id']})", expect_err='Not authorized')
+    h.case('model removed list: a viewer cannot read it', viewer, "select public.salon_removed_records('equipment_models', '*')", expect_err='Not authorized')
+
+    # the same time: remove a model while a bed is being added to it, and the reverse
+    cm = h.j(editor, madd({'name': 'Race Model', 'short': 'Race', 'maker': 'R', 'level': 'l1'}))
+    rm_ = h.scalar("select id from salon.rooms where level in ('l1','l2','l3','l4') and room_id is not null order by salon_code desc, sort limit 1")
+
+    def overlap(first_uid, first_sql, second_uid, second_sql, hold=3):
+        a_sql = as_role('authenticated', first_uid, f"{first_sql}; select pg_sleep({hold})")
+        pa = _sp.Popen([pg_bin('psql'), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', SOCK, '-U', 'postgres', '-d', DB, '-c', a_sql], text=True, stdout=_sp.PIPE, stderr=_sp.PIPE)
+        _time.sleep(1)
+        t0 = _time.time()
+        pb = h.run(second_uid, second_sql)
+        w = _time.time() - t0
+        _, ea = pa.communicate()
+        return pa.returncode, ea, pb.returncode, pb.stderr, w
+
+    arc, aerr, brc, berr, w = overlap(editor, f"select public.salon_add_bed('{rm_}', jsonb_build_object('model', '{cm['key']}'))", editor, mrem(cm['key'], cm['version']))
+    h.check(arc == 0 and brc != 0 and 'bed uses this model' in berr and w > 1.5, f'model lock: removing a model waits for a bed being added to it, then is refused (waited {w:.1f}s)')
+    cm2 = h.j(editor, madd({'name': 'Race Model Two', 'short': 'Race2', 'maker': 'R', 'level': 'l1'}))
+    arc, aerr, brc, berr, w = overlap(editor, mrem(cm2['key'], cm2['version']), editor, f"select public.salon_add_bed('{rm_}', jsonb_build_object('model', '{cm2['key']}'))")
+    h.check(arc == 0 and brc != 0 and 'not a known bed model' in berr and h.scalar(f"select count(*) from salon.room_equipment where model = '{cm2['key']}'") == '0' and w > 1.5,
+            f'model lock: adding a bed waits for the model being removed, then is refused (waited {w:.1f}s)')
+
+    # the import: edited models are fields like any other
+    r_same = h.preview(source_copy())
+    h.check(r_same['items'] == [], 'models + import: a candidate equal to the baseline still shows no differences after model edits, additions and removals')
+    cand = source_copy()
+    cand['MODELS'][unused_total]['name'] = 'Source Name'
+    cand['MODELS'][unused_total]['short'] = 'Source Short'
+    h.j(editor, mupd(unused_total, mver(unused_total), {'name': 'Hub Name'}))
+    ri = h.preview(cand)
+    mi = next(i for i in ri['items'] if i['table'] == 'equipment_models')
+    st_ = {c['col']: c['st'] for c in mi['cols']}
+    h.check(len(ri['items']) == 1 and st_ == {'short': 'take', 'name': 'conflict'}, f'models + import: a field the Hub edited is a conflict, another is a plain change ({st_})')
+    import_dataset(force=True)
+    return h.failures
+
+
 def import_tests(ids):
     """Upload-to-rebuild: review, apply as one batch, undo (4b, 4c)."""
     h = Harness(ids)
@@ -2105,6 +2273,7 @@ def check():
     viewer, failures, ids = access_tests()
     problems = verify(viewer)
     failures += editing_tests(ids)
+    failures += model_tests(ids)
     failures += import_tests(ids)
     problems += verify(viewer)  # the forced reload must round-trip again
     ok = not problems and not failures

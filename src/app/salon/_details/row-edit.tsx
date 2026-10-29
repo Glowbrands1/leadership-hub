@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useState, useTransition } from "react";
-import { parseInput, type EditError, type FieldDef, type RemovedRecord, type RowKindDef } from "@/lib/salon/edit";
+import { parseInput, parseLamps, type EditError, type FieldDef, type RemovedRecord, type RowKindDef } from "@/lib/salon/edit";
 import type { RowMeta } from "@/lib/salon/types";
 import { addRow, getRemovedRecords, removeRow, restoreRecord, updateRow } from "./actions";
 import { EditableField } from "./edit-ui";
@@ -48,7 +48,7 @@ export function RowEditor({
   const [pending, start] = useTransition();
   const prefix = `${def.kind}-${id}`;
   const labels = Object.fromEntries(def.fields.map((f) => [f.column, f.label]));
-  const current = Object.fromEntries(def.fields.map((f) => [f.column, initialOf(f)]));
+  const current = Object.fromEntries(def.fields.map((f) => [f.column, f.kind === "lamps" ? parseLamps(String(initialOf(f))) : initialOf(f)]));
 
   const remove = () =>
     start(async () => {
@@ -195,7 +195,7 @@ export function AddRow({ def, code, required, options = {}, defaults = {} }: { d
                   </option>
                 ))}
               </select>
-            ) : f.kind === "textarea" || f.kind === "lines" ? (
+            ) : f.kind === "textarea" || f.kind === "lines" || f.kind === "lamps" ? (
               <textarea data-testid={`${tid}-${f.key}-input`} rows={2} value={String(value(f))} placeholder={f.hint} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} disabled={pending} />
             ) : (
               <input type="text" data-testid={`${tid}-${f.key}-input`} value={String(value(f))} placeholder={f.hint} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} disabled={pending} />

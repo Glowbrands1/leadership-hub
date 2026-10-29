@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateBedAdd, validateBedChanges, validateDoorAdd, validateDoorChanges, validateFixtureAdd, validateFixtureChanges, validateGapNoteChanges, validateGapNoteAdd, validateGapResolutionAdd, validateDiscrepancyAction, validateStaleYear, validateLeaseChanges, validateDocChanges, validateActionChanges, validateBillbackChanges, validateBillbackAdd, validateActionAdd, validateDocAdd, validateRoomAdd, validateRoomChanges, roomProblem, validateLegendAdd, validateLegendChanges, parseInput, FIXTURE_FIELDS, validateHvacAdd, validateHvacChanges, validateSalonChanges, BED_COLUMN_TO_KEY } from "./edit";
+import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateBedAdd, validateBedChanges, validateDoorAdd, validateDoorChanges, validateFixtureAdd, validateFixtureChanges, validateGapNoteChanges, validateGapNoteAdd, validateGapResolutionAdd, validateDiscrepancyAction, validateStaleYear, validateLeaseChanges, validateDocChanges, validateActionChanges, validateBillbackChanges, validateBillbackAdd, validateActionAdd, validateDocAdd, validateRoomAdd, validateRoomChanges, roomProblem, validateLegendAdd, validateLegendChanges, parseInput, FIXTURE_FIELDS, validateHvacAdd, validateHvacChanges, validateSalonChanges, BED_COLUMN_TO_KEY, lampsToLines, parseLamps, validateModelAdd, validateModelChanges, ROW_KINDS } from "./edit";
 
 const field = (key: string) => HVAC_FIELDS.find((f) => f.key === key)!;
 
@@ -312,5 +312,33 @@ describe("gap notes, resolutions, register actions and the stale year", () => {
   it("the stale year is a year", () => {
     expect(validateStaleYear("2027")).toBeNull();
     for (const v of ["abcd", "1999", "20277", 2027, ""]) expect(validateStaleYear(v)).toMatchObject({ message: "stale_year must be a year like 2026" });
+  });
+});
+
+
+describe("bed model rules", () => {
+  it("lamp lines and lamp rows convert both ways", () => {
+    expect(parseLamps("Top | 24 | 200w | P-1 | A lamp\n\n Facial|4|800w|—| ")).toEqual([["Top", 24, "200w", "P-1", "A lamp"], ["Facial", 4, "800w", "—", ""]]);
+    expect(lampsToLines([["Top", 24, "200w", "P-1", "A lamp"], ["X", null, "w", "p", ""]])).toBe("Top | 24 | 200w | P-1 | A lamp\nX |  | w | p | ");
+    expect(parseInput({ key: "lamps", column: "lamps", label: "Lamps", kind: "lamps" }, "A | 1 | b | c | d")).toEqual([["A", 1, "b", "c", "d"]]);
+  });
+  it("uses the database's words", () => {
+    expect(validateModelChanges({ name: " " })?.message).toBe("name cannot be blank");
+    expect(validateModelChanges({ name: "n".repeat(81) })?.message).toBe("name is too long (at most 80 characters)");
+    expect(validateModelChanges({ level: "l9" })?.message).toBe("level must be one of l4, vpro, l3, l2, l1, spa");
+    expect(validateModelChanges({ total: 0 })?.message).toBe("total must be a whole number from 1 to 99, or blank");
+    expect(validateModelChanges({ total: "" })).toBeNull();
+    expect(validateModelChanges({ total: null })).toBeNull();
+    expect(validateModelChanges({ total: 40, time: "12 min", lamp_note: "a\nb" })).toBeNull(); // a note may have line breaks
+    expect(validateModelChanges({ lamps: "x" })?.message).toBe("lamps must be a list of lamp rows");
+    expect(validateModelChanges({ lamps: [["a", 1, "b", "c"]] })?.message).toBe("lamp row 1 must have 5 parts: position, count, watts, part number, description");
+    expect(validateModelChanges({ lamps: [["a", -1, "b", "c", "d"]] })?.message).toBe("lamp row 1: count must be a whole number from 0 to 999");
+    expect(validateModelChanges({ lamps: [[" ", 1, "b", "c", "d"]] })?.message).toBe("lamp row 1: position cannot be blank");
+    expect(validateModelChanges({ lamps: Array(41).fill(["a", 1, "b", "c", "d"]) })?.message).toBe("lamps has too many rows (at most 40)");
+    expect(validateModelChanges({ model_key: "x" })?.message).toBe("Field model_key cannot be edited");
+    expect(validateModelAdd({ short: "s", maker: "m", level: "l1" })?.message).toBe("name is required");
+    expect(validateModelAdd({ name: "n", short: "s", maker: "m", level: "l1", model_key: "x" })?.message).toBe("Field model_key cannot be set on a new model");
+    expect(validateModelAdd({ name: "n", short: "s", maker: "m", level: "l1", lamps: [] })).toBeNull();
+    expect(ROW_KINDS.model).toMatchObject({ table: "equipment_models", idKind: "key", addArg: "none" });
   });
 });

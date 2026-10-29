@@ -54,7 +54,7 @@ export interface RemovedRecord {
 }
 
 /** Tables whose edits can be browsed and restored so far. */
-export const HISTORY_TABLES: readonly string[] = ["hvac_units", "salons", "room_equipment", "fixtures", "doors", "legend_items", "rooms", "leases", "lease_documents", "lease_actions", "billbacks", "manual_gap_notes", "discrepancies"];
+export const HISTORY_TABLES: readonly string[] = ["hvac_units", "salons", "room_equipment", "fixtures", "doors", "legend_items", "rooms", "leases", "lease_documents", "lease_actions", "billbacks", "manual_gap_notes", "discrepancies", "equipment_models"];
 
 export interface DbError {
   code?: string | null;
@@ -66,8 +66,8 @@ export interface FieldDef {
   key: string;
   column: string;
   label: string;
-  /** text; number (blank or a number); decimal (a required number); boolean; select (one of the options); lines (a list, one item per line). */
-  kind: "text" | "textarea" | "number" | "decimal" | "boolean" | "select" | "lines";
+  /** text; number (blank or a number); decimal (a required number); boolean; select (one of the options); lines (a list, one item per line); lamps (one lamp per line: position | count | watts | part number | description). */
+  kind: "text" | "textarea" | "number" | "decimal" | "boolean" | "select" | "lines" | "lamps";
   hint?: string;
   /** A checkbox that starts ticked when adding a new row. */
   default?: boolean;
@@ -75,6 +75,20 @@ export interface FieldDef {
   group?: string;
 }
 export type HvacFieldDef = FieldDef;
+
+/** The lamp list as lines of text, and back. A line is `position | count | watts | part number | description`. */
+export const lampsToLines = (lamps: readonly (readonly (string | number | null)[])[] | undefined): string => (lamps ?? []).map((r) => r.map((x) => x ?? "").join(" | ")).join("\n");
+export function parseLamps(text: string): LampRowInput[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const parts = line.split("|").map((p) => p.trim());
+      // the count is a number when it looks like one; anything else is passed on so the message comes from one place
+      return parts.map((p, i) => (i === 1 && /^[0-9]+$/.test(p) ? Number(p) : p));
+    });
+}
 
 export const HVAC_FIELDS: readonly FieldDef[] = [
   { key: "tag", column: "tag", label: "Tag", kind: "text" },
@@ -131,7 +145,10 @@ export const SESSION_EXPIRED_MESSAGE = "Your session has expired. Sign in again,
 export const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
 /** Turns what was typed into the value the database takes (tons: a number or ""). */
-export function parseInput(field: FieldDef, raw: string | boolean): string | number | boolean | string[] {
+export type LampRowInput = (string | number)[];
+
+export function parseInput(field: FieldDef, raw: string | boolean): string | number | boolean | string[] | LampRowInput[] {
+  if (field.kind === "lamps") return parseLamps(String(raw));
   if (field.kind === "boolean") return raw === true;
   if (field.kind === "lines") {
     return String(raw)
@@ -286,7 +303,7 @@ export function bedRoomProblem(roomId: string | null | undefined, level: string)
 
 // ---- Fixtures, doors and legend items (Safety & Systems) ---------------------------------------------
 
-export type RowKind = "fixture" | "door" | "legend" | "room" | "lease" | "leaseDoc" | "action" | "billback" | "gapNote" | "gapResolution";
+export type RowKind = "model" | "fixture" | "door" | "legend" | "room" | "lease" | "leaseDoc" | "action" | "billback" | "gapNote" | "gapResolution";
 
 export const FIXTURE_FIELDS: readonly FieldDef[] = [
   { key: "key", column: "fixture_key", label: "Type", kind: "select" },
@@ -605,7 +622,7 @@ export interface RowKindDef {
   addRpc?: string;
   removeRpc?: string;
   /** How a row is identified: a uuid, or the salon code (leases). */
-  idKind?: "uuid" | "code";
+  idKind?: "uuid" | "code" | "key";
   /** Add calls take the salon code (default), or only the values ("none"): actions and billbacks belong to no one salon. */
   addArg?: "code" | "none";
   fields: readonly FieldDef[];
@@ -614,7 +631,59 @@ export interface RowKindDef {
   validateAdd: (c: Record<string, unknown>) => EditError | null;
 }
 
+// ---- Bed models ------------------------------------------------------------------------------------------------------
+
+export const MODEL_KEY = /^[a-z0-9]{1,30}$/;
+const MODEL_LEVELS = ["l4", "vpro", "l3", "l2", "l1", "spa"];
+
+export const MODEL_FIELDS: readonly FieldDef[] = [
+  { key: "name", column: "name", label: "Name", kind: "text", hint: "Up to 80 characters" },
+  { key: "short", column: "short", label: "Short name", kind: "text", hint: "Up to 40 characters" },
+  { key: "maker", column: "maker", label: "Maker", kind: "text" },
+  { key: "level", column: "level", label: "Level", kind: "select" },
+  { key: "time", column: "time", label: "Session time", kind: "text", hint: "Like 12 min, or blank" },
+  { key: "total", column: "total", label: "Lamps in all", kind: "number", hint: "1 to 99, or blank" },
+  { key: "lamps", column: "lamps", label: "Lamps", kind: "lamps", hint: "One lamp per line: position | count | watts | part number | description" },
+  { key: "lampNote", column: "lamp_note", label: "Lamp note", kind: "textarea" },
+];
+const MODEL_COLUMNS = columnMap(MODEL_FIELDS);
+
+function checkLamps(v: unknown, key?: string): EditError | null {
+  const fail = (message: string): EditError => ({ kind: "validation", message, field: key });
+  if (!Array.isArray(v)) return fail("lamps must be a list of lamp rows");
+  if (v.length > 40) return fail("lamps has too many rows (at most 40)");
+  for (let i = 0; i < v.length; i++) {
+    const n = i + 1;
+    const row = v[i];
+    if (!Array.isArray(row) || row.length !== 5) return fail(`lamp row ${n} must have 5 parts: position, count, watts, part number, description`);
+    const [pos, count, watts, part, desc] = row as unknown[];
+    if ([pos, watts, part, desc].some((x) => typeof x !== "string")) return fail(`lamp row ${n}: position, watts, part number and description must be text`);
+    if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > 999) return fail(`lamp row ${n}: count must be a whole number from 0 to 999`);
+    if ((pos as string).trim() === "") return fail(`lamp row ${n}: position cannot be blank`);
+    if ([pos, watts, part, desc].some((x) => CONTROL.test(x as string))) return fail(`lamp row ${n} cannot contain line breaks or control characters`);
+    if ([pos, watts, part].some((x) => (x as string).trim().length > 40)) return fail(`lamp row ${n}: position, watts and part number are at most 40 characters`);
+    if ((desc as string).trim().length > 200) return fail(`lamp row ${n}: description is at most 200 characters`);
+  }
+  return null;
+}
+
+/** The same rules, and the same words, as public.salon_update_model. */
+export const validateModelChanges = (changes: Record<string, unknown>) =>
+  validateWith(changes, MODEL_COLUMNS, (c, v, key) => {
+    if (c === "name") return checkText(c, v, 80, true, key);
+    if (c === "short") return checkText(c, v, 40, true, key);
+    if (c === "maker") return checkText(c, v, 100, true, key);
+    if (c === "time") return checkText(c, v, 20, false, key);
+    if (c === "level") return checkText(c, v, 8, true, key) ?? (MODEL_LEVELS.includes((v as string).trim()) ? null : { kind: "validation", message: "level must be one of l4, vpro, l3, l2, l1, spa", field: key });
+    if (c === "total") return v === null || v === "" || (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 99) ? null : { kind: "validation", message: "total must be a whole number from 1 to 99, or blank", field: key };
+    if (c === "lamp_note") return checkTextMl(c, v, 600, false, key);
+    return checkLamps(v, key);
+  });
+
+export const validateModelAdd = (v: Record<string, unknown>) => requireAll(v, ["name", "short", "maker", "level"], "model", MODEL_FIELDS) ?? validateModelChanges(v);
+
 export const ROW_KINDS: Record<RowKind, RowKindDef> = {
+  model: { kind: "model", table: "equipment_models", noun: "model", plural: "models", updateRpc: "salon_update_model", addRpc: "salon_add_model", removeRpc: "salon_remove_model", idKind: "key", addArg: "none", fields: MODEL_FIELDS, columns: MODEL_COLUMNS, validateChanges: validateModelChanges, validateAdd: validateModelAdd },
   fixture: { kind: "fixture", table: "fixtures", noun: "fixture", plural: "fixtures", updateRpc: "salon_update_fixture", addRpc: "salon_add_fixture", removeRpc: "salon_remove_fixture", fields: FIXTURE_FIELDS, columns: FIXTURE_COLUMNS, validateChanges: validateFixtureChanges, validateAdd: validateFixtureAdd },
   door: { kind: "door", table: "doors", noun: "door", plural: "doors", updateRpc: "salon_update_door", addRpc: "salon_add_door", removeRpc: "salon_remove_door", fields: DOOR_FIELDS, columns: DOOR_COLUMNS, validateChanges: validateDoorChanges, validateAdd: validateDoorAdd },
   room: { kind: "room", table: "rooms", noun: "room", plural: "rooms", updateRpc: "salon_update_room", addRpc: "salon_add_room", removeRpc: "salon_remove_room", fields: ROOM_FIELDS, columns: ROOM_COLUMNS, validateChanges: validateRoomChanges, validateAdd: validateRoomAdd },

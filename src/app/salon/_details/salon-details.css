@@ -400,3 +400,7 @@
   .stc .imp-cols td{display:block;border:0;padding:2px 0}
   .stc .imp-cols td[data-label]::before{content:attr(data-label) ": ";color:var(--ink-3);font-size:11px}
 }
+/* Bed models: names and lamp rows can be long unbroken text once they are editable */
+.stc .model,.stc .maker{overflow-wrap:anywhere;min-width:0}
+.stc .lamp-table{table-layout:fixed;width:100%}
+.stc .lamp-table th,.stc .lamp-table td{overflow-wrap:anywhere;min-width:0}

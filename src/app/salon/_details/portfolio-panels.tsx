@@ -20,6 +20,7 @@ import {
   whoClass,
 } from "@/lib/salon/calc";
 import type { HvacUnit, Salon } from "@/lib/salon/types";
+import { ModelEditor, ModelTools } from "./model-edit";
 import { ComputedGapsSetting, RegisterActions, StaleYearSetting } from "./gap-edit";
 import { ActionsBillbacksEditor } from "./lease-edit";
 import { LampTable, LevelChip, PendBadge, PendBox, RowButton, StatusPill, cssVar, ink3 } from "./parts";
@@ -644,9 +645,10 @@ function AllGaps() {
 }
 
 function Models() {
-  const { data } = useSalon();
+  const { data, editMode } = useSalon();
   return (
     <>
+      {editMode ? <ModelTools count={Object.keys(data.MODELS).length} /> : null}
       {ORDER.map((k) => {
         const ms = Object.entries(data.MODELS).filter(([, m]) => m.level === k);
         if (!ms.length) return null;
@@ -686,6 +688,7 @@ function Models() {
                   </div>
                   {where.length ? <div style={{ fontSize: 13, color: "var(--ink-2)", marginTop: 6 }}>{where.join(", ")}</div> : null}
                   <LampTable m={m} />
+                  {editMode && data.meta?.equipment_models?.[id] ? <ModelEditor id={id} m={m} meta={data.meta.equipment_models[id]} /> : null}
                 </div>
               );
             })}

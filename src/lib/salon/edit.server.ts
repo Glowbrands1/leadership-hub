@@ -12,6 +12,7 @@ import {
   ROW_KIND_BY_TABLE,
   type RowKind,
   SALON_CODE,
+  MODEL_KEY,
   SALON_COLUMN_TO_KEY,
   SESSION_EXPIRED_MESSAGE,
   isUuid,
@@ -130,7 +131,7 @@ const goodTable = (t: unknown): t is string => typeof t === "string" && HISTORY_
 const goodRowId = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= 80;
 const goodAudit = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) > 0;
 const columnsOf = (table: string) => (table === "salons" ? SALON_COLUMN_TO_KEY : table === "room_equipment" ? BED_COLUMN_TO_KEY : ROW_KIND_BY_TABLE[table]?.columns);
-const RECORD_TABLES = ["hvac_units", "room_equipment", "fixtures", "doors", "legend_items", "rooms", "lease_documents", "lease_actions", "billbacks", "manual_gap_notes", "gap_resolutions"];
+const RECORD_TABLES = ["equipment_models", "hvac_units", "room_equipment", "fixtures", "doors", "legend_items", "rooms", "lease_documents", "lease_actions", "billbacks", "manual_gap_notes", "gap_resolutions"];
 
 export interface HistoryInput {
   table: string;
@@ -270,11 +271,12 @@ export async function applyRowUpdate(client: SalonEditClient, input: RowUpdateIn
   const def = ROW_KINDS[kind];
   if (!def.updateRpc) return unreadable;
   const byCode = def.idKind === "code";
-  if (typeof id !== "string" || !(byCode ? SALON_CODE.test(id) : isUuid(id))) return unreadable;
+  const byKey = def.idKind === "key";
+  if (typeof id !== "string" || !(byKey ? MODEL_KEY.test(id) : byCode ? SALON_CODE.test(id) : isUuid(id))) return unreadable;
   if (!goodChanges(changes)) return { ok: false, error: { kind: "validation", message: "No changes given" } };
   const invalid = def.validateChanges(changes);
   if (invalid) return { ok: false, error: invalid };
-  return asVersion(await call(client, def.updateRpc, { [byCode ? "p_code" : "p_id"]: id, p_expected_version: expectedVersion, p_changes: changes }, def.columns));
+  return asVersion(await call(client, def.updateRpc, { [byKey ? "p_key" : byCode ? "p_code" : "p_id"]: id, p_expected_version: expectedVersion, p_changes: changes }, def.columns));
 }
 
 export interface RowAddInput {
@@ -303,10 +305,13 @@ export interface RowRemoveInput {
 
 export async function applyRowRemove(client: SalonEditClient, input: RowRemoveInput): Promise<EditResult> {
   const { kind, id, expectedVersion } = (input ?? {}) as Partial<RowRemoveInput>;
-  if (!goodKind(kind) || !isUuid(id) || !goodVersion(expectedVersion)) return unreadable;
-  const removeRpc = ROW_KINDS[kind].removeRpc;
+  if (!goodKind(kind) || !goodVersion(expectedVersion)) return unreadable;
+  const def = ROW_KINDS[kind];
+  const byKey = def.idKind === "key";
+  if (byKey ? typeof id !== "string" || !MODEL_KEY.test(id) : !isUuid(id)) return unreadable;
+  const removeRpc = def.removeRpc;
   if (!removeRpc) return unreadable;
-  const r = await call(client, removeRpc, { p_id: id, p_expected_version: expectedVersion });
+  const r = await call(client, removeRpc, { [byKey ? "p_key" : "p_id"]: id, p_expected_version: expectedVersion });
   return r.ok ? { ok: true, version: expectedVersion } : r;
 }
 

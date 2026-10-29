@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { parseInput, type EditError, type EditResult, type FieldDef } from "@/lib/salon/edit";
+import { parseInput, parseLamps, type EditError, type EditResult, type FieldDef } from "@/lib/salon/edit";
 import type { RowMeta } from "@/lib/salon/types";
 import { explainFailure } from "./explain-failure";
 import { HistoryPanel } from "./history-ui";
@@ -128,14 +128,14 @@ export function EditableField({
                 </option>
               ))}
             </select>
-          ) : field.kind === "lines" || field.kind === "textarea" ? (
+          ) : field.kind === "lines" || field.kind === "textarea" || field.kind === "lamps" ? (
             <textarea
               data-testid={`${tid}-input`}
               aria-label={field.label}
               aria-invalid={error ? true : undefined}
               value={String(draft)}
               placeholder={field.hint}
-              rows={3}
+              rows={field.kind === "lamps" ? 8 : 3}
               onChange={(e) => setDraft(e.target.value)}
               disabled={pending}
             />
@@ -180,7 +180,7 @@ export function EditableField({
             version={version}
             columns={[field.column]}
             labels={{ [field.column]: field.label }}
-            current={{ [field.column]: field.kind === "boolean" ? initial === true : field.kind === "lines" ? String(initial).split("\n").filter(Boolean) : initial }}
+            current={{ [field.column]: field.kind === "boolean" ? initial === true : field.kind === "lines" ? String(initial).split("\n").filter(Boolean) : field.kind === "lamps" ? parseLamps(String(initial)) : initial }}
             onClose={() => setShowHistory(false)}
           />
         </div>
