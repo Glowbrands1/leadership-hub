@@ -1402,6 +1402,7 @@ def editing_tests(ids):
     won = sum(1 for (_, _), rc in res_ if rc == 0)
     check(won == 1 and sum(1 for (_, e_), rc in res_ if rc and 'Someone else changed this' in e_) == 7, f'8 simultaneous discrepancy actions: {won} won, the rest told "Someone else changed this"')
 
+
     case('audit log: admin can read it', 'admin', 'authenticated', ids['admin'], "select count(*) > 0 from app.audit_log", expect_ok='t')
     case('audit log: viewer sees nothing', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from app.audit_log', expect_ok='0')
     case('config tables: viewer reads sheets', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from salon.source_sheets', expect_ok='19')
@@ -1432,6 +1433,136 @@ def editing_tests(ids):
     ok = forced == 't' and scalar("select loaded_by is null from salon.imports order by id desc limit 1") == 't'
     failures += not ok
     print(f'    {"PASS" if ok else "FAIL"}  a forced load that wiped edits is recorded as forced in salon.imports')
+    # ---- Room lock: a bed can never end up in an Empty/Utility room, whatever the interleaving (QA R1) ----
+    import time as _time
+
+    def overlap(first_sql, second_sql, first_uid, second_uid, hold=3):
+        """Session A runs first_sql, then sleeps `hold` seconds before it commits; session B starts 1s later."""
+        a_sql = as_role('authenticated', first_uid, f"{first_sql}; select pg_sleep({hold})")
+        pa = subprocess.Popen([pg_bin('psql'), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', SOCK, '-U', 'postgres', '-d', DB, '-c', a_sql],
+                              text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        _time.sleep(1)
+        t0 = _time.time()
+        pb = psql(as_role('authenticated', second_uid, second_sql), check=False)
+        waited = _time.time() - t0
+        ao, ae = pa.communicate()
+        return pa.returncode, ae, pb.returncode, pb.stderr, waited
+
+    def fresh_bed_room(num):
+        r = jcall(ids['editor'], f"select public.salon_add_room('{brsal}', jsonb_build_object('level', 'l2', 'room_id', '{num}', 'x', 5, 'y', 5, 'w', 30, 'h', 30))")
+        return r['id'], r['version']
+
+    lk_id, lk_ver = fresh_bed_room('LK1')
+    arc, aerr, brc, berr, waited = overlap(rupd(lk_id, lk_ver, {'level': 'empty'}), f"select public.salon_add_bed('{lk_id}', jsonb_build_object('model', '{bmodel}'))", ids['editor'], ids['editor'])
+    nb = int(scalar(f"select count(*) from salon.room_equipment e join salon.rooms r on r.salon_code = e.salon_code and r.sort = e.room_sort where r.id = '{lk_id}'"))
+    lvl = scalar(f"select level from salon.rooms where id = '{lk_id}'")
+    check(arc == 0 and lvl == 'empty' and brc != 0 and 'Empty' in berr and nb == 0 and waited > 1.5,
+          f'room lock: add_bed waits for a room becoming Empty (waited {waited:.1f}s), then is refused; room Empty with {nb} beds')
+    lk2_id, lk2_ver = fresh_bed_room('LK2')
+    arc, aerr, brc, berr, waited = overlap(f"select public.salon_remove_room('{lk2_id}', {lk2_ver})", f"select public.salon_add_bed('{lk2_id}', jsonb_build_object('model', '{bmodel}'))", ids['editor'], ids['editor'])
+    check(arc == 0 and brc != 0 and 'no longer exists' in berr and scalar(f"select count(*) from salon.rooms where id = '{lk2_id}'") == '0'
+          and scalar(f"select count(*) from salon.room_equipment e where e.salon_code = '{brsal}' and not exists (select 1 from salon.rooms r where r.salon_code = e.salon_code and r.sort = e.room_sort)") == '0',
+          'room lock: add_bed waits for a room being removed, then is refused (no orphan bed)')
+    lk3_id, lk3_ver = fresh_bed_room('LK3')
+    lb = jcall(ids['editor'], f"select public.salon_add_bed('{lk3_id}', jsonb_build_object('model', '{bmodel}'))")
+    jcall(ids['editor'], f"select public.salon_remove_bed('{lb['id']}', {lb['version']})")
+    bed_entry = scalar(f"select max(id) from app.audit_log where table_name = 'room_equipment' and action = 'delete' and row_id = '{lb['id']}'")
+    arc, aerr, brc, berr, waited = overlap(rupd(lk3_id, lk3_ver, {'level': 'util'}), f"select public.salon_restore_row('room_equipment', {bed_entry})", ids['editor'], ids['editor'])
+    check(arc == 0 and brc != 0 and 'Utility' in berr and scalar(f"select count(*) from salon.room_equipment where id = '{lb['id']}'") == '0',
+          'room lock: restoring a bed waits for the room becoming Utility, then is refused')
+    lk4_id, lk4_ver = fresh_bed_room('LK4')
+    arc, aerr, brc, berr, waited = overlap(f"select public.salon_add_bed('{lk4_id}', jsonb_build_object('model', '{bmodel}'))", rupd(lk4_id, lk4_ver, {'level': 'empty'}), ids['editor'], ids['editor'])
+    check(arc == 0 and brc != 0 and 'has 1 bed' in berr and scalar(f"select level from salon.rooms where id = '{lk4_id}'") == 'l2',
+          'room lock: the reverse order also holds (the room change waits for the bed, then is refused)')
+    for rid_ in (lk_id, lk3_id, lk4_id):
+        pass
+
+    # ---- Exact blank values: "" stays "" and NULL stays NULL through edit, restore and revert (QA R2) ----
+    case('exact blank: the signed mark is not something a caller can set', 'editor', 'authenticated', ids['editor'],
+         "select set_config('salon.change', '{\"kind\":\"restore\",\"ref\":1,\"tx\":\"1\",\"sig\":\"x\"}', true); select salon._exact_restore()", expect_err='permission denied')
+    # Make the sample carry real empty strings (like Marissa's MO-STJ rooms): the column and its imported original agree.
+    psql("""update salon.rooms set dims = '', source_snapshot = jsonb_set(source_snapshot, '{dims}', '""') where id = (select id from salon.rooms where dims is not null order by salon_code, sort limit 1);
+            update salon.rooms set map_label = '', source_snapshot = jsonb_set(source_snapshot, '{map_label}', '""') where id = (select id from salon.rooms where map_label is not null order by salon_code desc, sort limit 1);
+            update salon.rooms set label = '', source_snapshot = jsonb_set(source_snapshot, '{label}', '""') where id = (select id from salon.rooms where label is not null order by salon_code, sort desc limit 1);
+            update salon.room_equipment set installed = '', article = '', source_snapshot = source_snapshot || '{"installed": "", "article": ""}' where id = (select id from salon.room_equipment where installed is not null order by salon_code, sort limit 1);
+            update salon.salons set sqft = '', source_snapshot = jsonb_set(source_snapshot, '{sqft}', '""') where code = (select code from salon.salons where sqft is not null order by code limit 1)""")
+    empties = scalar("select (select count(*) from salon.rooms where dims = '') + (select count(*) from salon.rooms where map_label = '') + (select count(*) from salon.rooms where label = '') "
+                     "+ (select count(*) from salon.room_equipment where installed = '' or article = '') + (select count(*) from salon.salons where sqft = '')")
+    check(int(empties) >= 3, f'exact blank: the sample now holds {empties} empty-string values next to NULLs')
+    base_core = json.loads(scalar('select salon.build_dataset_core()'))
+    spec = {
+        'rooms': {'x': 7, 'y': 7, 'w': 9, 'h': 9, 'label': 'zz', 'dims': 'zz', 'map_label': 'zz', 'stand_up': 'toggle', 'inactive': 'toggle', 'room_id': 'RQ9', 'level': 'level'},
+        'room_equipment': {'sn': 'ZZ-ROUNDTRIP', 'time': 'zz', 'variant': 'zz', 'notes': ['zz'], 'installed': 'zz', 'mfg': 'zz', 'article': 'zz', 'asset': 'zz'},
+        'fixtures': {'what': 'zz', 'x': 7, 'y': 7, 'inside': 'toggle'},
+        'doors': {'label': 'zz', 'x': 7, 'y': 7, 'w': 7, 'h': 7},
+        'hvac_units': {'make': 'zz', 'model': 'zz', 'sn': 'ZZ-ROUNDTRIP', 'style': 'zz', 'type': 'zz', 'duct': 'zz', 'fuel': 'zz', 'location_note': 'zz', 'pos': 'zz'},
+        'salons': {'brand_code': 'zz', 'phone': '555-123-4567', 'address': 'zz', 'sqft': '1,234', 'as_of': 'zz', 'sheet': 'zz', 'removed_note': 'zz', 'tv_counter': '61"', 'tv_lobby': '61"', 'tv_note': 'zz'},
+    }
+    fns = {'rooms': ('salon_update_room', 'uuid'), 'room_equipment': ('salon_update_bed', 'uuid'), 'fixtures': ('salon_update_fixture', 'uuid'),
+           'doors': ('salon_update_door', 'uuid'), 'hvac_units': ('salon_update_hvac_unit', 'uuid'), 'salons': ('salon_update_salon', 'text')}
+    rt_sql = f"""
+      create temp table rt (tbl text, col text, outcome text, msg text);
+      set local request.jwt.claims = '{json.dumps({"sub": str(ids["editor"]), "role": "authenticated"})}';
+      do $do$
+      declare
+        spec jsonb := $spec${json.dumps(spec)}$spec$;
+        fns jsonb := $fns${json.dumps({k: list(v) for k, v in fns.items()})}$fns$;
+        t text; r record; c record; alt jsonb; curv jsonb; ver integer; rep jsonb; fn text; ty text;
+      begin
+        for t in select jsonb_object_keys(spec) order by 1 loop
+          fn := fns -> t ->> 0; ty := fns -> t ->> 1;
+          for r in execute format('select %s as id, version, to_jsonb(tt) as j from salon.%I tt where source_snapshot is not null order by 1', salon._row_key_sql(t), t) loop
+            ver := r.version;
+            for c in select key, value from jsonb_each(spec -> t) loop
+              alt := c.value;
+              curv := r.j -> c.key;
+              if alt = '"toggle"'::jsonb then alt := to_jsonb(not (case when jsonb_typeof(curv) = 'boolean' then (curv)::text::boolean else false end)); end if;
+              if alt = '"level"'::jsonb then alt := to_jsonb(case when curv #>> '{{}}' = 'l1' then 'l2' else 'l1' end); end if;
+              begin
+                execute format('select public.%I(%L::%s, %s, %L::jsonb)', fn, r.id, ty, ver, jsonb_build_object(c.key, alt)) into rep;
+              exception when others then
+                insert into rt values (t, c.key, 'refused', sqlerrm);
+                continue;
+              end;
+              ver := (rep ->> 'version')::integer;
+              begin
+                execute format('select public.salon_revert_to_source(%L, %L, %s, %L)', t, r.id, ver, c.key) into rep;
+                ver := (rep ->> 'version')::integer;
+                insert into rt values (t, c.key, 'ok', null);
+              exception when others then
+                insert into rt values (t, c.key, 'REVERT FAILED', sqlerrm);
+                exit;
+              end;
+            end loop;
+          end loop;
+        end loop;
+      end
+      $do$;
+      select coalesce(json_agg(json_build_object('tbl', tbl, 'col', col, 'outcome', outcome, 'n', n, 'msg', msg)), '[]'::json)
+      from (select tbl, col, outcome, count(*) as n, min(msg) as msg from rt group by 1, 2, 3) q;"""
+    p_ = psql(f"begin; {rt_sql}; commit;", check=False)
+    check(p_.returncode == 0, f'exact blank: edit-then-revert of every editable column of every row ran ({p_.stderr.strip()[:200]})')
+    summary = json.loads(p_.stdout[p_.stdout.index('['):]) if p_.returncode == 0 else []
+    bad = [x for x in summary if x['outcome'] == 'REVERT FAILED']
+    done = {(x['tbl'], x['col']) for x in summary if x['outcome'] == 'ok'}
+    never = [f'{t_}.{c_}' for t_, cols in spec.items() for c_ in cols if (t_, c_) not in done]
+    check(not bad, f'exact blank: every revert worked {bad[:3]}')
+    check(not never, f'exact blank: every listed column was edited and reverted at least once (never: {never}; why: {[(x["tbl"], x["col"], x["msg"]) for x in summary if x["outcome"] == "refused" and f"{x["tbl"]}.{x["col"]}" in never][:6]})')
+    after_core = json.loads(scalar('select salon.build_dataset_core()'))
+    diffs = []
+    strict_diff(base_core, after_core, out=diffs)
+    check(not diffs, f'exact blank: after edit-then-revert of everything build_dataset_core is identical to before (strict, incl. "" vs missing) {diffs[:3]}')
+    # And through History: restore the empty-string value from an older entry puts "" back, not NULL.
+    erid = scalar("select id from salon.rooms where dims = '' order by salon_code, sort limit 1")
+    ev = scalar(f"select version from salon.rooms where id = '{erid}'")
+    e1_ = jcall(ids['editor'], rupd(erid, ev, {'dims': '8 x 8'}))
+    e2_ = jcall(ids['editor'], rupd(erid, e1_['version'], {'dims': ''}))
+    check(scalar(f"select dims is null from salon.rooms where id = '{erid}'") == 't', 'exact blank: typing a blank still stores NULL ("not on file")')
+    eh_ = jcall(H, f"select public.salon_history('rooms', '{erid}')")
+    first_entry = next(x['id'] for x in eh_['entries'] if any(c['column'] == 'dims' and c['after'] == '8 x 8' and c['before'] == '' for c in x['changes']))
+    jcall(ids['editor'], f"select public.salon_restore_value('rooms', '{erid}', {e2_['version']}, 'dims', {first_entry})")
+    check(scalar(f"select dims = '' from salon.rooms where id = '{erid}'") == 't', 'exact blank: History restore of the imported empty string puts "" back (not NULL)')
+    import_dataset(force=True)  # leave a fresh baseline for the closing verify
     return failures
 
 

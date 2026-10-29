@@ -4,6 +4,7 @@ import { LEVELS } from "@/lib/salon/calc";
 import { ROW_KINDS, roomProblem, validateRoomChanges, type FieldDef } from "@/lib/salon/edit";
 import type { Room, RowMeta, Salon } from "@/lib/salon/types";
 import { AddRow, RemovedRows, RowEditor } from "./row-edit";
+import { useSalon } from "./SalonDetailsApp";
 
 const levelOptions = (["l4", "vpro", "l3", "l2", "l1", "spa", "empty", "util"] as const).map((k) => ({ value: k, label: `${LEVELS[k].name}${LEVELS[k].tag ? ` · ${LEVELS[k].tag}` : ""}` }));
 
@@ -30,6 +31,7 @@ const valueOf = (r: Room, f: FieldDef): string | boolean => {
 
 /** The selected room's number, level, label, dimensions, map label, flags and position, shown while Edit is on. */
 export function RoomEditor({ r, rowId, meta }: { r: Room; rowId: string; meta: RowMeta }) {
+  const { showRoom } = useSalon();
   const beds = r.equip?.length ?? 0;
   const validate = (changes: Record<string, unknown>) => {
     const base = validateRoomChanges(changes);
@@ -57,6 +59,7 @@ export function RoomEditor({ r, rowId, meta }: { r: Room; rowId: string; meta: R
         }}
         options={{ level: levelOptions }}
         validate={validate}
+        onRemoved={() => showRoom("")}
       />
     </details>
   );

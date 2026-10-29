@@ -36,6 +36,10 @@ as $$
 declare
   t text;
 begin
+  -- A stored NULL comes back as JSON null (restore / revert); only fields that may be blank accept it.
+  if jsonb_typeof(v) = 'null' and not p_required then
+    return;
+  end if;
   if jsonb_typeof(v) <> 'string' then
     raise exception '% must be text', k using errcode = '22023';
   end if;

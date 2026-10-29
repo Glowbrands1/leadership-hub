@@ -291,7 +291,7 @@ function RailGroup({ state, salons }: { state: string; salons: Salon[] }) {
 
 /** Hub addition: says what this page is and how many records await confirmation. */
 function HubBanner({ sample }: { sample: boolean }) {
-  const { data, disc, openSalon } = useSalon();
+  const { disc, openSalon } = useSalon();
   const n = disc.all.length;
   return (
     <div className="hub-banner" data-hub-addition="">
@@ -302,8 +302,8 @@ function HubBanner({ sample }: { sample: boolean }) {
         </span>
       ) : (
         <span>
-          <b>Read-only view of Marissa&apos;s Salon Details page</b> (published ≈ {data.HUB?.live.publishedApprox ?? "—"}). Nothing here is edited or
-          resolved automatically.
+          <b>Salon Details is maintained in the Leadership Hub.</b> Every change is saved with its history and can be restored. Items awaiting
+          confirmation are decisions for the leadership team.
         </span>
       )}
       {n ? (

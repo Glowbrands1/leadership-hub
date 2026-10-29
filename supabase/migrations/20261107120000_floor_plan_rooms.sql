@@ -120,7 +120,8 @@ begin
     perform salon._check_room_value(k, v);
   end loop;
 
-  select salon_code, sort, room_id, level into cur from salon.rooms where id = p_id;
+  -- lock the room first: a bed being added to it (add_bed / restore) waits for this change and then sees the new level
+  select salon_code, sort, room_id, level into cur from salon.rooms where id = p_id for update;
   if cur.salon_code is not null then
     perform pg_advisory_xact_lock(hashtext('salon_rows:rooms:' || cur.salon_code));
     new_id := case when p_changes ? 'room_id' then nullif(btrim(p_changes ->> 'room_id'), '') else cur.room_id end;
@@ -149,9 +150,9 @@ begin
     w         = case when p_changes ? 'w' then (p_changes ->> 'w')::numeric else r.w end,
     h         = case when p_changes ? 'h' then (p_changes ->> 'h')::numeric else r.h end,
     level     = case when p_changes ? 'level' then btrim(p_changes ->> 'level') else r.level end,
-    label     = case when p_changes ? 'label' then nullif(btrim(p_changes ->> 'label'), '') else r.label end,
-    dims      = case when p_changes ? 'dims' then nullif(btrim(p_changes ->> 'dims'), '') else r.dims end,
-    map_label = case when p_changes ? 'map_label' then nullif(btrim(p_changes ->> 'map_label'), '') else r.map_label end,
+    label     = case when p_changes ? 'label' then salon._nullable_text(p_changes -> 'label') else r.label end,
+    dims      = case when p_changes ? 'dims' then salon._nullable_text(p_changes -> 'dims') else r.dims end,
+    map_label = case when p_changes ? 'map_label' then salon._nullable_text(p_changes -> 'map_label') else r.map_label end,
     stand_up  = case when p_changes ? 'stand_up' then (case when (p_changes ->> 'stand_up')::boolean then true end) else r.stand_up end,
     inactive  = case when p_changes ? 'inactive' then (case when (p_changes ->> 'inactive')::boolean then true end) else r.inactive end,
     version = r.version + 1, origin = 'manual', updated_by = (select auth.uid()), updated_at = now()
@@ -244,7 +245,7 @@ begin
   if not (select app.has_role('salon_editor')) then
     raise exception 'Not authorized to edit Salon Details' using errcode = '42501';
   end if;
-  select salon_code, sort, room_id into cur from salon.rooms where id = p_id;
+  select salon_code, sort, room_id into cur from salon.rooms where id = p_id for update;
   if cur.salon_code is not null then
     perform pg_advisory_xact_lock(hashtext('salon_rows:rooms:' || cur.salon_code));
     if cur.room_id is not null then
@@ -447,7 +448,7 @@ begin
     returning id, version, updated_at into res;
   elsif p_table = 'room_equipment' then
     b := jsonb_populate_record(null::salon.room_equipment, a.before);
-    select id, level, room_id into room_row from salon.rooms where salon_code = b.salon_code and sort = b.room_sort;
+    select id, level, room_id into room_row from salon.rooms where salon_code = b.salon_code and sort = b.room_sort for share;
     room_uuid := room_row.id;
     if room_uuid is null then
       raise exception 'That room no longer exists' using errcode = 'SL404';
@@ -552,5 +553,309 @@ begin
       and not exists (select 1 from salon.legend_items l where p_table = 'legend_items' and l.id::text = d.row_id)
       and not exists (select 1 from salon.rooms m where p_table = 'rooms' and m.id::text = d.row_id)
   ), '[]'::jsonb);
+end;
+$$;
+
+-- Exact blank values ----------------------------------------------------------------------------------------
+-- The imported data keeps "" (present, empty) apart from NULL (absent) for some fields, e.g. a room's dims. Typing a
+-- blank still stores NULL ("not on file"), but History / Restore / Revert to imported put back the EXACT stored value:
+-- "" stays "" and NULL stays NULL, so a go-back reproduces the imported data byte for byte. A restore is recognised by
+-- the signed change mark our own functions set (never by a setting a caller could choose).
+-- Also: bed rooms are read with a share lock (add_bed) and rooms are updated with an exclusive lock (above), so a bed
+-- can never be added to a room that is being changed to Empty/Utility or removed at the same moment.
+
+create function salon._exact_restore()
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  raw  text := nullif(current_setting('salon.change', true), '');
+  mark jsonb;
+  want text;
+begin
+  if raw is null then
+    return false;
+  end if;
+  mark := raw::jsonb;
+  select encode(sha256(convert_to(s.secret || '|' || (mark ->> 'kind') || '|' || coalesce(mark ->> 'ref', '') || '|' || (mark ->> 'tx'), 'UTF8')), 'hex')
+    into want from app.audit_secret s;
+  return mark ->> 'sig' = want and mark ->> 'tx' = txid_current()::text and mark ->> 'kind' in ('restore', 'revert');
+exception when others then
+  return false;
+end;
+$$;
+revoke all on function salon._exact_restore() from public, anon, authenticated, service_role;
+
+create function salon._nullable_text(v jsonb)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select case
+    when v is null or jsonb_typeof(v) = 'null' then null
+    when btrim(v #>> '{}') <> '' then btrim(v #>> '{}')
+    when v #>> '{}' = '' and salon._exact_restore() then ''
+    else null
+  end;
+$$;
+revoke all on function salon._nullable_text(jsonb) from public, anon, authenticated, service_role;
+
+create or replace function salon._check_bed_value(k text, v jsonb)
+returns void
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  limits jsonb := '{"model":60,"sn":60,"time":40,"variant":60,"installed":40,"mfg":40,"article":60,"asset":40}';
+  t text;
+  n integer;
+begin
+  if k = 'notes' then
+    if jsonb_typeof(v) <> 'array' then
+      raise exception 'notes must be a list of text' using errcode = '22023';
+    end if;
+    select count(*) into n from jsonb_array_elements(v);
+    if n > 20 then
+      raise exception 'notes has too many items (at most 20)' using errcode = '22023';
+    end if;
+    if exists (select 1 from jsonb_array_elements(v) e where jsonb_typeof(e) <> 'string') then
+      raise exception 'notes must be a list of text' using errcode = '22023';
+    end if;
+    if exists (select 1 from jsonb_array_elements_text(v) e where length(btrim(e)) > 200) then
+      raise exception 'notes has a note longer than 200 characters' using errcode = '22023';
+    end if;
+    if exists (select 1 from jsonb_array_elements_text(v) e where e ~ '[[:cntrl:]]') then
+      raise exception 'notes cannot contain line breaks or control characters' using errcode = '22023';
+    end if;
+    return;
+  end if;
+  if jsonb_typeof(v) = 'null' and k in ('installed', 'mfg', 'article', 'asset') then
+    return;
+  end if;
+  if jsonb_typeof(v) <> 'string' then
+    raise exception '% must be text', k using errcode = '22023';
+  end if;
+  t := btrim(v #>> '{}');
+  if length(t) > (limits ->> k)::integer then
+    raise exception '% is too long (at most % characters)', k, limits ->> k using errcode = '22023';
+  end if;
+  if t ~ '[[:cntrl:]]' then
+    raise exception '% cannot contain line breaks or control characters', k using errcode = '22023';
+  end if;
+  if k = 'model' then
+    if t = '' then
+      raise exception 'model cannot be blank' using errcode = '22023';
+    end if;
+    if not exists (select 1 from salon.equipment_models m where m.model_key = t) then
+      raise exception 'model % is not a known bed model', t using errcode = '22023';
+    end if;
+  end if;
+end;
+$$;
+
+create or replace function public.salon_update_bed(p_id uuid, p_expected_version integer, p_changes jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  allowed text[] := array['model', 'sn', 'time', 'variant', 'notes', 'asset', 'installed', 'mfg', 'article'];
+  k   text;
+  v   jsonb;
+  sc  text;
+  res record;
+begin
+  if not (select app.has_role('salon_editor')) then
+    raise exception 'Not authorized to edit Salon Details' using errcode = '42501';
+  end if;
+  if p_changes is null or jsonb_typeof(p_changes) <> 'object' or p_changes = '{}'::jsonb then
+    raise exception 'No changes given' using errcode = '22023';
+  end if;
+  for k, v in select * from jsonb_each(p_changes) loop
+    if k <> all (allowed) then
+      raise exception 'Field % cannot be edited', k using errcode = '22023';
+    end if;
+    perform salon._check_bed_value(k, v);
+  end loop;
+
+  if p_changes ? 'sn' then
+    select salon_code into sc from salon.room_equipment where id = p_id;
+    if sc is not null then
+      perform pg_advisory_xact_lock(hashtext('salon_bed_sn:' || sc));
+      if salon._bed_sn_taken(sc, p_changes ->> 'sn', p_id) then
+        raise exception 'sn % is already used by another bed at this salon', btrim(p_changes ->> 'sn') using errcode = '22023';
+      end if;
+    end if;
+  end if;
+
+  update salon.room_equipment b set
+    model      = case when p_changes ? 'model' then btrim(p_changes ->> 'model') else b.model end,
+    sn         = case when p_changes ? 'sn' then btrim(p_changes ->> 'sn') else b.sn end,
+    time       = case when p_changes ? 'time' then btrim(p_changes ->> 'time') else b.time end,
+    variant    = case when p_changes ? 'variant' then btrim(p_changes ->> 'variant') else b.variant end,
+    notes      = case when p_changes ? 'notes' then salon._clean_notes(p_changes -> 'notes') else b.notes end,
+    installed  = case when p_changes ? 'installed' then salon._nullable_text(p_changes -> 'installed') else b.installed end,
+    mfg        = case when p_changes ? 'mfg' then salon._nullable_text(p_changes -> 'mfg') else b.mfg end,
+    article    = case when p_changes ? 'article' then salon._nullable_text(p_changes -> 'article') else b.article end,
+    asset      = case when p_changes ? 'asset' then salon._nullable_text(p_changes -> 'asset') else b.asset end,
+    version    = b.version + 1,
+    origin     = 'manual',
+    updated_by = (select auth.uid()),
+    updated_at = now()
+  where b.id = p_id and b.version = p_expected_version
+  returning b.id, b.version, b.updated_at into res;
+
+  if not found then
+    if exists (select 1 from salon.room_equipment where id = p_id) then
+      raise exception 'Someone else changed this. Review and retry.' using errcode = 'SL409';
+    end if;
+    raise exception 'That bed no longer exists' using errcode = 'SL404';
+  end if;
+  return jsonb_build_object('id', res.id, 'version', res.version, 'updated_at', res.updated_at);
+end;
+$$;
+
+create or replace function public.salon_add_bed(p_room_id uuid, p_values jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  allowed text[] := array['model', 'sn', 'time', 'variant', 'notes', 'asset', 'installed', 'mfg', 'article'];
+  k   text;
+  v   jsonb;
+  rm  record;
+  nxt integer;
+  res record;
+  problem text;
+begin
+  if not (select app.has_role('salon_editor')) then
+    raise exception 'Not authorized to edit Salon Details' using errcode = '42501';
+  end if;
+  if p_values is null or jsonb_typeof(p_values) <> 'object' or not (p_values ? 'model') then
+    raise exception 'model cannot be blank' using errcode = '22023';
+  end if;
+  for k, v in select * from jsonb_each(p_values) loop
+    if k <> all (allowed) then
+      raise exception 'Field % cannot be set on a new bed', k using errcode = '22023';
+    end if;
+    perform salon._check_bed_value(k, v);
+  end loop;
+  -- share lock: a change of this room's level (or its removal) waits for this bed, and a change in flight is waited for
+  select salon_code, sort, level, room_id into rm from salon.rooms where id = p_room_id for share;
+  if not found then
+    raise exception 'That room no longer exists' using errcode = 'SL404';
+  end if;
+  problem := salon._bed_room_problem(rm.room_id, rm.level);
+  if problem is not null then
+    raise exception '%', problem using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('salon_bed_sn:' || rm.salon_code));
+  perform pg_advisory_xact_lock(hashtext('salon_add_bed:' || p_room_id::text));
+  if salon._bed_sn_taken(rm.salon_code, p_values ->> 'sn', null) then
+    raise exception 'sn % is already used by another bed at this salon', btrim(p_values ->> 'sn') using errcode = '22023';
+  end if;
+  -- Never reuse a position a removed bed had, so a removed bed can always come back to its place.
+  select greatest(
+           coalesce((select max(e.sort) from salon.room_equipment e where e.salon_code = rm.salon_code and e.room_sort = rm.sort), 0),
+           coalesce((select max((a.before ->> 'sort')::integer) from app.audit_log a
+                      where a.table_name = 'room_equipment' and a.action = 'delete'
+                        and a.before ->> 'salon_code' = rm.salon_code and (a.before ->> 'room_sort')::integer = rm.sort), 0)) + 1
+    into nxt;
+  insert into salon.room_equipment (salon_code, room_sort, sort, model, sn, time, variant, notes, installed, mfg, article, asset, origin, updated_by, updated_at)
+  values (rm.salon_code, rm.sort, nxt, btrim(p_values ->> 'model'), btrim(coalesce(p_values ->> 'sn', '')), btrim(coalesce(p_values ->> 'time', '')),
+          btrim(coalesce(p_values ->> 'variant', '')), case when p_values ? 'notes' then salon._clean_notes(p_values -> 'notes') else '[]'::json end,
+          nullif(btrim(p_values ->> 'installed'), ''), nullif(btrim(p_values ->> 'mfg'), ''), nullif(btrim(p_values ->> 'article'), ''),
+          nullif(btrim(p_values ->> 'asset'), ''), 'manual', (select auth.uid()), now())
+  returning id, version, updated_at into res;
+  -- The room now lists its beds (an empty list stays an empty list, never "no list").
+  update salon.rooms set equip_present = true where id = p_room_id and not equip_present;
+  return jsonb_build_object('id', res.id, 'version', res.version, 'updated_at', res.updated_at);
+end;
+$$;
+
+create or replace function public.salon_update_salon(p_code text, p_expected_version integer, p_changes jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  allowed text[] := array['brand_code', 'phone', 'address', 'sqft', 'as_of', 'sheet', 'tv_counter', 'tv_lobby', 'tv_note', 'removed_note'];
+  limits  jsonb  := '{"brand_code":40,"phone":40,"address":200,"sqft":12,"as_of":40,"sheet":60,"tv_counter":12,"tv_lobby":12,"tv_note":200,"removed_note":1000}';
+  k   text;
+  v   jsonb;
+  t   text;
+  res record;
+begin
+  if not (select app.has_role('salon_editor')) then
+    raise exception 'Not authorized to edit Salon Details' using errcode = '42501';
+  end if;
+  if p_changes is null or jsonb_typeof(p_changes) <> 'object' or p_changes = '{}'::jsonb then
+    raise exception 'No changes given' using errcode = '22023';
+  end if;
+  for k, v in select * from jsonb_each(p_changes) loop
+    if k <> all (allowed) then
+      raise exception 'Field % cannot be edited', k using errcode = '22023';
+    end if;
+    if jsonb_typeof(v) = 'null' and k = 'sqft' then
+      continue;
+    end if;
+    if jsonb_typeof(v) <> 'string' then
+      raise exception '% must be text', k using errcode = '22023';
+    end if;
+    t := btrim(v #>> '{}');
+    if length(t) > (limits ->> k)::integer then
+      raise exception '% is too long (at most % characters)', k, limits ->> k using errcode = '22023';
+    end if;
+    if t ~ '[[:cntrl:]]' then
+      raise exception '% cannot contain line breaks or control characters', k using errcode = '22023';
+    end if;
+    if k in ('brand_code', 'sheet') and t = '' then
+      raise exception '% cannot be blank', k using errcode = '22023';
+    elsif k = 'phone' and t <> '' and length(regexp_replace(t, '[^0-9]', '', 'g')) < 7 then
+      raise exception 'phone must have at least 7 digits, or be blank' using errcode = '22023';
+    elsif k = 'sqft' and t <> '' and t !~ '^([1-9][0-9]{0,2}(,[0-9]{3})+|[1-9][0-9]*)$' then
+      raise exception 'sqft must be a whole number like 2,800, or blank' using errcode = '22023';
+    elsif k in ('tv_counter', 'tv_lobby') and t <> '' and t !~ '^[0-9]{1,3}(\.[0-9])?"$' then
+      raise exception '% must be a size like 55" or blank', k using errcode = '22023';
+    end if;
+  end loop;
+
+  update salon.salons s set
+    brand_code   = case when p_changes ? 'brand_code' then btrim(p_changes ->> 'brand_code') else s.brand_code end,
+    phone        = case when p_changes ? 'phone' then btrim(p_changes ->> 'phone') else s.phone end,
+    address      = case when p_changes ? 'address' then btrim(p_changes ->> 'address') else s.address end,
+    sqft         = case when p_changes ? 'sqft' then salon._nullable_text(p_changes -> 'sqft') else s.sqft end,
+    as_of        = case when p_changes ? 'as_of' then btrim(p_changes ->> 'as_of') else s.as_of end,
+    sheet        = case when p_changes ? 'sheet' then btrim(p_changes ->> 'sheet') else s.sheet end,
+    removed_note = case when p_changes ? 'removed_note' then btrim(p_changes ->> 'removed_note') else s.removed_note end,
+    tv = case when p_changes ? 'tv_counter' or p_changes ? 'tv_lobby' or p_changes ? 'tv_note' then
+           json_build_object(
+             'counter', case when p_changes ? 'tv_counter' then btrim(p_changes ->> 'tv_counter') else coalesce(s.tv ->> 'counter', '') end,
+             'lobby',   case when p_changes ? 'tv_lobby' then btrim(p_changes ->> 'tv_lobby') else coalesce(s.tv ->> 'lobby', '') end,
+             'note',    case when p_changes ? 'tv_note' then btrim(p_changes ->> 'tv_note') else coalesce(s.tv ->> 'note', '') end)
+         else s.tv end,
+    version      = s.version + 1,
+    origin       = 'manual',
+    updated_by   = (select auth.uid()),
+    updated_at   = now()
+  where s.code = p_code and s.version = p_expected_version
+  returning s.code, s.version, s.updated_at into res;
+
+  if not found then
+    if exists (select 1 from salon.salons where code = p_code) then
+      raise exception 'Someone else changed this. Review and retry.' using errcode = 'SL409';
+    end if;
+    raise exception 'That salon no longer exists' using errcode = 'SL404';
+  end if;
+  return jsonb_build_object('code', res.code, 'version', res.version, 'updated_at', res.updated_at);
 end;
 $$;

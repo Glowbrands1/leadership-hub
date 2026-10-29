@@ -135,9 +135,10 @@ describe("SalonDetailsApp with sample data", () => {
     expect(screen.queryByText(/Read-only view of Marissa/)).not.toBeInTheDocument();
   });
 
-  it("keeps the original banner for real data", () => {
+  it("says the Hub is the master for real data", () => {
     setup();
     expect(screen.queryByText("Sample data")).not.toBeInTheDocument();
-    expect(screen.getByText(/Read-only view of Marissa/)).toBeInTheDocument();
+    expect(screen.getByText(/Salon Details is maintained in the Leadership Hub/)).toBeInTheDocument();
+    expect(screen.queryByText(/Read-only view of Marissa/)).not.toBeInTheDocument();
   });
 });

@@ -28,10 +28,13 @@ export function RowEditor({
   shownOf,
   options = {},
   validate,
+  onRemoved,
 }: {
   def: RowKindDef;
   id: string;
   meta: RowMeta;
+  /** Called once the record is removed (e.g. to close a panel that showed it). */
+  onRemoved?: () => void;
   initialOf: (f: FieldDef) => string | boolean;
   shownOf: (f: FieldDef) => string;
   options?: Options;
@@ -40,6 +43,7 @@ export function RowEditor({
 }) {
   const [history, setHistory] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [gone, setGone] = useState(false);
   const [error, setError] = useState<EditError | null>(null);
   const [pending, start] = useTransition();
   const prefix = `${def.kind}-${id}`;
@@ -51,11 +55,24 @@ export function RowEditor({
       try {
         const r = await removeRow({ kind: def.kind, id, expectedVersion: meta.version });
         if (!r.ok) setError(r.error);
-        else setConfirming(false);
+        else {
+          setConfirming(false);
+          setGone(true);
+          onRemoved?.();
+        }
       } catch {
         setError(await explainFailure());
       }
     });
+
+  if (gone) {
+    // The record is gone: no stale fields to edit while the page catches up.
+    return (
+      <div className="ed-hint" role="status" data-testid={`${prefix}-removed`}>
+        Removed. You can bring it back from the list of removed records.
+      </div>
+    );
+  }
 
   return (
     <div className="ed-fields" data-testid={`${prefix}-editor`}>

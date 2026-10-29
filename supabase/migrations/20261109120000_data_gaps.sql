@@ -506,7 +506,13 @@ immutable
 set search_path = ''
 as $$
   select case when p_row is null then null else coalesce((
-    select jsonb_object_agg(e.key, case when e.value = 'null'::jsonb then (case when e.key in ('inactive', 'stand_up') then 'false'::jsonb else '""'::jsonb end) else e.value end)
+    select jsonb_object_agg(e.key, case when e.value = 'null'::jsonb then (case
+        when e.key in ('inactive', 'stand_up') then 'false'::jsonb
+        -- a stored NULL stays NULL (a stored "" stays "") so a restore or revert puts back the exact value
+        when (p_table = 'rooms' and e.key in ('label', 'dims', 'map_label'))
+          or (p_table = 'room_equipment' and e.key in ('installed', 'mfg', 'article', 'asset'))
+          or (p_table = 'salons' and e.key = 'sqft') then 'null'::jsonb
+        else '""'::jsonb end) else e.value end)
     from (
       select r.key, r.value from jsonb_each(p_row) r
       where (p_table = 'hvac_units' and r.key = any (array['tag', 'pos', 'make', 'model', 'tons', 'style', 'sn', 'type', 'duct', 'fuel',
@@ -696,7 +702,7 @@ begin
     returning id, version, updated_at into res;
   elsif p_table = 'room_equipment' then
     b := jsonb_populate_record(null::salon.room_equipment, a.before);
-    select id, level, room_id into room_row from salon.rooms where salon_code = b.salon_code and sort = b.room_sort;
+    select id, level, room_id into room_row from salon.rooms where salon_code = b.salon_code and sort = b.room_sort for share;
     room_uuid := room_row.id;
     if room_uuid is null then
       raise exception 'That room no longer exists' using errcode = 'SL404';

@@ -142,6 +142,17 @@ describe("Floor Plan room editing", () => {
     expect(await screen.findByTestId("edit-error")).toHaveTextContent("still has 1 bed");
   });
 
+  it("after a room is removed its editor closes and no stale fields stay on screen", async () => {
+    m.removeRow.mockResolvedValue({ ok: true, version: 2 });
+    const { user, room1 } = await open(true);
+    expect(screen.getByTestId(`room-${room1}-editor`)).toBeInTheDocument();
+    await user.click(screen.getByTestId(`room-${room1}-remove`));
+    await user.click(screen.getByTestId(`room-${room1}-remove-confirm`));
+    expect(await screen.findByTestId(`room-${room1}-removed`)).toBeInTheDocument();
+    expect(screen.queryByTestId(`room-${room1}-editor`)).toBeNull();
+    expect(screen.queryByTestId(`room-${room1}-dims-edit`)).toBeNull();
+  });
+
   it("removed rooms can be restored", async () => {
     m.getRemovedRecords.mockResolvedValue({ ok: true, data: [{ audit_id: 51, row_id: "x", at: "2026-10-30T16:00:00Z", by: null, label: "Rm 9 · Spare" }] });
     m.restoreRecord.mockResolvedValue({ ok: true, version: 2 });

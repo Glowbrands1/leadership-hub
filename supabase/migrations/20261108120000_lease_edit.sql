@@ -951,7 +951,7 @@ begin
     returning id, version, updated_at into res;
   elsif p_table = 'room_equipment' then
     b := jsonb_populate_record(null::salon.room_equipment, a.before);
-    select id, level, room_id into room_row from salon.rooms where salon_code = b.salon_code and sort = b.room_sort;
+    select id, level, room_id into room_row from salon.rooms where salon_code = b.salon_code and sort = b.room_sort for share;
     room_uuid := room_row.id;
     if room_uuid is null then
       raise exception 'That room no longer exists' using errcode = 'SL404';
