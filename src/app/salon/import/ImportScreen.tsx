@@ -23,7 +23,7 @@ import {
   type ImportPreview,
   type Side,
 } from "@/lib/salon/import";
-import { SOURCE_ACCEPT, SOURCE_LABELS, sourceKind, validateSourceFiles } from "@/lib/salon/sources";
+import { SOURCE_ACCEPT, SOURCE_LABELS, SOURCE_REQUIRED, checkSources, validateSourceFiles, type SourceKind } from "@/lib/salon/sources";
 import { applyImport, listImports, prepareSourceUploads, previewImport, rebuildPreview, undoImport } from "../_details/actions";
 import { explainFailure } from "../_details/explain-failure";
 
@@ -85,7 +85,7 @@ function Fields({ it, choices, setChoice }: { it: ImportItem; choices: ImportCho
         </dl>
         {it.op === "conflict_remove" ? (
           <fieldset className="imp-choice">
-            <legend>The source no longer has this record, but it was edited here.</legend>
+            <legend>Your files no longer have this, but it was edited in the Hub.</legend>
             {(["hub", "source"] as const).map((side) => (
               <label key={side}>
                 <input type="radio" name={`c-${it.item}`} data-testid={`imp-choice-${it.item}-*-${side}`} checked={choices[it.item] === side} onChange={() => setChoice(it.item, "*", side)} />{" "}
@@ -102,9 +102,9 @@ function Fields({ it, choices, setChoice }: { it: ImportItem; choices: ImportCho
       <thead>
         <tr>
           <th>Field</th>
-          <th>Source before</th>
-          <th>Hub now</th>
-          <th>New source</th>
+          <th>Before</th>
+          <th>In the Hub now</th>
+          <th>In your files</th>
           <th />
         </tr>
       </thead>
@@ -114,17 +114,19 @@ function Fields({ it, choices, setChoice }: { it: ImportItem; choices: ImportCho
           const side = typeof chosen === "string" ? chosen : chosen?.[c.col];
           return (
             <tr key={c.col} data-st={c.st}>
-              <td>{c.col}</td>
-              <td>{showValue(c.base)}</td>
-              <td>{showValue(c.cur)}</td>
-              <td>{c.in_cand === false ? "(removed)" : showValue(c.cand)}</td>
+              <td data-label="Field">
+                <b>{c.col}</b>
+              </td>
+              <td data-label="Before">{showValue(c.base)}</td>
+              <td data-label="In the Hub now">{showValue(c.cur)}</td>
+              <td data-label="In your files">{c.in_cand === false ? "(removed)" : showValue(c.cand)}</td>
               <td>
                 {c.st !== "same" ? (
                   <span className="imp-choice">
                     {(["hub", "source"] as const).map((s) => (
                       <label key={s}>
                         <input type="radio" name={`c-${it.item}-${c.col}`} data-testid={`imp-choice-${it.item}-${c.col}-${s}`} checked={(side ?? (c.st === "conflict" ? undefined : "source")) === s} onChange={() => setChoice(it.item, c.col, s)} />{" "}
-                        {s === "hub" ? "Keep Hub" : "Take source"}
+                        {s === "hub" ? "Keep the Hub's" : "Use your file's"}
                       </label>
                     ))}
                   </span>
@@ -156,6 +158,7 @@ export function ImportScreen() {
   const [pending, start] = useTransition();
   const [sources, setSources] = useState<File[]>([]);
   const [rebuilding, setRebuilding] = useState("");
+  const [doneUndo, setDoneUndo] = useState<"idle" | "asking" | "undone">("idle");
 
   useEffect(() => {
     let live = true;
@@ -198,6 +201,8 @@ export function ImportScreen() {
         }
         setPreview(r.data);
         setChoices(defaultChoices(r.data.items));
+        setNote(`Upload ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`);
+        setDoneUndo("idle");
       } catch {
         setError(await explainFailure());
       }
@@ -243,6 +248,8 @@ export function ImportScreen() {
         }
         setPreview(r.data);
         setChoices(defaultChoices(r.data.items));
+        setNote(`Upload ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`);
+        setDoneUndo("idle");
       } catch {
         setError(await explainFailure());
       } finally {
@@ -270,6 +277,7 @@ export function ImportScreen() {
           return;
         }
         setResult(r.data);
+        setDoneUndo("idle");
         setPreview(null);
         setConfirming(false);
         setNote("");
@@ -295,6 +303,29 @@ export function ImportScreen() {
       }
     });
 
+  const undoDone = (onlyUntouched: boolean) =>
+    start(async () => {
+      if (!result) return;
+      setUndoError(null);
+      try {
+        const r = await undoImport({ batch: result.batch, onlyUntouched });
+        if (!r.ok) {
+          setUndoError(r.error);
+          return;
+        }
+        setDoneUndo("undone");
+        setTick((n) => n + 1);
+      } catch {
+        setUndoError(await explainFailure());
+      }
+    });
+
+  const check = checkSources(sources.map((f) => f.name));
+  const found = items.filter((it) => it.op !== "snapshot" && it.op !== "kept_removed").length;
+  const perTable = tableCounts(items, choices);
+  const willChange = Object.values(perTable).reduce((a, t) => a + t.apply, 0);
+  const leftAlone = Object.values(perTable).reduce((a, t) => a + t.skipped, 0);
+  const decisions = items.filter((it) => it.op === "conflict" || it.op === "conflict_remove");
   const byTable = new Map<string, ImportItem[]>();
   for (const it of items) byTable.set(it.table, [...(byTable.get(it.table) ?? []), it]);
 
@@ -329,190 +360,213 @@ export function ImportScreen() {
     </div>
   );
 
-  return (
-    <div data-testid="import-screen" className="imp">
-      <h2>Import source data</h2>
-      <p className="ed-hint">
-        Run the source parser on the Excel and CSV files, then choose the dataset file it wrote. Nothing changes until you apply: you review every difference first, and an applied import can be
-        undone in one step.
-      </p>
-      <div className="card" style={{ maxWidth: 900 }}>
-        <h3>1 · Choose the dataset file</h3>
-        <input
-          type="file"
-          accept=".json,application/json"
-          data-testid="imp-file"
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            setPreview(null);
-            setResult(null);
-            setError(null);
-            if (!f) {
-              setText(null);
-              return;
-            }
-            setFileName(f.name);
-            setText(await f.text());
-          }}
-        />{" "}
-        <button type="button" className="ed-save" data-testid="imp-review" disabled={text === null || pending} onClick={review}>
-          {pending && !preview ? "Reviewing…" : "Review changes"}
+  const chooseGroups = (
+    <>
+      <div className="card" style={{ maxWidth: 900, marginTop: 10 }} data-testid="imp-bulk">
+        <p className="ed-hint">
+          The recommended choice leaves alone anything that would blank out something the Hub shows, remove a record, or add stored data-gap notes, because your files can be older than the Hub. Change any of it here.
+        </p>
+        <button type="button" className="ed-cancel" data-testid="imp-skip-all" onClick={() => setChoices((c) => skipWhere(items, c, () => true))}>
+          Leave everything alone
+        </button>{" "}
+        <button type="button" className="ed-cancel" data-testid="imp-skip-clearing" onClick={() => setChoices((c) => skipClearing(items, c))}>
+          Leave alone every change that would blank something out
+        </button>{" "}
+        <button type="button" className="ed-cancel" data-testid="imp-reset" onClick={() => setChoices(defaultChoices(items))}>
+          Back to the recommended choice
+        </button>{" "}
+        <button type="button" className="ed-cancel" data-testid="imp-take-all" onClick={() => setChoices({})}>
+          Use everything from my files (you still decide the ones above)
         </button>
-        {fileName && text !== null ? <div className="ed-hint">{fileName}</div> : null}
-        <Problem error={error} />
+        <div style={{ marginTop: 6 }}>
+          {Object.entries(preview?.summary.bySalon ?? {}).map(([code, n]) => (
+            <button key={code} type="button" className="ed-cancel" data-testid={`imp-skip-salon-${code}`} style={{ margin: "2px 6px 2px 0" }} onClick={() => setChoices((c) => skipWhere(items, c, (it) => (it.salon ?? "(portfolio)") === code))}>
+              Leave {code} alone ({n})
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="card" style={{ maxWidth: 900, marginTop: 18 }} data-testid="imp-rebuild">
-        <h3>Or rebuild from the Excel and CSV files</h3>
-        <p className="ed-hint">Choose the source files together: {Object.values(SOURCE_LABELS).join(", ")}. They are read on the server with Marissa&apos;s own scripts, then reviewed below like a dataset file.</p>
-        <input
-          type="file"
-          multiple
-          accept={SOURCE_ACCEPT}
-          data-testid="imp-sources"
-          onChange={(e) => {
-            setSources(Array.from(e.target.files ?? []));
-            setPreview(null);
-            setError(null);
-          }}
-        />{" "}
-        <button type="button" className="ed-save" data-testid="imp-rebuild-go" disabled={sources.length === 0 || pending} onClick={rebuild}>
-          {rebuilding || "Rebuild and review"}
-        </button>
-        {sources.length ? (
-          <ul className="doclist" data-testid="imp-source-list">
-            {sources.map((f) => (
-              <li key={f.name}>
-                {f.name} <span className="ed-hint">· {sourceKind(f.name) ? SOURCE_LABELS[sourceKind(f.name)!] : "not a source file"}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+      <div style={{ maxWidth: 900, marginTop: 14 }}>
+        {(["clearing", "gaps"] as const).map((g) => {
+          const list = items.filter((it) => groupOf(it) === g && it.op !== "conflict" && it.op !== "conflict_remove");
+          if (!list.length) return null;
+          const values = list.reduce((n, it) => n + (it.op === "remove" ? 1 : clearingCols(it).length), 0);
+          return (
+            <details key={g} open data-testid={`imp-group-${g}`} style={{ marginBottom: 10 }}>
+              <summary>
+                <b>{g === "clearing" ? "Would blank out or remove what the Hub shows" : "New data-gap notes"}</b> · {list.length}
+              </summary>
+              {g === "clearing" ? (
+                <div className="ed-error" style={{ marginLeft: 0 }} data-testid="imp-clearing-warning">
+                  Your files would remove {values} values or records the Hub currently shows. They are left alone unless you choose otherwise.
+                </div>
+              ) : (
+                <div className="ed-hint">The published page lists only some of these on purpose, so they start out left alone. Notes you add go after the existing ones.</div>
+              )}
+              <button type="button" className="ed-cancel" data-testid={`imp-skip-group-${g}`} onClick={() => setChoices((c) => skipWhere(items, c, (it) => groupOf(it) === g))}>
+                Leave all of these alone
+              </button>
+              {list.map((it) => renderItem(it))}
+            </details>
+          );
+        })}
+        {[...byTable.entries()].map(([t, all]) => {
+          const list = all.filter((it) => groupOf(it) === "table" && it.op !== "conflict" && it.op !== "conflict_remove");
+          if (!list.length) return null;
+          return (
+            <details key={t} open={list.some((i) => i.problems.length > 0)} data-testid={`imp-table-${t}`} style={{ marginBottom: 10 }}>
+              <summary>
+                <b>{TABLE_LABELS[t] ?? t}</b> · {list.length}
+              </summary>
+              <button type="button" className="ed-cancel" data-testid={`imp-skip-table-${t}`} onClick={() => setChoices((c) => skipWhere(items, c, (it) => it.table === t))}>
+                Leave the rest of this list alone
+              </button>
+              {list.map((it) => renderItem(it))}
+            </details>
+          );
+        })}
       </div>
+      <table className="imp-cols" data-testid="imp-apply-tables" style={{ maxWidth: 900, marginTop: 10 }}>
+        <thead>
+          <tr>
+            <th>List</th>
+            <th>Will change</th>
+            <th>Left alone</th>
+          </tr>
+        </thead>
+        <tbody>
+          {Object.entries(perTable).map(([t, n]) => (
+            <tr key={t} data-testid={`imp-apply-table-${t}`}>
+              <td data-label="List">{TABLE_LABELS[t] ?? t}</td>
+              <td data-label="Will change">{n.apply}</td>
+              <td data-label="Left alone">{n.skipped}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+
+  return (
+    <div data-testid="import-screen" className="imp">
+      <h2>Update Salon Details</h2>
+      <p className="ed-hint">
+        Choose your latest Excel files. We read them, show you what is different from what the dashboard has now, and nothing changes until you press Apply. You can undo an upload afterwards with one button.
+      </p>
+
+      {!result ? (
+        <div className="card" style={{ maxWidth: 900 }} data-testid="imp-rebuild">
+          <h3>Update Salon Details from your Excel files</h3>
+          <p className="ed-hint">Choose all of these files at once (hold Ctrl or Cmd to pick several).</p>
+          <input
+            type="file"
+            multiple
+            accept={SOURCE_ACCEPT}
+            data-testid="imp-sources"
+            onChange={(e) => {
+              setSources(Array.from(e.target.files ?? []));
+              setPreview(null);
+              setError(null);
+            }}
+          />
+          <ul className="imp-checklist" data-testid="imp-checklist">
+            {([...SOURCE_REQUIRED, "docs"] as SourceKind[]).map((k) => {
+              const name = check.found[k];
+              const optional = k === "docs";
+              return (
+                <li key={k} data-testid={`imp-check-${k}`} data-state={name ? "ok" : optional ? "optional" : "missing"}>
+                  {name ? <span aria-hidden="true">✓ </span> : <span aria-hidden="true">{optional ? "○ " : "✗ "}</span>}
+                  <b>{SOURCE_LABELS[k]}</b>
+                  {name ? <span className="ed-hint"> · {name}</span> : optional ? <span className="ed-hint"> · not chosen (that is fine)</span> : <span> · missing: {SOURCE_LABELS[k]}</span>}
+                </li>
+              );
+            })}
+          </ul>
+          {check.extra.length ? <p className="ed-hint" data-testid="imp-extra">Not needed (ignored): {check.extra.join(", ")}</p> : null}
+          {check.duplicate.length ? <p className="ed-hint">You chose more than one file for: {check.duplicate.map((k) => SOURCE_LABELS[k]).join(", ")}. Choose just one of each.</p> : null}
+          <button type="button" className="ed-save" data-testid="imp-rebuild-go" disabled={sources.length === 0 || !check.ok || pending} onClick={rebuild}>
+            {rebuilding || "Check my files"}
+          </button>
+          {!preview ? <Problem error={error} /> : null}
+        </div>
+      ) : null}
+
+      {!result ? (
+        <details data-testid="imp-advanced" style={{ maxWidth: 900, marginTop: 14 }}>
+          <summary>Advanced: use a dataset file instead</summary>
+          <div className="card" style={{ marginTop: 8 }}>
+            <p className="ed-hint">For technical staff: the dataset file written by the source parser.</p>
+            <input
+              type="file"
+              accept=".json,application/json"
+              data-testid="imp-file"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                setPreview(null);
+                setResult(null);
+                setError(null);
+                if (!f) {
+                  setText(null);
+                  return;
+                }
+                setFileName(f.name);
+                setText(await f.text());
+              }}
+            />{" "}
+            <button type="button" className="ed-save" data-testid="imp-review" disabled={text === null || pending} onClick={review}>
+              {pending && !preview ? "Checking…" : "Check this file"}
+            </button>
+            {fileName && text !== null ? <div className="ed-hint">{fileName}</div> : null}
+          </div>
+        </details>
+      ) : null}
 
       {preview ? (
         <>
           <div className="card" style={{ maxWidth: 900, marginTop: 18 }} data-testid="imp-summary">
-            <h3>2 · What would change</h3>
-            <p>
+            <h3>Here is what we found</h3>
+            <p data-testid="imp-found">
+              We found <b>{found}</b> {found === 1 ? "change" : "changes"} in your files.
+              {leftAlone > 0 ? (
+                <>
+                  {" "}
+                  <b>{leftAlone}</b> {leftAlone === 1 ? "change is" : "changes are"} being left alone to protect edits made in the Hub, and in case your files are older than the dashboard.
+                </>
+              ) : null}
+            </p>
+            {preview.summary.missingSalons.length ? <p className="ed-hint">Not in your files, so left exactly as they are: {preview.summary.missingSalons.join(", ")}.</p> : null}
+            {!preview.summary.documentsCompared ? <p className="ed-hint">The lease document names were not in your files, so they were not compared.</p> : null}
+            <p className="ed-hint" data-testid="imp-counts">
               <Counts counts={preview.summary.ops} />
             </p>
-            {preview.summary.conflicts ? <p data-testid="imp-conflicts">{preview.summary.conflicts} records need a decision (the Hub and the source both changed them).</p> : null}
-            {preview.summary.blocked ? <p className="ed-hint">{preview.summary.blocked} records do not pass the edit rules; skip them or fix the source.</p> : null}
-            {preview.summary.missingSalons.length ? <p className="ed-hint">Not in this upload and left alone: {preview.summary.missingSalons.join(", ")}.</p> : null}
-            {!preview.summary.documentsCompared ? <p className="ed-hint">Lease document names were not in this upload and were not compared.</p> : null}
-            <table className="imp-cols">
-              <tbody>
-                {Object.entries(preview.summary.byTable).map(([t, c]) => (
-                  <tr key={t}>
-                    <td>{TABLE_LABELS[t] ?? t}</td>
-                    <td>
-                      <Counts counts={c} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {preview.summary.blocked ? <p className="ed-hint">{preview.summary.blocked} changes cannot be saved because a value is not allowed (details under &quot;Let me choose&quot;). They are left out until you leave them alone or fix your file.</p> : null}
           </div>
 
-          <div className="card" style={{ maxWidth: 900, marginTop: 18 }} data-testid="imp-bulk">
-            <h3>Choose what to take</h3>
-            <p className="ed-hint">Changes that would clear a value the Hub shows, remove a record, or add stored data-gap findings start out skipped, because a source can be older than the Hub. Change any of them below.</p>
-            <button type="button" className="ed-cancel" data-testid="imp-skip-all" onClick={() => setChoices((c) => skipWhere(items, c, () => true))}>
-              Skip all
-            </button>{" "}
-            <button type="button" className="ed-cancel" data-testid="imp-skip-clearing" onClick={() => setChoices((c) => skipClearing(items, c))}>
-              Skip every change that would clear a value
-            </button>{" "}
-            <button type="button" className="ed-cancel" data-testid="imp-reset" onClick={() => setChoices(defaultChoices(items))}>
-              Back to the safe defaults
-            </button>{" "}
-            <button type="button" className="ed-cancel" data-testid="imp-take-all" onClick={() => setChoices({})}>
-              Take everything (conflicts still need a side)
-            </button>
-            <div style={{ marginTop: 6 }}>
-              {Object.entries(preview.summary.bySalon).map(([code, n]) => (
-                <button key={code} type="button" className="ed-cancel" data-testid={`imp-skip-salon-${code}`} style={{ margin: "2px 6px 2px 0" }} onClick={() => setChoices((c) => skipWhere(items, c, (it) => (it.salon ?? "(portfolio)") === code))}>
-                  Skip {code} ({n})
-                </button>
-              ))}
+          {decisions.length ? (
+            <div className="card" style={{ maxWidth: 900, marginTop: 18 }} data-testid="imp-decisions">
+              <h3>
+                Needs your decision · <span data-testid="imp-conflicts">{decisions.length}</span>
+              </h3>
+              <p className="ed-hint">Both the Hub and your files changed these. Choose which one should win.</p>
+              {decisions.map((it) => renderItem(it))}
             </div>
-          </div>
-
-          <div style={{ maxWidth: 900, marginTop: 18 }}>
-            {(["clearing", "gaps"] as const).map((g) => {
-              const list = items.filter((it) => groupOf(it) === g);
-              if (!list.length) return null;
-              const values = list.reduce((n, it) => n + (it.op === "remove" || it.op === "conflict_remove" ? 1 : clearingCols(it).length), 0);
-              return (
-                <details key={g} open data-testid={`imp-group-${g}`} style={{ marginBottom: 10 }}>
-                  <summary>
-                    <b>{g === "clearing" ? "Would clear or remove what the Hub shows" : "New stored data-gap findings"}</b> · {list.length}
-                  </summary>
-                  {g === "clearing" ? (
-                    <div className="ed-error" style={{ marginLeft: 0 }} data-testid="imp-clearing-warning">
-                      This upload would remove {values} values or records the Hub currently shows. They are skipped unless you choose otherwise.
-                    </div>
-                  ) : (
-                    <div className="ed-hint">The published page deliberately lists only some findings. These start out skipped. Findings you add go after the existing ones.</div>
-                  )}
-                  <button type="button" className="ed-cancel" data-testid={`imp-skip-group-${g}`} onClick={() => setChoices((c) => skipWhere(items, c, (it) => groupOf(it) === g))}>
-                    Skip all of these
-                  </button>
-                  {list.map((it) => renderItem(it))}
-                </details>
-              );
-            })}
-            {[...byTable.entries()].map(([t, all]) => {
-              const list = all.filter((it) => groupOf(it) === "table");
-              if (!list.length) return null;
-              const hasDecision = list.some((i) => i.op === "conflict" || i.op === "conflict_remove" || i.problems.length);
-              return (
-                <details key={t} open={hasDecision} data-testid={`imp-table-${t}`} style={{ marginBottom: 10 }}>
-                  <summary>
-                    <b>{TABLE_LABELS[t] ?? t}</b> · {list.length}
-                  </summary>
-                  <button type="button" className="ed-cancel" data-testid={`imp-skip-table-${t}`} onClick={() => setChoices((c) => skipWhere(items, c, (it) => it.table === t))}>
-                    Skip the rest of this table
-                  </button>
-                  {list.map((it) => renderItem(it))}
-                </details>
-              );
-            })}
-          </div>
+          ) : null}
 
           <div className="card" style={{ maxWidth: 900, marginTop: 18 }} data-testid="imp-apply-card">
-            <h3>3 · Apply</h3>
+            <h3>Apply</h3>
             <p data-testid="imp-dryrun">
-              Dry run: this would write <Counts counts={counts} />.
-              {undecided ? <b> {undecided} conflicts still need a side.</b> : null}
-              {blocked ? <b> {blocked} records fail the edit rules (skip them).</b> : null}
+              If you apply the recommended changes, <b>{willChange}</b> {willChange === 1 ? "change is" : "changes are"} made and <b>{leftAlone}</b> left alone.
+              {undecided ? <b> Please decide the {undecided} {undecided === 1 ? "item" : "items"} above first.</b> : null}
+              {blocked ? <b> {blocked} {blocked === 1 ? "change has" : "changes have"} a value that is not allowed; leave {blocked === 1 ? "it" : "them"} alone under &quot;Let me choose&quot;.</b> : null}
             </p>
-            <table className="imp-cols" data-testid="imp-apply-tables">
-              <thead>
-                <tr>
-                  <th>Table</th>
-                  <th>Will change</th>
-                  <th>Skipped</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(tableCounts(items, choices)).map(([t, n]) => (
-                  <tr key={t} data-testid={`imp-apply-table-${t}`}>
-                    <td>{TABLE_LABELS[t] ?? t}</td>
-                    <td>{n.apply}</td>
-                    <td>{n.skipped}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
             <label className="ed-hint" htmlFor="imp-note">
-              Why are you importing this? (kept with the batch)
+              Note for the history (you can change it)
             </label>
-            <textarea id="imp-note" data-testid="imp-note" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} style={{ width: "100%", maxWidth: 600, display: "block" }} />
+            <input id="imp-note" data-testid="imp-note" type="text" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} style={{ width: "100%", maxWidth: 480, display: "block" }} />
             {confirming ? (
               <div style={{ marginTop: 8 }}>
-                <b>Apply {total} changes as one import?</b>{" "}
+                <b>Make {willChange} {willChange === 1 ? "change" : "changes"} now?</b>{" "}
                 <button type="button" className="ed-save" data-testid="imp-confirm" disabled={pending} onClick={apply}>
                   {pending ? "Applying…" : "Yes, apply"}
                 </button>{" "}
@@ -521,27 +575,68 @@ export function ImportScreen() {
                 </button>
               </div>
             ) : (
-              <button type="button" className="ed-save" data-testid="imp-apply" disabled={!ready || pending} style={{ marginTop: 8 }} onClick={() => setConfirming(true)}>
-                Apply import
+              <button type="button" className="ed-save imp-primary" data-testid="imp-apply" disabled={!ready || pending} style={{ marginTop: 8 }} onClick={() => setConfirming(true)}>
+                Apply recommended changes
               </button>
             )}
+            <Problem error={error} />
           </div>
+
+          <details data-testid="imp-choose" style={{ maxWidth: 900, marginTop: 14 }}>
+            <summary>Let me choose</summary>
+            {chooseGroups}
+          </details>
         </>
       ) : null}
 
       {result ? (
-        <div className="card" style={{ maxWidth: 900, marginTop: 18 }} data-testid="imp-result">
-          <h3>Applied</h3>
-          <p>
-            The import is saved as one batch with its history. Use <b>Undo</b> below to take it back.
+        <div className="card imp-done" style={{ maxWidth: 900, marginTop: 18 }} data-testid="imp-result">
+          {doneUndo === "undone" ? (
+            <>
+              <h3>The upload was undone.</h3>
+              <p>Everything is back the way it was before this upload.</p>
+            </>
+          ) : (
+            <>
+              <h3>Done. The dashboard now shows the new data.</h3>
+              <p>Nothing is lost: this upload is saved with its history. If something looks wrong, you can undo the whole upload.</p>
+              {doneUndo === "asking" ? (
+                <div>
+                  <b>Undo this whole upload?</b>{" "}
+                  <button type="button" className="ed-save" data-testid="imp-undo-now-confirm" disabled={pending} onClick={() => undoDone(false)}>
+                    Yes, undo it
+                  </button>{" "}
+                  <button type="button" className="ed-cancel" onClick={() => setDoneUndo("idle")}>
+                    Cancel
+                  </button>
+                  {undoError?.kind === "conflict" ? (
+                    <div>
+                      <button type="button" className="ed-cancel" data-testid="imp-undo-now-partial" disabled={pending} onClick={() => undoDone(true)}>
+                        Undo only the parts nobody has changed since
+                      </button>
+                    </div>
+                  ) : null}
+                  <Problem error={undoError} />
+                </div>
+              ) : (
+                <button type="button" className="ed-save imp-primary" data-testid="imp-undo-now" onClick={() => { setUndoError(null); setDoneUndo("asking"); }}>
+                  Undo this upload
+                </button>
+              )}
+            </>
+          )}
+          <p style={{ marginTop: 12 }}>
+            <a href="/salon" data-testid="imp-back">
+              ← Back to Salon Details
+            </a>
           </p>
         </div>
       ) : null}
 
       <div className="card" style={{ maxWidth: 900, marginTop: 18 }} data-testid="imp-batches">
-        <h3>Earlier imports</h3>
+        <h3>Earlier uploads</h3>
         {batches === null ? <div className="ed-hint">Loading…</div> : null}
-        {batches?.length === 0 ? <div className="ed-hint">No imports yet.</div> : null}
+        {batches?.length === 0 ? <div className="ed-hint">No uploads yet.</div> : null}
         {batches?.map((b) => {
           const n = Object.values(b.summary.changes ?? {}).reduce((a, t) => a + Object.values(t).reduce((x, y) => x + (y ?? 0), 0), 0);
           return (
@@ -553,7 +648,7 @@ export function ImportScreen() {
               {!b.undoneAt ? (
                 undoing === b.id ? (
                   <div>
-                    <b>Undo this whole import?</b>{" "}
+                    <b>Undo this whole upload?</b>{" "}
                     <button type="button" className="ed-save" data-testid={`imp-undo-confirm-${b.id}`} disabled={pending} onClick={() => undo(b.id, false)}>
                       Yes, undo it
                     </button>{" "}
@@ -571,7 +666,7 @@ export function ImportScreen() {
                   </div>
                 ) : (
                   <button type="button" className="ed-cancel" data-testid={`imp-undo-${b.id}`} onClick={() => { setUndoing(b.id); setUndoError(null); }}>
-                    Undo this import
+                    Undo this upload
                   </button>
                 )
               ) : null}

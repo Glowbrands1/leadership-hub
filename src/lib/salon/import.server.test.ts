@@ -116,6 +116,13 @@ describe("rebuild from source files", () => {
     expect(new Set(c.issued.map((p) => p.split("/")[0])).size).toBe(1);
     expect(r.ok && r.data.map((x) => x.contentType)).toEqual(["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]);
   });
+  it("stores a file under the name the parser looks for, whichever way the person spelled it", async () => {
+    const c = storageClient();
+    const names = ["SALON_DETAILS (Aug 31, 2026).xlsx", "Assets_Export 2026.csv", "Lease Portfolio Master.xlsx", "HVAC_Quick_Reference - Sun Tan City.xlsx", "lease docs.json"];
+    const r = await applySourcePrepare(c, { files: names.map((name) => ({ name, size: 10 })) });
+    expect(r.ok && r.data.map((x) => x.path.split("/")[1])).toEqual(["SALON DETAILS (Aug 31, 2026).xlsx", "Assets Export 2026.csv", "Lease_Portfolio_Master.xlsx", "HVAC Quick Reference - Sun Tan City.xlsx", "lease_docs.json"]);
+    expect(r.ok && r.data.map((x) => x.name)).toEqual(names); // the browser matches its files by the name it sent
+  });
   it("refuses missing or unknown files, odd names, big files and non-administrators", async () => {
     const c = storageClient();
     for (const files of [[], NAMES.slice(0, 3).map((name) => ({ name, size: 1 })), [...NAMES, "x.txt"].map((name) => ({ name, size: 1 })), NAMES.map((name) => ({ name: name + "/../x", size: 1 })), NAMES.map((name) => ({ name, size: 26_214_401 }))]) {

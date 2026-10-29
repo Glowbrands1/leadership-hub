@@ -381,3 +381,22 @@
 /* Lease document names can be long unbroken file names: wrap them instead of widening the page */
 .stc .doclist li{min-width:0;flex-wrap:wrap}
 .stc .doclist li > span:not(.ft){min-width:0;flex:1 1 180px;overflow-wrap:anywhere}
+.stc .imp-checklist{list-style:none;margin:10px 0;padding:0;font-size:14px}
+.stc .imp-checklist li{padding:4px 0;overflow-wrap:anywhere}
+.stc .imp-checklist li[data-state="ok"]{color:#1f7a3d}
+.stc .imp-checklist li[data-state="missing"]{color:#a33}
+.stc .imp-primary{font-size:15px;padding:9px 18px}
+.stc .imp-done{border-color:#7fc596}
+@media (max-width:480px){.stc .imp-primary{width:100%}}
+.stc .imp{overflow-wrap:anywhere}
+.stc .imp input[type=file]{max-width:100%}
+.stc .imp input[type=text]{max-width:100%;box-sizing:border-box}
+/* On a phone the review tables become one small card per row */
+@media (max-width:560px){
+  .stc .imp-cols{display:block}
+  .stc .imp-cols thead{display:none}
+  .stc .imp-cols tbody,.stc .imp-cols tr{display:block}
+  .stc .imp-cols tr{padding:6px 0;border-bottom:1px solid var(--line)}
+  .stc .imp-cols td{display:block;border:0;padding:2px 0}
+  .stc .imp-cols td[data-label]::before{content:attr(data-label) ": ";color:var(--ink-3);font-size:11px}
+}

@@ -74,12 +74,12 @@ export const TABLE_LABELS: Record<string, string> = {
 
 export const OP_LABELS: Record<ImportOp, string> = {
   add: "New",
-  update: "Changed in the source",
-  snapshot: "Same value, source note only",
-  conflict: "Conflict",
-  remove: "Gone from the source",
-  conflict_remove: "Gone from the source, but edited here",
-  kept_removed: "Removed here on purpose (stays removed)",
+  update: "Changed in your files",
+  snapshot: "Same value",
+  conflict: "Both changed, you choose",
+  remove: "No longer in your files",
+  conflict_remove: "No longer in your files, but edited in the Hub",
+  kept_removed: "Removed in the Hub on purpose (stays removed)",
 };
 
 /** Is this item's whole-record decision made? */

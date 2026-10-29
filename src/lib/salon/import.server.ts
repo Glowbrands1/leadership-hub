@@ -2,7 +2,7 @@ import "server-only";
 
 import { SESSION_EXPIRED_MESSAGE, isUuid, type DbError, type EditError, type Reply } from "./edit";
 import type { SalonEditClient } from "./edit.server";
-import { SOURCE_BUCKET, SOURCE_PATH, SOURCE_TYPES, validateSourceFiles } from "./sources";
+import { SOURCE_BUCKET, SOURCE_PATH, SOURCE_TYPES, canonicalName, validateSourceFiles } from "./sources";
 import { IMPORT_MAX_TEXT, validateCandidateText, type ImportBatch, type ImportChoices, type ImportPreview } from "./import";
 
 const unreadable: { ok: false; error: EditError } = { ok: false, error: { kind: "validation", message: "That request could not be read. Reload the page and try again." } };
@@ -107,7 +107,7 @@ export async function applySourcePrepare(client: SalonEditClient, input: { files
     const folder = crypto.randomUUID();
     const out: PreparedSource[] = [];
     for (const f of files as { name: string }[]) {
-      const path = `${folder}/${f.name}`;
+      const path = `${folder}/${canonicalName(f.name)}`;
       const { data, error } = await client.storage.from(SOURCE_BUCKET).createSignedUploadUrl(path);
       if (error || !data) {
         if (/row-level security|not authorized|unauthorized|403/i.test(error?.message ?? "")) return { ok: false, error: { kind: "forbidden", message: "Only a Leadership Hub administrator can import source data." } };

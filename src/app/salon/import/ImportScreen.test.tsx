@@ -68,11 +68,15 @@ describe("Import screen", () => {
     await upload(user);
     const sum = await screen.findByTestId("imp-summary");
     expect(m.previewImport).toHaveBeenCalledWith({ text: DATASET });
-    expect(sum).toHaveTextContent("2 records need a decision");
+    expect(screen.getByTestId("imp-found")).toHaveTextContent("We found 3 changes in your files.");
+    expect(screen.getByTestId("imp-found")).toHaveTextContent("being left alone to protect edits made in the Hub");
+    expect(screen.getByTestId("imp-conflicts")).toHaveTextContent("2");
     expect(sum).toHaveTextContent("KS-OLA");
-    expect(sum).toHaveTextContent("Lease document names were not in this upload");
+    expect(sum).toHaveTextContent("The lease document names were not in your files");
+    expect(sum).not.toHaveTextContent(/conflict|snapshot|dry run/i);
+    expect(screen.getByTestId("imp-choose")).not.toHaveAttribute("open"); // the detailed lists are behind "Let me choose"
     expect(screen.getByTestId("imp-table-rooms")).toHaveTextContent("Rooms");
-    expect(within(screen.getByTestId(`imp-item-${conflict.item}`)).getByText("6 x 6")).toBeInTheDocument(); // the Hub value
+    expect(within(screen.getByTestId("imp-decisions")).getByTestId(`imp-item-${conflict.item}`)).toHaveTextContent("6 x 6"); // conflicts come first, with the Hub value
     expect(screen.getByTestId(`imp-item-${kept.item}`)).toHaveTextContent("stays removed");
   });
 
@@ -85,15 +89,16 @@ describe("Import screen", () => {
     await screen.findByTestId("imp-summary");
     const apply = screen.getByTestId("imp-apply");
     expect(apply).toBeDisabled();
-    expect(screen.getByTestId("imp-dryrun")).toHaveTextContent("1 conflicts still need a side"); // the dropped record starts out skipped
+    expect(screen.getByTestId("imp-dryrun")).toHaveTextContent("Please decide the 1 item above first"); // the dropped record starts out left alone
+    expect((screen.getByTestId("imp-note") as HTMLInputElement).value).toMatch(/^Upload /); // a default note
+    await user.clear(screen.getByTestId("imp-note"));
     await user.type(screen.getByTestId("imp-note"), "Fall update");
     expect(apply).toBeDisabled();
     await user.click(screen.getByTestId(`imp-choice-${conflict.item}-dims-hub`));
     expect(apply).toBeEnabled();
     await user.click(screen.getByTestId(`imp-skip-${gone.item}`)); // un-skip it ...
     await user.click(screen.getByTestId(`imp-choice-${gone.item}-*-source`)); // ... and let the source win
-    expect(screen.getByTestId("imp-dryrun")).toHaveTextContent("1 changed in the source");
-    expect(screen.getByTestId("imp-dryrun")).toHaveTextContent("1 gone from the source");
+    expect(screen.getByTestId("imp-dryrun")).toHaveTextContent("3 changes are made");
     await user.click(apply);
     expect(m.applyImport).not.toHaveBeenCalled(); // asks first
     await user.click(screen.getByTestId("imp-confirm"));
@@ -173,7 +178,8 @@ describe("Import screen", () => {
       const user = userEvent.setup({ applyAccept: false });
       render(<ImportScreen />);
       await pick(user);
-      expect(screen.getByTestId("imp-source-list")).toHaveTextContent("SALON DETAILS workbook");
+      expect(screen.getByTestId("imp-check-salon")).toHaveAttribute("data-state", "ok");
+      expect(screen.getByTestId("imp-check-docs")).toHaveAttribute("data-state", "optional");
       await user.click(screen.getByTestId("imp-rebuild-go"));
       expect(await screen.findByTestId("imp-summary")).toBeInTheDocument();
       expect(m.prepareSourceUploads).toHaveBeenCalledWith({ files: FILES.map((name) => ({ name, size: 4 })) });
@@ -183,16 +189,28 @@ describe("Import screen", () => {
       put.mockRestore();
     });
 
-    it("says what is missing or not a source file before uploading anything", async () => {
+    it("shows a plain checklist: a tick for what is there, 'missing: <name>' for what is not, extra files ignored, and no button until it is complete", async () => {
       const user = userEvent.setup({ applyAccept: false });
       render(<ImportScreen />);
-      await pick(user, FILES.slice(0, 3));
-      await user.click(screen.getByTestId("imp-rebuild-go"));
-      expect(await screen.findByTestId("imp-error")).toHaveTextContent("Missing: HVAC Quick Reference");
-      await pick(user, [...FILES, "notes.txt"]);
-      await user.click(screen.getByTestId("imp-rebuild-go"));
-      expect(await screen.findByTestId("imp-error")).toHaveTextContent("not one of the source files");
+      await pick(user, [...FILES.slice(0, 3), "notes.txt"]);
+      expect(screen.getByTestId("imp-check-salon")).toHaveTextContent("✓");
+      expect(screen.getByTestId("imp-check-hvacref")).toHaveAttribute("data-state", "missing");
+      expect(screen.getByTestId("imp-check-hvacref")).toHaveTextContent("missing: HVAC quick reference (Excel)");
+      expect(screen.getByTestId("imp-extra")).toHaveTextContent("notes.txt");
+      expect(screen.getByTestId("imp-rebuild-go")).toBeDisabled();
+      expect(screen.getByTestId("imp-checklist")).not.toHaveTextContent(/not a source file|pattern/i);
+      await pick(user, FILES);
+      expect(screen.getByTestId("imp-rebuild-go")).toBeEnabled();
       expect(m.prepareSourceUploads).not.toHaveBeenCalled();
+    });
+
+    it("accepts spaces or underscores in file names (Lease Portfolio Master = Lease_Portfolio_Master)", async () => {
+      const user = userEvent.setup({ applyAccept: false });
+      render(<ImportScreen />);
+      await pick(user, ["SALON_DETAILS (Aug 31, 2026).xlsx", "Assets_Export 20261006.csv", "Lease Portfolio Master.xlsx", "HVAC_Quick_Reference - Sun Tan City.xlsx", "lease docs.json"]);
+      for (const k of ["salon", "assets", "leases", "hvacref"]) expect(screen.getByTestId(`imp-check-${k}`)).toHaveAttribute("data-state", "ok");
+      expect(screen.getByTestId("imp-check-docs")).toHaveAttribute("data-state", "ok");
+      expect(screen.getByTestId("imp-rebuild-go")).toBeEnabled();
     });
 
     it("shows a failed upload, and a parse error from the function in its own words", async () => {
@@ -210,6 +228,33 @@ describe("Import screen", () => {
       expect(await screen.findByTestId("imp-error")).toHaveTextContent("UNMAPPED LOCATION");
       put.mockRestore();
     });
+  });
+
+  it("after applying: a success card with Undo this upload and a way back; undoing says it was undone", async () => {
+    m.previewImport.mockResolvedValue({ ok: true, data: preview([added]) });
+    m.applyImport.mockResolvedValue({ ok: true, data: { batch: "b9", changes: { rooms: { add: 1 } } } });
+    m.undoImport.mockResolvedValue({ ok: true, data: { batch: "b9", undone: 3, skipped: 0 } });
+    const user = userEvent.setup();
+    render(<ImportScreen />);
+    await upload(user);
+    await screen.findByTestId("imp-summary");
+    await user.click(screen.getByTestId("imp-apply"));
+    await user.click(screen.getByTestId("imp-confirm"));
+    const done = await screen.findByTestId("imp-result");
+    expect(done).toHaveTextContent("Done. The dashboard now shows the new data.");
+    expect(screen.getByTestId("imp-back")).toHaveAttribute("href", "/salon");
+    await user.click(screen.getByTestId("imp-undo-now"));
+    expect(m.undoImport).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId("imp-undo-now-confirm"));
+    expect(m.undoImport).toHaveBeenCalledWith({ batch: "b9", onlyUntouched: false });
+    expect(await screen.findByText("The upload was undone.")).toBeInTheDocument();
+  });
+
+  it("leads with the Excel-files card and keeps the dataset-file box behind Advanced", async () => {
+    render(<ImportScreen />);
+    expect(screen.getByTestId("imp-rebuild")).toHaveTextContent("Update Salon Details from your Excel files");
+    expect(screen.getByTestId("imp-advanced")).not.toHaveAttribute("open");
+    expect(screen.getByTestId("imp-advanced")).toHaveTextContent("Advanced");
   });
 
   describe("an upload older than the Hub", () => {
