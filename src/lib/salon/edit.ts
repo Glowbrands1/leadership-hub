@@ -263,3 +263,16 @@ export function mapRpcError(error: DbError | null | undefined, columns: ColumnMa
 
 export const SALON_CODE = /^[A-Za-z0-9-]{2,12}$/;
 export { SALON_COLUMN_TO_KEY };
+
+const BED_LEVELS = ["l4", "vpro", "l3", "l2", "l1", "spa"];
+
+/**
+ * Beds only show on the Equipment tab in bed rooms (levels Level 4, Versa Pro, Level 3, 2, 1, Spa).
+ * A room listed as Empty or Utility has no card there, so a bed cannot be added to it yet. Same
+ * words as public.salon_add_bed. Null when beds can be added.
+ */
+export function bedRoomProblem(roomId: string | null | undefined, level: string): string | null {
+  if (BED_LEVELS.includes(level)) return null;
+  const label = level === "empty" ? "Empty" : level === "util" ? "Utility" : level || "unknown";
+  return `${roomId ? `Rm ${roomId}` : "This space"} is listed as ${label} on the plan. Change the room first (Floor Plan editing is coming), then add the bed.`;
+}

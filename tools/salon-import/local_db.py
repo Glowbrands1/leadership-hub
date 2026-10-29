@@ -788,13 +788,26 @@ def editing_tests(ids):
     jcall(ids['editor'], f"select public.salon_update_bed('{obid}', {int(obver) + 1}, jsonb_build_object('sn', '{obsn}'))")
     jcall(ids['editor'], bupd(5, {'sn': bsn}))
     # Add a bed; position never reuses a removed bed's; room that had no list now has one.
-    empty_room = psql("select r.id || '|' || r.salon_code || '|' || r.sort from salon.rooms r where not exists (select 1 from salon.room_equipment e where e.salon_code = r.salon_code and e.room_sort = r.sort) order by r.salon_code, r.sort limit 1").stdout.strip()
-    if empty_room:
-        erid, esal, esort = empty_room.split('|')
+    # Rooms listed as Empty or Utility have no card on the Equipment tab, so beds cannot be added to them (yet).
+    for lvl in ('empty', 'util'):
+        r_ = psql(f"select id || '|' || coalesce(room_id, '') from salon.rooms where level = '{lvl}' and room_id is not null order by salon_code, sort limit 1").stdout.strip()
+        if r_:
+            rid_, rn_ = r_.split('|')
+            case(f'bed add: a room listed as {lvl} is refused with a clear message', 'editor', 'authenticated', ids['editor'],
+                 f"select public.salon_add_bed('{rid_}', jsonb_build_object('model', '{bmodel}'))", expect_err=f'Rm {rn_} is listed as {"Empty" if lvl == "empty" else "Utility"} on the plan')
+            check(scalar(f"select count(*) from salon.room_equipment e join salon.rooms r on r.id = '{rid_}' and r.salon_code = e.salon_code and r.sort = e.room_sort") == '0', f'bed add: nothing was saved for the {lvl} room')
+    # A bed room that has no bed and no list yet: building one from a room that had a single bed.
+    fx = psql("select r.id || '|' || r.salon_code || '|' || r.sort from salon.rooms r where r.level in ('l1','l2','l3','l4','vpro','spa') and (select count(*) from salon.room_equipment e where e.salon_code = r.salon_code and e.room_sort = r.sort) = 1 order by r.salon_code desc, r.sort desc limit 1").stdout.strip()
+    if fx:
+        erid, esal, esort = fx.split('|')
+        scalar(f"delete from salon.room_equipment where salon_code = '{esal}' and room_sort = {esort}")
         scalar(f"update salon.rooms set equip_present = false where id = '{erid}'")
         ab = jcall(ids['editor'], f"select public.salon_add_bed('{erid}', jsonb_build_object('model', '{bmodel}', 'sn', 'ADD-1'))")
         row = json.loads(scalar(f"select json_build_object('sort', e.sort, 'origin', e.origin, 'v', e.version, 'snap', e.source_snapshot is null, 'present', r.equip_present) from salon.room_equipment e join salon.rooms r on r.id = '{erid}' where e.id = '{ab['id']}'"))
-        check(row['sort'] == 1 and row['origin'] == 'manual' and row['v'] == 1 and row['snap'] and row['present'], 'bed add: origin manual, first position, no imported original, the room now lists its beds')
+        check(row['sort'] >= 1 and row['origin'] == 'manual' and row['v'] == 1 and row['snap'] and row['present'], 'bed add: a bed room with no list gets one: origin manual, no imported original, equip_present set')
+        ds_ = jcall(ids['viewer'], 'select public.salon_dataset()')
+        rs_ = ds_['SALONS'][esal]['rooms'][ds_['ids']['rooms'][esal].index(erid)]
+        check(len(rs_.get('equip', [])) == 1 and rs_['level'] in ('l1', 'l2', 'l3', 'l4', 'vpro', 'spa'), 'bed add: the new bed is in a room the Equipment tab shows')
     case('bed add: model required', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_bed('{broom}', '{{\"sn\":\"Q\"}}'::jsonb)", expect_err='model cannot be blank')
     case('bed add: off-list field refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_bed('{broom}', jsonb_build_object('model', '{bmodel}', 'level', 'l1'))", expect_err='cannot be set on a new bed')
     case('bed add: unknown room is SL404', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_bed('{uuid.uuid4()}', jsonb_build_object('model', '{bmodel}'))", expect_err='no longer exists')
@@ -819,6 +832,15 @@ def editing_tests(ids):
     won = sum(1 for (_, _), rc in res_ if rc == 0)
     conflicts = sum(1 for (_, err), rc in res_ if rc != 0 and 'Someone else changed this' in err)
     check(won == 1 and conflicts == 7, f'8 simultaneous bed edits: {won} won, {conflicts} told "Someone else changed this"')
+    # A removed bed cannot come back into a room that is now listed as Empty/Utility (it would be invisible).
+    rv_r = scalar(f"select version from salon.room_equipment where id = '{ab2['id']}'")
+    jcall(ids['editor'], f"select public.salon_remove_bed('{ab2['id']}', {rv_r})")
+    aud_r = scalar(f"select max(id) from app.audit_log where table_name = 'room_equipment' and row_id = '{ab2['id']}' and action = 'delete'")
+    orig_level = scalar(f"select level from salon.rooms where id = '{broom}'")
+    scalar(f"update salon.rooms set level = 'util' where id = '{broom}'")
+    case('bed restore record: refused while its room is listed as Utility', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_row('room_equipment', {aud_r})", expect_err='then restore the bed')
+    scalar(f"update salon.rooms set level = '{orig_level}' where id = '{broom}'")
+    jcall(ids['editor'], f"select public.salon_restore_row('room_equipment', {aud_r})")
     # Remove, list, restore.
     rv_ = scalar(f"select version from salon.room_equipment where id = '{ab2['id']}'")
     case('bed remove: stale version is a conflict', 'editor', 'authenticated', ids['editor'], f"select public.salon_remove_bed('{ab2['id']}', {int(rv_) + 3})", expect_err='Someone else changed this')

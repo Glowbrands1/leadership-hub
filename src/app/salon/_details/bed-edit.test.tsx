@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TODAY, makeFixture } from "@/lib/salon/test-fixture";
+import sample from "@/lib/salon/sample-dataset.json";
 import type { SalonDataset } from "@/lib/salon/types";
 
 const m = {
@@ -197,5 +198,39 @@ describe("Equipment editing", () => {
     await user.click(screen.getByTestId(`bed-${bedId}-variant-save`));
     expect(await screen.findByTestId("edit-error")).toHaveAttribute("data-kind", "signin");
     vi.unstubAllGlobals();
+  });
+
+  it("rooms listed as Empty or Utility get the explanation instead of an Add button", async () => {
+    const d = data();
+    d.SALONS["KS-TST"].rooms[0].level = "empty";
+    d.SALONS["KS-TST"].rooms[1].level = "util";
+    const user = userEvent.setup();
+    render(<SalonDetailsApp data={d} today={TODAY} canEdit />);
+    await user.selectOptions(document.getElementById("stc-salon-select") as HTMLSelectElement, "KS-TST");
+    await user.click(screen.getByRole("tab", { name: "Equipment" }));
+    await user.click(screen.getByTestId("edit-toggle"));
+    const [r0, r1] = d.ids!.rooms!["KS-TST"];
+    expect(screen.queryByTestId(`room-${r0}-add-open`)).toBeNull();
+    expect(screen.getByTestId(`room-${r0}-add-blocked`)).toHaveTextContent(`Rm ${d.SALONS["KS-TST"].rooms[0].id} is listed as Empty on the plan. Change the room first (Floor Plan editing is coming), then add the bed.`);
+    expect(screen.getByTestId(`room-${r1}-add-blocked`)).toHaveTextContent("is listed as Utility on the plan");
+  });
+});
+
+describe("every bed has a card on the Equipment tab", () => {
+  it("for every salon of the sample data (all levels the tab shows)", async () => {
+    const d = sample as unknown as SalonDataset;
+    const user = userEvent.setup();
+    render(<SalonDetailsApp data={d} today={TODAY} />);
+    for (const s of Object.values(d.SALONS)) {
+      await user.selectOptions(document.getElementById("stc-salon-select") as HTMLSelectElement, s.code);
+      await user.click(screen.getByRole("tab", { name: "Equipment" }));
+      const bedRooms = s.rooms.filter((r) => r.id && ["l4", "vpro", "l3", "l2", "l1", "spa"].includes(r.level));
+      const beds = bedRooms.reduce((n, r) => n + (r.equip?.length ?? 0), 0);
+      const withoutBeds = bedRooms.filter((r) => !(r.equip?.length)).length;
+      const cards = document.querySelectorAll(".stc [data-panel=equipment] .eq-grid .eq").length;
+      expect(cards, s.code).toBe(beds + withoutBeds);
+      // No bed hides in a room the tab does not show: every bed is in a bed room.
+      expect(s.rooms.filter((r) => r.id && !bedRooms.includes(r)).every((r) => !(r.equip?.length)), `${s.code} has beds in a non-bed room`).toBe(true);
+    }
   });
 });

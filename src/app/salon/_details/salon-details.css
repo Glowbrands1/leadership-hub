@@ -336,3 +336,9 @@
 .stc .ed-form textarea,.stc .ed-form select{flex:1;min-width:120px;font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
 .stc .eq{min-width:0;overflow-wrap:anywhere}
 .stc .eq-grid > *{min-width:0}
+/* A very long legacy value in the session-time chip wraps instead of widening the Equipment tab. */
+.stc .eq .top > *{min-width:0}
+.stc .eq .time,.stc .eq .rm,.stc .eq .model,.stc .eq .maker,.stc .eq .sn,.stc .eq .extra{overflow-wrap:anywhere;min-width:0}
+.stc .level-head{flex-wrap:wrap;min-width:0}
+.stc .level-head h3,.stc .level-head .meta{min-width:0;overflow-wrap:anywhere}
+.stc .eq .time{white-space:normal;max-width:100%}

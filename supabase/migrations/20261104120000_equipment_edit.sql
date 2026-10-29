@@ -119,8 +119,7 @@ begin
   end if;
 end;
 $$;
-revoke all on function salon._check_bed_value(text, jsonb) from public, anon;
-grant execute on function salon._check_bed_value(text, jsonb) to authenticated;
+revoke all on function salon._check_bed_value(text, jsonb) from public, anon, authenticated;
 
 -- Serial numbers are unique per salon (ignoring case and spaces) when they are not blank.
 create function salon._bed_sn_taken(p_salon text, p_sn text, p_except uuid)
@@ -133,8 +132,7 @@ as $$
     select 1 from salon.room_equipment e
     where e.salon_code = p_salon and (p_except is null or e.id <> p_except) and lower(btrim(e.sn)) = lower(btrim(p_sn)));
 $$;
-revoke all on function salon._bed_sn_taken(text, text, uuid) from public, anon;
-grant execute on function salon._bed_sn_taken(text, text, uuid) to authenticated;
+revoke all on function salon._bed_sn_taken(text, text, uuid) from public, anon, authenticated;
 
 create function salon._clean_notes(p_notes jsonb)
 returns json
@@ -144,8 +142,23 @@ set search_path = ''
 as $$
   select coalesce((select json_agg(btrim(e)) from jsonb_array_elements_text(p_notes) e where btrim(e) <> ''), '[]'::json);
 $$;
-revoke all on function salon._clean_notes(jsonb) from public, anon;
-grant execute on function salon._clean_notes(jsonb) to authenticated;
+revoke all on function salon._clean_notes(jsonb) from public, anon, authenticated;
+
+-- A bed only shows on the Equipment tab when its room is a bed room (levels l4, vpro, l3, l2, l1,
+-- spa). Rooms listed as Empty or Utility have no card there, so a bed added to one would be saved
+-- but invisible. Until the room's level can be changed (Floor Plan editing), those rooms are refused.
+create function salon._bed_room_problem(p_room_id text, p_level text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case when p_level = any (array['l4', 'vpro', 'l3', 'l2', 'l1', 'spa']) then null
+    else coalesce('Rm ' || nullif(p_room_id, ''), 'This space') || ' is listed as '
+         || case p_level when 'empty' then 'Empty' when 'util' then 'Utility' else coalesce(p_level, 'unknown') end
+         || ' on the plan. Change the room first (Floor Plan editing is coming), then add the bed.' end;
+$$;
+revoke all on function salon._bed_room_problem(text, text) from public, anon, authenticated;
 
 -- 3. Update / add / remove a bed ----------------------------------------------------------
 create function public.salon_update_bed(p_id uuid, p_expected_version integer, p_changes jsonb)
@@ -225,6 +238,7 @@ declare
   rm  record;
   nxt integer;
   res record;
+  problem text;
 begin
   if not (select app.has_role('salon_editor')) then
     raise exception 'Not authorized to edit Salon Details' using errcode = '42501';
@@ -238,9 +252,13 @@ begin
     end if;
     perform salon._check_bed_value(k, v);
   end loop;
-  select salon_code, sort into rm from salon.rooms where id = p_room_id;
+  select salon_code, sort, level, room_id into rm from salon.rooms where id = p_room_id;
   if not found then
     raise exception 'That room no longer exists' using errcode = 'SL404';
+  end if;
+  problem := salon._bed_room_problem(rm.room_id, rm.level);
+  if problem is not null then
+    raise exception '%', problem using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtext('salon_bed_sn:' || rm.salon_code));
   perform pg_advisory_xact_lock(hashtext('salon_add_bed:' || p_room_id::text));
@@ -417,6 +435,8 @@ declare
   h salon.hvac_units;
   b salon.room_equipment;
   room_uuid uuid;
+  room_row record;
+  problem text;
   res record;
 begin
   if not (select app.has_role('salon_editor')) then
@@ -453,9 +473,14 @@ begin
     returning id, version, updated_at into res;
   else
     b := jsonb_populate_record(null::salon.room_equipment, a.before);
-    select id into room_uuid from salon.rooms where salon_code = b.salon_code and sort = b.room_sort;
+    select id, level, room_id into room_row from salon.rooms where salon_code = b.salon_code and sort = b.room_sort;
+    room_uuid := room_row.id;
     if room_uuid is null then
       raise exception 'That room no longer exists' using errcode = 'SL404';
+    end if;
+    problem := salon._bed_room_problem(room_row.room_id, room_row.level);
+    if problem is not null then
+      raise exception '%', replace(problem, 'then add the bed', 'then restore the bed') using errcode = '22023';
     end if;
     perform pg_advisory_xact_lock(hashtext('salon_bed_sn:' || b.salon_code));
     perform pg_advisory_xact_lock(hashtext('salon_add_bed:' || room_uuid::text));
@@ -519,3 +544,8 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
+-- 6. Helpers are only called from the definer functions above, so nobody needs to execute them directly.
+revoke all on function salon._check_hvac_value(text, jsonb) from public, anon, authenticated;
+revoke all on function salon._editable_view(text, jsonb) from public, anon, authenticated;
+revoke all on function salon._row_key_sql(text) from public, anon, authenticated;

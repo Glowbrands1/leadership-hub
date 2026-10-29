@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { BED_FIELDS, parseInput, validateBedAdd, validateBedChanges, type EditError, type FieldDef, type RemovedRecord } from "@/lib/salon/edit";
+import { BED_FIELDS, bedRoomProblem, parseInput, validateBedAdd, validateBedChanges, type EditError, type FieldDef, type RemovedRecord } from "@/lib/salon/edit";
 import type { Equipment, EquipmentModel, Room, RowMeta, Salon } from "@/lib/salon/types";
 import { addBed, getRemovedRecords, removeBed, restoreRecord, updateBed } from "./actions";
 import { EditableField } from "./edit-ui";
@@ -239,7 +239,13 @@ export function BedTools({ s, roomIds, models, bedCount }: { s: Salon; roomIds: 
                 <span className="ed-hint">
                   {(r.equip ?? []).length} bed{(r.equip ?? []).length === 1 ? "" : "s"}
                 </span>
-                <AddBed roomId={rowId} models={models} />
+                {bedRoomProblem(r.id, r.level) ? (
+                  <span className="ed-hint" data-testid={`room-${rowId}-add-blocked`}>
+                    {bedRoomProblem(r.id, r.level)}
+                  </span>
+                ) : (
+                  <AddBed roomId={rowId} models={models} />
+                )}
               </div>
               {gone.map((x) => (
                 <div key={x.audit_id} className="ed-history-change" data-testid="bed-removed-entry" data-audit-id={x.audit_id}>
