@@ -1,0 +1,51 @@
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import { authDecision, hubAuthEnabled } from "@/lib/hub-auth";
+
+/**
+ * Sign-in gate for the Leadership Hub (Next.js 16 "proxy", formerly middleware).
+ * Refreshes the Supabase session cookie on every page request, sends signed-out
+ * visitors to /login and people with no role to /no-access. Does nothing unless
+ * sign-in is configured (see hub-auth.ts). Data access is enforced by the database;
+ * this only keeps the interface honest.
+ */
+export async function proxy(request: NextRequest) {
+  if (!hubAuthEnabled(process.env)) return NextResponse.next();
+
+  let response = NextResponse.next({ request });
+  const supabase = createServerClient(process.env.LEADERSHIP_HUB_SUPABASE_URL!, process.env.LEADERSHIP_HUB_SUPABASE_PUBLISHABLE_KEY!, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll: (cookies) => {
+        cookies.forEach(({ name, value }) => request.cookies.set(name, value));
+        response = NextResponse.next({ request });
+        cookies.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+      },
+    },
+  });
+
+  // getUser() asks Supabase Auth to confirm the session; the cookie alone is not trusted.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  let roles: string[] | null = null;
+  if (user) {
+    const { data } = await supabase.rpc("hub_my_roles");
+    roles = Array.isArray(data) ? (data as string[]) : [];
+  }
+
+  const { pathname, search } = request.nextUrl;
+  const decision = authDecision(pathname, search, roles);
+  if (decision.action === "redirect") {
+    const redirect = NextResponse.redirect(new URL(decision.to, request.url));
+    // Keep any refreshed session cookies on the redirect too.
+    response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+    return redirect;
+  }
+  return response;
+}
+
+export const config = {
+  // Pages only: static assets, fonts and the icon are not gated.
+  matcher: ["/((?!_next/static|_next/image|icon.svg|favicon.ico).*)"],
+};

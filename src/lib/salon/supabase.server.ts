@@ -16,16 +16,22 @@ export function supabaseConfig(env: Record<string, string | undefined>) {
 
 /**
  * A Supabase client acting as the person whose session cookie came with the request.
- * Sign-in, sign-out and session refresh belong to the Leadership Hub Login Center;
- * this page only reads the session, so cookies are never written here (Server
- * Components cannot set them).
+ * Sign-in and sign-out (Server Actions and route handlers) write the session cookie
+ * through it. Session refresh happens in src/proxy.ts; a Server Component cannot set
+ * cookies, so a write attempted from one is ignored rather than failing the render.
  */
 export async function createRequestClient(config: { url: string; key: string }) {
   const store = await cookies();
   return createServerClient(config.url, config.key, {
     cookies: {
       getAll: () => store.getAll(),
-      setAll: () => {},
+      setAll: (cookies) => {
+        try {
+          cookies.forEach(({ name, value, options }) => store.set(name, value, options));
+        } catch {
+          // Called from a Server Component: the proxy has already refreshed the session.
+        }
+      },
     },
   });
 }

@@ -274,6 +274,11 @@ def access_tests():
         ('viewer', ids['viewer'], f"insert into app.user_roles (user_id, role) values ('{ids['viewer']}', 'hub_admin')", 'denied'),
         ('viewer', ids['viewer'], 'select count(*) from app.user_roles', 'ok:1'),
         ('hub admin', ids['admin'], 'select public.salon_dataset() is not null', 'ok:t'),
+        ('anonymous', None, 'select public.hub_my_roles()', 'denied'),
+        ('viewer', ids['viewer'], 'select public.hub_my_roles()', 'ok:{salon_viewer}'),
+        ('signed in, no role', ids['norole'], 'select public.hub_my_roles()', 'ok:{}'),
+        ('expired viewer', ids['expired'], 'select public.hub_my_roles()', 'ok:{}'),
+        ('hub admin', ids['admin'], 'select public.hub_my_roles()', 'ok:{hub_admin}'),
         ('hub admin', ids['admin'], "update salon.salons set name = 'x'", 'denied'),
     ]
     failures = 0

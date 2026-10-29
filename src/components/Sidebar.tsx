@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { cx } from "./ui";
 
@@ -34,8 +35,10 @@ function AssistantLink({ url, assistant, className, children }: { url?: string; 
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ footer }: { footer?: ReactNode }) {
   const pathname = usePathname();
+  // Signed-out and no-access visitors get the bare page: no navigation to places they cannot open.
+  if (pathname === "/login" || pathname === "/no-access") return null;
   return (
     <aside className="box-border flex flex-[0_0_248px] flex-col gap-5 bg-ink px-3.5 py-5 text-paper max-[847px]:basis-full max-[847px]:gap-3">
       <Link href="/" className="flex items-center gap-2.5 px-2 py-1 text-[17px] font-bold">
@@ -78,6 +81,7 @@ export function Sidebar() {
         >
           Ask Bubbles
         </AssistantLink>
+        {footer}
       </div>
     </aside>
   );

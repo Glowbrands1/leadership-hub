@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Sidebar } from "@/components/Sidebar";
+import { SignOutForm } from "@/components/SignOutForm";
+import { hubAuthEnabled } from "@/lib/hub-auth";
 import { jetBrainsMono, publicSans } from "./fonts";
 import "./globals.css";
 
@@ -17,7 +19,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${publicSans.variable} ${jetBrainsMono.variable} antialiased`}>
       <body>
         <div className="flex min-h-screen flex-wrap items-stretch bg-sand text-ink">
-          <Sidebar />
+          <Sidebar footer={hubAuthEnabled(process.env) ? <SignOutForm /> : null} />
           <main className="box-border flex min-w-0 flex-[999_1_600px] flex-col gap-5 px-4 py-6 sm:px-8 sm:py-7">
             {children}
           </main>
