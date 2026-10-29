@@ -214,7 +214,7 @@ as $$
       'obj', array['tv', 'lease_min_tons'], 'copy', array['code', 'fix_counts', 'baseline_gaps']),
     jsonb_build_object('t', 'rooms', 'pk', 'id', 'sal', 'salon_code', 'ver', true,
       'cols', array['room_id', 'x', 'y', 'w', 'h', 'level', 'label', 'equip_present', 'inactive', 'stand_up', 'dims', 'map_label'],
-      'obj', array[]::text[], 'copy', array['salon_code']),
+      'obj', array[]::text[], 'copy', array['salon_code'], 'tol', array['x', 'y', 'w', 'h']),
     jsonb_build_object('t', 'room_equipment', 'pk', 'id', 'sal', 'salon_code', 'ver', true,
       'cols', array['model', 'sn', 'time', 'variant', 'notes', 'installed', 'mfg', 'article', 'asset'], 'obj', array[]::text[], 'copy', array['salon_code']),
     jsonb_build_object('t', 'hvac_units', 'pk', 'id', 'sal', 'salon_code', 'ver', true,
@@ -223,9 +223,9 @@ as $$
     jsonb_build_object('t', 'removed_beds', 'pk', 'id', 'sal', 'salon_code', 'ver', true,
       'cols', array['rm', 'sn', 'note', 'level'], 'obj', array[]::text[], 'copy', array['salon_code']),
     jsonb_build_object('t', 'fixtures', 'pk', 'id', 'sal', 'salon_code', 'ver', true,
-      'cols', array['fixture_key', 'what', 'x', 'y', 'inside'], 'obj', array[]::text[], 'copy', array['salon_code']),
+      'cols', array['fixture_key', 'what', 'x', 'y', 'inside'], 'obj', array[]::text[], 'copy', array['salon_code'], 'tol', array['x', 'y']),
     jsonb_build_object('t', 'doors', 'pk', 'id', 'sal', 'salon_code', 'ver', true,
-      'cols', array['label', 'x', 'y', 'w', 'h'], 'obj', array[]::text[], 'copy', array['salon_code']),
+      'cols', array['label', 'x', 'y', 'w', 'h'], 'obj', array[]::text[], 'copy', array['salon_code'], 'tol', array['x', 'y', 'w', 'h']),
     jsonb_build_object('t', 'legend_items', 'pk', 'id', 'sal', 'salon_code', 'ver', true,
       'cols', array['item'], 'obj', array[]::text[], 'copy', array['salon_code']),
     jsonb_build_object('t', 'data_gaps', 'pk', 'id', 'sal', 'salon_code', 'ver', true,
@@ -265,7 +265,7 @@ $$;
 revoke all on function salon._import_flat(jsonb, text[]) from public, anon, authenticated;
 
 -- The changed fields of one matched record: [{col, base, cur, cand, in_cand, st}] where st is take / same / conflict.
-create function salon._import_cols(p_obj text[], p_base jsonb, p_cur jsonb, p_cand jsonb)
+create function salon._import_cols(p_obj text[], p_tol text[], p_base jsonb, p_cur jsonb, p_cand jsonb)
 returns jsonb
 language sql
 immutable
@@ -284,9 +284,14 @@ as $$
               else 'conflict' end) order by ks.k), '[]'::jsonb)
   from ks, f
   where case when p_base is not null then coalesce(f.n -> ks.k, 'null'::jsonb) <> coalesce(f.b -> ks.k, 'null'::jsonb)
-             else coalesce(f.n -> ks.k, 'null'::jsonb) <> coalesce(f.c -> ks.k, 'null'::jsonb) end;
+             else coalesce(f.n -> ks.k, 'null'::jsonb) <> coalesce(f.c -> ks.k, 'null'::jsonb) end
+    -- map coordinates that differ by no more than 0.15 are the same (the sources and the published page differ by 0.1 here and there)
+    and not (ks.k = any (p_tol)
+             and jsonb_typeof(f.n -> ks.k) = 'number'
+             and jsonb_typeof((case when p_base is not null then f.b else f.c end) -> ks.k) = 'number'
+             and abs((f.n ->> ks.k)::numeric - ((case when p_base is not null then f.b else f.c end) ->> ks.k)::numeric) <= 0.15);
 $$;
-revoke all on function salon._import_cols(text[], jsonb, jsonb, jsonb) from public, anon, authenticated;
+revoke all on function salon._import_cols(text[], text[], jsonb, jsonb, jsonb) from public, anon, authenticated;
 
 -- A fingerprint of every record an import can change: if it differs, the review is stale.
 create function salon._live_stamp()
@@ -443,6 +448,7 @@ as $$
 $$;
 revoke all on function salon._import_keyexpr(text, text) from public, anon, authenticated;
 
+-- (Findings an import adds to a salon's stored gaps go after the existing ones; their order within the upload is kept.)
 -- Fills imp_rows with one side: 'live' (the Hub) or 'cand' (the staged candidate).
 create function salon._import_collect(p_side text, p_only text default null)
 returns void
@@ -571,7 +577,7 @@ begin
       cols := '[]'::jsonb;
       probs := '[]'::jsonb;
       if r.in_live and r.in_cand then
-        cols := salon._import_cols(obj, r.snap, r.cur, r.cand);
+        cols := salon._import_cols(obj, array(select jsonb_array_elements_text(coalesce(spec -> 'tol', '[]'::jsonb))), r.snap, r.cur, r.cand);
         if jsonb_array_length(cols) = 0 then
           continue;
         end if;

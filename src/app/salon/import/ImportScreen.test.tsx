@@ -85,12 +85,13 @@ describe("Import screen", () => {
     await screen.findByTestId("imp-summary");
     const apply = screen.getByTestId("imp-apply");
     expect(apply).toBeDisabled();
-    expect(screen.getByTestId("imp-dryrun")).toHaveTextContent("2 conflicts still need a side");
+    expect(screen.getByTestId("imp-dryrun")).toHaveTextContent("1 conflicts still need a side"); // the dropped record starts out skipped
     await user.type(screen.getByTestId("imp-note"), "Fall update");
     expect(apply).toBeDisabled();
     await user.click(screen.getByTestId(`imp-choice-${conflict.item}-dims-hub`));
-    await user.click(screen.getByTestId(`imp-choice-${gone.item}-*-source`));
     expect(apply).toBeEnabled();
+    await user.click(screen.getByTestId(`imp-skip-${gone.item}`)); // un-skip it ...
+    await user.click(screen.getByTestId(`imp-choice-${gone.item}-*-source`)); // ... and let the source win
     expect(screen.getByTestId("imp-dryrun")).toHaveTextContent("1 changed in the source");
     expect(screen.getByTestId("imp-dryrun")).toHaveTextContent("1 gone from the source");
     await user.click(apply);
@@ -208,6 +209,90 @@ describe("Import screen", () => {
       await user.click(screen.getByTestId("imp-rebuild-go"));
       expect(await screen.findByTestId("imp-error")).toHaveTextContent("UNMAPPED LOCATION");
       put.mockRestore();
+    });
+  });
+
+  describe("an upload older than the Hub", () => {
+    const clearing: ImportItem = {
+      item: "rooms|S/9",
+      table: "rooms",
+      key: "S/9",
+      op: "update",
+      salon: "S",
+      problems: [],
+      cols: [
+        { col: "map_label", base: "Wellness", cur: "Wellness", cand: null, in_cand: true, st: "take" },
+        { col: "dims", base: "8 x 8", cur: "8 x 8", cand: "9 x 9", in_cand: true, st: "take" },
+      ],
+    };
+    const sqft: ImportItem = { item: "salons|S", table: "salons", key: "S", op: "update", salon: "S", problems: [], cols: [{ col: "sqft", base: "3,841", cur: "3,841", cand: null, in_cand: true, st: "take" }] };
+    const gap: ImportItem = { item: "data_gaps|S/Rm 4 is empty", table: "data_gaps", key: "S/Rm 4 is empty", op: "add", salon: "S", problems: [], cols: [{ col: "*", cand: { item: "Rm 4 is empty" } }] };
+    const other: ImportItem = { item: "rooms|T/IMP2", table: "rooms", key: "T/IMP2", op: "add", salon: "T", problems: [], cols: [{ col: "*", cand: { room_id: "IMP1" } }] };
+    const all = [clearing, sqft, gap, other, added];
+
+    async function open() {
+      const p = preview(all);
+      p.summary.bySalon = { S: 4, T: 1 };
+      m.previewImport.mockResolvedValue({ ok: true, data: p });
+      const user = userEvent.setup();
+      render(<ImportScreen />);
+      await upload(user);
+      await screen.findByTestId("imp-summary");
+      await user.type(screen.getByTestId("imp-note"), "x");
+      return user;
+    }
+    const apply = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByTestId("imp-apply")).then(() => user.click(screen.getByTestId("imp-confirm")));
+
+    it("clearing changes and data-gap additions get their own groups with a warning and start out skipped", async () => {
+      m.applyImport.mockResolvedValue({ ok: true, data: { batch: "b", changes: {} } });
+      const user = await open();
+      expect(screen.getByTestId("imp-clearing-warning")).toHaveTextContent("would remove 2 values or records the Hub currently shows");
+      expect(within(screen.getByTestId("imp-group-clearing")).getByTestId(`imp-item-${clearing.item}`)).toBeInTheDocument();
+      expect(within(screen.getByTestId("imp-group-clearing")).getByTestId(`imp-item-${sqft.item}`)).toBeInTheDocument();
+      expect(within(screen.getByTestId("imp-group-gaps")).getByTestId(`imp-item-${gap.item}`)).toBeInTheDocument();
+      expect(screen.getByTestId("imp-table-rooms")).not.toHaveTextContent("S/9"); // grouped elsewhere
+      await apply(user);
+      const sent = m.applyImport.mock.calls[0][0] as { choices: Record<string, unknown> };
+      expect(sent.choices[clearing.item]).toEqual({ map_label: "hub" }); // keeps the Hub label, still takes the new dims
+      expect(sent.choices[sqft.item]).toEqual({ sqft: "hub" });
+      expect(sent.choices[gap.item]).toBe("skip");
+      expect(sent.choices[other.item]).toBeUndefined();
+    });
+
+    it("the apply summary says per table what will change and what is skipped", async () => {
+      const user = await open();
+      expect(within(screen.getByTestId("imp-apply-table-data_gaps")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Data gaps", "0", "1"]);
+      expect(within(screen.getByTestId("imp-apply-table-salons")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Salon details", "0", "1"]);
+      expect(within(screen.getByTestId("imp-apply-table-rooms")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Rooms", "3", "0"]);
+      await user.click(screen.getByTestId("imp-skip-all"));
+      expect(within(screen.getByTestId("imp-apply-table-rooms")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Rooms", "0", "3"]);
+      expect(screen.getByTestId("imp-apply")).toBeDisabled(); // nothing left to apply
+    });
+
+    it("bulk choices: skip all, skip a table, skip a salon, skip every clearing change, back to the safe defaults, take everything", async () => {
+      const user = await open();
+      await user.click(screen.getByTestId("imp-take-all"));
+      expect(within(screen.getByTestId("imp-apply-table-data_gaps")).getAllByRole("cell")[1]).toHaveTextContent("1");
+      expect(within(screen.getByTestId("imp-apply-table-salons")).getAllByRole("cell")[1]).toHaveTextContent("1");
+      await user.click(screen.getByTestId("imp-skip-clearing"));
+      expect(within(screen.getByTestId("imp-apply-table-salons")).getAllByRole("cell")[2]).toHaveTextContent("1");
+      expect(within(screen.getByTestId("imp-apply-table-rooms")).getAllByRole("cell")[1]).toHaveTextContent("3"); // the room still takes its dims
+      await user.click(screen.getByTestId("imp-skip-table-rooms"));
+      expect(within(screen.getByTestId("imp-apply-table-rooms")).getAllByRole("cell")[2]).toHaveTextContent("3");
+      await user.click(screen.getByTestId("imp-reset"));
+      expect(within(screen.getByTestId("imp-apply-table-rooms")).getAllByRole("cell")[1]).toHaveTextContent("3");
+      await user.click(screen.getByTestId("imp-skip-salon-T"));
+      expect(within(screen.getByTestId("imp-apply-table-rooms")).getAllByRole("cell")[2]).toHaveTextContent("1");
+      await user.click(screen.getByTestId("imp-skip-group-gaps"));
+      expect(within(screen.getByTestId("imp-apply-table-data_gaps")).getAllByRole("cell")[2]).toHaveTextContent("1");
+    });
+
+    it("a field can be switched back to the source's value", async () => {
+      m.applyImport.mockResolvedValue({ ok: true, data: { batch: "b", changes: {} } });
+      const user = await open();
+      await user.click(screen.getByTestId(`imp-choice-${clearing.item}-map_label-source`));
+      await apply(user);
+      expect((m.applyImport.mock.calls[0][0] as { choices: Record<string, unknown> }).choices[clearing.item]).toEqual({ map_label: "source" });
     });
   });
 });

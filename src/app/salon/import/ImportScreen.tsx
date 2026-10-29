@@ -7,6 +7,12 @@ import {
   TABLE_LABELS,
   applyCounts,
   blockedNotSkipped,
+  clearingCols,
+  defaultChoices,
+  groupOf,
+  skipClearing,
+  skipWhere,
+  tableCounts,
   showValue,
   undecidedConflicts,
   validateCandidateText,
@@ -113,19 +119,17 @@ function Fields({ it, choices, setChoice }: { it: ImportItem; choices: ImportCho
               <td>{showValue(c.cur)}</td>
               <td>{c.in_cand === false ? "(removed)" : showValue(c.cand)}</td>
               <td>
-                {c.st === "conflict" ? (
+                {c.st !== "same" ? (
                   <span className="imp-choice">
                     {(["hub", "source"] as const).map((s) => (
                       <label key={s}>
-                        <input type="radio" name={`c-${it.item}-${c.col}`} data-testid={`imp-choice-${it.item}-${c.col}-${s}`} checked={side === s} onChange={() => setChoice(it.item, c.col, s)} />{" "}
+                        <input type="radio" name={`c-${it.item}-${c.col}`} data-testid={`imp-choice-${it.item}-${c.col}-${s}`} checked={(side ?? (c.st === "conflict" ? undefined : "source")) === s} onChange={() => setChoice(it.item, c.col, s)} />{" "}
                         {s === "hub" ? "Keep Hub" : "Take source"}
                       </label>
                     ))}
                   </span>
-                ) : c.st === "same" ? (
-                  <span className="ed-hint">already the same</span>
                 ) : (
-                  <span className="ed-hint">will change</span>
+                  <span className="ed-hint">already the same</span>
                 )}
               </td>
             </tr>
@@ -193,7 +197,7 @@ export function ImportScreen() {
           return;
         }
         setPreview(r.data);
-        setChoices({});
+        setChoices(defaultChoices(r.data.items));
       } catch {
         setError(await explainFailure());
       }
@@ -238,7 +242,7 @@ export function ImportScreen() {
           return;
         }
         setPreview(r.data);
-        setChoices({});
+        setChoices(defaultChoices(r.data.items));
       } catch {
         setError(await explainFailure());
       } finally {
@@ -293,6 +297,37 @@ export function ImportScreen() {
 
   const byTable = new Map<string, ImportItem[]>();
   for (const it of items) byTable.set(it.table, [...(byTable.get(it.table) ?? []), it]);
+
+  const renderItem = (it: ImportItem) => (
+    <div key={it.item} className="card imp-item" data-testid={`imp-item-${it.item}`} data-op={it.op} style={{ margin: "8px 0" }}>
+      <div className="imp-head">
+        <b>{it.key}</b> <span className={`imp-op imp-op-${it.op}`}>{OP_LABELS[it.op]}</span>
+        {it.op !== "kept_removed" && it.op !== "snapshot" ? (
+          <label className="imp-skip">
+            <input
+              type="checkbox"
+              data-testid={`imp-skip-${it.item}`}
+              checked={choices[it.item] === "skip"}
+              onChange={(e) =>
+                setChoices((c) => {
+                  const { [it.item]: _drop, ...rest } = c;
+                  void _drop;
+                  return e.target.checked ? { ...rest, [it.item]: "skip" } : rest;
+                })
+              }
+            />{" "}
+            Skip this record
+          </label>
+        ) : null}
+      </div>
+      {it.problems.map((p, i) => (
+        <div key={i} className="ed-error" style={{ marginLeft: 0 }}>
+          {p.col}: {p.message}
+        </div>
+      ))}
+      {choices[it.item] === "skip" ? <div className="ed-hint">Skipped: this record stays as it is.</div> : <Fields it={it} choices={choices} setChoice={setChoice} />}
+    </div>
+  );
 
   return (
     <div data-testid="import-screen" className="imp">
@@ -380,44 +415,67 @@ export function ImportScreen() {
             </table>
           </div>
 
+          <div className="card" style={{ maxWidth: 900, marginTop: 18 }} data-testid="imp-bulk">
+            <h3>Choose what to take</h3>
+            <p className="ed-hint">Changes that would clear a value the Hub shows, remove a record, or add stored data-gap findings start out skipped, because a source can be older than the Hub. Change any of them below.</p>
+            <button type="button" className="ed-cancel" data-testid="imp-skip-all" onClick={() => setChoices((c) => skipWhere(items, c, () => true))}>
+              Skip all
+            </button>{" "}
+            <button type="button" className="ed-cancel" data-testid="imp-skip-clearing" onClick={() => setChoices((c) => skipClearing(items, c))}>
+              Skip every change that would clear a value
+            </button>{" "}
+            <button type="button" className="ed-cancel" data-testid="imp-reset" onClick={() => setChoices(defaultChoices(items))}>
+              Back to the safe defaults
+            </button>{" "}
+            <button type="button" className="ed-cancel" data-testid="imp-take-all" onClick={() => setChoices({})}>
+              Take everything (conflicts still need a side)
+            </button>
+            <div style={{ marginTop: 6 }}>
+              {Object.entries(preview.summary.bySalon).map(([code, n]) => (
+                <button key={code} type="button" className="ed-cancel" data-testid={`imp-skip-salon-${code}`} style={{ margin: "2px 6px 2px 0" }} onClick={() => setChoices((c) => skipWhere(items, c, (it) => (it.salon ?? "(portfolio)") === code))}>
+                  Skip {code} ({n})
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div style={{ maxWidth: 900, marginTop: 18 }}>
-            {[...byTable.entries()].map(([t, list]) => {
+            {(["clearing", "gaps"] as const).map((g) => {
+              const list = items.filter((it) => groupOf(it) === g);
+              if (!list.length) return null;
+              const values = list.reduce((n, it) => n + (it.op === "remove" || it.op === "conflict_remove" ? 1 : clearingCols(it).length), 0);
+              return (
+                <details key={g} open data-testid={`imp-group-${g}`} style={{ marginBottom: 10 }}>
+                  <summary>
+                    <b>{g === "clearing" ? "Would clear or remove what the Hub shows" : "New stored data-gap findings"}</b> · {list.length}
+                  </summary>
+                  {g === "clearing" ? (
+                    <div className="ed-error" style={{ marginLeft: 0 }} data-testid="imp-clearing-warning">
+                      This upload would remove {values} values or records the Hub currently shows. They are skipped unless you choose otherwise.
+                    </div>
+                  ) : (
+                    <div className="ed-hint">The published page deliberately lists only some findings. These start out skipped. Findings you add go after the existing ones.</div>
+                  )}
+                  <button type="button" className="ed-cancel" data-testid={`imp-skip-group-${g}`} onClick={() => setChoices((c) => skipWhere(items, c, (it) => groupOf(it) === g))}>
+                    Skip all of these
+                  </button>
+                  {list.map((it) => renderItem(it))}
+                </details>
+              );
+            })}
+            {[...byTable.entries()].map(([t, all]) => {
+              const list = all.filter((it) => groupOf(it) === "table");
+              if (!list.length) return null;
               const hasDecision = list.some((i) => i.op === "conflict" || i.op === "conflict_remove" || i.problems.length);
               return (
                 <details key={t} open={hasDecision} data-testid={`imp-table-${t}`} style={{ marginBottom: 10 }}>
                   <summary>
                     <b>{TABLE_LABELS[t] ?? t}</b> · {list.length}
                   </summary>
-                  {list.map((it) => (
-                    <div key={it.item} className="card imp-item" data-testid={`imp-item-${it.item}`} data-op={it.op} style={{ margin: "8px 0" }}>
-                      <div className="imp-head">
-                        <b>{it.key}</b> <span className={`imp-op imp-op-${it.op}`}>{OP_LABELS[it.op]}</span>
-                        {it.op !== "kept_removed" && it.op !== "snapshot" ? (
-                          <label className="imp-skip">
-                            <input
-                              type="checkbox"
-                              data-testid={`imp-skip-${it.item}`}
-                              checked={choices[it.item] === "skip"}
-                              onChange={(e) =>
-                                setChoices((c) => {
-                                  const { [it.item]: _drop, ...rest } = c;
-                                  void _drop;
-                                  return e.target.checked ? { ...rest, [it.item]: "skip" } : rest;
-                                })
-                              }
-                            />{" "}
-                            Skip this record
-                          </label>
-                        ) : null}
-                      </div>
-                      {it.problems.map((p, i) => (
-                        <div key={i} className="ed-error" style={{ marginLeft: 0 }}>
-                          {p.col}: {p.message}
-                        </div>
-                      ))}
-                      {choices[it.item] === "skip" ? <div className="ed-hint">Skipped: this record stays as it is.</div> : <Fields it={it} choices={choices} setChoice={setChoice} />}
-                    </div>
-                  ))}
+                  <button type="button" className="ed-cancel" data-testid={`imp-skip-table-${t}`} onClick={() => setChoices((c) => skipWhere(items, c, (it) => it.table === t))}>
+                    Skip the rest of this table
+                  </button>
+                  {list.map((it) => renderItem(it))}
                 </details>
               );
             })}
@@ -430,6 +488,24 @@ export function ImportScreen() {
               {undecided ? <b> {undecided} conflicts still need a side.</b> : null}
               {blocked ? <b> {blocked} records fail the edit rules (skip them).</b> : null}
             </p>
+            <table className="imp-cols" data-testid="imp-apply-tables">
+              <thead>
+                <tr>
+                  <th>Table</th>
+                  <th>Will change</th>
+                  <th>Skipped</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(tableCounts(items, choices)).map(([t, n]) => (
+                  <tr key={t} data-testid={`imp-apply-table-${t}`}>
+                    <td>{TABLE_LABELS[t] ?? t}</td>
+                    <td>{n.apply}</td>
+                    <td>{n.skipped}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
             <label className="ed-hint" htmlFor="imp-note">
               Why are you importing this? (kept with the batch)
             </label>

@@ -1773,6 +1773,19 @@ def import_tests(ids):
     r0 = h.preview(cand0)
     h.check(r0['items'] == [] and r0['summary']['conflicts'] == 0 and r0['summary']['blocked'] == 0, f'import: a candidate equal to the baseline shows no differences ({len(r0["items"])} items)')
 
+    # Map coordinates within 0.15 are the same (the sources differ from the published page by 0.1 here and there)
+    cn = source_copy()
+    sc = cn['SALONS'][next(iter(cn['SALONS']))]
+    sc['rooms'][0]['x'] = sc['rooms'][0]['x'] + 0.1
+    sc['rooms'][0]['w'] = sc['rooms'][0]['w'] - 0.15
+    sc['fixtures'][0]['y'] = sc['fixtures'][0]['y'] - 0.1
+    sc['doors'][0]['x'] = sc['doors'][0]['x'] + 0.15
+    h.check(h.preview(cn)['items'] == [], 'import: coordinates within 0.15 of the imported ones are not changes')
+    sc['rooms'][0]['y'] = sc['rooms'][0]['y'] + 0.2
+    sc['doors'][0]['w'] = sc['doors'][0]['w'] + 1
+    far = h.preview(cn)['items']
+    h.check(sorted((i['table'], [c['col'] for c in i['cols']][0]) for i in far) == [('doors', 'w'), ('rooms', 'y')], f'import: ...but a larger move is: {[(i["table"], [c["col"] for c in i["cols"]]) for i in far]}')
+
     # ---- A new source: everything changes at once, no Hub edits in the way -------------------------------------
     S = next(iter(_SRC['SALONS']))
     def mutated():

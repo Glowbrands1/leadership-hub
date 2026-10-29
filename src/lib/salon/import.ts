@@ -148,3 +148,85 @@ export function showValue(v: unknown): string {
   if (typeof v === "boolean") return v ? "Yes" : "No";
   return JSON.stringify(v);
 }
+
+// ---- Safe defaults and bulk choices ------------------------------------------------------------------------------------
+// Sources can be older than what the Hub already shows. A change that would CLEAR a value, remove a record, or add stored
+// data-gap findings is therefore skipped unless the reviewer decides otherwise.
+
+const isEmpty = (v: unknown) => v === null || v === undefined || v === "";
+
+/** Fields of a changed record where the upload is empty or absent but the Hub shows a value. */
+export function clearingCols(it: ImportItem): string[] {
+  if (it.op !== "update" && it.op !== "conflict") return [];
+  return it.cols.filter((c) => c.st !== "same" && (c.in_cand === false || isEmpty(c.cand)) && !isEmpty(c.cur)).map((c) => c.col);
+}
+
+export const isClearing = (it: ImportItem) => it.op === "remove" || it.op === "conflict_remove" || clearingCols(it).length > 0;
+export const isGapAdd = (it: ImportItem) => it.table === "data_gaps" && it.op === "add";
+export type Group = "clearing" | "gaps" | "table";
+export const groupOf = (it: ImportItem): Group => (isClearing(it) ? "clearing" : isGapAdd(it) ? "gaps" : "table");
+
+/** What a fresh review starts with: nothing is skipped except what could silently erase newer content. */
+export function defaultChoices(items: readonly ImportItem[]): ImportChoices {
+  const out: ImportChoices = {};
+  for (const it of items) {
+    if (it.op === "kept_removed" || it.op === "snapshot") continue;
+    if (isGapAdd(it) || it.op === "remove" || it.op === "conflict_remove") out[it.item] = "skip";
+    else {
+      const cols = clearingCols(it);
+      if (cols.length) out[it.item] = Object.fromEntries(cols.map((c) => [c, "hub" as Side]));
+    }
+  }
+  return out;
+}
+
+const decidable = (it: ImportItem) => it.op !== "kept_removed" && it.op !== "snapshot";
+
+/** Skip the records matching `pick` (leaving every other choice as it is). */
+export function skipWhere(items: readonly ImportItem[], choices: ImportChoices, pick: (it: ImportItem) => boolean): ImportChoices {
+  const out = { ...choices };
+  for (const it of items) if (decidable(it) && pick(it)) out[it.item] = "skip";
+  return out;
+}
+
+/** Keep the Hub's value in every field an upload would clear (the records themselves still take their other changes). */
+export function skipClearing(items: readonly ImportItem[], choices: ImportChoices): ImportChoices {
+  const out = { ...choices };
+  for (const it of items) {
+    if (!decidable(it)) continue;
+    if (it.op === "remove" || it.op === "conflict_remove") out[it.item] = "skip";
+    else {
+      const cols = clearingCols(it);
+      if (cols.length && out[it.item] !== "skip") {
+        const cur = out[it.item];
+        out[it.item] = { ...(cur && typeof cur === "object" ? cur : {}), ...Object.fromEntries(cols.map((c) => [c, "hub" as Side])) };
+      }
+    }
+  }
+  return out;
+}
+
+/** A record is skipped when it is skipped outright or every field it would change keeps the Hub value. */
+export function itemSkipped(it: ImportItem, choices: ImportChoices): boolean {
+  const c = choices[it.item];
+  if (c === "skip") return true;
+  if (it.op === "conflict_remove") return c !== "source";
+  if (it.op === "remove") return false;
+  if (it.op === "update" || it.op === "conflict") {
+    const fields = it.cols.filter((x) => x.st !== "same");
+    return fields.length > 0 && fields.every((x) => (typeof c === "string" ? c === "hub" : c?.[x.col] === "hub"));
+  }
+  return false;
+}
+
+/** Per table: how many records the apply will write and how many are skipped. */
+export function tableCounts(items: readonly ImportItem[], choices: ImportChoices): Record<string, { apply: number; skipped: number }> {
+  const out: Record<string, { apply: number; skipped: number }> = {};
+  for (const it of items) {
+    if (!decidable(it)) continue;
+    const row = (out[it.table] ??= { apply: 0, skipped: 0 });
+    if (itemSkipped(it, choices)) row.skipped += 1;
+    else row.apply += 1;
+  }
+  return out;
+}
