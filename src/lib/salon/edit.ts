@@ -22,16 +22,17 @@ export interface DbError {
   message?: string | null;
 }
 
-/** An HVAC field as the page names it, the database column it is stored in, and how it is typed. */
-export interface HvacFieldDef {
-  key: "tag" | "pos" | "make" | "model" | "tons" | "type" | "duct" | "fuel" | "where" | "sn" | "mfg" | "installed" | "retired" | "retiredDate";
+/** A field as the page names it, the database name it is saved under, and how it is typed. */
+export interface FieldDef {
+  key: string;
   column: string;
   label: string;
   kind: "text" | "number" | "boolean";
   hint?: string;
 }
+export type HvacFieldDef = FieldDef;
 
-export const HVAC_FIELDS: readonly HvacFieldDef[] = [
+export const HVAC_FIELDS: readonly FieldDef[] = [
   { key: "tag", column: "tag", label: "Tag", kind: "text" },
   { key: "pos", column: "pos", label: "Position", kind: "text" },
   { key: "make", column: "make", label: "Make", kind: "text" },
@@ -48,13 +49,31 @@ export const HVAC_FIELDS: readonly HvacFieldDef[] = [
   { key: "retiredDate", column: "retired_date", label: "Retired date", kind: "text" },
 ];
 
-const COLUMN_TO_KEY = new Map(HVAC_FIELDS.map((f) => [f.column, f.key]));
+export const SALON_FIELDS: readonly FieldDef[] = [
+  { key: "brand", column: "brand_code", label: "Brand", kind: "text" },
+  { key: "address", column: "address", label: "Address", kind: "text" },
+  { key: "phone", column: "phone", label: "Phone", kind: "text" },
+  { key: "sqft", column: "sqft", label: "Square feet", kind: "text", hint: "Like 2,800, or blank" },
+  { key: "asOf", column: "as_of", label: "Sheet dated", kind: "text" },
+  { key: "sheet", column: "sheet", label: "Source tab", kind: "text" },
+  { key: "tvCounter", column: "tv_counter", label: "TV behind counter", kind: "text", hint: 'Like 55", or blank' },
+  { key: "tvLobby", column: "tv_lobby", label: "TV lobby wall", kind: "text", hint: 'Like 55", or blank' },
+  { key: "tvNote", column: "tv_note", label: "TV note", kind: "text" },
+  { key: "removedNote", column: "removed_note", label: "Removed-beds note", kind: "text" },
+];
+
+type ColumnMap = ReadonlyMap<string, string>;
+const columnMap = (fields: readonly FieldDef[]): ColumnMap => new Map(fields.map((f) => [f.column, f.key]));
+const COLUMN_TO_KEY = columnMap(HVAC_FIELDS);
+const SALON_COLUMN_TO_KEY = columnMap(SALON_FIELDS);
 const MFG = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4}$/;
+
+export const SESSION_EXPIRED_MESSAGE = "Your session has expired. Sign in again, then retry.";
 
 export const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
 /** Turns what was typed into the value the database takes (tons: a number or ""). */
-export function parseHvacInput(field: HvacFieldDef, raw: string | boolean): string | number | boolean {
+export function parseInput(field: FieldDef, raw: string | boolean): string | number | boolean {
   if (field.kind === "boolean") return raw === true;
   const text = String(raw).trim();
   if (field.kind === "number") {
@@ -63,6 +82,8 @@ export function parseHvacInput(field: HvacFieldDef, raw: string | boolean): stri
   }
   return text;
 }
+
+export const parseHvacInput = parseInput;
 
 /** The same rules, and the same words, as public.salon_update_hvac_unit. Null when the value is fine. */
 export function validateHvacChanges(changes: Record<string, unknown>): EditError | null {
@@ -85,20 +106,45 @@ export function validateHvacChanges(changes: Record<string, unknown>): EditError
   return null;
 }
 
+const SALON_LIMITS: Record<string, number> = { brand_code: 40, phone: 40, address: 200, sqft: 12, as_of: 40, sheet: 60, tv_counter: 12, tv_lobby: 12, tv_note: 200, removed_note: 1000 };
+
+/** The same rules, and the same words, as public.salon_update_salon. Null when the value is fine. */
+export function validateSalonChanges(changes: Record<string, unknown>): EditError | null {
+  const entries = Object.entries(changes);
+  if (!entries.length) return { kind: "validation", message: "No changes given" };
+  for (const [column, v] of entries) {
+    const key = SALON_COLUMN_TO_KEY.get(column);
+    if (!key) return { kind: "validation", message: `Field ${column} cannot be edited` };
+    const fail = (message: string): EditError => ({ kind: "validation", message, field: key });
+    if (typeof v !== "string") return fail(`${column} must be text`);
+    const t = v.trim();
+    if (t.length > SALON_LIMITS[column]) return fail(`${column} is too long (at most ${SALON_LIMITS[column]} characters)`);
+    if (/[\u0000-\u001f\u007f-\u009f]/.test(t)) return fail(`${column} cannot contain line breaks or control characters`);
+    if ((column === "brand_code" || column === "sheet") && t === "") return fail(`${column} cannot be blank`);
+    if (column === "phone" && t !== "" && t.replace(/[^0-9]/g, "").length < 7) return fail("phone must have at least 7 digits, or be blank");
+    if (column === "sqft" && t !== "" && !/^([1-9][0-9]{0,2}(,[0-9]{3})+|[1-9][0-9]*)$/.test(t)) return fail("sqft must be a whole number like 2,800, or blank");
+    if ((column === "tv_counter" || column === "tv_lobby") && t !== "" && !/^[0-9]{1,3}(\.[0-9])?"$/.test(t)) return fail(`${column} must be a size like 55" or blank`);
+  }
+  return null;
+}
+
 /** What a database error means for the person, in words that are never "no access" unless access is the problem. */
-export function mapRpcError(error: DbError | null | undefined): EditError {
+export function mapRpcError(error: DbError | null | undefined, columns: ColumnMap = COLUMN_TO_KEY): EditError {
   const code = error?.code ?? "";
   const message = error?.message ?? "";
   if (code === "22023") {
     // "tons must be a number or blank", "tag cannot be blank", "Field age cannot be edited", ...
-    const named = /^Field (\w+) cannot be edited/.exec(message)?.[1] ?? /^(\w+) (must|cannot)\b/.exec(message)?.[1];
-    return { kind: "validation", message, field: named ? COLUMN_TO_KEY.get(named) : undefined };
+    const named = /^Field (\w+) cannot be edited/.exec(message)?.[1] ?? /^(\w+) (must|cannot|is)\b/.exec(message)?.[1];
+    return { kind: "validation", message, field: named ? columns.get(named) : undefined };
   }
   if (code === "SL409") return { kind: "conflict", message: CONFLICT_MESSAGE };
   if (code === "SL404") return { kind: "gone", message: "That item no longer exists. Reload the page." };
   if (code === "42501") return { kind: "forbidden", message: "You do not have permission to edit Salon Details." };
   if (code === "PGRST301" || code === "PGRST303" || /jwt/i.test(message)) {
-    return { kind: "signin", message: "Your session has expired. Sign in again, then retry." };
+    return { kind: "signin", message: SESSION_EXPIRED_MESSAGE };
   }
   return { kind: "unavailable", message: "Could not reach the database. Nothing was saved; try again in a moment." };
 }
+
+export const SALON_CODE = /^[A-Za-z0-9-]{2,12}$/;
+export { SALON_COLUMN_TO_KEY };

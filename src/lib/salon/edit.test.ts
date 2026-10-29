@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONFLICT_MESSAGE, HVAC_FIELDS, isUuid, mapRpcError, parseHvacInput, validateHvacChanges } from "./edit";
+import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateHvacChanges, validateSalonChanges } from "./edit";
 
 const field = (key: string) => HVAC_FIELDS.find((f) => f.key === key)!;
 
@@ -66,5 +66,35 @@ describe("isUuid", () => {
   it("accepts a uuid and nothing else", () => {
     expect(isUuid("0a709e15-6aab-4e88-9d5d-1f2d3c4b5a69")).toBe(true);
     for (const v of ["", "1", "0a709e15", null, 5, "0a709e15-6aab-4e88-9d5d-1f2d3c4b5a69x"]) expect(isUuid(v)).toBe(false);
+  });
+});
+
+describe("validateSalonChanges (same rules and words as public.salon_update_salon)", () => {
+  it("accepts good values and blanks", () => {
+    expect(validateSalonChanges({ phone: "(402) 555-0100", sqft: "2,800", tv_counter: '55"', tv_lobby: '', tv_note: "wall mount", as_of: "10/01/2026" })).toBeNull();
+    expect(validateSalonChanges({ sqft: "", phone: "", address: "", removed_note: "" })).toBeNull();
+    expect(validateSalonChanges({ sqft: "2800", tv_lobby: '43.5"' })).toBeNull();
+  });
+
+  it.each([
+    [{ phone: "12345" }, "phone must have at least 7 digits, or be blank", "phone"],
+    [{ sqft: "2.5k" }, "sqft must be a whole number like 2,800, or blank", "sqft"],
+    [{ sqft: "02,800" }, "sqft must be a whole number like 2,800, or blank", "sqft"],
+    [{ tv_counter: "55" }, 'tv_counter must be a size like 55" or blank', "tvCounter"],
+    [{ tv_lobby: "big" }, 'tv_lobby must be a size like 55" or blank', "tvLobby"],
+    [{ brand_code: " " }, "brand_code cannot be blank", "brand"],
+    [{ sheet: "" }, "sheet cannot be blank", "sheet"],
+    [{ address: 5 }, "address must be text", "address"],
+    [{ address: "x".repeat(201) }, "address is too long (at most 200 characters)", "address"],
+    [{ removed_note: "a\nb" }, "removed_note cannot contain line breaks or control characters", "removedNote"],
+    [{ name: "X" }, "Field name cannot be edited", undefined],
+    [{}, "No changes given", undefined],
+  ])("refuses %j", (changes, message, field) => {
+    expect(validateSalonChanges(changes)).toEqual({ kind: "validation", message, ...(field ? { field } : {}) });
+  });
+
+  it("maps database 22023 messages to the salon field names", () => {
+    expect(mapRpcError({ code: "22023", message: "address is too long (at most 200 characters)" }, SALON_COLUMN_TO_KEY).field).toBe("address");
+    expect(mapRpcError({ code: "22023", message: 'tv_note must be text' }, SALON_COLUMN_TO_KEY).field).toBe("tvNote");
   });
 });

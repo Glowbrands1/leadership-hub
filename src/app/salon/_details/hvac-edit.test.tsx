@@ -5,7 +5,7 @@ import { TODAY, makeFixture } from "@/lib/salon/test-fixture";
 import type { SalonDataset } from "@/lib/salon/types";
 
 const updateHvacUnit = vi.fn();
-vi.mock("./actions", () => ({ updateHvacUnit: (...a: unknown[]) => updateHvacUnit(...a) }));
+vi.mock("./actions", () => ({ updateHvacUnit: (...a: unknown[]) => updateHvacUnit(...a), updateSalon: vi.fn() }));
 
 const { SalonDetailsApp } = await import("./SalonDetailsApp");
 

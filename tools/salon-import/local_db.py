@@ -441,6 +441,61 @@ def editing_tests(ids):
     print(f'    {"PASS" if ok else "FAIL"}  8 simultaneous edits of one unit: {won} won, {conflicts} told "Someone else changed this", version {race_v} -> {final}')
     scalar(f"update salon.hvac_units set sn = (source_snapshot ->> 'sn'), version = {race_v}, origin = 'import', updated_by = null, updated_at = null where id = '{race_id}'")
 
+    # Salon header and TV sizes: public.salon_update_salon (same pattern as the HVAC function).
+    code, sv, tv0 = scalar("select code, version, tv::jsonb::text from salon.salons order by sort limit 1").split('|', 2)
+    srpc = lambda v, changes, c=None: f"select public.salon_update_salon('{c or code}', {v}, '{json.dumps(changes)}'::jsonb)"
+    for who, role, uid, label in [('viewer', 'authenticated', ids['viewer'], 'viewer'), ('signed in, no role', 'authenticated', ids['norole'], 'no-role user'),
+                                  ('expired editor', 'authenticated', extra['editor_expired'], 'expired editor')]:
+        case(f'salon edit: {label} refused', who, role, uid, srpc(sv, {'phone': '555-0100'}), expect_err='Not authorized')
+    case('salon edit: anonymous refused', 'anonymous', 'anon', None, srpc(sv, {'phone': '555-0100'}), expect_err='permission denied')
+    case('salon edit: editor cannot write the table directly', 'editor', 'authenticated', ids['editor'], "update salon.salons set phone = 'x'", expect_err='permission denied')
+    for label, changes, msg in [
+        ('phone with too few digits', {'phone': '12345'}, 'phone must have at least 7 digits'), ('sqft not a number', {'sqft': '2.5k'}, 'sqft must be a whole number'),
+        ('sqft leading zero', {'sqft': '02,800'}, 'sqft must be a whole number'), ('tv size without inch mark', {'tv_counter': '55'}, 'tv_counter must be a size like 55'),
+        ('tv lobby text', {'tv_lobby': 'big'}, 'tv_lobby must be a size like 55'), ('blank brand code', {'brand_code': ' '}, 'brand_code cannot be blank'),
+        ('blank sheet', {'sheet': ''}, 'sheet cannot be blank'), ('number in a text field', {'address': 5}, 'address must be text'),
+        ('address too long', {'address': 'x' * 201}, 'address is too long'), ('line break in a note', {'removed_note': 'a\nb'}, 'cannot contain line breaks'),
+        ('name is not editable', {'name': 'X'}, 'cannot be edited'), ('state is not editable', {'state': 'X'}, 'cannot be edited'), ('empty change', {}, 'No changes given')]:
+        case(f'salon edit validation: {label} refused', 'editor', 'authenticated', ids['editor'], srpc(sv, changes), expect_err=msg)
+    case('salon edit: unknown salon is SL404', 'editor', 'authenticated', ids['editor'], srpc(1, {'phone': '555-0100'}, 'ZZ-NOPE'), expect_err='no longer exists')
+    keys = scalar(f"select tv::jsonb from salon.salons where code = '{code}'")
+    out = case('salon edit: TV size, blank sqft, note saved (1 -> 2)', 'editor', 'authenticated', ids['editor'],
+               srpc(sv, {'tv_counter': '55"', 'sqft': '', 'removed_note': ' moved to storage ', 'phone': '(402) 555-0100'}).replace('select ', 'select (') + ")::text", expect_ok=None)
+    reply = json.loads(out) if out.startswith('{') else {}
+    ok = set(reply) == {'code', 'version', 'updated_at'} and reply.get('version') == 2
+    failures += not ok
+    print(f'    {"PASS" if ok else "FAIL"}  salon edit reply holds only code, version, updated_at ({sorted(reply)})')
+    row = json.loads(scalar(f"select json_build_object('tv', tv, 'keys', (select array_agg(k) from json_object_keys(tv) k), 'sqft', sqft, 'note', removed_note, 'origin', origin, 'v', version, 'by', updated_by) from salon.salons where code = '{code}'"))
+    old_tv = json.loads(tv0)
+    ok = (row['keys'] == ['counter', 'lobby', 'note'] and row['tv']['counter'] == '55"' and row['tv']['lobby'] == old_tv.get('lobby', '')
+          and row['tv']['note'] == old_tv.get('note', '') and row['sqft'] is None and row['note'] == 'moved to storage' and row['origin'] == 'manual'
+          and row['v'] == 2 and row['by'] == str(ids['editor']))
+    failures += not ok
+    print(f'    {"PASS" if ok else "FAIL"}  tv keeps its shape (counter, lobby, note) and untouched TV values; blank sqft stored as null; text trimmed; origin manual')
+    case('salon edit: stale version is a conflict', 'editor', 'authenticated', ids['editor'], srpc(sv, {'phone': '555-0199'}), expect_err='Someone else changed this')
+    case('salon edit: only a TV note changes the note and nothing else of tv', 'editor', 'authenticated', ids['editor'],
+         srpc(2, {'tv_note': 'wall mount'}).replace('select ', 'select (') + ")->>'version'", expect_ok='3')
+    tv_after = json.loads(scalar(f"select tv from salon.salons where code = '{code}'"))
+    ok = tv_after == {'counter': '55"', 'lobby': old_tv.get('lobby', ''), 'note': 'wall mount'}
+    failures += not ok
+    print(f'    {"PASS" if ok else "FAIL"}  a TV note edit leaves counter and lobby as they were ({tv_after})')
+    audit_n = scalar(f"select count(*) from app.audit_log where table_name = 'salons' and row_id = '{code}' and action = 'update' and user_id = '{ids['editor']}'")
+    ok = audit_n == '2'
+    failures += not ok
+    print(f'    {"PASS" if ok else "FAIL"}  two salon edits wrote two audit rows with the editor id ({audit_n})')
+    procs = []
+    for i in range(8):
+        sql = as_role('authenticated', ids['editor'], f"select public.salon_update_salon('{code}', 3, '{{\"address\":\"{i} Race St\"}}'::jsonb)->>'version'")
+        procs.append(subprocess.Popen([pg_bin('psql'), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', SOCK, '-U', 'postgres', '-d', DB, '-c', sql],
+                                      text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+    results = [(p_.communicate(), p_.returncode) for p_ in procs]
+    won = sum(1 for (_, _), rc in results if rc == 0)
+    conflicts = sum(1 for (_, err), rc in results if rc != 0 and 'Someone else changed this' in err)
+    ok = won == 1 and conflicts == 7 and scalar(f"select version from salon.salons where code = '{code}'") == '4'
+    failures += not ok
+    print(f'    {"PASS" if ok else "FAIL"}  8 simultaneous salon edits: {won} won, {conflicts} told "Someone else changed this"')
+    case('salon edit: an edited salon blocks an unforced load', 'service role', 'service_role', None, "select salon.load_dataset('{}'::json)", expect_err='refusing to overwrite')
+
     # Display names for 'Last edited by' (names only; no email; no write grants).
     scalar(f"insert into app.profiles (user_id, display_name) values ('{ids['editor']}', 'Edie Editor'), ('{ids['viewer']}', 'Vic Viewer')")
     case('display names: viewer reads names', 'viewer', 'authenticated', ids['viewer'], "select public.hub_display_names() ->> '%s'" % ids['editor'], expect_ok='Edie Editor')

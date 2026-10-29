@@ -6,6 +6,7 @@ import { PORTFOLIO, PORT_TABS, SALON_TABS, STATES } from "@/lib/salon/calc";
 import { indexDiscrepancies, type DiscrepancyIndex } from "@/lib/salon/discrepancies";
 import { resolveView, tabsFor, viewHref } from "@/lib/salon/navigation";
 import type { Salon, SalonDataset } from "@/lib/salon/types";
+import { EditToggle } from "./edit-ui";
 import { PortfolioHead, PortfolioPanel } from "./portfolio-panels";
 import { SalonHead, SalonPanel } from "./salon-panels";
 
@@ -178,6 +179,7 @@ export function SalonDetailsApp({
             <header className="head" id="head">
               {salon ? <SalonHead s={salon} /> : <PortfolioHead />}
             </header>
+            {salon ? <EditToggle /> : null}
             <nav className="tabs" aria-label="Sections" role="tablist" id="tabs">
               {tabs.map(([k, label, soon]) => (
                 <button

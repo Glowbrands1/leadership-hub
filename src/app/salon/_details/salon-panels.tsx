@@ -27,11 +27,13 @@ import {
 } from "@/lib/salon/calc";
 import type { Discrepancy, Room, Salon, SalonDataset } from "@/lib/salon/types";
 import { LampTable, LevelChip, PendBadge, PendBox, RowButton, StatusPill, cssVar, ink3, worstStatus } from "./parts";
-import { EditToggle, HvacEditor, LastEdited } from "./hvac-edit";
+import { LastEdited } from "./edit-ui";
+import { HvacEditor } from "./hvac-edit";
+import { SalonEditor } from "./salon-edit";
 import { useSalon } from "./SalonDetailsApp";
 
 export function SalonHead({ s }: { s: Salon }) {
-  const { copy } = useSalon();
+  const { copy, data } = useSalon();
   return (
     <>
       <div>
@@ -67,6 +69,7 @@ export function SalonHead({ s }: { s: Salon }) {
         Sheet dated <b>{s.asOf || "—"}</b>
         <br />
         Source tab: {s.sheet}
+        <LastEdited id={s.code} meta={data.meta?.salons?.[s.code]} />
       </div>
     </>
   );
@@ -119,14 +122,16 @@ function TvText({ s }: { s: Salon }) {
 }
 
 function Overview({ s }: { s: Salon }) {
-  const { data, setTab, disc } = useSalon();
+  const { data, setTab, disc, editMode } = useSalon();
   const c = counts(s);
   const rooms = s.rooms.filter((r) => r.id);
   const util = s.rooms.filter((r) => r.level === "util").map((r) => r.label || `Rm ${r.id}`);
   const { newest, oldest } = installFacts(s, data.MODELS);
   const flagged = disc.forSalon(s.code);
+  const salonMeta = data.meta?.salons?.[s.code];
   return (
     <>
+      {editMode && salonMeta ? <SalonEditor s={s} meta={salonMeta} /> : null}
       {flagged.length ? (
         <div className="note" data-hub-addition="" style={{ marginTop: 0, marginBottom: 14 }}>
           <b>{flagged.length} record{flagged.length === 1 ? "" : "s"} awaiting confirmation</b> at this salon: the newer page and the source files disagree,
@@ -744,7 +749,6 @@ function Hvac({ s }: { s: Salon }) {
   const perTon = sqftPerTon(s.sqft, st.tons);
   return (
     <>
-      <EditToggle />
       {Q?.service ? (
         <div className="card" style={{ marginBottom: 18 }}>
           <h3>Who pays, per the lease</h3>
