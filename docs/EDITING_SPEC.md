@@ -246,6 +246,5 @@ Seed data: **never** ship the fictitious mock data into production tables. Provi
 
 ## 12. Explicitly out of scope
 
-- Ask Sunny / Ask Bubbles changes from the Oct 28 meeting (form-type permissions, "only see forms you created", HR approver role, Word export, new forms). These are separate apps and projects and need their own spec.
 - Automated feeds into the Hub (Domo, Revel, Marketman, QuickBooks, Power BI) and the chat/Q&A assistant over Hub data. Revisit after v1.
 - Public sign-up, SSO and multi-tenant concerns.
