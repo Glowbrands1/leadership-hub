@@ -22,7 +22,9 @@ create table salon.settings (
   updated_by     uuid,
   updated_at     timestamptz
 );
-insert into salon.settings (key, value) values ('stale_year', '"2026"');
+-- computed_gaps: 'off' keeps the Gaps tabs exactly as the published page lists them; an administrator can turn the
+-- rule-based gaps on (they are then worked out from the data as it is now).
+insert into salon.settings (key, value) values ('stale_year', '"2026"'), ('computed_gaps', '"off"');
 
 create table salon.gap_resolutions (
   id             uuid primary key default gen_random_uuid(),
@@ -339,11 +341,14 @@ begin
   if not (select app.has_role('hub_admin')) then
     raise exception 'Only a Leadership Hub administrator can change settings' using errcode = '42501';
   end if;
-  if p_key is distinct from 'stale_year' then
+  if p_key is null or p_key <> all (array['stale_year', 'computed_gaps']) then
     raise exception 'Setting % cannot be edited', coalesce(p_key, '(none)') using errcode = '22023';
   end if;
-  if jsonb_typeof(p_value) <> 'string' or (p_value #>> '{}') !~ '^20[0-9]{2}$' then
+  if p_key = 'stale_year' and (jsonb_typeof(p_value) <> 'string' or (p_value #>> '{}') !~ '^20[0-9]{2}$') then
     raise exception 'stale_year must be a year like 2026' using errcode = '22023';
+  end if;
+  if p_key = 'computed_gaps' and (jsonb_typeof(p_value) <> 'string' or (p_value #>> '{}') not in ('on', 'off')) then
+    raise exception 'computed_gaps must be on or off' using errcode = '22023';
   end if;
   update salon.settings s set
     value = p_value, version = s.version + 1, origin = 'manual', updated_by = (select auth.uid()), updated_at = now()

@@ -1196,7 +1196,9 @@ def editing_tests(ids):
         ('number in a text field', {'owner': 5}, 'owner must be text'), ('nested text over 1000', {'cam_cap': 'c' * 1001}, 'cam_cap is too long'), ('nested number', {'cam_cap': 5}, 'cam_cap must be text'),
         ('gaps not a list', {'hvac_gaps': 'x'}, 'hvac_gaps must be a list of text'), ('gaps item not text', {'hvac_gaps': [1]}, 'hvac_gaps must be a list of text'),
         ('31 gaps', {'hvac_gaps': ['g'] * 31}, 'hvac_gaps has too many items'), ('gap over 600', {'hvac_gaps': ['g' * 601]}, 'hvac_gaps has an item longer than 600'),
-        ('off-list field', {'sort': 1}, 'cannot be edited'), ('nested object itself', {'cam': {}}, 'cannot be edited'), ('empty change', {}, 'No changes given')]:
+        ('off-list field', {'sort': 1}, 'cannot be edited'), ('nested object itself', {'cam': {}}, 'cannot be edited'), ('empty change', {}, 'No changes given'),
+        ('tab in a short field (owner)', {'owner': 'a\tb'}, 'owner cannot contain line breaks or control characters'), ('line break in a short field (status)', {'status': 'a\nb'}, 'status cannot contain line breaks'),
+        ('line break in a short nested field (cam_share)', {'cam_share': 'a\nb'}, 'cam_share cannot contain line breaks'), ('line break in location', {'location': 'a\nb'}, 'location cannot contain line breaks')]:
         case(f'lease validation: {label} refused', 'editor', 'authenticated', ids['editor'], lupd(lv0, ch), expect_err=msg)
     case('lease edit: unknown lease is SL404', 'editor', 'authenticated', ids['editor'], lupd(1, {'owner': 'X'}, 'ZZ-NOPE'), expect_err='no longer exists')
     hv_keys0 = json.loads(scalar(f"select json_agg(k) from (select json_object_keys(hvac_lease) k from salon.leases where salon_code = '{LC}') x"))
@@ -1220,6 +1222,18 @@ def editing_tests(ids):
     check(json.loads(scalar(f"select cam::text from salon.leases where salon_code = '{LC}'")) == cam0, 'lease restore_value: the old nested value is back, the cam object is as before')
     jcall(ids['editor'], f"select public.salon_revert_to_source('leases', '{LC}', {int(l1['version']) + 1}, 'hvac_maintains')")
     check(scalar(f"select hvac_lease ->> 'maintains' from salon.leases where salon_code = '{LC}'") == lh['source']['hvac_maintains'], 'lease revert to source: the imported nested value is back')
+    # A nested key the stored object does not have yet is appended (never "saved" without effect).
+    psql(f"update salon.leases set cam = (cam::jsonb - 'risk')::json where salon_code = '{LC}'")
+    lvn = scalar(f"select version from salon.leases where salon_code = '{LC}'")
+    jcall(ids['editor'], lupd(lvn, {'cam_risk': 'Appended risk'}))
+    camn = json.loads(scalar(f"select cam::text from salon.leases where salon_code = '{LC}'"))
+    check(camn.get('risk') == 'Appended risk' and list(camn)[-1] == 'risk' and {k: v for k, v in camn.items() if k != 'risk'} == {k: v for k, v in cam0.items() if k != 'risk'},
+          'lease edit: a nested key missing from the stored object is appended, the other keys are untouched')
+    psql(f"update salon.leases set cam = '{json.dumps(cam0)}'::json where salon_code = '{LC}'")
+    # Long text keeps its line breaks; short text does not.
+    lvl_ = scalar(f"select version from salon.leases where salon_code = '{LC}'")
+    jcall(ids['editor'], lupd(lvl_, {'required_action': 'one\ntwo', 'dir_issues': 'a\nb'}))
+    check(scalar(f"select required_action from salon.leases where salon_code = '{LC}'") == 'one\ntwo', 'lease edit: long text (required action) keeps its line breaks')
     procs = []
     cur_lv = scalar(f"select version from salon.leases where salon_code = '{LC}'")
     for i in range(8):
@@ -1368,6 +1382,15 @@ def editing_tests(ids):
     case('setting: stale version is a conflict', 'admin', 'authenticated', ids['admin'], f"select public.salon_update_setting('stale_year', {sv}, '\"2028\"'::jsonb)", expect_err='Someone else changed this')
     check(scalar(f"select count(*) from app.audit_log where table_name = 'settings' and row_id = 'stale_year' and user_id = '{ids['admin']}'") == '1', 'setting: audited under the admin with the key as row id')
     jcall(ids['admin'], f"select public.salon_update_setting('stale_year', {st['version']}, '\"2026\"'::jsonb)")
+    cv = scalar("select version from salon.settings where key = 'computed_gaps'")
+    check(ds['gapctx']['settings']['computed_gaps'] == 'off', 'setting: rule-based gaps are OFF by default (the Gaps tabs match the published page)')
+    case('setting: computed_gaps: an editor is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_setting('computed_gaps', {cv}, '\"on\"'::jsonb)", expect_err='Only a Leadership Hub administrator')
+    case('setting: computed_gaps: only on or off', 'admin', 'authenticated', ids['admin'], f"select public.salon_update_setting('computed_gaps', {cv}, '\"maybe\"'::jsonb)", expect_err='computed_gaps must be on or off')
+    case('setting: computed_gaps: a boolean is refused', 'admin', 'authenticated', ids['admin'], f"select public.salon_update_setting('computed_gaps', {cv}, 'true'::jsonb)", expect_err='computed_gaps must be on or off')
+    case('setting: computed_gaps: stale version is a conflict', 'admin', 'authenticated', ids['admin'], f"select public.salon_update_setting('computed_gaps', 99, '\"on\"'::jsonb)", expect_err='Someone else changed this')
+    on_ = jcall(ids['admin'], f"select public.salon_update_setting('computed_gaps', {cv}, '\"on\"'::jsonb)")
+    check(jcall(ids['viewer'], 'select public.salon_dataset()')['gapctx']['settings']['computed_gaps'] == 'on', 'setting: admin turned rule-based gaps on; viewers see it in gapctx')
+    jcall(ids['admin'], f"select public.salon_update_setting('computed_gaps', {on_['version']}, '\"off\"'::jsonb)")
     # Discrepancy actions
     dq = psql("select id || '|' || version || '|' || status || '|' || original || '|' || newer from salon.discrepancies order by sort limit 1").stdout.strip()
     did, dver, dstatus, dorig, dnewer = dq.split('|')

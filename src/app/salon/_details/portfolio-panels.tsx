@@ -20,7 +20,7 @@ import {
   whoClass,
 } from "@/lib/salon/calc";
 import type { HvacUnit, Salon } from "@/lib/salon/types";
-import { RegisterActions, StaleYearSetting } from "./gap-edit";
+import { ComputedGapsSetting, RegisterActions, StaleYearSetting } from "./gap-edit";
 import { ActionsBillbacksEditor } from "./lease-edit";
 import { LampTable, LevelChip, PendBadge, PendBox, RowButton, StatusPill, cssVar, ink3 } from "./parts";
 import { Tile } from "./salon-panels";
@@ -565,6 +565,7 @@ function AllGaps() {
   const { data, disc, openSalon } = useSalon();
   return (
     <>
+      <ComputedGapsSetting />
       <StaleYearSetting />
       <div className="gap-group" data-hub-addition="">
         <h3>Awaiting confirmation · {disc.all.length}</h3>

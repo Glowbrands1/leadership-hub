@@ -45,7 +45,7 @@ function data(): SalonDataset {
   d.meta = {
     manual_gap_notes: { "n1111111-1111-4111-8111-111111111111": fresh },
     gap_resolutions: { "r1111111-1111-4111-8111-111111111111": fresh },
-    settings: { stale_year: { ...fresh, version: 2 } },
+    settings: { stale_year: { ...fresh, version: 2 }, computed_gaps: { ...fresh, version: 4 } },
     discrepancies: { "D-T1": fresh, "D-T2": fresh, "L-T1": fresh },
   } as unknown as SalonDataset["meta"];
   d.HUB.discrepancies.find((x) => x.id === "L-T1")!.status = "confirmed";
@@ -208,6 +208,21 @@ describe("Discrepancy register actions and the stale year", () => {
   it("the stale year setting is for administrators only", async () => {
     await openAll({ canEdit: true, isAdmin: false });
     expect(screen.queryByTestId("stale-year-setting")).toBeNull();
+  });
+
+  it("the rule-based gaps switch is for administrators only and defaults to Off", async () => {
+    await openAll({ canEdit: true, isAdmin: false });
+    expect(screen.queryByTestId("computed-gaps-setting")).toBeNull();
+  });
+
+  it("an administrator turns rule-based gaps on, with the setting's version", async () => {
+    m.updateSetting.mockResolvedValue({ ok: true, version: 5 });
+    const user = await openAll({ canEdit: true, isAdmin: true });
+    expect(screen.getByTestId("computed-gaps-setting")).toHaveTextContent("Off");
+    await user.click(screen.getByTestId("setting-computed_gaps-value-edit"));
+    await user.selectOptions(screen.getByTestId("setting-computed_gaps-value-input"), "on");
+    await user.click(screen.getByTestId("setting-computed_gaps-value-save"));
+    await waitFor(() => expect(m.updateSetting).toHaveBeenCalledWith({ key: "computed_gaps", expectedVersion: 4, value: "on" }));
   });
 
   it("an administrator changes the stale year, checked as a year, with the setting's version", async () => {

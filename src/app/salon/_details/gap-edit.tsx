@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { STATUS_LABEL } from "@/lib/salon/discrepancies";
-import { ROW_KINDS, validateDiscrepancyAction, validateStaleYear, type DiscrepancyAction, type EditError } from "@/lib/salon/edit";
+import { ROW_KINDS, validateComputedGaps, validateDiscrepancyAction, validateStaleYear, type DiscrepancyAction, type EditError } from "@/lib/salon/edit";
 import { gapItems, type GapItem } from "@/lib/salon/live-gaps";
 import type { Discrepancy, RowMeta, Salon, SalonDataset } from "@/lib/salon/types";
 import { addRow, removeRow, resolveDiscrepancy, updateSetting } from "./actions";
@@ -293,6 +293,38 @@ export function StaleYearSetting() {
         save={(expectedVersion, changes) => updateSetting({ key: "stale_year", expectedVersion, value: String(changes.stale_year) })}
       />
       <LastEdited id="stale_year" meta={meta} />
+    </div>
+  );
+}
+
+/** The rule-based gaps switch (administrators only). Off, the Gaps tabs list exactly what the published page lists. */
+export function ComputedGapsSetting() {
+  const { data, isAdmin, editMode } = useSalon();
+  if (!isAdmin || !editMode) return null;
+  const meta = data.meta?.settings?.computed_gaps;
+  const mode = data.gapctx?.settings?.computed_gaps === "on" ? "on" : "off";
+  if (!meta) return null;
+  return (
+    <div className="card" data-hub-addition="" data-testid="computed-gaps-setting" style={{ marginBottom: 18, maxWidth: 820 }}>
+      <h3>Rule-based gaps</h3>
+      <div className="note" style={{ marginTop: 0 }}>
+        Off (the default): the Gaps tabs list the gaps from the published page, plus notes typed here, minus those marked resolved. On: gaps are also worked out
+        from the data as it is now (for example empty rooms, missing square footage, an old sheet date) and go away when fixed. Only an administrator can change it.
+      </div>
+      <EditableField
+        testPrefix="setting-computed_gaps"
+        field={{ key: "value", column: "computed_gaps", label: "Rule-based gaps", kind: "select" }}
+        options={[
+          { value: "off", label: "Off" },
+          { value: "on", label: "On" },
+        ]}
+        initial={mode}
+        shown={mode === "on" ? "On" : "Off"}
+        version={meta.version}
+        validate={(changes) => validateComputedGaps(changes.computed_gaps)}
+        save={(expectedVersion, changes) => updateSetting({ key: "computed_gaps", expectedVersion, value: String(changes.computed_gaps) })}
+      />
+      <LastEdited id="computed_gaps" meta={meta} />
     </div>
   );
 }

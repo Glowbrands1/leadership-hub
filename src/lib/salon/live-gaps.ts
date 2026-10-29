@@ -3,7 +3,7 @@ import type { SalonDataset, Salon } from "./types";
 
 export interface GapCtx {
   /** Settings the rules read (stale_year). */
-  settings?: { stale_year?: string };
+  settings?: { stale_year?: string; computed_gaps?: "on" | "off" };
   /** Typed notes by salon code. */
   notes?: Record<string, { id: string; text: string }[]>;
   /** Stored findings marked resolved, by salon code. */
@@ -31,6 +31,11 @@ export interface GapItem {
  */
 export function gapItems(salon: Salon, models: SalonDataset["MODELS"], ctx: GapCtx): GapItem[] {
   const resolved = new Set((ctx.resolved?.[salon.code] ?? []).map((r) => r.gap));
+  if (ctx.settings?.computed_gaps !== "on") {
+    // Rule-based gaps off (the default): exactly the published page's list, in its order, minus the resolved ones, then typed notes.
+    const kept = salon.gaps.filter((g) => !resolved.has(g)).map((text): GapItem => ({ text, kind: "import" }));
+    return [...kept, ...(ctx.notes?.[salon.code] ?? []).map((n): GapItem => ({ text: n.text, kind: "typed", noteId: n.id }))];
+  }
   const stored = salon.gaps.filter((g) => !resolved.has(g)).map((g) => ({ g, kind: classifyStored(g) }));
   const handWritten = stored.filter((s) => s.kind === "note").map((s) => s.g);
   const typed = ctx.notes?.[salon.code] ?? [];

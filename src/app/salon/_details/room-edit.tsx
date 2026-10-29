@@ -47,6 +47,7 @@ export function RoomEditor({ r, rowId, meta }: { r: Room; rowId: string; meta: R
         <b>Edit this room</b>
       </summary>
       <RowEditor
+        key={rowId}
         def={ROW_KINDS.room}
         id={rowId}
         meta={meta}

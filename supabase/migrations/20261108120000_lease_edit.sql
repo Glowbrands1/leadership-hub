@@ -106,8 +106,16 @@ language sql
 immutable
 set search_path = ''
 as $$
-  select coalesce(json_object_agg(c.key, case when p_upd ? c.key then (p_upd -> c.key)::json else c.value end order by c.ord), '{}'::json)
-  from json_each(p_obj) with ordinality as c (key, value, ord);
+  -- keys already in the object are replaced in place; keys it does not have yet are appended
+  select coalesce(json_object_agg(x.key, x.value order by x.ord), '{}'::json)
+  from (
+    select c.key, case when p_upd ? c.key then (p_upd -> c.key)::json else c.value end as value, c.ord::integer as ord
+    from json_each(p_obj) with ordinality as c (key, value, ord)
+    union all
+    select u.key, u.value::json, 1000000 + u.ord::integer
+    from jsonb_each(p_upd) with ordinality as u (key, value, ord)
+    where not exists (select 1 from json_each(p_obj) o where o.key = u.key)
+  ) x;
 $$;
 revoke all on function salon._json_merge(json, jsonb) from public, anon, authenticated;
 
@@ -143,6 +151,11 @@ as $$
 declare
   scalars text[] := array['location', 'landlord', 'expires', 'options', 'notice_deadline', 'status', 'required_action', 'owner', 'center',
                           'landlord_full', 'share', 'term_note', 'options_note'];
+  -- Only long text may hold line breaks; every short field is a single line.
+  multiline text[] := array['options', 'options_note', 'term_note', 'required_action', 'quick_limit', 'quick_required', 'quick_call_first',
+                            'hvac_maintains', 'hvac_repairs', 'hvac_replaces', 'hvac_cost_paid_by', 'hvac_cap', 'hvac_frequency', 'hvac_governing',
+                            'cam_structure', 'cam_cap', 'cam_exclusions', 'cam_audit', 'cam_objection', 'cam_risk', 'dir_chain', 'dir_issues',
+                            'svc_contract', 'svc_reporting', 'svc_risk'];
   limits jsonb := '{"location":80,"landlord":120,"options":400,"status":40,"required_action":600,"owner":80,"center":120,"landlord_full":200,"share":120,"term_note":1000,"options_note":1000}';
   k text;
   v jsonb;
@@ -163,14 +176,22 @@ begin
         perform salon._check_list(k, v, 30, 600);
         nested := nested || jsonb_build_object(m.col, coalesce(nested -> m.col, '{}'::jsonb) || jsonb_build_object(m.jkey, salon._clean_list(v)));
       else
-        perform salon._check_text_ml(k, v, 1000, false);
+        if k = any (multiline) then
+          perform salon._check_text_ml(k, v, 1000, false);
+        else
+          perform salon._check_text(k, v, 1000, false);
+        end if;
         nested := nested || jsonb_build_object(m.col, coalesce(nested -> m.col, '{}'::jsonb) || jsonb_build_object(m.jkey, to_jsonb(btrim(v #>> '{}'))));
       end if;
     elsif k = any (scalars) then
       if k in ('expires', 'notice_deadline') then
         perform salon._check_date(k, v);
       else
-        perform salon._check_text_ml(k, v, (limits ->> k)::integer, k in ('location', 'landlord'));
+        if k = any (multiline) then
+          perform salon._check_text_ml(k, v, (limits ->> k)::integer, false);
+        else
+          perform salon._check_text(k, v, (limits ->> k)::integer, k in ('location', 'landlord'));
+        end if;
       end if;
     else
       raise exception 'Field % cannot be edited', k using errcode = '22023';

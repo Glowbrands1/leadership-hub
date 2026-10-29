@@ -518,7 +518,9 @@ export const validateLeaseChanges = (changes: Record<string, unknown>) =>
   validateWith(changes, LEASE_COLUMNS, (c, v, key) => {
     if (c === "hvac_gaps") return checkList(c, v, 30, 600, key);
     if (c === "expires" || c === "notice_deadline") return checkDate(c, v, key);
-    return checkTextMl(c, v, LEASE_LIMITS[c] ?? 1000, c === "location" || c === "landlord", key);
+    // Only long text (the textarea fields) may hold line breaks; every short field is a single line.
+    const required = c === "location" || c === "landlord";
+    return LEASE_FIELDS.find((f) => f.column === c)?.kind === "textarea" ? checkTextMl(c, v, LEASE_LIMITS[c] ?? 1000, required, key) : checkText(c, v, LEASE_LIMITS[c] ?? 1000, required, key);
   });
 
 export const validateDocChanges = (changes: Record<string, unknown>) => validateWith(changes, DOC_COLUMNS, (c, v, key) => checkText(c, v, 200, true, key));
@@ -578,6 +580,13 @@ export type DiscrepancyAction = (typeof DISCREPANCY_ACTIONS)[number];
 export function validateDiscrepancyAction(action: unknown, note: unknown): EditError | null {
   if (typeof action !== "string" || !(DISCREPANCY_ACTIONS as readonly string[]).includes(action)) return { kind: "validation", message: "action must be one of confirm_newer, keep_original, mark_disputed, reopen" };
   return checkText("note", note, 500, true, "note");
+}
+
+export const SETTING_KEYS = ["stale_year", "computed_gaps"] as const;
+export type SettingKey = (typeof SETTING_KEYS)[number];
+
+export function validateComputedGaps(value: unknown): EditError | null {
+  return value === "on" || value === "off" ? null : { kind: "validation", message: "computed_gaps must be on or off", field: "value" };
 }
 
 export function validateStaleYear(value: unknown): EditError | null {

@@ -5,6 +5,7 @@ import {
   DISCREPANCY_ACTIONS,
   validateDiscrepancyAction,
   validateStaleYear,
+  validateComputedGaps,
   BED_COLUMN_TO_KEY,
   HISTORY_TABLES,
   ROW_KINDS,
@@ -334,8 +335,8 @@ export interface SettingInput {
 
 export async function applyUpdateSetting(client: SalonEditClient, input: SettingInput): Promise<EditResult> {
   const { key, expectedVersion, value } = (input ?? {}) as Partial<SettingInput>;
-  if (key !== "stale_year" || !goodVersion(expectedVersion)) return unreadable;
-  const invalid = validateStaleYear(value);
+  if ((key !== "stale_year" && key !== "computed_gaps") || !goodVersion(expectedVersion)) return unreadable;
+  const invalid = key === "stale_year" ? validateStaleYear(value) : validateComputedGaps(value);
   if (invalid) return { ok: false, error: invalid };
   return asVersion(await call(client, "salon_update_setting", { p_key: key, p_expected_version: expectedVersion, p_value: value }));
 }

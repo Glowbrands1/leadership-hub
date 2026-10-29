@@ -153,6 +153,23 @@ describe("Floor Plan room editing", () => {
     expect(screen.queryByTestId(`room-${room1}-dims-edit`)).toBeNull();
   });
 
+  it("after removing one room, another room's editor is fully editable (the removed state does not stick)", async () => {
+    m.removeRow.mockResolvedValue({ ok: true, version: 2 });
+    const { user, d, room1 } = await open(true);
+    const ids = d.ids!.rooms!["KS-TST"];
+    await user.click(screen.getByTestId(`room-${room1}-remove`));
+    await user.click(screen.getByTestId(`room-${room1}-remove-confirm`));
+    expect(await screen.findByTestId(`room-${room1}-removed`)).toBeInTheDocument();
+    // Select another room on the plan (the first room is still in the mocked data, so it stays the fallback).
+    const el = Array.from(document.querySelectorAll<SVGGElement>(".stc .plan .rm[data-room]")).find((n) => n.getAttribute("data-room") !== "1")!;
+    await user.click(el);
+    const other = ids.find((id) => screen.queryByTestId(`room-${id}-editor`))!;
+    expect(other).toBeTruthy();
+    expect(other).not.toBe(room1);
+    expect(screen.queryByTestId(`room-${other}-removed`)).toBeNull();
+    expect(screen.getByTestId(`room-${other}-dims-edit`)).toBeInTheDocument();
+  });
+
   it("removed rooms can be restored", async () => {
     m.getRemovedRecords.mockResolvedValue({ ok: true, data: [{ audit_id: 51, row_id: "x", at: "2026-10-30T16:00:00Z", by: null, label: "Rm 9 · Spare" }] });
     m.restoreRecord.mockResolvedValue({ ok: true, version: 2 });
