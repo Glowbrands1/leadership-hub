@@ -111,6 +111,7 @@ export const BED_FIELDS: readonly FieldDef[] = [
   { key: "installed", column: "installed", label: "Installed", kind: "text" },
   { key: "mfg", column: "mfg", label: "Manufactured", kind: "text" },
   { key: "article", column: "article", label: "Article", kind: "text" },
+  { key: "asset", column: "asset", label: "Asset tag", kind: "text" },
   { key: "notes", column: "notes", label: "Notes", kind: "lines", hint: "One note per line" },
 ];
 
@@ -183,8 +184,8 @@ export function validateHvacAdd(values: Record<string, unknown>): EditError | nu
   return validateHvacChanges(values);
 }
 
-const BED_LIMITS: Record<string, number> = { model: 60, sn: 60, time: 40, variant: 60, installed: 40, mfg: 40, article: 60 };
-const BED_ADD_COLUMNS = ["model", "sn", "time", "variant", "notes", "installed", "mfg", "article"];
+const BED_LIMITS: Record<string, number> = { model: 60, sn: 60, time: 40, variant: 60, installed: 40, mfg: 40, article: 60, asset: 40 };
+const BED_ADD_COLUMNS = ["model", "sn", "time", "variant", "notes", "asset", "installed", "mfg", "article"];
 
 /** The same rules, and the same words, as public.salon_update_bed. (Whether a model is a known one is the database's call.) */
 export function validateBedChanges(changes: Record<string, unknown>): EditError | null {

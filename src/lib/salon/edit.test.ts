@@ -135,6 +135,8 @@ describe("validateBedChanges / validateBedAdd (same rules and words as public.sa
     [{ model: "m".repeat(61) }, "model is too long (at most 60 characters)", "model"],
     [{ sn: "s".repeat(61) }, "sn is too long (at most 60 characters)", "sn"],
     [{ time: "t".repeat(41) }, "time is too long (at most 40 characters)", "time"],
+    [{ asset: "a".repeat(41) }, "asset is too long (at most 40 characters)", "asset"],
+    [{ asset: "a\nb" }, "asset cannot contain line breaks or control characters", "asset"],
     [{ sn: 5 }, "sn must be text", "sn"],
     [{ sn: "a\nb" }, "sn cannot contain line breaks or control characters", "sn"],
     [{ notes: "x" }, "notes must be a list of text", "notes"],

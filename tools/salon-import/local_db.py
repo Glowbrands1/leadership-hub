@@ -874,6 +874,56 @@ def editing_tests(ids):
     # Rooms: removing every bed then restoring all keeps positions.
     case('history: room_equipment is allowed, a table outside the list is not', 'viewer and editor', 'authenticated', H, hist('rooms_x', '1'), expect_err='History is not available')
 
+    # ---- asset tag on beds, and the loader never drops a field silently ------------------------
+    asset_bed = psql("select e.id || '|' || e.version || '|' || e.asset || '|' || e.salon_code from salon.room_equipment e where e.asset is not null order by e.salon_code, e.room_sort, e.sort limit 1").stdout.strip()
+    check(bool(asset_bed), 'asset: the sample has beds that carry an asset tag, loaded from the source')
+    if asset_bed:
+        aid, aver, aval, asal = asset_bed.split('|')
+        ds = jcall(ids['viewer'], 'select public.salon_dataset()')
+        has = [e_ for r_ in ds['SALONS'][asal]['rooms'] for e_ in r_.get('equip', []) if e_.get('asset') == aval]
+        keys_ = list(has[0]) if has else []
+        check(bool(has) and keys_.index('asset') == keys_.index('notes') + 1, f'asset: shows in the dataset right after notes ({keys_})')
+        case('asset: over 40 refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_bed('{aid}', {aver}, jsonb_build_object('asset', '{'a' * 41}'))", expect_err='asset is too long (at most 40 characters)')
+        case('asset: line break refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_bed('{aid}', {aver}, jsonb_build_object('asset', E'a\\nb'))", expect_err='asset cannot contain line breaks')
+        ra = jcall(ids['editor'], f"select public.salon_update_bed('{aid}', {aver}, jsonb_build_object('asset', ' NEW-AST '))")
+        check(scalar(f"select asset from salon.room_equipment where id = '{aid}'") == 'NEW-AST', 'asset: edited and trimmed')
+        jcall(ids['editor'], f"select public.salon_update_bed('{aid}', {ra['version']}, jsonb_build_object('asset', ''))")
+        ds = jcall(ids['viewer'], 'select public.salon_dataset()')
+        gone = [e_ for r_ in ds['SALONS'][asal]['rooms'] for e_ in r_.get('equip', []) if e_.get('asset') == 'NEW-AST']
+        check(scalar(f"select asset is null from salon.room_equipment where id = '{aid}'") == 't' and not gone, 'asset: cleared to NULL, so the key leaves the dataset')
+        ah = jcall(H, f"select public.salon_history('room_equipment', '{aid}')")
+        check(ah['source'].get('asset') == aval and any(c['column'] == 'asset' for x in ah['entries'] for c in x['changes']), 'asset: in history and in the source values')
+        jcall(ids['editor'], f"select public.salon_revert_to_source('room_equipment', '{aid}', {int(ra['version']) + 1}, 'asset')")
+        check(scalar(f"select asset from salon.room_equipment where id = '{aid}'") == aval, 'asset: revert to source brings the imported tag back')
+        arm_ = scalar(f"select id from salon.rooms where salon_code = '{asal}' and level in ('l1','l2','l3','l4','vpro','spa') order by sort limit 1")
+        ab_ = jcall(ids['editor'], f"select public.salon_add_bed('{arm_}', jsonb_build_object('model', '{bmodel}', 'asset', 'ADD-AST'))")
+        check(scalar(f"select asset from salon.room_equipment where id = '{ab_['id']}'") == 'ADD-AST', 'asset: can be set on a new bed')
+    # The loader refuses an unknown field anywhere, naming where it is, and changes nothing.
+    src_ = json.load(open(DATASET, encoding='utf-8'))
+    first = next(iter(src_['SALONS']))
+    mutations = [
+        ('bed', lambda d: next(e_ for r_ in d['SALONS'][first]['rooms'] for e_ in r_.get('equip', [])).update({'surprise': 1}), f'SALONS.{first}.rooms['),
+        ('room', lambda d: d['SALONS'][first]['rooms'][0].update({'surprise': 1}), f'SALONS.{first}.rooms[0]'),
+        ('salon', lambda d: d['SALONS'][first].update({'surprise': 1}), f'SALONS.{first}'),
+        ('hvac unit', lambda d: d['SALONS'][first]['hvac'][0].update({'surprise': 1}), f'SALONS.{first}.hvac[0]'),
+        ('fixture', lambda d: d['SALONS'][first]['fixtures'][0].update({'surprise': 1}), f'SALONS.{first}.fixtures[0]'),
+        ('lease record', lambda d: next(iter(d['LEASES'].values())).update({'surprise': 1}), 'LEASES.'),
+        ('top level', lambda d: d.update({'SURPRISE': 1}), '$'),
+    ]
+    before_counts = scalar("select (select count(*) from salon.rooms) || '/' || (select count(*) from salon.room_equipment)")
+    for label, mutate, where in mutations:
+        d_ = json.loads(json.dumps(src_))
+        mutate(d_)
+        tag_ = 'd' + secrets.token_hex(8)
+        sql_ = f"set role service_role;\nselect salon.load_dataset(${tag_}${json.dumps(d_)}${tag_}$::json, '{{}}'::jsonb, true);\n"
+        path_ = write_private('unknown.sql', sql_)
+        try:
+            p_ = psql(file=path_, check=False)
+        finally:
+            os.remove(path_)
+        check(p_.returncode != 0 and 'Unknown field "' in p_.stderr and 'surprise' in p_.stderr.lower() and where in p_.stderr, f'loader: an unknown field on a {label} is refused with its path ({(p_.stderr.strip().splitlines() or [""])[0][:110]})')
+    check(scalar("select (select count(*) from salon.rooms) || '/' || (select count(*) from salon.room_equipment)") == before_counts, 'loader: the refused loads changed nothing')
+
     case('audit log: admin can read it', 'admin', 'authenticated', ids['admin'], "select count(*) > 0 from app.audit_log", expect_ok='t')
     case('audit log: viewer sees nothing', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from app.audit_log', expect_ok='0')
     case('config tables: viewer reads sheets', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from salon.source_sheets', expect_ok='19')

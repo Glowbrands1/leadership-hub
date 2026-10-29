@@ -274,7 +274,8 @@
        "sn": "SMP-89167",
        "time": "10 min",
        "variant": "",
-       "notes": []
+       "notes": [],
+       "asset": "167"
       }
      ],
      "dims": ""
@@ -486,7 +487,8 @@
        "sn": "SMP-61577",
        "time": "15min",
        "variant": "",
-       "notes": []
+       "notes": [],
+       "asset": "577"
       }
      ],
      "dims": "7'7 × 10'6"
@@ -1094,7 +1096,8 @@
        "sn": "SMP-99987",
        "time": "9 min",
        "variant": "",
-       "notes": []
+       "notes": [],
+       "asset": "987"
       }
      ],
      "standUp": true,
@@ -1693,6 +1696,7 @@
        "notes": [
         "Sample note: acrylics replaced last year."
        ],
+       "asset": "257",
        "mfg": "Jan 25, 2008"
       }
      ],
@@ -1823,6 +1827,7 @@
        "time": "15min",
        "variant": "Sample-X",
        "notes": [],
+       "asset": "377",
        "mfg": "Jul 12, 2012"
       }
      ],
@@ -2000,7 +2005,8 @@
        "sn": "SMP-69787",
        "time": "10min",
        "variant": "",
-       "notes": []
+       "notes": [],
+       "asset": "787"
       }
      ]
     },
@@ -2438,6 +2444,7 @@
        "time": "12 min",
        "variant": "Sample-X",
        "notes": [],
+       "asset": "297",
        "installed": "3/22/22"
       }
      ],
@@ -3236,7 +3243,8 @@
        "sn": "SMP-59557",
        "time": "15min",
        "variant": "Sample-X",
-       "notes": []
+       "notes": [],
+       "asset": "557"
       }
      ]
     },
@@ -3254,6 +3262,7 @@
        "time": "9min",
        "variant": "Sample-X",
        "notes": [],
+       "asset": "317",
        "mfg": "Mar 22, 2017"
       }
      ],
@@ -3943,6 +3952,7 @@
        "time": "10 min",
        "variant": "Sample-X",
        "notes": [],
+       "asset": "707",
        "mfg": "Feb 25, 2008"
       }
      ],
@@ -4112,6 +4122,7 @@
        "time": "15 min",
        "variant": "",
        "notes": [],
+       "asset": "997",
        "mfg": "Jun 04, 2013"
       }
      ],
@@ -4198,6 +4209,7 @@
        "time": "15 min",
        "variant": "",
        "notes": [],
+       "asset": "347",
        "mfg": "Sep 09, 2015"
       }
      ],

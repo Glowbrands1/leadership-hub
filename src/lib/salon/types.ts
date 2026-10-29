@@ -26,6 +26,8 @@ export interface Equipment {
   time: string;
   variant: string;
   notes: string[];
+  /** Asset tag, on the few beds that have one. */
+  asset?: string;
   article?: string;
   mfg?: string;
   installed?: string;

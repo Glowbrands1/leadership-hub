@@ -65,6 +65,8 @@ def equipment_for(level):
          'variant': rng.choice(['', '', '', 'Sample-X']), 'notes': []}
     if rng.random() < 0.08:
         e['notes'] = ['Sample note: acrylics replaced last year.']
+    if e['sn'].endswith('7'):  # a few beds carry an asset tag (no extra random draws, so the rest of the sample is unchanged)
+        e['asset'] = e['sn'][-3:]
     if rng.random() < 0.15:
         e['installed'] = f'{rng.randint(1, 12)}/{rng.randint(1, 28)}/{rng.randint(19, 25)}'
     if rng.random() < 0.25:
