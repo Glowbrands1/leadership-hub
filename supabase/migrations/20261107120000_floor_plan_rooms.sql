@@ -12,6 +12,36 @@
 --  * x/y -1000..5000 (rooms may sit just outside the plan), w/h 1..5000, at most 3 decimals;
 --  * positions are never reused, so a removed room can always come back to its place.
 
+-- salon._check_text (created in 20261106120000, already applied) now lets a stored NULL come back as JSON null
+-- (History restore / Revert to imported) for fields that may be blank. Everything else is unchanged.
+create or replace function salon._check_text(k text, v jsonb, p_max integer, p_required boolean)
+returns void
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  t text;
+begin
+  if jsonb_typeof(v) = 'null' and not p_required then
+    return;
+  end if;
+  if jsonb_typeof(v) <> 'string' then
+    raise exception '% must be text', k using errcode = '22023';
+  end if;
+  t := btrim(v #>> '{}');
+  if length(t) > p_max then
+    raise exception '% is too long (at most % characters)', k, p_max using errcode = '22023';
+  end if;
+  if t ~ '[[:cntrl:]]' then
+    raise exception '% cannot contain line breaks or control characters', k using errcode = '22023';
+  end if;
+  if p_required and t = '' then
+    raise exception '% cannot be blank', k using errcode = '22023';
+  end if;
+end;
+$$;
+
 create function salon._check_room_value(k text, v jsonb)
 returns void
 language plpgsql
