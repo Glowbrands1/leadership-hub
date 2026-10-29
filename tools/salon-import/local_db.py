@@ -366,6 +366,11 @@ def editing_tests(ids):
     def scalar(sql):
         return psql(sql).stdout.strip()
 
+    def scrub_audit(sql):
+        # Test clean-up only: the log refuses UPDATE/DELETE/TRUNCATE for every role, so the
+        # superuser skips its triggers for this one session (as a DBA would never do in production).
+        psql('set session_replication_role = replica; ' + sql)
+
     print('- Editing foundation tests:')
     print(f'    (unit {unit_id[:8]}.. at version {version}, make "{make}")')
     tables = ['rooms', 'room_equipment', 'hvac_units', 'removed_beds', 'fixtures', 'doors', 'legend_items',
@@ -390,7 +395,7 @@ def editing_tests(ids):
     case('validation: blank tons and "Mar 2019" accepted', 'editor', 'authenticated', ids['editor'],
          "select public.salon_update_hvac_unit('%s', %s, '{\"tons\":\"\",\"mfg\":\"Mar 2019\"}'::jsonb)->>'version'" % (unit_id, version), expect_ok='2')
     scalar(f"update salon.hvac_units set version = 1, origin = 'import', make = '{make}', mfg = (source_snapshot ->> 'mfg'), tons = (source_snapshot -> 'tons')::json where id = '{unit_id}'")
-    scalar("truncate app.audit_log")
+    scrub_audit("truncate app.audit_log")
     case('field outside the whitelist is refused', 'editor', 'authenticated', ids['editor'], rpc(version, {'age': 3}), expect_err='cannot be edited')
     case('empty change is refused', 'editor', 'authenticated', ids['editor'], rpc(version, {}), expect_err='No changes given')
     case('unknown id is SL404', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_hvac_unit('{uuid.uuid4()}', 1, '{{\"make\":\"X\"}}'::jsonb)", expect_err='no longer exists')
@@ -408,7 +413,7 @@ def editing_tests(ids):
     failures += not ok
     print(f'    {"PASS" if ok else "FAIL"}  forged GUCs wrote an audit row under the editor, with no batch id')
     scalar(f"update salon.hvac_units set sn = (source_snapshot ->> 'sn'), version = 4 where id = '{unit_id}'")
-    scalar("delete from app.audit_log where (after ->> 'sn') = 'FORGED'")
+    scrub_audit("delete from app.audit_log where (after ->> 'sn') = 'FORGED'")
     audit = scalar(f"select count(*) from app.audit_log where table_name = 'hvac_units' and row_id = '{unit_id}' and action = 'update' and user_id is not null")
     ok = audit == '3'
     failures += not ok
@@ -507,6 +512,156 @@ def editing_tests(ids):
     case('display names: editor cannot insert profiles', 'editor', 'authenticated', ids['editor'], "insert into app.profiles values (gen_random_uuid(), 'x')", expect_err='permission denied')
     case('display names: no-role user reads no profile rows', 'signed in, no role', 'authenticated', ids['norole'], 'select count(*) from app.profiles', expect_ok='0')
     case('display names: blank name refused by the table', 'service role', 'service_role', None, "insert into app.profiles values ('%s', '  ')" % ids['admin'], expect_err='violates check constraint')
+    # ---- History and restore (spec 8.5) -----------------------------------------------
+    def call(uid, sql, role='authenticated'):
+        p_ = psql(as_role(role, uid, sql), check=False)
+        return p_.returncode, p_.stdout.strip().splitlines()[-1] if p_.stdout.strip() else '', p_.stderr
+
+    def jcall(uid, sql, role='authenticated'):
+        p_ = psql(as_role(role, uid, sql), check=False)
+        assert p_.returncode == 0, p_.stderr
+        text = p_.stdout
+        start = min(i for i in (text.find('{'), text.find('[')) if i >= 0)
+        return json.JSONDecoder().raw_decode(text[start:])[0]
+
+    def check(ok, label):
+        nonlocal failures
+        failures += not ok
+        print(f'    {"PASS" if ok else "FAIL"}  {label}')
+
+    H = extra['viewer_editor']  # can read history (editor + viewer)
+    # The log is append-only for every role.
+    for stmt in ["update app.audit_log set action = 'insert'", "delete from app.audit_log", "truncate app.audit_log"]:
+        case(f'audit log is append-only: {stmt.split()[0]} refused for service_role', 'service role', 'service_role', None, stmt, expect_err='permission denied')
+        p_ = psql(stmt, check=False)
+        check(p_.returncode != 0 and 'append-only' in p_.stderr, f'audit log: {stmt.split()[0]} refused even for the database owner (trigger)')
+    # Nobody without editor + viewer can read history or call the restore functions.
+    t3 = psql("select id || '|' || version || '|' || make || '|' || salon_code || '|' || sort || '|' || tag from salon.hvac_units where id not in ('%s', '%s') order by salon_code, sort limit 1" % (unit_id, race_id)).stdout.strip()
+    uid3, v3, make3, sal3, sort3, tag3 = t3.split('|')
+    hist = lambda t, i: f"select public.salon_history('{t}', '{i}')"
+    for who, role, uid, label in [('viewer', 'authenticated', ids['viewer'], 'viewer'), ('signed in, no role', 'authenticated', ids['norole'], 'no-role user'),
+                                  ('expired editor', 'authenticated', extra['editor_expired'], 'expired editor'), ('editor only (no viewer role)', 'authenticated', ids['editor'], 'editor without viewer role')]:
+        case(f'history: {label} refused', who, role, uid, hist('hvac_units', uid3), expect_err='Not authorized')
+        case(f'removed records: {label} refused', who, role, uid, f"select public.salon_removed_records('hvac_units', '{sal3}')", expect_err='Not authorized')
+    case('history: anonymous refused', 'anonymous', 'anon', None, hist('hvac_units', uid3), expect_err='permission denied')
+    for fn, args in [('salon_restore_value', f"'hvac_units', '{uid3}', 1, 'make', 1"), ('salon_revert_to_source', f"'hvac_units', '{uid3}', 1, 'make'"),
+                     ('salon_restore_row', "'hvac_units', 1"), ('salon_add_hvac_unit', f"'{sal3}', '{{\"tag\":\"Z\"}}'::jsonb"), ('salon_remove_hvac_unit', f"'{uid3}', 1")]:
+        case(f'{fn}: viewer refused', 'viewer', 'authenticated', ids['viewer'], f'select public.{fn}({args})', expect_err='Not authorized')
+        case(f'{fn}: anonymous refused', 'anonymous', 'anon', None, f'select public.{fn}({args})', expect_err='permission denied')
+    case('history: table outside the allow-list refused', 'viewer and editor', 'authenticated', H, hist('audit_log', '1'), expect_err='History is not available')
+    case('history: editors cannot read the log table directly', 'editor', 'authenticated', ids['editor'], 'select count(*) from app.audit_log', expect_ok='0')
+
+    # Edit twice, restore, revert.
+    e1 = jcall(ids['editor'], f"select public.salon_update_hvac_unit('{uid3}', {v3}, '{{\"make\":\"Alpha\",\"mfg\":\"Mar 2019\"}}'::jsonb)")
+    e2 = jcall(ids['editor'], f"select public.salon_update_hvac_unit('{uid3}', {e1['version']}, '{{\"make\":\"Beta\"}}'::jsonb)")
+    h = jcall(H, hist('hvac_units', uid3))
+    cols = [[c['column'] for c in x['changes']] for x in h['entries']]
+    check(len(h['entries']) == 2 and cols == [['make'], ['make', 'mfg']] and h['entries'][0]['source'] == 'edit' and h['entries'][0]['by'] == 'Edie Editor',
+          f'history: newest first, who (display name), changed fields only ({cols})')
+    check('source_snapshot' not in json.dumps(h['entries']) and '@' not in json.dumps(h['entries']), 'history: no source_snapshot and no email in the reply')
+    check(h['source'] is not None and h['source']['make'] == make3, 'history: reply carries the imported (source) values')
+    newest = h['entries'][0]
+    case('restore: stale expected version is a conflict', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_value('hvac_units', '{uid3}', {e1['version']}, 'make', {newest['id']})", expect_err='Someone else changed this')
+    r1 = jcall(ids['editor'], f"select public.salon_restore_value('hvac_units', '{uid3}', {e2['version']}, 'make', {newest['id']})")
+    now_make = scalar(f"select make from salon.hvac_units where id = '{uid3}'")
+    check(now_make == 'Alpha' and r1['version'] == int(v3) + 3 and set(r1) == {'id', 'version', 'updated_at'},
+          f'restore: value is back ("{now_make}"), version {v3} -> {r1["version"]}, reply holds only id/version/updated_at')
+    h = jcall(H, hist('hvac_units', uid3))
+    check(len(h['entries']) == 3 and h['entries'][0]['source'] == 'restore' and h['entries'][1]['source'] == 'edit', 'history: the restore is its own entry marked as a restore; history only grew')
+    case('restore: value already in place is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_value('hvac_units', '{uid3}', {r1['version']}, 'make', {newest['id']})", expect_err='already in place')
+    case('restore: field not in that entry is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_value('hvac_units', '{uid3}', {r1['version']}, 'age', {newest['id']})", expect_err='no earlier value')
+    case('restore: entry of another record is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_value('hvac_units', '{unit_id}', 1, 'make', {newest['id']})", expect_err='does not exist')
+    # Validation is re-applied: an old entry holding a value the rules refuse cannot be restored.
+    scalar(f"insert into app.audit_log (user_id, table_name, row_id, action, before, after) select '{ids['editor']}', 'hvac_units', '{uid3}', 'update', "
+           f"to_jsonb(u) || '{{\"mfg\":\"garbage\"}}'::jsonb, to_jsonb(u) from salon.hvac_units u where u.id = '{uid3}'")
+    bad_id = scalar("select max(id) from app.audit_log")
+    case('restore: validation re-applied (old value the rules refuse)', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_value('hvac_units', '{uid3}', {r1['version']}, 'mfg', {bad_id})", expect_err='mfg must look like')
+    scrub_audit(f"delete from app.audit_log where id = {bad_id}")
+    rv = jcall(ids['editor'], f"select public.salon_revert_to_source('hvac_units', '{uid3}', {r1['version']}, 'make')")
+    check(scalar(f"select make from salon.hvac_units where id = '{uid3}'") == make3, f'revert to source: imported value "{make3}" is back (version {rv["version"]})')
+    case('revert to source: already the imported value is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_revert_to_source('hvac_units', '{uid3}', {rv['version']}, 'make')", expect_err='already in place')
+    kinds = scalar(f"select string_agg(kind, ',' order by id) from app.audit_log where table_name = 'hvac_units' and row_id = '{uid3}'")
+    check(kinds == 'edit,edit,restore,revert', f'audit rows carry the kind: {kinds}')
+    check(scalar(f"select restored_from = {newest['id']} from app.audit_log where table_name = 'hvac_units' and row_id = '{uid3}' and kind = 'restore'") == 't', 'audit row of a restore points at the entry it restored from')
+    # A user cannot label their own edit as a restore by setting the (signed) setting themselves.
+    forged = '{"kind":"restore","ref":1,"tx":"1","sig":"abc"}'
+    cur_v = scalar(f"select version from salon.hvac_units where id = '{uid3}'")
+    call(ids['editor'], f"select set_config('salon.change', '{forged}', true), public.salon_update_hvac_unit('{uid3}', {cur_v}, '{{\"sn\":\"LABEL-FORGE\"}}'::jsonb)")
+    check(scalar(f"select kind from app.audit_log where table_name = 'hvac_units' and row_id = '{uid3}' order by id desc limit 1") == 'edit', 'forged kind setting is ignored: the edit is still recorded as an edit')
+    # Salon (tv) history and restore keep the tv shape.
+    sh = jcall(H, hist('salons', code))
+    tv_entry = next(x for x in sh['entries'] if any(c['column'] == 'tv_note' for c in x['changes']))
+    sver = scalar(f"select version from salon.salons where code = '{code}'")
+    jcall(ids['editor'], f"select public.salon_restore_value('salons', '{code}', {sver}, 'tv_note', {tv_entry['id']})")
+    tv_now = json.loads(scalar(f"select tv from salon.salons where code = '{code}'"))
+    check(list(tv_now) == ['counter', 'lobby', 'note'] and tv_now['note'] == old_tv.get('note', ''), f'salon history: tv_note restored, tv keeps its shape ({tv_now})')
+
+    # Add, remove, bring back.
+    case('add: duplicate tag at the salon refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_hvac_unit('{sal3}', jsonb_build_object('tag', '{tag3}'))", expect_err='already used')
+    case('add: blank tag refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_hvac_unit('{sal3}', '{{\"tag\":\"  \"}}'::jsonb)", expect_err='tag cannot be blank')
+    case('add: bad tons refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_hvac_unit('{sal3}', '{{\"tag\":\"N-0\",\"tons\":\"x\"}}'::jsonb)", expect_err='tons must be a number')
+    case('add: field outside the list refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_hvac_unit('{sal3}', '{{\"tag\":\"N-0\",\"age\":3}}'::jsonb)", expect_err='cannot be set on a new unit')
+    case('add: unknown salon is SL404', 'editor', 'authenticated', ids['editor'], "select public.salon_add_hvac_unit('ZZ-NOPE', '{\"tag\":\"N-0\"}'::jsonb)", expect_err='no longer exists')
+    max_sort = int(scalar(f"select max(sort) from salon.hvac_units where salon_code = '{sal3}'"))
+    a1 = jcall(ids['editor'], f"select public.salon_add_hvac_unit('{sal3}', '{{\"tag\":\"NEW-1\",\"pos\":\"Roof N\",\"tons\":3.5,\"mfg\":\"Jan 2024\"}}'::jsonb)")
+    row = json.loads(scalar(f"select json_build_object('sort', sort, 'origin', origin, 'v', version, 'by', updated_by, 'snap', source_snapshot is null) from salon.hvac_units where id = '{a1['id']}'"))
+    check(set(a1) == {'id', 'version', 'updated_at'} and row['origin'] == 'manual' and row['v'] == 1 and row['sort'] == max_sort + 1 and row['by'] == str(ids['editor']) and row['snap'],
+          f'add: origin manual, version 1, appended at position {row["sort"]}, no imported original, reply keys {sorted(a1)}')
+    check(scalar(f"select count(*) from app.audit_log where table_name = 'hvac_units' and row_id = '{a1['id']}' and action = 'insert' and user_id = '{ids['editor']}'") == '1', 'add: audited as an insert by the editor')
+    out = jcall(ids['viewer'], 'select public.salon_dataset()')
+    mine = [u for u in out['SALONS'][sal3]['hvac'] if u['tag'] == 'NEW-1']
+    check(len(mine) == 1 and mine[0]['age'] is None and mine[0]['tons'] == 3.5 and out['ids']['hvac_units'][sal3][-1] == a1['id'] and a1['id'] in out['meta']['hvac_units'],
+          'add: the new unit shows in the dataset (page shape, ids and meta line up)')
+    # Eight people add at once: all succeed, positions are distinct.
+    procs = []
+    for i in range(8):
+        sql = as_role('authenticated', ids['editor'], f"select public.salon_add_hvac_unit('{sal3}', '{{\"tag\":\"PAR-{i}\"}}'::jsonb)->>'id'")
+        procs.append(subprocess.Popen([pg_bin('psql'), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', SOCK, '-U', 'postgres', '-d', DB, '-c', sql], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+    res_ = [(q.communicate(), q.returncode) for q in procs]
+    sorts = scalar(f"select count(distinct sort) = count(*) from salon.hvac_units where salon_code = '{sal3}' and tag like 'PAR-%'")
+    check(all(rc == 0 for _, rc in res_) and sorts == 't' and scalar(f"select count(*) from salon.hvac_units where salon_code = '{sal3}' and tag like 'PAR-%'") == '8', '8 simultaneous adds: all saved, 8 distinct positions')
+    # Remove one (keeps the full before-image), restore it with the same id and position.
+    tgt = scalar(f"select id || '|' || version || '|' || sort || '|' || tag from salon.hvac_units where salon_code = '{sal3}' and tag = 'PAR-3'")
+    tid, tver, tsort, ttag = tgt.split('|')
+    case('remove: stale version is a conflict', 'editor', 'authenticated', ids['editor'], f"select public.salon_remove_hvac_unit('{tid}', {int(tver) + 5})", expect_err='Someone else changed this')
+    case('remove: unknown unit is SL404', 'editor', 'authenticated', ids['editor'], f"select public.salon_remove_hvac_unit('{uuid.uuid4()}', 1)", expect_err='no longer exists')
+    rm = jcall(ids['editor'], f"select public.salon_remove_hvac_unit('{tid}', {tver})")
+    check(rm == {'id': tid, 'removed': True} and scalar(f"select count(*) from salon.hvac_units where id = '{tid}'") == '0', 'remove: the unit is gone from the dataset table')
+    full = json.loads(scalar(f"select before from app.audit_log where table_name = 'hvac_units' and row_id = '{tid}' and action = 'delete'"))
+    check(full['tag'] == ttag and full['sort'] == int(tsort) and 'source_snapshot' in full, 'remove: the audit log keeps the full before-image (id, position, fields, imported original)')
+    rl = jcall(H, f"select public.salon_removed_records('hvac_units', '{sal3}')")
+    check(len(rl) == 1 and rl[0]['row_id'] == tid and ttag in rl[0]['label'], f'removed records: listed with a label ({rl[0]["label"] if rl else ""})')
+    hd = jcall(H, hist('hvac_units', tid))
+    check(any(x['action'] == 'delete' and len(x['changes']) >= 10 for x in hd['entries']), 'history of a removed record still shows the removal')
+    # A unit added after the removal must not take the removed position, even when the removed unit was the last one.
+    last = scalar(f"select id || '|' || version || '|' || sort from salon.hvac_units where salon_code = '{sal3}' order by sort desc limit 1")
+    lid, lver, lsort = last.split('|')
+    jcall(ids['editor'], f"select public.salon_remove_hvac_unit('{lid}', {lver})")
+    a2 = jcall(ids['editor'], f"select public.salon_add_hvac_unit('{sal3}', '{{\"tag\":\"AFTER-LAST\"}}'::jsonb)")
+    check(int(scalar(f"select sort from salon.hvac_units where id = '{a2['id']}'")) > int(lsort), 'add after removing the last unit does not reuse its position')
+    aud = scalar(f"select id from app.audit_log where table_name = 'hvac_units' and row_id = '{tid}' and action = 'delete'")
+    case('restore record: viewer refused', 'viewer', 'authenticated', ids['viewer'], f"select public.salon_restore_row('hvac_units', {aud})", expect_err='Not authorized')
+    case('restore record: an update entry is not a removed record', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_row('hvac_units', {newest['id']})", expect_err='not a removed record')
+    rr = jcall(ids['editor'], f"select public.salon_restore_row('hvac_units', {aud})")
+    back = json.loads(scalar(f"select json_build_object('id', id, 'sort', sort, 'tag', tag, 'v', version, 'origin', origin, 'snap', source_snapshot is not null) from salon.hvac_units where id = '{tid}'"))
+    check(back['id'] == tid and back['sort'] == int(tsort) and back['tag'] == ttag and back['v'] == int(tver) + 1 and back['snap'] == (full.get('source_snapshot') is not None) and set(rr) == {'id', 'version', 'updated_at'},
+          f'restore record: same id, same position {tsort}, version {tver} -> {back["v"]}')
+    # An imported unit keeps its imported original through remove + restore, so 'Revert to source' still works.
+    iv = scalar(f"select version from salon.hvac_units where id = '{uid3}'")
+    jcall(ids['editor'], f"select public.salon_remove_hvac_unit('{uid3}', {iv})")
+    aud3 = scalar(f"select max(id) from app.audit_log where table_name = 'hvac_units' and row_id = '{uid3}' and action = 'delete'")
+    jcall(ids['editor'], f"select public.salon_restore_row('hvac_units', {aud3})")
+    pos3 = scalar(f"select sort from salon.hvac_units where id = '{uid3}'")
+    iv2 = scalar(f"select version from salon.hvac_units where id = '{uid3}'")
+    jcall(ids['editor'], f"select public.salon_update_hvac_unit('{uid3}', {iv2}, '{{\"make\":\"After restore\"}}'::jsonb)")
+    jcall(ids['editor'], f"select public.salon_revert_to_source('hvac_units', '{uid3}', {int(iv2) + 1}, 'make')")
+    check(pos3 == sort3 and scalar(f"select make from salon.hvac_units where id = '{uid3}'") == make3,
+          f'restore record: an imported unit comes back at position {pos3} with its imported original, so Revert to source still works')
+    case('restore record: a second restore is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_row('hvac_units', {aud})", expect_err='already back')
+    check(scalar(f"select kind || ',' || restored_from from app.audit_log where table_name = 'hvac_units' and row_id = '{tid}' and action = 'insert' order by id desc limit 1") == f'restore,{aud}', 'restore record: audited as a restore pointing at the removal')
+    rl = jcall(H, f"select public.salon_removed_records('hvac_units', '{sal3}')")
+    check(all(x['row_id'] != tid for x in rl), 'removed records: a restored record no longer appears')
+
     case('audit log: admin can read it', 'admin', 'authenticated', ids['admin'], "select count(*) > 0 from app.audit_log", expect_ok='t')
     case('audit log: viewer sees nothing', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from app.audit_log', expect_ok='0')
     case('config tables: viewer reads sheets', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from salon.source_sheets', expect_ok='19')
