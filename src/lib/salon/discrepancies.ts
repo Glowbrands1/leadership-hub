@@ -5,10 +5,17 @@ export const STATUS_LABEL: Record<Discrepancy["status"], string> = {
   disputed: "Disputed",
   stale: "Status may be out of date",
   unconfirmed: "Unconfirmed",
+  confirmed: "Confirmed (newer value)",
+  resolved: "Resolved (original kept)",
 };
 
+/** Confirmed and resolved items are closed: they no longer await anyone. */
+export const isOpen = (d: Discrepancy) => d.status !== "confirmed" && d.status !== "resolved";
+
 /** Look-ups from records to the discrepancies that concern them. Nothing is resolved here. */
-export function indexDiscrepancies(items: Discrepancy[]) {
+export function indexDiscrepancies(allItems: Discrepancy[]) {
+  const items = allItems.filter(isOpen);
+  const closed = allItems.filter((d) => !isOpen(d));
   const byRoom = new Map<string, Discrepancy[]>();
   const bySalon = new Map<string, Discrepancy[]>();
   const byHvac = new Map<string, Discrepancy[]>();
@@ -38,6 +45,7 @@ export function indexDiscrepancies(items: Discrepancy[]) {
   }
   return {
     all: items,
+    closed,
     portfolio,
     forRoom: (salon: string, room: string | null) => (room ? (byRoom.get(`${salon}|${room}`) ?? []) : []),
     forSalon: (salon: string) => bySalon.get(salon) ?? [],

@@ -184,7 +184,7 @@ export interface Billback {
   notes: string;
 }
 
-export type DiscrepancyStatus = "pending" | "disputed" | "stale" | "unconfirmed";
+export type DiscrepancyStatus = "pending" | "disputed" | "stale" | "unconfirmed" | "confirmed" | "resolved";
 
 export interface Discrepancy {
   id: string;
@@ -237,7 +237,9 @@ export type MetaTable =
   | "billbacks"
   | "equipment_models"
   | "discrepancies"
-  | "manual_gap_notes";
+  | "manual_gap_notes"
+  | "gap_resolutions"
+  | "settings";
 
 /**
  * table -> row key -> metadata. The key is the row's uuid, except salons (code), leases
@@ -255,6 +257,8 @@ export interface SalonDataset {
   LEASE_META: { source: string; folder: string };
   HUB: HubMeta;
   meta?: DatasetMeta;
+  /** Context for the live Data Gaps list (database source only). */
+  gapctx?: import("./live-gaps").GapCtx;
   /** Which row each list entry is, in list order: ids.hvac_units[salon code][i] is SALONS[code].hvac[i]. */
   ids?: {
     hvac_units?: Record<string, string[]>;

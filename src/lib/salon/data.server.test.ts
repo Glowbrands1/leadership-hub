@@ -160,8 +160,8 @@ describe("editContextFrom", () => {
   });
 
   it("lets editors and admins edit, and passes the display names on", async () => {
-    expect(await editContextFrom(rpcs(["salon_editor", "salon_viewer"], { u1: "Edie" }))).toEqual({ canEdit: true, names: { u1: "Edie" } });
-    expect((await editContextFrom(rpcs(["hub_admin"]))).canEdit).toBe(true);
+    expect(await editContextFrom(rpcs(["salon_editor", "salon_viewer"], { u1: "Edie" }))).toEqual({ canEdit: true, isAdmin: false, names: { u1: "Edie" } });
+    expect(await editContextFrom(rpcs(["hub_admin"]))).toMatchObject({ canEdit: true, isAdmin: true });
   });
 
   it("viewers and people without a role get no controls", async () => {
@@ -171,7 +171,7 @@ describe("editContextFrom", () => {
 
   it("hides the controls when the lookup fails", async () => {
     expect((await editContextFrom(rpcs(["salon_editor"], {}, { code: "500" }))).canEdit).toBe(false);
-    expect(await editContextFrom({ rpc: async () => { throw new Error("down"); } })).toEqual({ canEdit: false, names: {} });
+    expect(await editContextFrom({ rpc: async () => { throw new Error("down"); } })).toEqual({ canEdit: false, isAdmin: false, names: {} });
   });
 
   it("drops names that are not text", async () => {
@@ -179,7 +179,7 @@ describe("editContextFrom", () => {
   });
 
   it("no editing outside the database source", async () => {
-    expect(await loadEditContext({ SALON_DATA_SOURCE: "sample" })).toEqual({ canEdit: false, names: {} });
-    expect(await loadEditContext({ SALON_DATA_SOURCE: "supabase" })).toEqual({ canEdit: false, names: {} });
+    expect(await loadEditContext({ SALON_DATA_SOURCE: "sample" })).toEqual({ canEdit: false, isAdmin: false, names: {} });
+    expect(await loadEditContext({ SALON_DATA_SOURCE: "supabase" })).toEqual({ canEdit: false, isAdmin: false, names: {} });
   });
 });

@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { computeGaps, isImportOnly } from "./gaps";
+import { liveGaps } from "./live-gaps";
+import { COMPUTED_SHAPES, classifyStored, computeGaps, isImportOnly } from "./gaps";
 import type { Room, Salon, SalonDataset } from "./types";
 
 const room = (over: Partial<Room>): Room => ({ id: "1", x: 0, y: 0, w: 10, h: 10, level: "l1", dims: "9 x 9", equip: [{ model: "m", sn: "S1", time: "", variant: "", notes: [] }], ...over });
@@ -19,7 +20,7 @@ describe("computeGaps", () => {
 
   it("room on the map with no equipment or serial", () => {
     const s = clean({ rooms: [room({ equip: [], mapDesc: "Lvl 2" })] });
-    expect(gaps(s)).toEqual(["Rm 1 is on the map as “Lvl 2” but has no equipment or serial listed."]);
+    expect(gaps(s)).toEqual(["Rm 1 is on the map but has no equipment or serial listed."]);
   });
   it("room marked inactive", () => expect(gaps(clean({ rooms: [room({ inactive: true })] }))).toEqual(["Rm 1 is marked inactive on the map."]));
   it("bed with no serial, and fixing the serial removes the gap", () => {
@@ -81,17 +82,45 @@ describe("isImportOnly", () => {
 // text that matches none of the rule shapes). Skips where the private dataset is
 // absent (it never leaves a trusted machine); run it where data/private exists.
 const REAL = path.join(process.cwd(), "data/private/salon-details.json");
-const RULE_SHAPES = [/^Rm \S+ is on the map as /, /^Rm \S+ is marked inactive/, /: no serial number on the sheet\.$/, /^No dimensions? /, /^Empty rooms: /, /^Square footage/, /^Emergency lights/, /^Sheet last updated /, /^HVAC \S+: make/, /^No HVAC units/];
+const RULE_SHAPES = COMPUTED_SHAPES;
+// Marissa's stored wording of rule 1 quoted a map description the dataset does not keep; compare without it.
+const plain = (g: string) => g.replace(/^(Rm \S+ is on the map) as “.*” (but has no equipment)/, "$1 $2");
 describe.skipIf(!existsSync(REAL))("gap rules on Marissa's published data", () => {
   const data = JSON.parse(existsSync(REAL) ? readFileSync(REAL, "utf8") : "{}") as SalonDataset;
   it("invent no gap and leave out only import-time findings and typed notes", () => {
     const problems: string[] = [];
     for (const s of Object.values(data.SALONS)) {
       const computed = computeGaps(s, data.MODELS);
-      const invented = computed.filter((g) => !s.gaps.includes(g));
-      const left = s.gaps.filter((g) => !computed.includes(g) && !isImportOnly(g) && RULE_SHAPES.some((re) => re.test(g)));
+      const stored = s.gaps.map(plain);
+      const invented = computed.filter((g) => !stored.includes(g));
+      const left = stored.filter((g) => !computed.includes(g) && !isImportOnly(g) && RULE_SHAPES.some((re) => re.test(g)));
       if (invented.length || left.length) problems.push(`${s.code}: invented ${JSON.stringify(invented)}; rule-shaped but not computed ${JSON.stringify(left)}`);
     }
     expect(problems).toEqual([]);
+  });
+
+  it("the live gap list is the stored list at baseline (47 gaps in all), rule 1 wording aside", () => {
+    const live = liveGaps({ ...data, gapctx: {} }).data;
+    const problems: string[] = [];
+    let total = 0;
+    for (const [code, s] of Object.entries(data.SALONS)) {
+      const stored = s.gaps.map(plain).sort();
+      const now = live.SALONS[code].gaps.slice().sort();
+      total += now.length;
+      if (JSON.stringify(stored) !== JSON.stringify(now)) problems.push(`${code}: stored ${JSON.stringify(stored)} live ${JSON.stringify(now)}`);
+    }
+    expect(problems).toEqual([]);
+    expect(total).toBe(47);
+  });
+});
+
+describe("classifyStored", () => {
+  it("tells recomputed rule shapes (old and new wording of rule 1), import-only findings and hand-written notes apart", () => {
+    expect(classifyStored("Rm 4 is on the map as “Lvl 2” but has no equipment or serial listed.")).toBe("computed");
+    expect(classifyStored("Rm 4 is on the map but has no equipment or serial listed.")).toBe("computed");
+    expect(classifyStored("Square footage not on the sheet.")).toBe("computed");
+    expect(classifyStored("Sheet says 4 × Beam but 3 rooms are listed.")).toBe("import");
+    expect(classifyStored("Rm 7 is marked Empty on the map but a Beam is still listed for it.")).toBe("import");
+    expect(classifyStored("Call the landlord about the roof.")).toBe("note");
   });
 });

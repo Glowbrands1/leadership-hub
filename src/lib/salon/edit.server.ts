@@ -1,6 +1,9 @@
 import "server-only";
 
 import {
+  DISCREPANCY_ACTIONS,
+  validateDiscrepancyAction,
+  validateStaleYear,
   BED_COLUMN_TO_KEY,
   HISTORY_TABLES,
   ROW_KINDS,
@@ -118,7 +121,7 @@ const goodTable = (t: unknown): t is string => typeof t === "string" && HISTORY_
 const goodRowId = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= 80;
 const goodAudit = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) > 0;
 const columnsOf = (table: string) => (table === "salons" ? SALON_COLUMN_TO_KEY : table === "room_equipment" ? BED_COLUMN_TO_KEY : ROW_KIND_BY_TABLE[table]?.columns);
-const RECORD_TABLES = ["hvac_units", "room_equipment", "fixtures", "doors", "legend_items", "rooms", "lease_documents", "lease_actions", "billbacks"];
+const RECORD_TABLES = ["hvac_units", "room_equipment", "fixtures", "doors", "legend_items", "rooms", "lease_documents", "lease_actions", "billbacks", "manual_gap_notes", "gap_resolutions"];
 
 export interface HistoryInput {
   table: string;
@@ -256,6 +259,7 @@ export async function applyRowUpdate(client: SalonEditClient, input: RowUpdateIn
   const { kind, id, expectedVersion, changes } = (input ?? {}) as Partial<RowUpdateInput>;
   if (!goodKind(kind) || !goodVersion(expectedVersion)) return unreadable;
   const def = ROW_KINDS[kind];
+  if (!def.updateRpc) return unreadable;
   const byCode = def.idKind === "code";
   if (typeof id !== "string" || !(byCode ? SALON_CODE.test(id) : isUuid(id))) return unreadable;
   if (!goodChanges(changes)) return { ok: false, error: { kind: "validation", message: "No changes given" } };
@@ -295,4 +299,35 @@ export async function applyRowRemove(client: SalonEditClient, input: RowRemoveIn
   if (!removeRpc) return unreadable;
   const r = await call(client, removeRpc, { p_id: id, p_expected_version: expectedVersion });
   return r.ok ? { ok: true, version: expectedVersion } : r;
+}
+
+// ---- Discrepancy register actions and the stale-year setting ------------------------------------------------------
+
+export interface DiscrepancyActionInput {
+  id: string;
+  expectedVersion: number;
+  action: (typeof DISCREPANCY_ACTIONS)[number];
+  note: string;
+}
+
+export async function applyResolveDiscrepancy(client: SalonEditClient, input: DiscrepancyActionInput): Promise<EditResult> {
+  const { id, expectedVersion, action, note } = (input ?? {}) as Partial<DiscrepancyActionInput>;
+  if (typeof id !== "string" || !/^[A-Za-z0-9-]{1,20}$/.test(id) || !goodVersion(expectedVersion)) return unreadable;
+  const invalid = validateDiscrepancyAction(action, note);
+  if (invalid) return { ok: false, error: invalid };
+  return asVersion(await call(client, "salon_resolve_discrepancy", { p_id: id, p_expected_version: expectedVersion, p_action: action, p_note: note }));
+}
+
+export interface SettingInput {
+  key: string;
+  expectedVersion: number;
+  value: string;
+}
+
+export async function applyUpdateSetting(client: SalonEditClient, input: SettingInput): Promise<EditResult> {
+  const { key, expectedVersion, value } = (input ?? {}) as Partial<SettingInput>;
+  if (key !== "stale_year" || !goodVersion(expectedVersion)) return unreadable;
+  const invalid = validateStaleYear(value);
+  if (invalid) return { ok: false, error: invalid };
+  return asVersion(await call(client, "salon_update_setting", { p_key: key, p_expected_version: expectedVersion, p_value: value }));
 }

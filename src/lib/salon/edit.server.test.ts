@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { applyRowAdd, applyRowRemove, applyRowUpdate, applyBedAdd, applyBedRemove, applyBedUpdate, applyAddHvacUnit, applyHistory, applyHvacUpdate, applyRemoveHvacUnit, applyRemovedRecords, applyRestoreRecord, applyRestoreValue, applyRevertToSource, applySalonUpdate } = await import("./edit.server");
+const { applyResolveDiscrepancy, applyUpdateSetting, applyRowAdd, applyRowRemove, applyRowUpdate, applyBedAdd, applyBedRemove, applyBedUpdate, applyAddHvacUnit, applyHistory, applyHvacUpdate, applyRemoveHvacUnit, applyRemovedRecords, applyRestoreRecord, applyRestoreValue, applyRevertToSource, applySalonUpdate } = await import("./edit.server");
 
 const ID = "0a709e15-6aab-4e88-9d5d-1f2d3c4b5a69";
 
@@ -319,5 +319,48 @@ describe("fixtures, doors, legend items", () => {
     const d = client({ data: { id: ROW, version: 3 }, error: null });
     expect(await applyRestoreRecord(d, { table: "doors", auditId: 5 })).toEqual({ ok: true, version: 3 });
     expect(await applyRestoreValue(d, { table: "fixtures", id: ROW, expectedVersion: 2, column: "x", auditId: 5 })).toEqual({ ok: true, version: 3 });
+  });
+});
+
+describe("register actions, settings and gap rows", () => {
+  const ROW = "0a709e15-6aab-4e88-9d5d-1f2d3c4b5a69";
+
+  it("a register action sends the item, version, action and a note; nothing without a note", async () => {
+    const c = client({ data: { id: "D-T1", version: 4, updated_at: "x" }, error: null });
+    expect(await applyResolveDiscrepancy(c, { id: "D-T1", expectedVersion: 3, action: "confirm_newer", note: "Confirmed" })).toEqual({ ok: true, version: 4 });
+    expect(c.rpc).toHaveBeenCalledWith("salon_resolve_discrepancy", { p_id: "D-T1", p_expected_version: 3, p_action: "confirm_newer", p_note: "Confirmed" });
+    const d = client({ data: null, error: null });
+    for (const input of [
+      { id: "D-T1", expectedVersion: 3, action: "confirm_newer", note: " " },
+      { id: "D-T1", expectedVersion: 3, action: "shrug", note: "n" },
+      { id: "bad id!", expectedVersion: 3, action: "reopen", note: "n" },
+      { id: "D-T1", expectedVersion: 0, action: "reopen", note: "n" },
+    ]) expect((await applyResolveDiscrepancy(d, input as never)).ok).toBe(false);
+    expect(d.rpc).not.toHaveBeenCalled();
+  });
+
+  it("the database's refusal for a non-administrator is a permission message", async () => {
+    const c = client({ data: null, error: { code: "42501", message: "Only a Leadership Hub administrator can change settings" } });
+    expect(await applyUpdateSetting(c, { key: "stale_year", expectedVersion: 1, value: "2027" })).toMatchObject({ error: { kind: "forbidden" } });
+  });
+
+  it("settings: only stale_year, only a year", async () => {
+    const c = client({ data: { key: "stale_year", version: 3, updated_at: "x" }, error: null });
+    expect(await applyUpdateSetting(c, { key: "stale_year", expectedVersion: 2, value: "2027" })).toEqual({ ok: true, version: 3 });
+    expect(c.rpc).toHaveBeenCalledWith("salon_update_setting", { p_key: "stale_year", p_expected_version: 2, p_value: "2027" });
+    expect((await applyUpdateSetting(c, { key: "other", expectedVersion: 2, value: "2027" })).ok).toBe(false);
+    expect((await applyUpdateSetting(c, { key: "stale_year", expectedVersion: 2, value: "soon" })).ok).toBe(false);
+  });
+
+  it("gap notes and resolutions use the generic calls; a resolution cannot be edited, only reopened", async () => {
+    const c = client({ data: { id: ROW, version: 1 }, error: null });
+    expect(await applyRowAdd(c, { kind: "gapNote", code: "KS-LAW", values: { text: "Check." } })).toEqual({ ok: true, version: 1 });
+    expect(c.rpc).toHaveBeenCalledWith("salon_add_gap_note", { p_code: "KS-LAW", p_values: { text: "Check." } });
+    expect(await applyRowAdd(c, { kind: "gapResolution", code: "KS-LAW", values: { gap: "A finding.", note: "Why" } })).toEqual({ ok: true, version: 1 });
+    expect(c.rpc).toHaveBeenLastCalledWith("salon_resolve_gap", { p_code: "KS-LAW", p_values: { gap: "A finding.", note: "Why" } });
+    expect((await applyRowAdd(c, { kind: "gapResolution", code: "KS-LAW", values: { gap: "A finding." } })).ok).toBe(false);
+    expect((await applyRowUpdate(c, { kind: "gapResolution", id: ROW, expectedVersion: 1, changes: { note: "x" } })).ok).toBe(false);
+    expect(await applyRowRemove(c, { kind: "gapResolution", id: ROW, expectedVersion: 1 })).toEqual({ ok: true, version: 1 });
+    expect(c.rpc).toHaveBeenLastCalledWith("salon_reopen_gap", { p_id: ROW, p_expected_version: 1 });
   });
 });

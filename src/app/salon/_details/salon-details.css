@@ -354,3 +354,7 @@
 .stc .kv dt,.stc .kv dd{min-width:0;overflow-wrap:anywhere}
 .stc .ed-group{margin:14px 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
 .stc .ed-form textarea{min-height:60px}
+.stc .pend.confirmed,.stc .pend.resolved{background:var(--surface-2);color:var(--ink-2)}
+.stc .pend-box.confirmed,.stc .pend-box.resolved{opacity:.85}
+.stc .gaps li .ed-cancel{margin-left:8px}
+.stc ul.gaps li,.stc .pend-box dd,.stc .pend-box .t{overflow-wrap:anywhere;min-width:0}

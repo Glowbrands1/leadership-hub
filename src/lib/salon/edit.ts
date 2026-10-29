@@ -54,7 +54,7 @@ export interface RemovedRecord {
 }
 
 /** Tables whose edits can be browsed and restored so far. */
-export const HISTORY_TABLES: readonly string[] = ["hvac_units", "salons", "room_equipment", "fixtures", "doors", "legend_items", "rooms", "leases", "lease_documents", "lease_actions", "billbacks"];
+export const HISTORY_TABLES: readonly string[] = ["hvac_units", "salons", "room_equipment", "fixtures", "doors", "legend_items", "rooms", "leases", "lease_documents", "lease_actions", "billbacks", "manual_gap_notes", "discrepancies"];
 
 export interface DbError {
   code?: string | null;
@@ -286,7 +286,7 @@ export function bedRoomProblem(roomId: string | null | undefined, level: string)
 
 // ---- Fixtures, doors and legend items (Safety & Systems) ---------------------------------------------
 
-export type RowKind = "fixture" | "door" | "legend" | "room" | "lease" | "leaseDoc" | "action" | "billback";
+export type RowKind = "fixture" | "door" | "legend" | "room" | "lease" | "leaseDoc" | "action" | "billback" | "gapNote" | "gapResolution";
 
 export const FIXTURE_FIELDS: readonly FieldDef[] = [
   { key: "key", column: "fixture_key", label: "Type", kind: "select" },
@@ -555,13 +555,43 @@ export const validateDocAdd = (v: Record<string, unknown>) => requireAll(v, ["fi
 export const validateActionAdd = (v: Record<string, unknown>) => requireAll(v, ["action"], "action", ACTION_FIELDS) ?? validateActionChanges(v);
 export const validateBillbackAdd = (v: Record<string, unknown>) => requireAll(v, ["code", "store", "what", "low", "high"], "billback", BILLBACK_FIELDS) ?? validateBillbackChanges(v);
 
+
+// ---- Data gaps: typed notes and resolved findings ---------------------------------------------------------------
+export const GAP_NOTE_FIELDS: readonly FieldDef[] = [{ key: "text", column: "text", label: "Note", kind: "text" }];
+export const GAP_RESOLUTION_FIELDS: readonly FieldDef[] = [
+  { key: "gap", column: "gap", label: "Finding", kind: "textarea" },
+  { key: "note", column: "note", label: "Why it is resolved", kind: "textarea", hint: "Required" },
+];
+const GAP_NOTE_COLUMNS = columnMap(GAP_NOTE_FIELDS);
+const GAP_RESOLUTION_COLUMNS = columnMap(GAP_RESOLUTION_FIELDS);
+
+export const validateGapNoteChanges = (changes: Record<string, unknown>) => validateWith(changes, GAP_NOTE_COLUMNS, (c, v, key) => checkText(c, v, 300, true, key));
+export const validateGapNoteAdd = (v: Record<string, unknown>) => requireAll(v, ["text"], "note", GAP_NOTE_FIELDS) ?? validateGapNoteChanges(v);
+export const validateGapResolutionAdd = (v: Record<string, unknown>) =>
+  requireAll(v, ["gap", "note"], "resolution", GAP_RESOLUTION_FIELDS) ??
+  validateWith(v, GAP_RESOLUTION_COLUMNS, (c, val, key) => checkText(c, val, 500, true, key));
+
+export const DISCREPANCY_ACTIONS = ["confirm_newer", "keep_original", "mark_disputed", "reopen"] as const;
+export type DiscrepancyAction = (typeof DISCREPANCY_ACTIONS)[number];
+
+/** A note is required for every register action. */
+export function validateDiscrepancyAction(action: unknown, note: unknown): EditError | null {
+  if (typeof action !== "string" || !(DISCREPANCY_ACTIONS as readonly string[]).includes(action)) return { kind: "validation", message: "action must be one of confirm_newer, keep_original, mark_disputed, reopen" };
+  return checkText("note", note, 500, true, "note");
+}
+
+export function validateStaleYear(value: unknown): EditError | null {
+  return typeof value === "string" && /^20[0-9]{2}$/.test(value) ? null : { kind: "validation", message: "stale_year must be a year like 2026", field: "value" };
+}
+
 /** What each kind of row is called in the database and in the page. */
 export interface RowKindDef {
   kind: RowKind;
   table: string;
   noun: string;
   plural: string;
-  updateRpc: string;
+  /** A resolved finding is reopened (removed), not edited. */
+  updateRpc?: string;
   /** Not every kind can be added or removed (a lease belongs to its salon for good). */
   addRpc?: string;
   removeRpc?: string;
@@ -583,6 +613,8 @@ export const ROW_KINDS: Record<RowKind, RowKindDef> = {
   leaseDoc: { kind: "leaseDoc", table: "lease_documents", noun: "document", plural: "documents", updateRpc: "salon_update_lease_document", addRpc: "salon_add_lease_document", removeRpc: "salon_remove_lease_document", fields: DOC_FIELDS, columns: DOC_COLUMNS, validateChanges: validateDocChanges, validateAdd: validateDocAdd },
   action: { kind: "action", table: "lease_actions", noun: "action", plural: "actions", updateRpc: "salon_update_lease_action", addRpc: "salon_add_lease_action", removeRpc: "salon_remove_lease_action", addArg: "none", fields: ACTION_FIELDS, columns: ACTION_COLUMNS, validateChanges: validateActionChanges, validateAdd: validateActionAdd },
   billback: { kind: "billback", table: "billbacks", noun: "billback", plural: "billbacks", updateRpc: "salon_update_billback", addRpc: "salon_add_billback", removeRpc: "salon_remove_billback", addArg: "none", fields: BILLBACK_FIELDS, columns: BILLBACK_COLUMNS, validateChanges: validateBillbackChanges, validateAdd: validateBillbackAdd },
+  gapNote: { kind: "gapNote", table: "manual_gap_notes", noun: "note", plural: "notes", updateRpc: "salon_update_gap_note", addRpc: "salon_add_gap_note", removeRpc: "salon_remove_gap_note", fields: GAP_NOTE_FIELDS, columns: GAP_NOTE_COLUMNS, validateChanges: validateGapNoteChanges, validateAdd: validateGapNoteAdd },
+  gapResolution: { kind: "gapResolution", table: "gap_resolutions", noun: "resolution", plural: "resolutions", addRpc: "salon_resolve_gap", removeRpc: "salon_reopen_gap", fields: GAP_RESOLUTION_FIELDS, columns: GAP_RESOLUTION_COLUMNS, validateChanges: () => ({ kind: "validation", message: "A resolution is reopened, not edited" }), validateAdd: validateGapResolutionAdd },
   legend: { kind: "legend", table: "legend_items", noun: "legend item", plural: "legend items", updateRpc: "salon_update_legend_item", addRpc: "salon_add_legend_item", removeRpc: "salon_remove_legend_item", fields: LEGEND_FIELDS, columns: LEGEND_COLUMNS, validateChanges: validateLegendChanges, validateAdd: validateLegendAdd },
 };
 

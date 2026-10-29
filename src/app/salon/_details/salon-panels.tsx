@@ -30,6 +30,7 @@ import { LampTable, LevelChip, PendBadge, PendBox, RowButton, StatusPill, cssVar
 import { LastEdited } from "./edit-ui";
 import { BedEditor, BedTools } from "./bed-edit";
 import { AddHvacUnit, HvacEditor, RemovedUnits } from "./hvac-edit";
+import { GapEditor, MarkResolved, RegisterActions, ResolvedFindings } from "./gap-edit";
 import { LeaseDocsEditor, LeaseEditor } from "./lease-edit";
 import { RoomEditor, RoomTools } from "./room-edit";
 import { SafetyEditor } from "./safety-edit";
@@ -913,7 +914,8 @@ const roomFor = (s: Salon, d: Discrepancy) => {
 };
 
 function Gaps({ s }: { s: Salon }) {
-  const { disc, data, openSalon } = useSalon();
+  const { disc, data, openSalon, editMode, gapItems } = useSalon();
+  const items = gapItems?.[s.code];
   const flags = disc.forSalon(s.code);
   const labelRooms = s.rooms.filter((r) => r.mapLabel).length;
   return (
@@ -922,7 +924,10 @@ function Gaps({ s }: { s: Salon }) {
         <>
           <ul className="gaps">
             {s.gaps.map((g, i) => (
-              <li key={i}>{g}</li>
+              <li key={i}>
+                {g}
+                {editMode && (items?.[i]?.kind === "import" || items?.[i]?.kind === "note") ? <MarkResolved code={s.code} gap={g} /> : null}
+              </li>
             ))}
           </ul>
           <div className="note" style={{ maxWidth: 820, marginTop: 14 }}>
@@ -934,11 +939,13 @@ function Gaps({ s }: { s: Salon }) {
           <li className="ok">Nothing missing on this sheet.</li>
         </ul>
       )}
+      <ResolvedFindings s={s} />
+      {editMode && items ? <GapEditor s={s} data={data} items={items} /> : null}
       {flags.length || labelRooms || s.baselineGaps ? (
         <div data-hub-addition="" style={{ marginTop: 22, maxWidth: 820 }}>
           <h3 style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>Awaiting confirmation</h3>
           {flags.map((d) => (
-            <PendBox key={d.id} d={d} room={roomFor(s, d)} models={data.MODELS} />
+            <PendBox key={d.id} d={d} room={roomFor(s, d)} models={data.MODELS} actions={<RegisterActions d={d} />} />
           ))}
           {labelRooms ? (
             <div className="note">

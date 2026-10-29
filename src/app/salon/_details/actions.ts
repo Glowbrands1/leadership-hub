@@ -10,6 +10,8 @@ import {
   applyHistory,
   applyHvacUpdate,
   applyRemoveHvacUnit,
+  applyResolveDiscrepancy,
+  applyUpdateSetting,
   applyRowAdd,
   applyRowRemove,
   applyRowUpdate,
@@ -19,6 +21,8 @@ import {
   applyRevertToSource,
   applySalonUpdate,
   type AddHvacInput,
+  type DiscrepancyActionInput,
+  type SettingInput,
   type BedAddInput,
   type BedUpdateInput,
   type HistoryInput,
@@ -127,4 +131,14 @@ export async function addRow(input: RowAddInput): Promise<EditResult> {
 
 export async function removeRow(input: RowRemoveInput): Promise<EditResult> {
   return save((client) => applyRowRemove(client, input));
+}
+
+/** Confirm newer / Keep original / Mark disputed / Reopen, each with a required note. */
+export async function resolveDiscrepancy(input: DiscrepancyActionInput): Promise<EditResult> {
+  return save((client) => applyResolveDiscrepancy(client, input));
+}
+
+/** Administrators only (the database checks). */
+export async function updateSetting(input: SettingInput): Promise<EditResult> {
+  return save((client) => applyUpdateSetting(client, input));
 }

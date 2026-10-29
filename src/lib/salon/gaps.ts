@@ -24,6 +24,33 @@ export const IMPORT_ONLY: RegExp[] = [
   /^Sheet says \d+ × .+ but \d+ rooms? (is|are) listed\.$/,
 ];
 
+/**
+ * The shapes of the gaps computeGaps produces (rule 1 also in the wording Marissa's build stored, which quoted
+ * the map description the dataset does not keep). A stored gap with one of these shapes is replaced by the live
+ * computation; it is never shown from the stored text.
+ */
+export const COMPUTED_SHAPES: RegExp[] = [
+  /^Rm \S+ is on the map (as “.*” )?but has no equipment or serial listed\.$/,
+  /^Rm \S+ is marked inactive/,
+  /: no serial number on the sheet\.$/,
+  /^No dimensions? /,
+  /^Empty rooms: /,
+  /^Square footage/,
+  /^Emergency lights/,
+  /^Sheet last updated /,
+  /^HVAC \S+: make/,
+  /^No HVAC units/,
+];
+
+/**
+ * What a stored gap is now: recomputed from the data ("computed"), an import-time finding nobody can recompute
+ * ("import"), or one of Marissa's hand-written notes ("note": free text that matches no rule shape).
+ */
+export function classifyStored(gap: string): "computed" | "import" | "note" {
+  if (isImportOnly(gap)) return "import";
+  return COMPUTED_SHAPES.some((re) => re.test(gap)) ? "computed" : "note";
+}
+
 const byNumber = (a: string, b: string) => Number(a) - Number(b);
 
 export function computeGaps(
@@ -39,7 +66,7 @@ export function computeGaps(
   for (const r of numbered) {
     // On the map as a bed room, but no bed listed (the room record carries an empty equipment list).
     if (r.equip && r.equip.length === 0) {
-      gaps.push(`Rm ${r.id} is on the map as “${r.mapDesc ?? ""}” but has no equipment or serial listed.`);
+      gaps.push(`Rm ${r.id} is on the map but has no equipment or serial listed.`);
     }
     if (r.inactive) gaps.push(`Rm ${r.id} is marked inactive on the map.`);
   }

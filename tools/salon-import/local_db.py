@@ -174,6 +174,9 @@ def verify(viewer):
     # The page's keys are compared strictly; `meta` (row versions) is an extra key the page ignores.
     meta = rebuilt.pop('meta', None)
     ids = rebuilt.pop('ids', None)
+    gapctx = rebuilt.pop('gapctx', None)
+    if gapctx is None:
+        problems.append('gapctx key missing from salon_dataset()')
     print(f'- Row metadata: {"present" if meta is not None else "MISSING"} beside the page keys (checked below)')
     if meta is None:
         problems.append('meta key missing from salon_dataset()')
@@ -201,7 +204,7 @@ def verify(viewer):
                 if set(row) != {'version', 'origin', 'updated_by', 'updated_at'}:
                     bad_meta.append(f'{t}: unexpected meta fields {sorted(row)}')
                     break
-        fresh = [t for t, m in meta.items() if any(r['version'] != 1 or r['origin'] != 'import' or r['updated_by'] is not None for r in m.values())]
+        fresh = [t for t, m in meta.items() if t in tbl and any(r['version'] != 1 or r['origin'] != 'import' or r['updated_by'] is not None for r in m.values())]
         print(f'- Row metadata: one entry per row in {len(tbl)} tables, fields version/origin/updated_by/updated_at'
               f'{"" if not bad_meta else " MISMATCH " + str(bad_meta)}; freshly loaded rows are version 1, origin import: {"yes" if not fresh else "NO " + str(fresh)}')
         problems += bad_meta + [f'{t}: freshly loaded rows are not version 1 / import' for t in fresh]
@@ -1297,6 +1300,107 @@ def editing_tests(ids):
           'ids.lease_documents / lease_actions / billbacks line up with the dataset')
     rl = jcall(H, "select public.salon_removed_records('lease_actions', '*')")
     check(isinstance(rl, list), 'removed actions list answers (portfolio-wide)')
+
+    # ---- Data gaps: typed notes, resolved findings, settings, discrepancy actions ---------------
+    GS = psql("select salon_code from salon.data_gaps group by salon_code order by count(*) desc, salon_code limit 1").stdout.strip()
+    gaps_ = [r_ for r_ in scalar(f"select string_agg(item, E'\\n' order by sort) from salon.data_gaps where salon_code = '{GS}'").splitlines() if r_]
+    for who, role, uid, label in [('viewer', 'authenticated', ids['viewer'], 'viewer'), ('signed in, no role', 'authenticated', ids['norole'], 'no-role user'), ('expired editor', 'authenticated', extra['editor_expired'], 'expired editor')]:
+        case(f'gap note add: {label} refused', who, role, uid, f"select public.salon_add_gap_note('{GS}', '{{\"text\":\"x\"}}'::jsonb)", expect_err='Not authorized')
+        case(f'gap resolve: {label} refused', who, role, uid, f"select public.salon_resolve_gap('{GS}', jsonb_build_object('gap', 'x', 'note', 'n'))", expect_err='Not authorized')
+        case(f'discrepancy action: {label} refused', who, role, uid, "select public.salon_resolve_discrepancy('S-01', 1, 'confirm_newer', 'n')", expect_err='Not authorized')
+    for fn, args in [('salon_add_gap_note', f"'{GS}', '{{\"text\":\"x\"}}'::jsonb"), ('salon_remove_gap_note', f"'{ZERO}', 1"), ('salon_resolve_gap', f"'{GS}', '{{\"gap\":\"x\",\"note\":\"n\"}}'::jsonb"),
+                     ('salon_reopen_gap', f"'{ZERO}', 1"), ('salon_resolve_discrepancy', "'S-01', 1, 'confirm_newer', 'n'"), ('salon_update_setting', "'stale_year', 1, '\"2027\"'::jsonb")]:
+        case(f'{fn}: anonymous refused', 'anonymous', 'anon', None, f'select public.{fn}({args})', expect_err='permission denied')
+    case('gap tables: editor cannot write them directly', 'editor', 'authenticated', ids['editor'], "update salon.gap_resolutions set note = 'x'", expect_err='permission denied')
+    # Typed notes
+    for label, expr, msg in [('blank', "'\" \"'", 'text cannot be blank'), ('over 300', f"'\"{'n' * 301}\"'", 'text is too long (at most 300 characters)'),
+                             ('newline', "'\"a\\nb\"'", 'cannot contain line breaks'), ('number', "'5'", 'text must be text')]:
+        case(f'gap note: {label} refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_add_gap_note('{GS}', jsonb_build_object('text', {expr}::jsonb))", expect_err=msg)
+    case('gap note: unknown salon is SL404', 'editor', 'authenticated', ids['editor'], "select public.salon_add_gap_note('ZZ-NOPE', '{\"text\":\"x\"}'::jsonb)", expect_err='no longer exists')
+    gn = jcall(ids['editor'], f"select public.salon_add_gap_note('{GS}', '{{\"text\":\" Call the landlord about the roof \"}}'::jsonb)")
+    check(scalar(f"select text || '|' || origin || '|' || version from salon.manual_gap_notes where id = '{gn['id']}'") == 'Call the landlord about the roof|manual|1', 'gap note add: trimmed, origin manual')
+    ds = jcall(ids['viewer'], 'select public.salon_dataset()')
+    check(any(n_['id'] == gn['id'] and n_['text'] == 'Call the landlord about the roof' for n_ in ds['gapctx']['notes'][GS]) and gn['id'] in ds['meta']['manual_gap_notes'], 'gap note: shows in gapctx.notes and meta')
+    gn2 = jcall(ids['editor'], f"select public.salon_update_gap_note('{gn['id']}', 1, '{{\"text\":\"Roof call done?\"}}'::jsonb)")
+    case('gap note update: stale version is a conflict', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_gap_note('{gn['id']}', 1, '{{\"text\":\"zz\"}}'::jsonb)", expect_err='Someone else changed this')
+    gh = jcall(H, f"select public.salon_history('manual_gap_notes', '{gn['id']}')")
+    jcall(ids['editor'], f"select public.salon_restore_value('manual_gap_notes', '{gn['id']}', {gn2['version']}, 'text', {gh['entries'][0]['id']})")
+    check(scalar(f"select text from salon.manual_gap_notes where id = '{gn['id']}'") == 'Call the landlord about the roof', 'gap note restore_value: the old text is back')
+    jcall(ids['editor'], f"select public.salon_remove_gap_note('{gn['id']}', 3)")
+    rl = jcall(H, f"select public.salon_removed_records('manual_gap_notes', '{GS}')")
+    check(len(rl) == 1 and 'roof' in rl[0]['label'], 'gap note remove: listed')
+    jcall(ids['editor'], f"select public.salon_restore_row('manual_gap_notes', {rl[0]['audit_id']})")
+    check(scalar(f"select count(*) from salon.manual_gap_notes where id = '{gn['id']}'") == '1', 'gap note restore record: back with the same id')
+    # Resolved findings
+    if gaps_:
+        g0 = gaps_[0].replace("'", "''")
+        case('gap resolve: a note is required', 'editor', 'authenticated', ids['editor'], f"select public.salon_resolve_gap('{GS}', jsonb_build_object('gap', '{g0}'))", expect_err='note is required')
+        case('gap resolve: a blank note is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_resolve_gap('{GS}', jsonb_build_object('gap', '{g0}', 'note', ' '))", expect_err='note cannot be blank')
+        case('gap resolve: a note over 500 is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_resolve_gap('{GS}', jsonb_build_object('gap', '{g0}', 'note', '{'n' * 501}'))", expect_err='note is too long')
+        case('gap resolve: a finding that is not stored for the salon is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_resolve_gap('{GS}', jsonb_build_object('gap', 'Not a real finding', 'note', 'n'))", expect_err='not in this salon')
+        case('gap resolve: off-list field refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_resolve_gap('{GS}', jsonb_build_object('gap', '{g0}', 'note', 'n', 'sort', 1))", expect_err='cannot be set on a resolution')
+        gr = jcall(ids['editor'], f"select public.salon_resolve_gap('{GS}', jsonb_build_object('gap', '{g0}', 'note', ' Checked on site '))")
+        check(scalar(f"select note || '|' || origin || '|' || updated_by from salon.gap_resolutions where id = '{gr['id']}'") == f"Checked on site|manual|{ids['editor']}", 'gap resolve: saved with the note, origin manual, who did it')
+        case('gap resolve: the same finding twice is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_resolve_gap('{GS}', jsonb_build_object('gap', '{g0}', 'note', 'again'))", expect_err='already marked resolved')
+        ds = jcall(ids['viewer'], 'select public.salon_dataset()')
+        rs_ = [x for x in ds['gapctx']['resolved'][GS] if x['id'] == gr['id']]
+        check(len(rs_) == 1 and rs_[0]['gap'] == gaps_[0] and rs_[0]['note'] == 'Checked on site' and rs_[0]['by'] == str(ids['editor']) and ds['SALONS'][GS]['gaps'] == gaps_, 'gap resolve: gapctx.resolved carries it; the stored findings themselves are unchanged')
+        jcall(ids['editor'], f"select public.salon_reopen_gap('{gr['id']}', 1)")
+        check(scalar(f"select count(*) from salon.gap_resolutions where id = '{gr['id']}'") == '0', 'gap reopen: the resolution is removed')
+        gr2 = jcall(ids['editor'], f"select public.salon_resolve_gap('{GS}', jsonb_build_object('gap', '{g0}', 'note', 'second time'))")
+        aud_gr = scalar(f"select max(id) from app.audit_log where table_name = 'gap_resolutions' and row_id = '{gr['id']}' and action = 'delete'")
+        case('gap reopen: restoring the old resolution is refused while the finding is resolved again', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_row('gap_resolutions', {aud_gr})", expect_err='already marked resolved')
+        jcall(ids['editor'], f"select public.salon_reopen_gap('{gr2['id']}', 1)")
+        jcall(ids['editor'], f"select public.salon_restore_row('gap_resolutions', {aud_gr})")
+        check(scalar(f"select note from salon.gap_resolutions where id = '{gr['id']}'") == 'Checked on site', 'gap resolution restore record: the first resolution is back with its note')
+        jcall(ids['editor'], f"select public.salon_reopen_gap('{gr['id']}', 2)")
+    # Settings (hub_admin only)
+    sv = scalar("select version from salon.settings where key = 'stale_year'")
+    case('setting: an editor (not admin) is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_update_setting('stale_year', {sv}, '\"2027\"'::jsonb)", expect_err='Only a Leadership Hub administrator')
+    case('setting: a viewer is refused', 'viewer', 'authenticated', ids['viewer'], f"select public.salon_update_setting('stale_year', {sv}, '\"2027\"'::jsonb)", expect_err='Only a Leadership Hub administrator')
+    case('setting: not a year is refused', 'admin', 'authenticated', ids['admin'], f"select public.salon_update_setting('stale_year', {sv}, '\"abcd\"'::jsonb)", expect_err='stale_year must be a year like 2026')
+    case('setting: 1999 is refused', 'admin', 'authenticated', ids['admin'], f"select public.salon_update_setting('stale_year', {sv}, '\"1999\"'::jsonb)", expect_err='stale_year must be a year')
+    case('setting: a number is refused', 'admin', 'authenticated', ids['admin'], f"select public.salon_update_setting('stale_year', {sv}, '2027'::jsonb)", expect_err='stale_year must be a year')
+    case('setting: another key is refused', 'admin', 'authenticated', ids['admin'], f"select public.salon_update_setting('other', 1, '\"2027\"'::jsonb)", expect_err='cannot be edited')
+    st = jcall(ids['admin'], f"select public.salon_update_setting('stale_year', {sv}, '\"2027\"'::jsonb)")
+    ds = jcall(ids['viewer'], 'select public.salon_dataset()')
+    check(set(st) == {'key', 'version', 'updated_at'} and ds['gapctx']['settings']['stale_year'] == '2027' and ds['meta']['settings']['stale_year']['version'] == st['version'], 'setting: admin changed stale_year; viewers see it in gapctx')
+    case('setting: stale version is a conflict', 'admin', 'authenticated', ids['admin'], f"select public.salon_update_setting('stale_year', {sv}, '\"2028\"'::jsonb)", expect_err='Someone else changed this')
+    check(scalar(f"select count(*) from app.audit_log where table_name = 'settings' and row_id = 'stale_year' and user_id = '{ids['admin']}'") == '1', 'setting: audited under the admin with the key as row id')
+    jcall(ids['admin'], f"select public.salon_update_setting('stale_year', {st['version']}, '\"2026\"'::jsonb)")
+    # Discrepancy actions
+    dq = psql("select id || '|' || version || '|' || status || '|' || original || '|' || newer from salon.discrepancies order by sort limit 1").stdout.strip()
+    did, dver, dstatus, dorig, dnewer = dq.split('|')
+    for label, args, msg in [('unknown action', f"'{did}', {dver}, 'shrug', 'n'", 'action must be one of'), ('blank note', f"'{did}', {dver}, 'confirm_newer', ' '", 'note cannot be blank'),
+                             ('note over 500', f"'{did}', {dver}, 'confirm_newer', '{'n' * 501}'", 'note is too long')]:
+        case(f'discrepancy action: {label} refused', 'editor', 'authenticated', ids['editor'], f'select public.salon_resolve_discrepancy({args})', expect_err=msg)
+    case('discrepancy action: unknown item is SL404', 'editor', 'authenticated', ids['editor'], "select public.salon_resolve_discrepancy('NOPE-9', 1, 'confirm_newer', 'n')", expect_err='no longer exists')
+    d1 = jcall(ids['editor'], f"select public.salon_resolve_discrepancy('{did}', {dver}, 'confirm_newer', ' Marissa confirmed ')")
+    drow = json.loads(scalar(f"select json_build_object('status', status, 'note', resolution_note, 'by', resolved_by, 'at', resolved_at is not null, 'orig', original, 'newer', newer, 'v', version) from salon.discrepancies where id = '{did}'"))
+    check(drow['status'] == 'confirmed' and drow['note'] == 'Marissa confirmed' and drow['by'] == str(ids['editor']) and drow['at'] and drow['orig'] == dorig and drow['newer'] == dnewer and set(d1) == {'id', 'version', 'updated_at'},
+          'discrepancy: Confirm newer -> confirmed with the note, who and when; both source values untouched')
+    ds = jcall(ids['viewer'], 'select public.salon_dataset()')
+    check(next(x for x in ds['HUB']['discrepancies'] if x['id'] == did)['status'] == 'confirmed' and ds['gapctx']['discrepancies'][did]['note'] == 'Marissa confirmed', 'discrepancy: the dataset shows the status and gapctx the resolution note')
+    case('discrepancy: confirming twice is refused', 'editor', 'authenticated', ids['editor'], f"select public.salon_resolve_discrepancy('{did}', {d1['version']}, 'confirm_newer', 'again')", expect_err='already confirmed')
+    case('discrepancy: stale version is a conflict', 'editor', 'authenticated', ids['editor'], f"select public.salon_resolve_discrepancy('{did}', {dver}, 'keep_original', 'x')", expect_err='Someone else changed this')
+    d2 = jcall(ids['editor'], f"select public.salon_resolve_discrepancy('{did}', {d1['version']}, 'keep_original', 'Original is right')")
+    check(scalar(f"select status from salon.discrepancies where id = '{did}'") == 'resolved', 'discrepancy: Keep original -> resolved')
+    d3 = jcall(ids['editor'], f"select public.salon_resolve_discrepancy('{did}', {d2['version']}, 'mark_disputed', 'Landlord disagrees')")
+    check(scalar(f"select status from salon.discrepancies where id = '{did}'") == 'disputed', 'discrepancy: Mark disputed -> disputed')
+    jcall(ids['editor'], f"select public.salon_resolve_discrepancy('{did}', {d3['version']}, 'reopen', 'Looking again')")
+    drow = json.loads(scalar(f"select json_build_object('status', status, 'by', resolved_by, 'at', resolved_at) from salon.discrepancies where id = '{did}'"))
+    check(drow['status'] == dstatus and drow['by'] is None and drow['at'] is None, f'discrepancy: Reopen returns to the imported status ({dstatus}) and clears who/when; the history keeps every step')
+    dh = jcall(H, f"select public.salon_history('discrepancies', '{did}')")
+    check(len(dh['entries']) == 4 and all('status' in {c['column'] for c in x['changes']} for x in dh['entries']), 'discrepancy history: four entries, each with the status change')
+    case('discrepancy: history entries cannot be restored (actions only)', 'editor', 'authenticated', ids['editor'], f"select public.salon_restore_value('discrepancies', '{did}', 5, 'status', {dh['entries'][0]['id']})", expect_err='Restore is not available')
+    procs = []
+    cur_dv = scalar(f"select version from salon.discrepancies where id = '{did}'")
+    for i in range(8):
+        sql = as_role('authenticated', ids['editor'], f"select public.salon_resolve_discrepancy('{did}', {cur_dv}, 'confirm_newer', 'race {i}')->>'version'")
+        procs.append(subprocess.Popen([pg_bin('psql'), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-h', SOCK, '-U', 'postgres', '-d', DB, '-c', sql], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+    res_ = [(q.communicate(), q.returncode) for q in procs]
+    won = sum(1 for (_, _), rc in res_ if rc == 0)
+    check(won == 1 and sum(1 for (_, e_), rc in res_ if rc and 'Someone else changed this' in e_) == 7, f'8 simultaneous discrepancy actions: {won} won, the rest told "Someone else changed this"')
 
     case('audit log: admin can read it', 'admin', 'authenticated', ids['admin'], "select count(*) > 0 from app.audit_log", expect_ok='t')
     case('audit log: viewer sees nothing', 'viewer', 'authenticated', ids['viewer'], 'select count(*) from app.audit_log', expect_ok='0')

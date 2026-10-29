@@ -20,6 +20,7 @@ import {
   whoClass,
 } from "@/lib/salon/calc";
 import type { HvacUnit, Salon } from "@/lib/salon/types";
+import { RegisterActions, StaleYearSetting } from "./gap-edit";
 import { ActionsBillbacksEditor } from "./lease-edit";
 import { LampTable, LevelChip, PendBadge, PendBox, RowButton, StatusPill, cssVar, ink3 } from "./parts";
 import { Tile } from "./salon-panels";
@@ -564,6 +565,7 @@ function AllGaps() {
   const { data, disc, openSalon } = useSalon();
   return (
     <>
+      <StaleYearSetting />
       <div className="gap-group" data-hub-addition="">
         <h3>Awaiting confirmation · {disc.all.length}</h3>
         <div className="note" style={{ maxWidth: 820, marginTop: 0, marginBottom: 10 }}>
@@ -578,21 +580,34 @@ function AllGaps() {
                 key={d.id}
                 d={d}
                 actions={
-                  codes.length ? (
-                    <div style={{ marginTop: 6, display: "flex", gap: 12, flexWrap: "wrap" }}>
-                      {codes.map((c) => (
-                        <button key={c} type="button" style={{ color: "var(--accent)", fontWeight: 600, fontSize: 12.5 }} onClick={() => openSalon(c, d.area === "lease" ? "lease" : d.area === "documents" ? "docs" : "gaps")}>
-                          Open {data.SALONS[c]?.name ?? c} →
-                        </button>
-                      ))}
-                    </div>
-                  ) : null
+                  <>
+                    {codes.length ? (
+                      <div style={{ marginTop: 6, display: "flex", gap: 12, flexWrap: "wrap" }}>
+                        {codes.map((c) => (
+                          <button key={c} type="button" style={{ color: "var(--accent)", fontWeight: 600, fontSize: 12.5 }} onClick={() => openSalon(c, d.area === "lease" ? "lease" : d.area === "documents" ? "docs" : "gaps")}>
+                            Open {data.SALONS[c]?.name ?? c} →
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    <RegisterActions d={d} />
+                  </>
                 }
               />
             );
           })}
         </div>
       </div>
+      {disc.closed.length ? (
+        <div className="gap-group" data-hub-addition="" data-testid="register-closed">
+          <h3>Resolved · {disc.closed.length}</h3>
+          <div style={{ maxWidth: 820 }}>
+            {disc.closed.map((d) => (
+              <PendBox key={d.id} d={d} actions={<RegisterActions d={d} />} />
+            ))}
+          </div>
+        </div>
+      ) : null}
       <div className="gap-group">
         <h3>Portfolio-wide</h3>
         <ul className="gaps">

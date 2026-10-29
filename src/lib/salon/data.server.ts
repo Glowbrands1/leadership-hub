@@ -71,11 +71,12 @@ export async function loadFromDatabase(client: SalonDatabaseClient): Promise<Dat
 
 export interface EditContext {
   canEdit: boolean;
+  isAdmin: boolean;
   /** user id -> display name, for "Last edited by". */
   names: Record<string, string>;
 }
 
-const NO_EDITING: EditContext = { canEdit: false, names: {} };
+const NO_EDITING: EditContext = { canEdit: false, isAdmin: false, names: {} };
 
 export interface EditContextClient {
   rpc(fn: "hub_my_roles" | "hub_display_names"): PromiseLike<{ data: unknown; error: unknown }>;
@@ -100,6 +101,7 @@ export async function editContextFrom(client: EditContextClient): Promise<EditCo
     const known = !names.error && names.data && typeof names.data === "object" && !Array.isArray(names.data) ? (names.data as Record<string, unknown>) : {};
     return {
       canEdit: list.includes("salon_editor") || list.includes("hub_admin"),
+      isAdmin: list.includes("hub_admin"),
       names: Object.fromEntries(Object.entries(known).filter((e): e is [string, string] => typeof e[1] === "string")),
     };
   } catch {

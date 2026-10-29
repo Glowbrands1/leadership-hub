@@ -68,8 +68,8 @@ export async function SalonDetailsRoute({ searchParams }: { searchParams: Search
       </div>
     );
   }
-  const { canEdit, names } = await loadEditContext();
-  return <SalonDetailsApp data={result.data} today={todayInCentral()} className={salonFontVariables} sample={result.sample} canEdit={canEdit} names={names} />;
+  const { canEdit, isAdmin, names } = await loadEditContext();
+  return <SalonDetailsApp data={result.data} today={todayInCentral()} className={salonFontVariables} sample={result.sample} canEdit={canEdit} isAdmin={isAdmin} names={names} />;
 }
 
 /** The prompt returns to the view that was asked for, minus the failed-attempt marker. */

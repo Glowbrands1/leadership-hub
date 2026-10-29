@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateBedAdd, validateBedChanges, validateDoorAdd, validateDoorChanges, validateFixtureAdd, validateFixtureChanges, validateLeaseChanges, validateDocChanges, validateActionChanges, validateBillbackChanges, validateBillbackAdd, validateActionAdd, validateDocAdd, validateRoomAdd, validateRoomChanges, roomProblem, validateLegendAdd, validateLegendChanges, parseInput, FIXTURE_FIELDS, validateHvacAdd, validateHvacChanges, validateSalonChanges, BED_COLUMN_TO_KEY } from "./edit";
+import { CONFLICT_MESSAGE, HVAC_FIELDS, SALON_COLUMN_TO_KEY, isUuid, mapRpcError, parseHvacInput, validateBedAdd, validateBedChanges, validateDoorAdd, validateDoorChanges, validateFixtureAdd, validateFixtureChanges, validateGapNoteChanges, validateGapNoteAdd, validateGapResolutionAdd, validateDiscrepancyAction, validateStaleYear, validateLeaseChanges, validateDocChanges, validateActionChanges, validateBillbackChanges, validateBillbackAdd, validateActionAdd, validateDocAdd, validateRoomAdd, validateRoomChanges, roomProblem, validateLegendAdd, validateLegendChanges, parseInput, FIXTURE_FIELDS, validateHvacAdd, validateHvacChanges, validateSalonChanges, BED_COLUMN_TO_KEY } from "./edit";
 
 const field = (key: string) => HVAC_FIELDS.find((f) => f.key === key)!;
 
@@ -285,5 +285,32 @@ describe("lease, documents, actions and billbacks (same rules and words as the d
     expect(validateActionAdd({ action: "Do it" })).toBeNull();
     expect(validateBillbackAdd({ code: "KS-LAW", store: "S", what: "W", low: 1 })).toMatchObject({ message: "high is required" });
     expect(validateBillbackAdd({ code: "KS-LAW", store: "S", what: "W", low: 5, high: 2 })).toMatchObject({ message: "low cannot be more than high" });
+  });
+});
+
+describe("gap notes, resolutions, register actions and the stale year", () => {
+  it("typed notes and resolutions", () => {
+    expect(validateGapNoteChanges({ text: "Check the roof." })).toBeNull();
+    expect(validateGapNoteChanges({ text: " " })).toMatchObject({ message: "text cannot be blank" });
+    expect(validateGapNoteChanges({ text: "t".repeat(301) })).toMatchObject({ message: "text is too long (at most 300 characters)" });
+    expect(validateGapNoteChanges({ text: "a\nb" })).toMatchObject({ message: "text cannot contain line breaks or control characters" });
+    expect(validateGapNoteAdd({})).toMatchObject({ message: "text is required" });
+    expect(validateGapResolutionAdd({ gap: "A finding." })).toMatchObject({ message: "note is required" });
+    expect(validateGapResolutionAdd({ gap: "A finding.", note: " " })).toMatchObject({ message: "note cannot be blank" });
+    expect(validateGapResolutionAdd({ gap: "A finding.", note: "n".repeat(501) })).toMatchObject({ message: "note is too long (at most 500 characters)" });
+    expect(validateGapResolutionAdd({ gap: "A finding.", note: "Counted again" })).toBeNull();
+  });
+
+  it("register actions always need a note", () => {
+    expect(validateDiscrepancyAction("confirm_newer", "Confirmed by phone")).toBeNull();
+    expect(validateDiscrepancyAction("reopen", "Looking again")).toBeNull();
+    expect(validateDiscrepancyAction("shrug", "n")).toMatchObject({ message: "action must be one of confirm_newer, keep_original, mark_disputed, reopen" });
+    expect(validateDiscrepancyAction("confirm_newer", " ")).toMatchObject({ message: "note cannot be blank", field: "note" });
+    expect(validateDiscrepancyAction("keep_original", "n".repeat(501))).toMatchObject({ message: "note is too long (at most 500 characters)" });
+  });
+
+  it("the stale year is a year", () => {
+    expect(validateStaleYear("2027")).toBeNull();
+    for (const v of ["abcd", "1999", "20277", 2027, ""]) expect(validateStaleYear(v)).toMatchObject({ message: "stale_year must be a year like 2026" });
   });
 });

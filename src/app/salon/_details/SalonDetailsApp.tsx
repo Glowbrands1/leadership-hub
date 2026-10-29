@@ -4,6 +4,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PORTFOLIO, PORT_TABS, SALON_TABS, STATES } from "@/lib/salon/calc";
 import { indexDiscrepancies, type DiscrepancyIndex } from "@/lib/salon/discrepancies";
+import { liveGaps, type GapItem } from "@/lib/salon/live-gaps";
 import { resolveView, tabsFor, viewHref } from "@/lib/salon/navigation";
 import type { Salon, SalonDataset } from "@/lib/salon/types";
 import { EditToggle } from "./edit-ui";
@@ -25,6 +26,10 @@ interface SalonCtx {
   sample: boolean;
   /** The signed-in person may edit; the edit controls exist only then (the database checks again on save). */
   canEdit: boolean;
+  /** Where each gap of each salon comes from (database source only). */
+  gapItems: Record<string, GapItem[]> | null;
+  /** A Leadership Hub administrator (may change settings). */
+  isAdmin: boolean;
   editMode: boolean;
   setEditMode: (on: boolean) => void;
   /** user id -> display name. */
@@ -80,11 +85,12 @@ function restoreTarget(codes: ReadonlySet<string>): string | null {
 
 /** sample: the data is the fictional sample set, which the banner states on every view. */
 export function SalonDetailsApp({
-  data,
+  data: rawData,
   today,
   className = "",
   sample = false,
   canEdit = false,
+  isAdmin = false,
   names = {},
 }: {
   data: SalonDataset;
@@ -92,8 +98,12 @@ export function SalonDetailsApp({
   className?: string;
   sample?: boolean;
   canEdit?: boolean;
+  isAdmin?: boolean;
   names?: Record<string, string>;
 }) {
+  // Gaps are worked out live from the data (database source); other sources keep their stored list.
+  const live = useMemo(() => liveGaps(rawData), [rawData]);
+  const data = live.data;
   const params = useSearchParams();
   const pathname = usePathname();
   const codes = useMemo(() => new Set(Object.keys(data.SALONS)), [data]);
@@ -164,7 +174,7 @@ export function SalonDetailsApp({
     );
   }, []);
 
-  const ctx: SalonCtx = { data, today, disc, current: view.salon, room: view.room, openSalon, setTab, showRoom, goRoom, copy, sample, canEdit, editMode: canEdit && editMode, setEditMode, names };
+  const ctx: SalonCtx = { data, today, disc, current: view.salon, room: view.room, openSalon, setTab, showRoom, goRoom, copy, sample, gapItems: live.items, canEdit, isAdmin: canEdit && isAdmin, editMode: canEdit && editMode, setEditMode, names };
   const salon: Salon | undefined = data.SALONS[view.salon];
   const tabs = salon ? SALON_TABS : PORT_TABS;
   const activeTab = tabs.some((t) => t[0] === view.tab) ? view.tab : tabs[0][0];
@@ -281,8 +291,8 @@ function RailGroup({ state, salons }: { state: string; salons: Salon[] }) {
 
 /** Hub addition: says what this page is and how many records await confirmation. */
 function HubBanner({ sample }: { sample: boolean }) {
-  const { data, openSalon } = useSalon();
-  const n = data.HUB?.discrepancies?.length ?? 0;
+  const { data, disc, openSalon } = useSalon();
+  const n = disc.all.length;
   return (
     <div className="hub-banner" data-hub-addition="">
       {sample ? (
