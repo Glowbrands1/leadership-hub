@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Sign in" };
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     // Full bleed: cancel the layout's <main> padding so the band runs edge to edge.
-    <div className={`${montserrat.variable} ${oswald.variable} -mx-4 -my-6 flex flex-1 flex-col font-[family-name:var(--font-montserrat)] sm:-mx-8 sm:-my-7`}>
+    <div className={`${montserrat.variable} ${oswald.variable} -mx-4 -my-6 flex flex-1 flex-col font-[family-name:var(--font-montserrat)] selection:bg-gold-head selection:text-black sm:-mx-8 sm:-my-7`}>
       <header className="bg-[linear-gradient(90deg,#8b8e96_0%,#000_18%,#000_82%,#8b8e96_100%)] px-6 pt-10 pb-28 sm:pt-12 sm:pb-24">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center lg:flex-nowrap justify-center gap-x-10 gap-y-6">
           <div
@@ -27,8 +27,8 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
             <span className="absolute -top-[2.5px] right-0 size-[7px] rounded-full bg-gold" />
           </span>
           <p className="text-center text-[15px] leading-snug tracking-[0.18em] uppercase sm:text-xl lg:text-left lg:text-[27px]">
-            <span className="block font-extrabold text-white">Inspiring confidence and</span>
-            <span className="block font-medium text-gold-head">connection for over 20 years</span>
+            <span className="block text-balance font-extrabold text-white">Inspiring confidence and</span>
+            <span className="block text-balance font-medium text-gold-head">connection for over 20 years</span>
           </p>
         </div>
       </header>
@@ -36,7 +36,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
       <div className="flex flex-1 flex-col items-center bg-sand px-4 pb-10">
         <section className="-mt-20 box-border flex w-full max-w-[500px] flex-col gap-5 border-t-4 border-gold-head bg-white px-6 pt-10 pb-9 shadow-[0_10px_30px_rgba(0,0,0,0.12)] sm:-mt-[72px] sm:px-[46px]">
           <div className="flex flex-col gap-3">
-            <h1 className="text-[27px] font-extrabold tracking-[0.12em] uppercase">Leadership Hub</h1>
+            <h1 className="text-[27px] font-extrabold tracking-[0.12em] text-balance uppercase">Leadership Hub</h1>
             <p className="text-[15px] leading-relaxed text-[#555]">
               Access is by invitation. Ask a Leadership Hub administrator if you need an account.
             </p>
