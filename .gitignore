@@ -67,3 +67,6 @@ __pycache__/
 # Supabase CLI working files (if the CLI is used later)
 /supabase/.temp/
 /supabase/.branches/
+
+# Vendored design skills (cloned locally, not committed)
+.claude/vendor/
