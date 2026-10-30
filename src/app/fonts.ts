@@ -1,4 +1,4 @@
-import { JetBrains_Mono, Public_Sans } from "next/font/google";
+import { JetBrains_Mono, Montserrat, Oswald, Public_Sans } from "next/font/google";
 
 // Same families and weights the design loads from Google Fonts.
 export const publicSans = Public_Sans({
@@ -12,5 +12,20 @@ export const jetBrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   weight: "500",
   variable: "--font-jetbrains-mono",
+  display: "swap",
+});
+
+// Sign-in page only: the wide brand headings and the condensed "JB" mark.
+export const montserrat = Montserrat({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-montserrat",
+  display: "swap",
+});
+
+export const oswald = Oswald({
+  subsets: ["latin"],
+  weight: "700",
+  variable: "--font-oswald",
   display: "swap",
 });
