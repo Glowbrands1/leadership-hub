@@ -70,3 +70,4 @@ __pycache__/
 
 # Vendored design skills (cloned locally, not committed)
 .claude/vendor/
+.claude/skills/
