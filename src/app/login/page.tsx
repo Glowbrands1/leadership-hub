@@ -46,10 +46,10 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
           </Suspense>
         </section>
 
-        {/* Logos copied unchanged from Ask Sunny (sun-tan-city-logo.ts) and Ask Bubbles (public/brand). */}
+        {/* Logos copied unchanged from Ask Sunny (sun-tan-city-logo.ts) and Ask Bubbles (public/brand, white on the Tokyo brand colour). */}
         <div className="mt-16 flex items-center gap-3.5">
           <Image src={sunTanCityLogo} alt="Sun Tan City" className="h-14 w-auto" />
-          <span className="flex h-14 items-center bg-[#5bc2b5] px-3">
+          <span className="flex h-14 items-center bg-[#66c9ba] px-3">
             <Image src={buffCitySoapLogo} alt="Buff City Soap" className="h-10 w-auto" />
           </span>
         </div>
