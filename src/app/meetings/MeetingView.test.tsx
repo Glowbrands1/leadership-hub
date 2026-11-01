@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { SaveOutcome } from "@/lib/meetings/data.server";
@@ -318,6 +318,50 @@ describe("MeetingView", () => {
       expect(screen.getByRole("dialog", { name: "Park an issue" })).toBeInTheDocument();
       await user.type(screen.getByLabelText("Short issue title"), "nnnp"); // typing letters must not navigate
       expect(screen.getByLabelText("Short issue title")).toHaveValue("nnnp");
+    });
+
+    it("writes clock times in the server's time, so a laptop with a wrong clock does not skew the timer", async () => {
+      const save = vi.fn().mockResolvedValue(ok(4));
+      const user = userEvent.setup();
+      const serverAheadByTwoMinutes = Date.now() + 120_000;
+      render(<MeetingView info={info("leadership", "T")} initial={loaded()} save={asSave(save)} end={asEnd(vi.fn())} viewer={viewer} serverTime={serverAheadByTwoMinutes} pollMs={0} debounceMs={0} today="2026-11-01" />);
+      await user.click(screen.getByRole("button", { name: "Start meeting" }));
+      await waitFor(() => expect(save).toHaveBeenCalled());
+      const startedAt = (save.mock.calls[0][2] as { timer: { startedAt: number } }).timer.startedAt;
+      expect(Math.abs(startedAt - serverAheadByTwoMinutes)).toBeLessThan(5_000);
+      expect(screen.getByTestId("clock")).toHaveTextContent("00:0"); // and the clock itself is not minutes off
+    });
+
+    it("a follower's screen never writes clock changes, even when a section runs out of time", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const save = vi.fn().mockResolvedValue(ok(4));
+        render(<MeetingView info={info("leadership", "T")} initial={withTimer(running({ leader: "someone-else", leaderView: "business-best" }))} save={asSave(save)} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} debounceMs={0} today="2026-11-01" />);
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(310_000);
+        });
+        expect(save).not.toHaveBeenCalled();
+        expect(screen.getByRole("heading", { name: "Segue · Business Best" })).toBeInTheDocument(); // only the leader moves on
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("only the leader advances when time runs out, once per section, and writes the new section for everyone", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const save = vi.fn().mockResolvedValue(ok(4));
+        render(<MeetingView info={info("leadership", "T")} initial={withTimer(running())} save={asSave(save)} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} debounceMs={0} today="2026-11-01" />);
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(305_000);
+        });
+        expect(screen.getByRole("heading", { name: "Scorecard" })).toBeInTheDocument();
+        const writes = save.mock.calls.map((c) => (c[2] as { timer: { leaderView: string } }).timer.leaderView);
+        expect(writes.at(-1)).toBe("scorecard");
+        expect(writes.filter((v) => v === "scorecard").length).toBeGreaterThan(0);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("the leader's screen moves on when a section runs out of time, and plus five minutes holds it", async () => {

@@ -49,5 +49,5 @@ async function Meeting({ params }: { params: Promise<{ key: string }> }) {
     );
   }
   const viewer = await getViewer();
-  return <MeetingView info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} today={new Date().toISOString().slice(0, 10)} />;
+  return <MeetingView info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} serverTime={new Date().getTime()} today={new Date().toISOString().slice(0, 10)} />;
 }

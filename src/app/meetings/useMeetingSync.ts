@@ -6,9 +6,9 @@ import { mergeThreeWay } from "@/lib/meetings/merge";
 import type { SaveOutcome } from "@/lib/meetings/data.server";
 import type { LoadedMeeting, MeetingDoc } from "@/lib/meetings/types";
 
-export type LoadFn = (key: string) => Promise<{ ok: true; loaded: LoadedMeeting } | { ok: false }>;
+export type LoadFn = (key: string) => Promise<({ ok: true; loaded: LoadedMeeting } | { ok: false }) & { serverTime?: number }>;
 
-export type SaveFn = (key: string, expectedVersion: number, doc: Record<string, unknown>) => Promise<SaveOutcome>;
+export type SaveFn = (key: string, expectedVersion: number, doc: Record<string, unknown>) => Promise<SaveOutcome & { serverTime?: number }>;
 
 export type SyncStatus =
   | { kind: "empty" } // nothing saved yet, nothing edited
@@ -33,7 +33,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  *    changes and yours are merged item by item; only a clash on the same value asks you.
  *  - The status is honest: "saved" only after the database confirmed it.
  */
-export function useMeetingSync({ meetingKey, initial, save, load, pollMs = 4000, debounceMs = 800 }: { meetingKey: string; initial: LoadedMeeting; save: SaveFn; load?: LoadFn; pollMs?: number; debounceMs?: number }) {
+export function useMeetingSync({ meetingKey, initial, save, load, serverTime, pollMs = 4000, debounceMs = 800 }: { meetingKey: string; initial: LoadedMeeting; save: SaveFn; load?: LoadFn; serverTime?: number; pollMs?: number; debounceMs?: number }) {
   const [doc, setDoc] = useState<MeetingDoc>(() => readDoc(initial.doc));
   const [status, setStatus] = useState<SyncStatus>({ kind: initial.version === 0 ? "empty" : "saved" });
   const [conflict, setConflict] = useState<Conflict | null>(null);
@@ -42,6 +42,16 @@ export function useMeetingSync({ meetingKey, initial, save, load, pollMs = 4000,
   const docRef = useRef<MeetingDoc>(doc);
   const baseRef = useRef<{ version: number; doc: MeetingDoc }>({ version: initial.version, doc: readDoc(initial.doc) });
   const savingRef = useRef(false);
+  // How far this laptop's clock is from the server's. Starts from the time the page was rendered and is refined by every
+  // save and refresh, so a clock that is wrong by minutes does not skew the shared meeting timer.
+  const skewRef = useRef<number>(0);
+  useEffect(() => {
+    if (serverTime) skewRef.current = serverTime - Date.now();
+  }, [serverTime]);
+  const noteServerTime = useCallback((t?: number) => {
+    if (typeof t === "number") skewRef.current = t - Date.now();
+  }, []);
+  const serverNow = useCallback(() => Date.now() + skewRef.current, []);
   const conflictRef = useRef<Conflict | null>(null);
 
   const edit = useCallback((fn: (d: MeetingDoc) => MeetingDoc) => {
@@ -64,7 +74,9 @@ export function useMeetingSync({ meetingKey, initial, save, load, pollMs = 4000,
     setStatus({ kind: "saving" });
     let res: SaveOutcome;
     try {
-      res = await save(meetingKey, baseRef.current.version, sent as Record<string, unknown>);
+      const timed = await save(meetingKey, baseRef.current.version, sent as Record<string, unknown>);
+      noteServerTime(timed.serverTime);
+      res = timed;
     } catch {
       res = { ok: false, kind: "unavailable", message: "The save did not go through. Your changes are still on this page." };
     }
@@ -97,7 +109,7 @@ export function useMeetingSync({ meetingKey, initial, save, load, pollMs = 4000,
       return;
     }
     setStatus({ kind: "failed", message: res.message });
-  }, [meetingKey, save]);
+  }, [meetingKey, save, noteServerTime]);
 
   useEffect(() => {
     if (tick === 0) return; // nothing edited yet: never write on open
@@ -116,6 +128,7 @@ export function useMeetingSync({ meetingKey, initial, save, load, pollMs = 4000,
       let res: Awaited<ReturnType<LoadFn>>;
       try {
         res = await load(meetingKey);
+        noteServerTime(res.serverTime);
       } catch {
         return;
       }
@@ -134,7 +147,7 @@ export function useMeetingSync({ meetingKey, initial, save, load, pollMs = 4000,
       clearInterval(id);
       window.removeEventListener("focus", onFocus);
     };
-  }, [load, meetingKey, pollMs]);
+  }, [load, meetingKey, pollMs, noteServerTime]);
 
   const resolveConflict = useCallback((choice: "mine" | "theirs") => {
     const c = conflictRef.current;
@@ -170,5 +183,5 @@ export function useMeetingSync({ meetingKey, initial, save, load, pollMs = 4000,
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
 
-  return { doc, edit, status, conflict, resolveConflict, retry, flushNow };
+  return { doc, edit, status, conflict, resolveConflict, retry, flushNow, serverNow };
 }
