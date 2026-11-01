@@ -11,6 +11,7 @@ import { LOCATIONS } from "@/lib/data/locations";
 import { formatCompactCurrency, formatPercent, parseIsoDate } from "@/lib/format";
 import { useHvacUnits, useIssues, useTodos } from "@/lib/hub-state";
 import { nextMeetingDate, worstHvacStatus } from "@/lib/status";
+import { anyLocationTagged, locationCount, type MeetingSummary } from "@/lib/meetings/summary";
 import { REGION_OPTIONS } from "@/lib/options";
 import type { RegionFilter } from "@/lib/types";
 
@@ -18,7 +19,11 @@ const PERIOD_OPTIONS = (["week", "mtd", "qtd", "ytd"] as const).map((p) => ({ va
 
 const COLS = "grid grid-cols-[2fr_1fr_1fr_1fr_1fr] gap-3";
 
-export function HomeView() {
+/**
+ * `meetings` is the real L10 data (open items per meeting). When it is null or missing (not connected, signed out, error) the page keeps
+ * its original behaviour and counts the hub's original sample issues and to-dos per location.
+ */
+export function HomeView({ meetings = null }: { meetings?: MeetingSummary[] | null }) {
   const [period, setPeriod] = useState<Period>("week");
   const [region, setRegion] = useState<RegionFilter>("ALL");
   const [hvac] = useHvacUnits();
@@ -58,9 +63,11 @@ export function HomeView() {
             <span role="columnheader">L10 ITEMS</span>
           </div>
           {locations.map((loc) => {
-            const openItems =
-              issues.filter((i) => i.locationId === loc.id).length +
-              todos.filter((t) => t.locationId === loc.id && !t.done).length;
+            const openItems = meetings
+              ? anyLocationTagged(meetings)
+                ? locationCount(meetings, loc.id)
+                : null
+              : issues.filter((i) => i.locationId === loc.id).length + todos.filter((t) => t.locationId === loc.id && !t.done).length;
             return (
               <div role="row" key={loc.id} className={cx(COLS, "items-center border-t border-rule px-[18px] py-3.5 text-sm")}>
                 <span role="cell" className="font-semibold">
@@ -80,15 +87,42 @@ export function HomeView() {
                   {formatPercent(locationCogsVsTarget(period, loc.id))}
                 </span>
                 <span role="cell" className="font-mono">
-                  <Link href="/l10" className="hover:text-bronze hover:underline">
-                    {openItems}
-                  </Link>
+                  {openItems === null ? (
+                    <span title="Meeting items are not tied to a location yet" className="text-muted">
+                      —
+                    </span>
+                  ) : (
+                    <Link href="/l10" className="hover:text-bronze hover:underline">
+                      {openItems}
+                    </Link>
+                  )}
                 </span>
               </div>
             );
           })}
         </div>
       </section>
+
+      {meetings && (
+        <Card aria-label="Open L10 items" className="flex flex-col gap-1">
+          <div className="flex items-baseline justify-between">
+            <CardTitle>Open L10 items</CardTitle>
+            <Link href="/meetings" className="text-[13px] font-semibold text-bronze hover:underline">
+              All meetings
+            </Link>
+          </div>
+          {meetings.map((m) => (
+            <div key={m.key} className="flex flex-wrap items-center justify-between gap-2 border-t border-rule py-2 text-sm">
+              <Link href={`/meetings/${m.key}`} className="font-semibold hover:text-bronze hover:underline">
+                {m.name}
+              </Link>
+              <span className="font-mono text-muted">
+                {m.openIssues} issues · {m.openTodos} to-dos · {m.offTrackRocks} rocks off track
+              </span>
+            </div>
+          ))}
+        </Card>
+      )}
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-3">
         <Card aria-label="Next L10" className="flex flex-col gap-2.5">
