@@ -8,12 +8,14 @@ vi.mock("next/navigation", () => ({ usePathname: () => path }));
 const links = () => screen.getAllByRole("link").map((a) => a.textContent);
 
 describe("Sidebar", () => {
-  it("shows the whole navigation and the assistants by default (admins and existing roles)", () => {
+  it("shows the whole navigation by default (admins and existing roles), without the old big Ask Sunny / Ask Bubbles buttons", () => {
     render(<Sidebar />);
     expect(screen.getAllByRole("navigation", { name: "Primary" })[0]).toBeTruthy();
-    expect(links()).toEqual(expect.arrayContaining(["Home", "Meetings", "Business Plan", "Org Chart", "Salon Details", "Leases", "Financials", "Ask Sunny", "Ask Bubbles"]));
+    expect(links()).toEqual(expect.arrayContaining(["Home", "Meetings", "Business Plan", "Org Chart", "Salon Details", "Leases", "Financials"]));
+    expect(links()).not.toContain("Ask Sunny");
+    expect(links()).not.toContain("Ask Bubbles");
   });
-  it("shows only Meetings to a meetings-only person (no assistants, no other pages)", () => {
+  it("shows only Meetings to a meetings-only person (no switcher, no other pages)", () => {
     render(<Sidebar mode="managers" footer={<button>Sign out</button>} />);
     const nav = screen.getAllByRole("navigation", { name: "Primary" })[0];
     expect(Array.from(nav.querySelectorAll("a")).map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Meetings", "/meetings"]]);
@@ -39,7 +41,7 @@ describe("Sidebar inside a meeting", () => {
     path = "/meetings/leadership";
     render(<Sidebar />);
     expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
-    // Only the slim "Switch app" links remain: no Ask Sunny / Ask Bubbles buttons.
+    // Only the slim "Switch app" links remain.
     expect(screen.getAllByRole("link", { name: "Ask Sunny" })).toHaveLength(1);
     expect(within(screen.getByRole("navigation", { name: "Switch app" })).getByRole("link", { name: "Ask Sunny" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "← Leadership Hub" })).toHaveAttribute("href", "/");
@@ -79,21 +81,29 @@ describe("Change password links", () => {
 });
 
 describe("Switch app", () => {
-  it("shows the app switcher under the logo for everyone except meetings-only people and the loading state", () => {
-    const { unmount } = render(<Sidebar />);
-    expect(screen.getByRole("navigation", { name: "Switch app" })).toBeInTheDocument();
+  it("puts the Switch app menu at the very bottom of the rail, for everyone except meetings-only people and the loading state", () => {
+    const { unmount } = render(<Sidebar footer={<button>Sign out</button>} />);
+    const aside = screen.getByRole("complementary");
+    const trigger = within(aside).getByRole("button", { name: "Switch app — current: Leadership Hub" });
+    // Last control in the rail: after the Ask buttons and the footer (Sign out).
+    const controls = Array.from(aside.querySelectorAll("a, button"));
+    expect(controls.at(-1)).toBe(trigger);
+    expect(controls.indexOf(screen.getByRole("button", { name: "Sign out" }))).toBeLessThan(controls.indexOf(trigger));
+    expect(aside.querySelector('nav[aria-label="Switch app"]')).toBeNull(); // nothing left under the logo
     unmount();
     for (const mode of ["managers", "pending"] as const) {
       const r = render(<Sidebar mode={mode} />);
-      expect(screen.queryByRole("navigation", { name: "Switch app" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Switch app/ })).toBeNull();
       r.unmount();
     }
   });
-  it("keeps the Ask Sunny and Ask Bubbles buttons for admins and other roles", () => {
-    render(<Sidebar />);
-    // One in the switcher, one the existing button below the menu.
-    expect(screen.getAllByRole("link", { name: "Ask Sunny" })).toHaveLength(2);
-    expect(screen.getAllByRole("link", { name: "Ask Bubbles" })).toHaveLength(2);
+  it("no longer has the big Ask Sunny / Ask Bubbles buttons: the rail's footer is the footer you pass, then the Switch app menu", () => {
+    render(<Sidebar footer={<button>Sign out</button>} />);
+    const aside = screen.getByRole("complementary");
+    expect(within(aside).queryByRole("link", { name: "Ask Sunny" })).toBeNull();
+    expect(within(aside).queryByRole("link", { name: "Ask Bubbles" })).toBeNull();
+    const last = Array.from(aside.querySelectorAll("a, button")).slice(-2).map((e) => e.getAttribute("aria-label") ?? e.textContent);
+    expect(last).toEqual(["Sign out", "Switch app — current: Leadership Hub"]);
   });
   it("puts the other two apps in the slim meeting bar", () => {
     path = "/meetings/leadership";
