@@ -37,3 +37,17 @@ export async function passwordNeverChanged(): Promise<boolean> {
   const { data } = await supabase.auth.getUser();
   return !!data.user && !data.user.user_metadata?.password_changed_at;
 }
+
+/**
+ * Whether the signed-in person holds the hub_admin role (used to offer "Restore this version"; the database and the
+ * restore action both check again). Fixture mode: everyone is an admin except the "manager" and "restricted" viewers.
+ */
+export async function viewerIsAdmin(): Promise<boolean> {
+  await connection();
+  if (fixtureMode()) return !["manager", "restricted"].includes((await cookies()).get("fixture-viewer")?.value ?? "");
+  const config = supabaseConfig(process.env);
+  if (!config) return false;
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("hub_my_roles");
+  return !error && Array.isArray(data) && (data as string[]).includes("hub_admin");
+}
