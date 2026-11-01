@@ -80,7 +80,7 @@ export async function prepareUpload(ctx: Ctx, input: { key: unknown; issueId: un
   }
 }
 
-type RangeFetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ ok: boolean; headers: { get(name: string): string | null }; arrayBuffer(): Promise<ArrayBuffer> }>;
+type RangeFetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ ok: boolean; status?: number; headers: { get(name: string): string | null }; arrayBuffer(): Promise<ArrayBuffer> }>;
 
 const firstName = (u: { user_metadata?: Record<string, unknown> | null; email?: string | null }): string | undefined => {
   const full = u.user_metadata?.full_name ?? u.user_metadata?.name;
@@ -134,12 +134,12 @@ export async function finishUpload(
   }
   if (size > L10_MAX_BYTES) return fail("validation", "The file is larger than 25 MB.");
   if (!looksLike(ext, head)) return notReal;
-  return { ok: true, data: { name: (name as string).trim(), path: path as string, size, ...(uploadedBy ? { uploadedBy } : {}) } };
+  return { ok: true, data: { name: (name as string).trim(), path: path as string, size, bucket: L10_BUCKET, ...(uploadedBy ? { uploadedBy } : {}) } };
 }
 
 export type Opened = { kind: "url"; url: string } | { kind: "inline"; name: string; mime: string; base64: string };
 
-export async function openFile(ctx: Ctx, input: { key: unknown; path: unknown }): Promise<L10Reply<Opened>> {
+export async function openFile(ctx: Ctx, input: { key: unknown; path: unknown }, fetcher: RangeFetch = fetch as unknown as RangeFetch): Promise<L10Reply<Opened>> {
   const { key, path } = input ?? ({} as typeof input);
   const parsed = parseOpenPath(path);
   if (typeof key !== "string" || !parsed || parsed.key !== key) return fail("validation", "That file could not be read. Reload the page and try again.");
@@ -159,6 +159,11 @@ export async function openFile(ctx: Ctx, input: { key: unknown; path: unknown })
       if (/jwt|expired/i.test(error?.message ?? "")) return fail("signin", SESSION_EXPIRED);
       return fail("unavailable", "The file could not be opened. Try again in a moment.");
     }
+    // Signing does not prove the object exists, so look for it before handing the link out: a missing file gets a plain
+    // message here, not a blank page in a new tab.
+    const probe = await fetcher(data.signedUrl, { headers: { Range: "bytes=0-0" } });
+    if (probe.status === 404 || probe.status === 400) return fail("missing", MISSING_FILE_MESSAGE);
+    if (!probe.ok) return fail("unavailable", "The file could not be opened. Try again in a moment.");
     return { ok: true, data: { kind: "url", url: data.signedUrl } };
   } catch {
     return fail("unavailable", "The file could not be opened. Try again in a moment.");

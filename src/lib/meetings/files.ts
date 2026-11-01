@@ -85,3 +85,9 @@ export const MISSING_FILE_MESSAGE =
 
 /** A reference whose path the hub did not make (from the previous app): it cannot be opened from the new storage. */
 export const isLegacyPath = (path: unknown): boolean => parseNewPath(path) === null;
+
+/**
+ * Whether an issue's file entry came from the previous app. The path shape alone cannot tell: some old paths happen to look like
+ * the hub's own. So every file the hub stores is marked with its bucket, and an entry without the mark is an old one.
+ */
+export const isLegacyFile = (f: { path: unknown; bucket?: unknown }): boolean => f.bucket !== L10_BUCKET || isLegacyPath(f.path);

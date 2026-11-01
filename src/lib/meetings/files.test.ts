@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPath, parseNewPath, parseOpenPath, sanitiseName, validateL10Upload } from "./files";
+import { buildPath, isLegacyFile, parseNewPath, parseOpenPath, sanitiseName, validateL10Upload } from "./files";
 
 describe("L10 file rules", () => {
   it("accepts the five types and refuses the rest", () => {
@@ -53,5 +53,17 @@ describe("L10 file rules", () => {
     expect(parseNewPath(buildPath("leadership", "i1", "abcdef123456", "deck.pptx"))?.ext).toBe("pptx");
     expect(validateL10Upload("a.csv", 10)?.kind).toBe("validation");
     expect(validateL10Upload("a.txt", 10)?.kind).toBe("validation");
+  });
+});
+
+describe("isLegacyFile: only an entry the hub marked is a current file", () => {
+  it("treats an old-app path that looks like the hub's own as legacy when it has no bucket mark", () => {
+    expect(isLegacyFile({ path: "leadership/crgn3fpv/n4z62oqa-L10.docx" })).toBe(true);
+    expect(isLegacyFile({ path: "leadership/oibhtkup/lczmvuzi-LOTO_Policy_Addendum_-_Tanning_Equipment.pdf" })).toBe(true);
+  });
+  it("treats a marked entry with a valid path as current, and a marked entry with a bad path as legacy", () => {
+    expect(isLegacyFile({ path: "leadership/i1/abcdef123456-a.pdf", bucket: "l10-files" })).toBe(false);
+    expect(isLegacyFile({ path: "leadership/i3/sample.pdf", bucket: "l10-files" })).toBe(true);
+    expect(isLegacyFile({ path: "leadership/i1/abcdef123456-a.pdf", bucket: "ids-files" })).toBe(true);
   });
 });
