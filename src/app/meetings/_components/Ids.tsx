@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { Button, cx, inputClass } from "@/components/ui";
+import { SharedFiles } from "./SharedFiles";
 import { cycleRank, newItemId, searchIssues, sortIssues, toggleSolved } from "@/lib/meetings/doc";
 import type { Headline, Issue, MeetingDoc, Rock, Todo } from "@/lib/meetings/types";
 
 const initials = (name?: string) => (name ?? "").split(" ").map((n) => n[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
 
 /** Identify, Discuss, Solve. Rank 1–3, solve, edit, delete, and convert to a to-do, rock or headline. */
-export function Ids({ doc, edit, session }: { doc: MeetingDoc; edit: (fn: (d: MeetingDoc) => MeetingDoc) => void; session: string }) {
+export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit: (fn: (d: MeetingDoc) => MeetingDoc) => void; session: string; meetingKey?: string }) {
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [showSolved, setShowSolved] = useState(false);
@@ -102,19 +103,12 @@ export function Ids({ doc, edit, session }: { doc: MeetingDoc; edit: (fn: (d: Me
             </div>
           </div>
           <textarea aria-label="Discussion notes" value={active.notes ?? ""} onChange={(e) => patch(active.id, { notes: e.target.value })} placeholder="Discussion notes: root cause, proposed solution, decisions…" className={cx(inputClass, "min-h-[160px] py-2")} />
-          {(active.files?.length ?? 0) > 0 && (
-            <div className="border-t border-rule pt-3 text-sm">
-              <div className="mb-1 text-xs font-bold text-muted">Shared files ({active.files!.length})</div>
-              <ul className="m-0 list-none p-0">
-                {active.files!.map((f) => (
-                  <li key={f.path} className="text-muted">
-                    {f.name}
-                    {f.uploadedBy && ` · ${f.uploadedBy}`} <span className="text-xs">(opens once attachments are connected)</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <SharedFiles
+            meetingKey={meetingKey}
+            issueId={active.id}
+            files={active.files ?? []}
+            onChange={(update) => setIssues((xs) => xs.map((i) => (i.id === active.id ? { ...i, files: update(i.files ?? []) } : i)))}
+          />
           <div className="flex flex-wrap items-center gap-2 border-t border-rule pt-3">
             <span className="text-xs text-muted">Convert to:</span>
             <Button variant="outline" onClick={() => edit((d) => ({ ...d, todos: [...d.todos, { id: newItemId(), text: active.title, owner: "—", due: "Next wk", done: false } as Todo] }))}>
