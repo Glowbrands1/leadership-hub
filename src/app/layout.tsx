@@ -32,7 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${publicSans.variable} ${jetBrainsMono.variable} antialiased`}>
       <body>
-        <div className="flex min-h-screen flex-wrap items-stretch bg-sand text-ink">
+        <div className="hub-shell flex min-h-screen flex-wrap items-stretch bg-sand text-ink">
           <Suspense fallback={<Sidebar mode="pending" />}>
             <Navigation />
           </Suspense>

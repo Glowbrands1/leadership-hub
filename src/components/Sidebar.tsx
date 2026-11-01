@@ -54,7 +54,7 @@ export function Sidebar({ footer, mode = "full" }: { footer?: ReactNode; mode?: 
   // (Meetings-only people keep their one-item sidebar.)
   if (mode === "full" && isMeetingPage(pathname)) {
     return (
-      <div className="box-border flex basis-full items-center bg-ink px-4 py-2 text-sm text-paper print:hidden">
+      <div className="meeting-bar box-border flex basis-full items-center bg-ink px-4 py-1 text-sm text-paper print:hidden">
         <Link href="/" className="inline-flex min-h-9 items-center font-semibold text-gold hover:text-gold-hover">
           ← Leadership Hub
         </Link>
