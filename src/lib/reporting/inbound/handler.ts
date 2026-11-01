@@ -4,7 +4,7 @@ import { verifySvixSignature } from "./svix";
 import { admitDelivery } from "./gates";
 import { classifyAttachment, downloadAttachment, listAttachments, ResendError, type AttachmentInfo } from "./resend";
 import { inspectXlsxArchive } from "./zip-guard";
-import { IngestUnavailableError, type IngestFn } from "./ingest-client";
+import type { IngestSession } from "./ingest-client";
 import { compPayload, salesPayload, spaPayload, UnmappableReportError, type FileMeta } from "./payload";
 import { MAX_ATTACHMENT_BYTES, MAX_WEBHOOK_BODY_BYTES, PARSE_TIME_BUDGET_MS } from "./limits";
 import {
@@ -27,9 +27,9 @@ export interface InboundDeps {
   env: Record<string, string | undefined>;
   now: () => number;
   fetchImpl?: typeof fetch;
-  /** Overrides the Postgres ingest (tests). */
-  ingest?: (config: InboundConfig) => IngestFn;
-  createIngest: (connectionString: string) => IngestFn;
+  /** Overrides the guarded attachment download (tests). */
+  download?: (attachment: AttachmentInfo, config: InboundConfig) => Promise<Uint8Array>;
+  createIngest: (connectionString: string, ca: string | null) => IngestSession;
 }
 
 const json = (status: number, body: Record<string, unknown>) =>
@@ -38,6 +38,22 @@ const ignored = (reason: string) => json(200, { status: "ignored", reason });
 const failed = (stage: string, code: string) => json(200, { status: "failed", stage, code });
 
 const EMAIL_ID = /^[A-Za-z0-9_-]{6,80}$/;
+
+/** Reads the body but gives up (null) the moment it passes the cap, so an oversize body is never fully buffered. */
+async function readBodyCapped(request: Request, max: number): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { await reader.cancel().catch(() => undefined); return null; }
+    parts.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(parts));
+}
 
 async function withBudget<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -53,8 +69,8 @@ export async function handleInboundEmail(request: Request, deps: InboundDeps): P
   // 1. Size, then the raw text. Content-Length is only a hint; the real length is measured.
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_WEBHOOK_BODY_BYTES) return json(413, { error: "too_large" });
-  const raw = await request.text();
-  if (Buffer.byteLength(raw, "utf8") > MAX_WEBHOOK_BODY_BYTES) return json(413, { error: "too_large" });
+  const raw = await readBodyCapped(request, MAX_WEBHOOK_BODY_BYTES);
+  if (raw === null) return json(413, { error: "too_large" });
 
   // 2. Signature, before the body is parsed or believed. Uniform answer.
   if (!verifySvixSignature(raw, request.headers, config.webhookSecrets, deps.now())) return json(401, { error: "unauthorized" });
@@ -89,7 +105,7 @@ export async function handleInboundEmail(request: Request, deps: InboundDeps): P
   if (attachment.sizeBytes !== null && attachment.sizeBytes > MAX_ATTACHMENT_BYTES) return ignored("too_large");
 
   let bytes: Uint8Array;
-  try { bytes = await downloadAttachment(attachment, deps.fetchImpl); }
+  try { bytes = deps.download ? await deps.download(attachment, config) : await downloadAttachment(attachment, config.attachmentHosts); }
   catch (error) {
     if (error instanceof ResendError && error.stage === "too_large") return ignored("too_large");
     return json(503, { status: "retry", stage: "download" });
@@ -135,11 +151,11 @@ export async function handleInboundEmail(request: Request, deps: InboundDeps): P
   }
 
   // 8. Ingest through the one limited function; the answer is reduced to fixed words and counts.
-  const ingest = deps.ingest ? deps.ingest(config) : deps.createIngest(config.ingestDbUrl);
+  const session = deps.createIngest(config.ingestDbUrl, config.ingestDbCa);
   const results: { parser: string; status: string; written: number; rejected: number; skipped_blank_company?: number }[] = [];
   try {
     for (const payload of payloads) {
-      const out = await ingest(payload);
+      const out = await session.ingest(payload);
       results.push({
         parser: String((payload as { parser_key: string }).parser_key),
         status: typeof out.status === "string" && /^[a-z_]{1,40}$/.test(out.status) ? out.status : "unknown",
@@ -148,9 +164,10 @@ export async function handleInboundEmail(request: Request, deps: InboundDeps): P
         ...(typeof (payload as { skipped_blank_company?: unknown }).skipped_blank_company === "number" ? { skipped_blank_company: (payload as { skipped_blank_company: number }).skipped_blank_company } : {}),
       });
     }
-  } catch (error) {
-    if (error instanceof IngestUnavailableError) return json(503, { status: "retry", stage: "ingest" });
+  } catch {
     return json(503, { status: "retry", stage: "ingest" });
+  } finally {
+    await session.close().catch(() => undefined); // one short-lived connection per request, always closed
   }
   return json(200, { status: "processed", family: family satisfies InboundFamily, results });
 }

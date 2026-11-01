@@ -11,6 +11,8 @@
  *   REPORTING_SALES_TOTALS_SENDERS        ... for Sales Totals
  *   REPORTING_SPA_ENGAGEMENT_SENDERS      ... for Spa Engagement
  *   REPORTING_EXPECTED_RECIPIENT      optional (fallback A2): ignore mail not addressed to this address
+ *   REPORTING_ATTACHMENT_HOSTS        optional strict allow-list of attachment download hosts (exact, or ".suffix"); set it once the real host is known
+ *   REPORTING_INGEST_DB_CA            optional PEM of the database's certificate authority, if its certificate is not publicly trusted
  */
 export type InboundFamily = "comp_report" | "sales_totals" | "spa_engagement";
 export const INBOUND_FAMILIES: readonly InboundFamily[] = ["comp_report", "sales_totals", "spa_engagement"];
@@ -28,6 +30,8 @@ export interface InboundConfig {
   families: ReadonlySet<InboundFamily>;
   senders: Record<InboundFamily, ReadonlySet<string>>;
   expectedRecipient: string | null;
+  attachmentHosts: string[];
+  ingestDbCa: string | null;
 }
 
 const list = (raw: string | undefined) => (raw ?? "").split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
@@ -53,5 +57,9 @@ export function loadInboundConfig(env: Record<string, string | undefined>): Inbo
     senders[family] = set;
   }
   const recipientRaw = (env.REPORTING_EXPECTED_RECIPIENT ?? "").trim().toLowerCase();
-  return { webhookSecrets, resendApiKey, ingestDbUrl, families, senders, expectedRecipient: recipientRaw || null };
+  const ca = (env.REPORTING_INGEST_DB_CA ?? "").trim();
+  if (ca && !/^-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----$/.test(ca)) return null; // a CA setting that is not a certificate is a misconfiguration
+  const attachmentHosts = list(env.REPORTING_ATTACHMENT_HOSTS).map((h) => h.toLowerCase());
+  if (attachmentHosts.some((h) => !/^\.?[a-z0-9.-]+\.[a-z]{2,}$/.test(h))) return null;
+  return { webhookSecrets, resendApiKey, ingestDbUrl, families, senders, expectedRecipient: recipientRaw || null, attachmentHosts, ingestDbCa: ca || null };
 }

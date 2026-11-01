@@ -68,7 +68,7 @@ insert into salon.salons (code, sort, state, name, brand_code, phone, address, a
   ('KS-BBB', 2, 'KS', 'Beta',  'x', '', '', '', 's', '', '{}', '{}'),
   ('KS-CCC', 3, 'KS', 'Gamma', 'x', '', '', '', 's', '', '{}', '{}');
 insert into reporting.salon_map (sunny_salon_number, salon_code, region, company) values ('0468', 'KS-AAA', 'West', 'JB and Associates'), ('0512', 'KS-BBB', 'East', 'Other Holdings Co');
-insert into reporting.salon_aliases (store_name, sunny_salon_number) values ('Alpha Salon', '0468'), ('Beta Salon', '0512');
+insert into reporting.salon_aliases (company, store_name, sunny_salon_number) values ('JB and Associates', 'Alpha Salon', '0468'), ('Other Holdings Co', 'Beta Salon', '0512');
 
 -- 1. Catalog: the ingest role can do exactly one thing ----------------------------------------------------------
 do $$ declare r record; bad text; begin
@@ -179,20 +179,20 @@ reset role;
 select pg_temp.eq('bad sha', pg_temp.ingest(pg_temp.payload('sales_totals', 1, 'm1', '2026-10-30', '[]') || '{"sha256":"xyz"}')->>'status', 'rejected');
 select pg_temp.eq('not an object', pg_temp.ingest('[1,2]'::jsonb)->>'status', 'rejected');
 select pg_temp.eq('string value', pg_temp.ingest(pg_temp.payload('sales_totals', 1, 'm1', '2026-10-30',
-  '[{"store_name":"Alpha Salon","metric":"tans","window":"mtd","value":"12"}]'))->>'status', 'rejected');
+  '[{"store_name":"Alpha Salon","company":"JB and Associates","metric":"tans","window":"mtd","value":"12"}]'))->>'status', 'rejected');
 select pg_temp.eq('unknown family', pg_temp.ingest(pg_temp.payload('nope', 1, 'm1', '2026-10-30', '[]'))->>'status', 'rejected');
 select pg_temp.eq('family off', pg_temp.ingest(pg_temp.payload('bed_usage', 1, 'm1', '2026-10-30', '[]'))->>'status', 'family_disabled');
 select pg_temp.eq('nothing written by bad payloads', (select count(*)::text from reporting.files), '0');
 
 select pg_temp.eq('first sales file', pg_temp.ingest(pg_temp.payload('sales_totals', 10, 'm10', '2026-10-30', '[
-  {"store_name":"Alpha Salon","metric":"grand_total","window":"mtd","value":1000.5},
-  {"store_name":"Alpha Salon","metric":"tans","window":"daily","value":40},
-  {"store_name":"Beta Salon","metric":"grand_total","window":"mtd","value":2000},
-  {"store_name":"Gamma Unmapped","metric":"tans","window":"mtd","value":1},
+  {"store_name":"Alpha Salon","company":"JB and Associates","metric":"grand_total","window":"mtd","value":1000.5},
+  {"store_name":"Alpha Salon","company":"JB and Associates","metric":"tans","window":"daily","value":40},
+  {"store_name":"Beta Salon","company":"Other Holdings Co","metric":"grand_total","window":"mtd","value":2000},
+  {"store_name":"Gamma Unmapped","company":"JB and Associates","metric":"tans","window":"mtd","value":1},
   {"group":"all_salons","salon_count":12,"metric":"ppta","window":"mtd","value":9.1},
-  {"store_name":"Beta Salon","metric":"efts","window":"mtd","value":null}]'))->>'status', 'ingested_with_rejections');
+  {"store_name":"Beta Salon","company":"Other Holdings Co","metric":"efts","window":"mtd","value":null}]'))->>'status', 'ingested_with_rejections');
 select pg_temp.eq('rows written', (select count(*)::text from reporting.sales_facts where superseded_by_ingestion_id is null), '4');
-select pg_temp.eq('unmapped recorded by name and count', (select identifier || ':' || row_count from reporting.rejected_rows), 'Gamma Unmapped:1');
+select pg_temp.eq('unmapped recorded by name and count', (select identifier || ':' || row_count from reporting.rejected_rows), 'Gamma Unmapped (JB and Associates):1');
 select pg_temp.eq('status recorded', (select status from reporting.ingestions), 'succeeded_with_rejections');
 select pg_temp.eq('unmapped never becomes a fact', (select count(*)::text from reporting.sales_facts where metric_code = 'tans' and win = 'mtd'), '0');
 select pg_temp.eq('summary stored with salon count', (select salon_count::text || group_code from reporting.sales_facts where group_code is not null), '12all_salons');
@@ -203,41 +203,53 @@ select pg_temp.eq('no change', (select count(*)::text from reporting.sales_facts
 select pg_temp.eq('same email, different file', pg_temp.ingest(pg_temp.payload('sales_totals', 11, 'm10', '2026-10-30', '[]'))->>'status', 'duplicate_message');
 
 select pg_temp.eq('different date supersedes nothing', pg_temp.ingest(pg_temp.payload('sales_totals', 12, 'm12', '2026-10-31', '[
-  {"store_name":"Alpha Salon","metric":"grand_total","window":"mtd","value":1500}]'))->>'status', 'ingested');
+  {"store_name":"Alpha Salon","company":"JB and Associates","metric":"grand_total","window":"mtd","value":1500}]'))->>'status', 'ingested');
 select pg_temp.eq('live after next day', (select count(*)::text from reporting.sales_facts where superseded_by_ingestion_id is null), '5');
 select pg_temp.eq('superseded after next day', (select count(*)::text from reporting.sales_facts where superseded_by_ingestion_id is not null), '0');
 
 select pg_temp.eq('corrected file', pg_temp.ingest(pg_temp.payload('sales_totals', 13, 'm13', '2026-10-30', '[
-  {"store_name":"Alpha Salon","metric":"grand_total","window":"mtd","value":1100}]'))->>'status', 'ingested');
+  {"store_name":"Alpha Salon","company":"JB and Associates","metric":"grand_total","window":"mtd","value":1100}]'))->>'status', 'ingested');
 select pg_temp.eq('old rows marked, not deleted', (select count(*)::text from reporting.sales_facts where superseded_by_ingestion_id is not null), '4');
 select pg_temp.eq('one live row for the corrected date', (select count(*)::text from reporting.sales_facts where superseded_by_ingestion_id is null and report_date = '2026-10-30'), '1');
 select pg_temp.eq('the other date untouched', (select count(*)::text from reporting.sales_facts where superseded_by_ingestion_id is null and report_date = '2026-10-31'), '1');
 
 select pg_temp.eq('unknown metric', pg_temp.ingest(pg_temp.payload('sales_totals', 14, 'm14', '2026-11-02', '[
-  {"store_name":"Alpha Salon","metric":"made_up","window":"mtd","value":1}]'))->>'reason', 'unknown_metric');
+  {"store_name":"Alpha Salon","company":"JB and Associates","metric":"made_up","window":"mtd","value":1}]'))->>'reason', 'unknown_metric');
 select pg_temp.eq('bad window', pg_temp.ingest(pg_temp.payload('sales_totals', 15, 'm15', '2026-11-02', '[
-  {"store_name":"Alpha Salon","metric":"tans","window":"weekly","value":1}]'))->>'reason', 'bad_rows');
+  {"store_name":"Alpha Salon","company":"JB and Associates","metric":"tans","window":"weekly","value":1}]'))->>'reason', 'bad_rows');
 select pg_temp.eq('duplicate rows', pg_temp.ingest(pg_temp.payload('sales_totals', 16, 'm16', '2026-11-02', '[
-  {"store_name":"Alpha Salon","metric":"tans","window":"mtd","value":1},
-  {"store_name":"Alpha Salon","metric":"tans","window":"mtd","value":2}]'))->>'reason', 'duplicate_rows');
+  {"store_name":"Alpha Salon","company":"JB and Associates","metric":"tans","window":"mtd","value":1},
+  {"store_name":"Alpha Salon","company":"JB and Associates","metric":"tans","window":"mtd","value":2}]'))->>'reason', 'duplicate_rows');
 select pg_temp.eq('summary needs a count', pg_temp.ingest(pg_temp.payload('sales_totals', 17, 'm17', '2026-11-02', '[
   {"group":"all_salons","metric":"ppta","window":"mtd","value":1}]'))->>'reason', 'bad_rows');
 select pg_temp.eq('failures write no facts', (select count(*)::text from reporting.sales_facts where report_date = '2026-11-02'), '0');
 
 -- zero mapped salons fails (recorded), and the same file can be retried once the map is fixed
 select pg_temp.eq('zero salons', pg_temp.ingest(pg_temp.payload('sales_totals', 18, 'm18', '2026-11-03', '[
-  {"store_name":"Gamma Salon","metric":"tans","window":"mtd","value":5}]'))->>'reason', 'no_mapped_salons');
+  {"store_name":"Gamma Salon","company":"JB and Associates","metric":"tans","window":"mtd","value":5}]'))->>'reason', 'no_mapped_salons');
 select pg_temp.eq('failed attempt recorded', (select status from reporting.ingestions where failure_reason = 'no_mapped_salons'), 'failed');
 insert into reporting.salon_map (sunny_salon_number, salon_code) values ('0777', 'KS-CCC');
-insert into reporting.salon_aliases (store_name, sunny_salon_number) values ('Gamma Salon', '0777');
+insert into reporting.salon_aliases (company, store_name, sunny_salon_number) values ('JB and Associates', 'Gamma Salon', '0777');
 select pg_temp.eq('retry after the map is fixed', pg_temp.ingest(pg_temp.payload('sales_totals', 18, 'm18', '2026-11-03', '[
-  {"store_name":"Gamma Salon","metric":"tans","window":"mtd","value":5}]'))->>'status', 'ingested');
+  {"store_name":"Gamma Salon","company":"JB and Associates","metric":"tans","window":"mtd","value":5}]'))->>'status', 'ingested');
 select pg_temp.eq('file row reused', (select count(*)::text from reporting.files where sha256 = pg_temp.sha(18)), '1');
 select pg_temp.eq('two attempts', (select count(*)::text from reporting.ingestions i join reporting.files f on f.id = i.file_id where f.sha256 = pg_temp.sha(18)), '2');
 -- exact match only: a near-miss name is rejected, never matched
+-- two companies, the SAME store name: each row goes to its own company's salon, never the other's
+insert into salon.salons (code, sort, state, name, brand_code, phone, address, as_of, sheet, removed_note, tv, fix_counts) values ('KS-DDD', 4, 'KS', 'Delta', 'x', '', '', '', 's', '', '{}', '{}');
+insert into reporting.salon_map (sunny_salon_number, salon_code, company) values ('0888', 'KS-DDD', 'Buff City Fixture Co');
+insert into reporting.salon_aliases (company, store_name, sunny_salon_number) values ('Buff City Fixture Co', 'Alpha Salon', '0888');
+select pg_temp.eq('same store name in two companies', pg_temp.ingest(pg_temp.payload('sales_totals', 20, 'm20', '2026-11-09', '[
+  {"store_name":"Alpha Salon","company":"JB and Associates","metric":"tans","window":"mtd","value":5},
+  {"store_name":"Alpha Salon","company":"Buff City Fixture Co","metric":"tans","window":"mtd","value":7},
+  {"store_name":"Alpha Salon","company":"A Third Company","metric":"tans","window":"mtd","value":9}]'))->>'status', 'ingested_with_rejections');
+select pg_temp.eq('each landed on its own company salon', (select string_agg(salon_code || '=' || value::text, ',' order by salon_code) from reporting.sales_facts where report_date = '2026-11-09'), 'KS-AAA=5,KS-DDD=7');
+select pg_temp.eq('the third company is listed with its company, not merged', (select r.identifier from reporting.rejected_rows r join reporting.ingestions i on i.id = r.ingestion_id where i.as_of = '2026-11-09'), 'Alpha Salon (A Third Company)');
+select pg_temp.eq('a salon row with no company cannot match by name', pg_temp.ingest(pg_temp.payload('sales_totals', 21, 'm21', '2026-11-10', '[
+  {"store_name":"Alpha Salon","metric":"tans","window":"mtd","value":5}]'))->>'reason', 'bad_rows');
 select pg_temp.eq('near miss is not matched', pg_temp.ingest(pg_temp.payload('sales_totals', 19, 'm19', '2026-11-04', '[
-  {"store_name":"Alpha Salon","metric":"tans","window":"mtd","value":5},
-  {"store_name":"Alpha Salons","metric":"tans","window":"mtd","value":6}]'))->>'unmapped', '1');
+  {"store_name":"Alpha Salon","company":"JB and Associates","metric":"tans","window":"mtd","value":5},
+  {"store_name":"Alpha Salons","company":"JB and Associates","metric":"tans","window":"mtd","value":6}]'))->>'unmapped', '1');
 
 -- 5. Ingest: Comp Report and Spa Engagement -------------------------------------------------------------------------
 select pg_temp.eq('comp', pg_temp.ingest(pg_temp.payload('comp_report', 30, 'm30', '2026-10-31', '[
@@ -253,7 +265,7 @@ select pg_temp.eq('comp descriptor', (select descriptors->>'dma' from reporting.
 select pg_temp.eq('parser keys carry digits (comp_sales_mtd_vs_2024)', pg_temp.ingest(pg_temp.payload('comp_report', 37, 'm37', '2026-12-31', '[
   {"salon_number":"0468","metric":"total_tans","window":"mtd","basis_year":2026,"value":1}]', '[]', 'comp_sales_mtd_vs_2024'))->>'status', 'ingested');
 select pg_temp.eq('comp salon needs a number', pg_temp.ingest(pg_temp.payload('comp_report', 31, 'm31', '2026-11-30', '[
-  {"store_name":"Alpha Salon","metric":"total_tans","window":"mtd","basis_year":2026,"value":1}]'))->>'reason', 'bad_rows');
+  {"store_name":"Alpha Salon","company":"JB and Associates","metric":"total_tans","window":"mtd","basis_year":2026,"value":1}]'))->>'reason', 'bad_rows');
 select pg_temp.eq('manager key refused (D7)', pg_temp.ingest(pg_temp.payload('comp_report', 32, 'm32', '2026-11-30', '[
   {"salon_number":"0468","metric":"total_tans","window":"mtd","basis_year":2026,"value":1}]',
   '[{"salon_number":"0468","values":{"manager":"Someone"}}]'))->>'reason', 'bad_descriptor');
@@ -265,12 +277,12 @@ select pg_temp.eq('comp correction supersedes same period and sheet only', pg_te
 select pg_temp.eq('ytd sheet untouched', (select count(*)::text from reporting.comp_facts where sheet = 'ytd' and superseded_by_ingestion_id is null), '1');
 
 select pg_temp.eq('spa', pg_temp.ingest(pg_temp.payload('spa_engagement', 40, 'm40', '2026-10-31', '[
-  {"store_name":"Alpha Salon","metric":"spa_sessions","value":120},
+  {"store_name":"Alpha Salon","company":"JB and Associates","metric":"spa_sessions","value":120},
   {"salon_number":"0512","metric":"spa_beds","value":2},
   {"salon_number":"0512","metric":"rank_spa_sessions_per_bed","value":1}]'))->>'status', 'ingested');
 select pg_temp.eq('spa rows', (select count(*)::text from reporting.spa_facts), '3');
 select pg_temp.eq('spa window not allowed', pg_temp.ingest(pg_temp.payload('spa_engagement', 41, 'm41', '2026-11-30', '[
-  {"store_name":"Alpha Salon","metric":"spa_sessions","window":"mtd","value":1}]'))->>'reason', 'bad_rows');
+  {"store_name":"Alpha Salon","company":"JB and Associates","metric":"spa_sessions","window":"mtd","value":1}]'))->>'reason', 'bad_rows');
 
 -- 5b. Every company's salons are accepted when mapped; an unmapped salon of any company is rejected and listed by name
 select pg_temp.eq('two companies mapped: both ingested', pg_temp.ingest(pg_temp.payload('spa_engagement', 42, 'm42', '2026-11-05', '[
@@ -300,15 +312,15 @@ set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
 select pg_temp.eq('admin: status rows', (select count(*)::text from public.reporting_read_status()), '5');
 select pg_temp.eq('admin: status carries the skipped count of the latest spa report', (select skipped_blank_company::text from public.reporting_read_status() where family = 'spa_engagement'), '4');
-select pg_temp.eq('admin: sales default is the newest date with data', (select max(report_date)::text from public.reporting_read_sales()), '2026-11-04');
+select pg_temp.eq('admin: sales default is the newest date with data', (select max(report_date)::text from public.reporting_read_sales()), '2026-11-09');
 select pg_temp.eq('admin: sales for 2026-10-30 holds only the live correction', (select count(*)::text from public.reporting_read_sales('2026-10-30')), '1');
 select pg_temp.eq('admin: salon name joined', (select salon_name from public.reporting_read_sales('2026-10-30')), 'Alpha');
 select pg_temp.eq('admin: comp', (select count(*)::text from public.reporting_read_comp('2026-10-31')), '3');
 select pg_temp.eq('admin: comp descriptors', (select count(*)::text from public.reporting_read_comp_descriptors()), '1');
 select pg_temp.eq('admin: spa', (select count(*)::text from public.reporting_read_spa('2026-10-31')), '3');
 select pg_temp.eq('admin: reads expose company per salon', (select string_agg(distinct company, ',' order by company) from public.reporting_read_spa('2026-11-05')), 'JB and Associates,Other Holdings Co');
-select pg_temp.eq('admin: dates', (select count(*)::text from public.reporting_read_report_dates('sales_totals')), '4');
-select pg_temp.eq('admin: rejections shown for the report on that date', (select identifier || ':' || row_count from public.reporting_read_rejections('sales_totals', '2026-11-04')), 'Alpha Salons:1');
+select pg_temp.eq('admin: dates', (select count(*)::text from public.reporting_read_report_dates('sales_totals')), '5');
+select pg_temp.eq('admin: rejections shown for the report on that date', (select identifier || ':' || row_count from public.reporting_read_rejections('sales_totals', '2026-11-04')), 'Alpha Salons (JB and Associates):1');
 select pg_temp.eq('admin: rejections of the first file are superseded by the correction', (select count(*)::text from public.reporting_read_rejections('sales_totals', '2026-10-30')), '0');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
 select pg_temp.eq('viewer role: reads', (select count(*)::text from public.reporting_read_spa('2026-10-31')), '3');

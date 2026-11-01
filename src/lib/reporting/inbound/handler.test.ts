@@ -5,7 +5,8 @@ import { handleInboundEmail, type InboundDeps } from "./handler";
 import { loadInboundConfig } from "./config";
 import { verifySvixSignature } from "./svix";
 import { admitDelivery, extractAddress } from "./gates";
-import { classifyAttachment, downloadUrlAllowed } from "./resend";
+import { classifyAttachment, ResendError } from "./resend";
+import { checkDownloadUrl } from "./safe-download";
 import { IngestUnavailableError } from "./ingest-client";
 import { neutralizeText } from "./payload";
 import { buildCompWorkbook } from "../__fixtures__/comp-workbook";
@@ -45,10 +46,11 @@ const eventFor = (over: Record<string, unknown> = {}) => ({
   data: { email_id: "em_synthetic_0001", from: "Elliot Synthetic <comp@example.test>", to: ["inbox@example.test"], subject: "Comp Report 2026 08 30", message_id: "<m1@example.test>", ...over },
 });
 
-interface Harness { deps: InboundDeps; payloads: Record<string, unknown>[]; calls: string[] }
-function harness(file: { bytes: Uint8Array; filename: string; contentType: string; size?: number } | null, opts: { env?: Record<string, string | undefined>; ingestFails?: boolean; listFails?: boolean; extra?: unknown[] } = {}): Harness {
+interface Harness { deps: InboundDeps; payloads: Record<string, unknown>[]; calls: string[]; closed: { count: number } }
+function harness(file: { bytes: Uint8Array; filename: string; contentType: string; size?: number } | null, opts: { env?: Record<string, string | undefined>; ingestFails?: boolean; listFails?: boolean; extra?: unknown[]; downloadError?: "too_large" | "download" } = {}): Harness {
   const payloads: Record<string, unknown>[] = [];
   const calls: string[] = [];
+  const closed = { count: 0 };
   const fetchImpl = (async (url: string | URL | Request) => {
     const u = String(url);
     calls.push(u.includes("/attachments") ? "list" : "download");
@@ -57,17 +59,28 @@ function harness(file: { bytes: Uint8Array; filename: string; contentType: strin
       const data = file ? [{ id: "a1", filename: file.filename, content_type: file.contentType, size: file.size ?? file.bytes.length, download_url: "https://files.example.test/a1" }, ...(opts.extra ?? [])] : [];
       return Response.json({ data });
     }
-    return new Response(file!.bytes as unknown as BodyInit, { status: 200 });
+    throw new Error("the handler must download through deps.download, never fetch");
   }) as typeof fetch;
   const deps: InboundDeps = {
     env: opts.env ?? ENV, now: () => NOW, fetchImpl,
-    createIngest: () => async (payload) => {
-      if (opts.ingestFails) throw new IngestUnavailableError();
-      payloads.push(payload as Record<string, unknown>);
-      return { status: "ingested", rows_written: (payload as { rows: unknown[] }).rows.length, unmapped: 0 };
+    download: async () => {
+      calls.push("download");
+      if (opts.downloadError) throw new ResendError(opts.downloadError);
+      return file!.bytes;
+    },
+    createIngest: () => {
+      closed.count += 0;
+      return {
+        ingest: async (payload) => {
+          if (opts.ingestFails) throw new IngestUnavailableError();
+          payloads.push(payload as Record<string, unknown>);
+          return { status: "ingested", rows_written: (payload as { rows: unknown[] }).rows.length, unmapped: 0 };
+        },
+        close: async () => { closed.count += 1; },
+      };
     },
   };
-  return { deps, payloads, calls };
+  return { deps, payloads, calls, closed };
 }
 
 const compFile = async () => ({ bytes: await buildCompWorkbook(), filename: "Comp Report 2026 08 30.xlsx", contentType: XLSX });
@@ -201,11 +214,12 @@ describe("attachments", () => {
     expect((await body(await handleInboundEmail(signedRequest(eventFor()), two.deps))).reason).toBe("ambiguous_attachments");
   });
 
-  it("stops a download that streams past the limit even when the size metadata lied", async () => {
-    const big = { bytes: new Uint8Array(25 * 1024 * 1024), filename: "x.xlsx", contentType: XLSX, size: 1000 };
-    const h = harness(big);
+  it("a download that exceeds the cap is refused (ignored), one that fails is retried (503)", async () => {
+    const big = { bytes: new Uint8Array(1), filename: "x.xlsx", contentType: XLSX, size: 1000 };
+    const h = harness(big, { downloadError: "too_large" });
     expect((await body(await handleInboundEmail(signedRequest(eventFor()), h.deps))).reason).toBe("too_large");
     expect(h.payloads).toHaveLength(0);
+    expect((await handleInboundEmail(signedRequest(eventFor()), harness(big, { downloadError: "download" }).deps)).status).toBe(503);
   });
 
   it("refuses a zip bomb and an .xlsm disguised as .xlsx with a fixed code", async () => {
@@ -249,7 +263,8 @@ describe("families", () => {
     const p = h.payloads[0] as { family: string; as_of: string; rows: Record<string, unknown>[] };
     expect(p).toMatchObject({ family: "sales_totals", as_of: "2026-09-02" });
     expect(p.rows.some((r) => r.group === "all_salons" && r.salon_count === 12)).toBe(true);
-    expect(p.rows.some((r) => r.store_name === "Fixture Alpha" && r.metric === "grand_total" && r.window === "daily" && r.value === 700.11)).toBe(true);
+    expect(p.rows.filter((r) => r.store_name).every((r) => typeof r.company === "string" && r.company.length > 0)).toBe(true); // name + company are the key
+    expect(p.rows.some((r) => r.store_name === "Fixture Alpha" && r.company === "STC Franchisees" && r.metric === "grand_total" && r.window === "daily" && r.value === 700.11)).toBe(true);
   });
 
   it("Spa Engagement: salons of every company, salon numbers as keys, no manager names anywhere", async () => {
@@ -288,6 +303,37 @@ describe("families", () => {
   });
 });
 
+describe("hardening", () => {
+  it("never buffers an oversize webhook body: a chunked body past the cap is refused (413) with no Content-Length to warn us", async () => {
+    const h = harness(await compFile());
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({ pull(controller) { sent += 64 * 1024; controller.enqueue(new Uint8Array(64 * 1024)); if (sent > 50 * 1024 * 1024) controller.close(); } });
+    const res = await handleInboundEmail(new Request("https://hub.example.test/x", { method: "POST", body: stream, duplex: "half" } as RequestInit), h.deps);
+    expect(res.status).toBe(413);
+    expect(sent).toBeLessThan(2 * 1024 * 1024); // stopped reading almost immediately
+  });
+
+  it("closes its one database connection after every request, success or failure", async () => {
+    const ok = harness(await compFile());
+    await handleInboundEmail(signedRequest(eventFor()), ok.deps);
+    expect(ok.closed.count).toBe(1);
+    const bad = harness(await compFile(), { ingestFails: true });
+    await handleInboundEmail(signedRequest(eventFor()), bad.deps);
+    expect(bad.closed.count).toBe(1);
+  });
+
+  it("uses the attachment's file name for nothing but a type check: a traversal name changes nothing", async () => {
+    const h = harness({ bytes: await buildCompWorkbook(), filename: "../../etc/passwd/../Comp Report.XLSX", contentType: XLSX });
+    expect((await body(await handleInboundEmail(signedRequest(eventFor()), h.deps))).status).toBe("processed");
+    expect(JSON.stringify(h.payloads[0])).not.toMatch(/passwd|\.\.\//);
+  });
+
+  it("decides by bytes, not by content type: a PDF or zip disguised with the right type and name is refused", async () => {
+    const disguised = harness({ bytes: new TextEncoder().encode("%PDF-1.7 not a workbook"), filename: "Comp Report.xlsx", contentType: XLSX });
+    expect(await body(await handleInboundEmail(signedRequest(eventFor()), disguised.deps))).toMatchObject({ status: "failed", stage: "archive", code: "not_a_zip" });
+  });
+});
+
 describe("no payload, name or byte is ever logged or echoed", () => {
   it("writes nothing to the console and echoes none of the file's content, across success and failure paths", async () => {
     const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => undefined));
@@ -313,9 +359,12 @@ describe("helpers", () => {
     expect(neutralizeText("a\u0000b\tc")).toBe("a b c");
     expect(neutralizeText("x".repeat(500)).length).toBe(120);
   });
-  it("only downloads from https hosts, never an IP, localhost or a URL with credentials", () => {
-    for (const bad of ["http://files.example.test/a", "https://127.0.0.1/a", "https://localhost/a", "https://u:p@files.example.test/a", "https://[::1]/a", "ftp://x/y", "not a url"]) expect(downloadUrlAllowed(bad)).toBe(false);
-    expect(downloadUrlAllowed("https://files.example.test/a")).toBe(true);
+  it("only downloads from https host names, never an IP, localhost, a port, credentials, or a host off the allow-list", () => {
+    for (const bad of ["http://files.example.test/a", "https://127.0.0.1/a", "https://169.254.169.254/latest", "https://localhost/a", "https://u:p@files.example.test/a", "https://[::1]/a", "ftp://x/y", "not a url", "https://files.example.test:8443/a", "https://intranet/a", "https://x.internal/a", "https://x.local/a"]) expect(checkDownloadUrl(bad), bad).toBeNull();
+    expect(checkDownloadUrl("https://files.example.test/a")).not.toBeNull();
+    expect(checkDownloadUrl("https://files.example.test/a", [".example.test"])).not.toBeNull();
+    expect(checkDownloadUrl("https://files.example.test/a", ["other.test", ".other.test"])).toBeNull();
+    expect(checkDownloadUrl("https://evilexample.test/a", [".example.test"])).toBeNull();
   });
   it("classifies attachments: macro workbooks are named, Sales Totals is never a real workbook", () => {
     const a = (filename: string, contentType = "") => ({ id: "1", filename, contentType, sizeBytes: 1, downloadUrl: "x", disposition: null });

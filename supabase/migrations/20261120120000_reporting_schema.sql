@@ -88,10 +88,15 @@ create table reporting.salon_map (
   note               text
 );
 
--- Exact store names exactly as a name-only report (Sales Totals, Spa) spells them. Never fuzzy.
+-- Exact store names exactly as a name-only report (Sales Totals, Spa) spells them, WITH the company the report names beside the store.
+-- Two companies can own stores with the same name ("NE Grand Island"), so the name alone is never enough: a row matches only when
+-- BOTH the store name and the company are identical. Never fuzzy. `company` is the text the REPORT writes beside the store (in Sales Totals
+-- that column holds the STC group, e.g. 'STC Franchisees'), which need not equal salon_map.company.
 create table reporting.salon_aliases (
-  store_name         text primary key check (length(store_name) between 1 and 120),
-  sunny_salon_number text not null references reporting.salon_map (sunny_salon_number) on delete cascade
+  company            text not null check (length(company) between 1 and 120),
+  store_name         text not null check (length(store_name) between 1 and 120),
+  sunny_salon_number text not null references reporting.salon_map (sunny_salon_number) on delete cascade,
+  primary key (company, store_name)
 );
 
 -- 5. Controlled vocabulary: a parser cannot invent a metric ----------------------------------------------------

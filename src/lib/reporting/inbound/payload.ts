@@ -82,7 +82,8 @@ export function salesPayload(report: ParsedSalesTotalsReport, meta: FileMeta) {
   }
   for (const row of report.salonRows) {
     const store = neutralizeText(row.scopeLabel);
-    for (const v of row.values) if (finite(v.value)) rows.push({ store_name: store, metric: v.metricCode, window: v.window, value: v.value });
+    const company = row.company ? neutralizeText(row.company) : null; // the same store name can exist in two companies: the pair is the key
+    for (const v of row.values) if (finite(v.value)) rows.push({ store_name: store, company, metric: v.metricCode, window: v.window, value: v.value });
   }
   const fingerprint = createHash("sha256").update(report.diagnostics.measureColumns.map((c) => `${c.code}|${c.daily}|${c.mtd}`).join("\n")).digest("hex");
   return { ...base(meta, "sales_totals", report.parserKey, report.parserVersion, report.reportDate, fingerprint, []), rows, descriptors: [] };
@@ -91,7 +92,7 @@ export function salesPayload(report: ParsedSalesTotalsReport, meta: FileMeta) {
 export function spaPayload(report: SpaEngagementAllCompanies, meta: FileMeta) {
   const rows: Record<string, unknown>[] = [];
   for (const s of report.salons) {
-    const id = s.salonNumber ? { salon_number: s.salonNumber } : { store_name: neutralizeText(s.storeName) };
+    const id = s.salonNumber ? { salon_number: s.salonNumber } : { store_name: neutralizeText(s.storeName), company: s.company ? neutralizeText(s.company) : null };
     const put = (metric: string, value: number | null) => { if (finite(value)) rows.push({ ...id, metric, value }); };
     put("spa_sessions", s.spaSessions);
     put("total_unique_tanners", s.totalUniqueTanners);

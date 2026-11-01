@@ -18,9 +18,12 @@ is released until steps 1 and 3 are done and you have approved the salon map. No
    `REPORTING_RESEND_API_KEY`, `REPORTING_INGEST_DB_URL` (the `reporting_ingest` connection string, must carry `sslmode=require`),
    `REPORTING_FAMILIES_ENABLED` (`comp_report,sales_totals,spa_engagement`), `REPORTING_APPROVED_SENDERS`, `REPORTING_SALES_TOTALS_SENDERS`,
    `REPORTING_SPA_ENGAGEMENT_SENDERS` (the exact sender addresses; read them from Sunny's project settings and enter them yourself),
-   optional `REPORTING_EXPECTED_RECIPIENT`. Leave `REPORTING_SHOW` unset (off).
-5. **Test with a synthetic workbook** on Preview: point a test Resend webhook at the Preview URL, send a synthetic file from an approved test
-   address. Expect the route to answer `processed`; facts appear in the database; the Reporting tab stays hidden.
+   optional `REPORTING_EXPECTED_RECIPIENT`, optional `REPORTING_ATTACHMENT_HOSTS` (a strict allow-list of the download host, once you have seen it in a real delivery),
+   optional `REPORTING_INGEST_DB_CA` (PEM of the database's certificate authority: the connection always verifies the server certificate, so if the
+   pooler's certificate is not publicly trusted the first test fails until this is set). Leave `REPORTING_SHOW` unset (off).
+5. **Test on Preview with synthetic data only.**
+   a. Smoke test of the route (no file, no data): `REPORTING_SMOKE_SECRET='<the preview webhook secret>' node tools/reporting-smoke.mjs https://<preview>/api/reporting/inbound-email --sender <approved test address> --subject "Comp Report smoke test"` (add `REPORTING_SMOKE_BYPASS` if the Preview is behind Vercel's login). Every line must say PASS.
+   b. Real path with synthetic files: `SYNTHETIC_OUT=<new folder> npx vitest run src/lib/reporting/make-synthetic.test.ts` writes five invented report files. Email them, one per mail, from an approved test address with the report's subject words, through the same Outlook-to-Resend forward. Expect the route to answer `processed` (the Resend dashboard shows the delivery). The synthetic salons show as "not in mapping" unless you map them; the Reporting tab stays hidden. Remove the synthetic rows afterwards (they are in the Preview database only).
 6. **Shadow mode** (2 to 4 weeks): production webhook live, `REPORTING_SHOW` still off. Compare with Ask Sunny weekly using counts and
    checksums only, never figures in chat.
 7. **Turn it on:** set `REPORTING_SHOW=on` in Production and redeploy. Only `hub_admin` sees Reporting at first (`reporting_viewer` is defined
@@ -37,3 +40,18 @@ is released until steps 1 and 3 are done and you have approved the salon map. No
 
 `Salons not shown: N (not in mapping)` lists the salons to add to the map. A Spa roster salon with no company is counted there too.
 A refused delivery is explained on the page in plain words while the previous report stays visible.
+
+## What can go wrong, and what you see
+
+| What happens | What you see | What to do |
+|---|---|---|
+| A report arrives from an address that is not on the list, or with another subject | Nothing in the hub. Resend shows a delivery answered 200 "ignored". | Check the sender address and subject words; add the address to the matching `REPORTING_*_SENDERS` variable. |
+| A salon in the report is not in the salon map | Reporting tab: "Salons not shown: N (not in mapping)" and the list, one line per salon (name-only reports show "store (company)"). | Add the salon to the map (the seed file shows the format). Re-send the report; the new file replaces the old figures for that date. |
+| A Spa roster salon has no company in the file | Counted in "Salons not shown" as "Roster salons with no company (skipped)". | Ask the report owner to fill the company; re-send. |
+| The report's layout changed (a column moved or renamed) | The latest delivery is refused; the tab says so in plain words and keeps showing the previous report. Resend shows 200 "failed" with a short code (`template_drift`, `unsupported_workbook`). | Nothing is wrong with the hub's data. Tell whoever maintains the parsers; they re-copy the parser from Ask Sunny (`tools/check-sunny-drift.sh`). |
+| The hub or the database is down when the mail arrives | Resend shows 503 and retries on its own (immediately, then 5 s, 5 min, 30 min, 2 h, 5 h, 10 h). | Nothing, if it recovers within hours. Otherwise replay the delivery from the Resend dashboard. |
+| The same email arrives twice (Resend retry, or a re-forward) | Nothing changes: the same file is recognised and not stored again. | Nothing. |
+| A corrected file is sent for the same date | The figures for that date are replaced; the old rows are kept, marked as replaced. | Nothing. |
+| A file that is too large, a macro workbook, or a damaged or suspicious archive | Resend shows 200 with `ignored` or `failed` and a short code (`too_large`, `macro_attachment`, `macro_content`, `ratio_too_high`...). Nothing is stored. | Ask for a normal workbook; these should never occur in the real reports. |
+| The webhook secret or a setting is wrong | Resend shows 401 (secret mismatch) or 503 "not configured". | Run the smoke test: it says which. Fix the Vercel variable and redeploy. |
+| Reporting is switched off (`REPORTING_SHOW` not `on`) | The Reporting tab does not exist for anyone; mail still arrives and is stored. | Set `REPORTING_SHOW=on` and redeploy when you want to see it. |

@@ -1,4 +1,5 @@
 import { MAX_ATTACHMENT_BYTES, RESEND_CALL_TIMEOUT_MS } from "./limits";
+import { DownloadError, safeDownload } from "./safe-download";
 import type { InboundFamily } from "./config";
 
 /** Resend's API for a received email: list attachments, then download one. Metadata (names, sizes) is data; none of it is logged. */
@@ -16,6 +17,7 @@ export class ResendError extends Error {
 }
 
 const API = "https://api.resend.com";
+const MAX_LIST_BYTES = 1024 * 1024;
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 export async function listAttachments(emailId: string, apiKey: string, fetchImpl: typeof fetch = fetch): Promise<AttachmentInfo[]> {
@@ -24,8 +26,20 @@ export async function listAttachments(emailId: string, apiKey: string, fetchImpl
     signal: AbortSignal.timeout(RESEND_CALL_TIMEOUT_MS),
     cache: "no-store",
   });
-  if (!response.ok) throw new ResendError("list");
-  const json = (await response.json()) as { data?: Record<string, unknown>[] };
+  if (!response.ok || !response.body) throw new ResendError("list");
+  // The list is small; read it with a cap so a hostile or broken answer cannot fill memory.
+  const reader = response.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_LIST_BYTES) { await reader.cancel(); throw new ResendError("list"); }
+    parts.push(value);
+  }
+  let json: { data?: Record<string, unknown>[] };
+  try { json = JSON.parse(Buffer.concat(parts).toString("utf8")); } catch { throw new ResendError("list"); }
   return (Array.isArray(json.data) ? json.data : []).slice(0, 50).map((e) => ({
     id: String(e.id ?? ""),
     filename: String(e.filename ?? ""),
@@ -52,36 +66,13 @@ export function classifyAttachment(a: AttachmentInfo, family: InboundFamily): El
   return type === XLSX_MIME || name.endsWith(".xlsx") ? "eligible" : "other";
 }
 
-/** Only https, no credentials in the URL, no IP literal or localhost: the address comes from Resend, but is still checked. */
-export function downloadUrlAllowed(raw: string): boolean {
-  try {
-    const url = new URL(raw);
-    if (url.protocol !== "https:" || url.username || url.password) return false;
-    const host = url.hostname.toLowerCase();
-    return !(host === "localhost" || /^\d+(\.\d+){3}$/.test(host) || host.includes(":") || host.endsWith(".local") || host.endsWith(".internal"));
-  } catch { return false; }
-}
-
-/** Streams the file and stops the moment it passes the limit; never buffers more than limit + one chunk. */
-export async function downloadAttachment(a: AttachmentInfo, fetchImpl: typeof fetch = fetch, maxBytes = MAX_ATTACHMENT_BYTES): Promise<Uint8Array> {
-  if (!a.downloadUrl || !downloadUrlAllowed(a.downloadUrl)) throw new ResendError("download");
+/** Downloads one attachment through the guarded downloader (see safe-download.ts). Only fixed reason codes come back. */
+export async function downloadAttachment(a: AttachmentInfo, allowedHosts: readonly string[] = [], maxBytes = MAX_ATTACHMENT_BYTES): Promise<Uint8Array> {
+  if (!a.downloadUrl) throw new ResendError("download");
   if (a.sizeBytes !== null && a.sizeBytes > maxBytes) throw new ResendError("too_large");
-  const response = await fetchImpl(a.downloadUrl, { signal: AbortSignal.timeout(RESEND_CALL_TIMEOUT_MS), cache: "no-store" });
-  if (!response.ok || !response.body) throw new ResendError("download");
-  const declared = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > maxBytes) { await response.body.cancel(); throw new ResendError("too_large"); }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let received = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    received += value.byteLength;
-    if (received > maxBytes) { await reader.cancel(); throw new ResendError("too_large"); }
-    chunks.push(value);
+  try {
+    return await safeDownload(a.downloadUrl, { maxBytes, allowedHosts });
+  } catch (error) {
+    throw new ResendError(error instanceof DownloadError && error.reason === "too_large" ? "too_large" : "download");
   }
-  const out = new Uint8Array(received);
-  let at = 0;
-  for (const chunk of chunks) { out.set(chunk, at); at += chunk.byteLength; }
-  return out;
 }

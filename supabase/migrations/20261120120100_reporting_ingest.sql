@@ -23,7 +23,7 @@
 --   { family, parser_key, parser_version, sha256, message_id, delivery_id, sender, received_at, size_bytes,
 --     as_of (the report date / period end), fingerprint, warnings: [code,...],
 --     skipped_blank_company (optional integer: Spa roster salons with no company, counted not stored),
---     rows: [ { salon_number | store_name | group, salon_count, metric, basis_year, window, value } ],
+--     rows: [ { salon_number | store_name + company | group, salon_count, metric, basis_year, window, value } ],
 --     descriptors: [ { salon_number, values: { dma: ..., ... } } ] }
 -- Statuses returned: ingested | ingested_with_rejections | already_ingested | duplicate_message |
 --                    family_disabled | rejected (bad payload, nothing written) | failed (recorded, nothing in facts)
@@ -140,6 +140,7 @@ begin
     select (t.ordinality)::int as ord,
            nullif(t.r ->> 'salon_number', '') as salon_number,
            nullif(t.r ->> 'store_name', '')   as store_name,
+           nullif(t.r ->> 'company', '')      as company,
            nullif(t.r ->> 'group', '')        as grp,
            (t.r ->> 'salon_count')::int       as salon_count,
            t.r ->> 'metric'                   as metric,
@@ -164,7 +165,7 @@ begin
     end if;
   elsif v_family = 'sales_totals' then
     if exists (select 1 from pg_temp._rep_in where win is null or win not in ('daily', 'mtd') or basis_year is not null
-                 or (grp is null and (store_name is null or salon_number is not null))
+                 or (grp is null and (store_name is null or company is null or salon_number is not null))
                  or (grp is not null and (grp not in ('all_salons', 'stc_consolidated', 'stc_franchisees')
                                           or salon_count is null or salon_count < 1
                                           or store_name is not null or salon_number is not null))) then
@@ -172,13 +173,13 @@ begin
     end if;
   elsif v_family = 'spa_engagement' then
     if exists (select 1 from pg_temp._rep_in where grp is not null or win is not null or basis_year is not null
-                 or (salon_number is null and store_name is null)) then
+                 or (salon_number is null and (store_name is null or company is null))) then
       v_fail := 'bad_rows';
     end if;
   else
     v_fail := 'family_not_supported';
   end if;
-  if v_fail is null and exists (select 1 from pg_temp._rep_in where length(coalesce(salon_number, store_name, '')) > 120) then
+  if v_fail is null and exists (select 1 from pg_temp._rep_in where length(coalesce(salon_number, store_name, '')) > 120 or length(coalesce(company, '')) > 120) then
     v_fail := 'bad_rows';
   end if;
 
@@ -196,15 +197,15 @@ begin
     update pg_temp._rep_in i set salon_code = m.salon_code
       from reporting.salon_aliases a
       join reporting.salon_map m on m.sunny_salon_number = a.sunny_salon_number and m.status = 'active'
-      where i.salon_code is null and i.salon_number is null and i.store_name is not null and a.store_name = i.store_name;
+      where i.salon_code is null and i.salon_number is null and i.store_name is not null and a.store_name = i.store_name and a.company = i.company;
 
     -- Unmapped: recorded by name/number and count, never guessed.
     insert into reporting.rejected_rows (ingestion_id, family, as_of, identifier, row_count)
-      select v_ing, v_family, v_asof, coalesce(salon_number, store_name), count(*)
+      select v_ing, v_family, v_asof, left(coalesce(salon_number, store_name || ' (' || company || ')'), 120), count(*)
       from pg_temp._rep_in
       where salon_code is null and grp is null
-      group by coalesce(salon_number, store_name);
-    select count(distinct coalesce(salon_number, store_name)) into v_unmapped
+      group by left(coalesce(salon_number, store_name || ' (' || company || ')'), 120);
+    select count(distinct left(coalesce(salon_number, store_name || ' (' || company || ')'), 120)) into v_unmapped
       from pg_temp._rep_in where salon_code is null and grp is null;
     delete from pg_temp._rep_in where salon_code is null and grp is null;
 
