@@ -10,9 +10,9 @@ Written at the end-to-end review pass. **Evidence** names where it is built and 
 
 | | Rows |
 | --- | --- |
-| **Built and tested** | 1, 2, 5–22, 24–34, 37–39, 41–46 |
+| **Built and tested** | 1, 2, 5–22, 24–34, 36–39, 41–46 |
 | **Built, with a stated limit** | 3, 35, 40, 47, 48, 49 |
-| **Not built here** (another session's branch, not merged into this one yet) | 36 attachments |
+| **Not built here** | none |
 | **Not copied, on purpose** | 4 (name picker), 23 ("two weeks off track becomes an issue" is only text in Lovable) |
 | **Design only** | 50 (assistant tool, `docs/mcp-design.md`) |
 | **Already existed** | 51 (hub sign-in) |
@@ -72,7 +72,7 @@ Written at the end-to-end review pass. **Evidence** names where it is built and 
 | 33 | IDS | done | MS add/rename/notes/delete/search, MV solve | |
 | 34 | Rank 1 to 3 | done | DOC cycleRank, MV ranking | |
 | 35 | Solved-in-this-meeting stamping | built, limit | DOC buildRecap/markRecapped, MV conclude | Uses the meeting's real session id since the clock exists; issues solved before any Start carry "pending", as in Lovable |
-| 36 | Attachments | not built here | | Other session; bucket and policies need approval; 4 files copied |
+| 36 | Attachments | done (limits) | `SharedFiles.tsx`, `files.ts`, `files.server.ts`, `files-actions.ts`; `files.test.ts`, `files.server.test.ts`, `MeetingFiles.test.tsx` (the meeting key reaches the upload), SQL `l10_files_test.sql`; bucket applied (private, 25 MB, 6 types, read and insert rules only, path check rejects `..`, unknown meetings, bad extensions) | No file has been uploaded on the hosted project; the 4 old files are for Paulyne to attach; the "Old file, re-attach" wording is a later small commit; the type check on file contents runs in the app, not in the bucket rules |
 | 37 | Park It | done | MV (key I, parking an issue) | |
 | 38 | Convert to To-Do / Rock / Headline | done | MV (To-Do), MS (Rock, Headline) | |
 | 39 | Conclude | done | MV "concluding" tests | |
@@ -91,7 +91,7 @@ Written at the end-to-end review pass. **Evidence** names where it is built and 
 
 Also done and not a Lovable row: Export PDF (browser print, tested in `PrintButton.test.tsx` and by generating real PDFs: one landscape
 page each, no sidebar text), a no-write-on-open rule (MV, BROWSER), honest save status with a leave warning (MV), and five
-database migrations applied with tests (meetings, versioning, recap attendees, recaps, org chart access).
+database migrations applied with tests (meetings, versioning, recap attendees, recaps, org chart access, files).
 
 ## Where this differs from Lovable on purpose
 
