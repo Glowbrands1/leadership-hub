@@ -22,3 +22,11 @@ for m in 20261022120000_hub_access 20261114120000_l10_meetings 20261115120000_l1
 done
 "${P[@]}" -d hub -f "$ROOT/supabase/tests/l10_meetings_test.sql"
 "${P[@]}" -d hub -f "$ROOT/supabase/tests/l10_files_test.sql"
+# The history test needs a meeting that has no earlier saves, so it gets its own fresh database.
+"${P[@]}" -d postgres -c "create database hub_history"
+# The API roles already exist (roles are shared by every database in the cluster), so skip creating them again.
+sed -e '/^create role /d' -e '/^grant anon, authenticated, service_role to authenticator;/d' "$ROOT/supabase/tests/local_supabase_stub.sql" | "${P[@]}" -d hub_history -f -
+for m in 20261022120000_hub_access 20261114120000_l10_meetings 20261115120000_l10_versioning 20261116120000_l10_recap_attendees 20261117120000_l10_recaps 20261119120000_l10_files 20261120120000_l10_history_screen; do
+  "${P[@]}" -d hub_history -f "$ROOT/supabase/migrations/$m.sql"
+done
+"${P[@]}" -d hub_history -f "$ROOT/supabase/tests/l10_history_test.sql"
