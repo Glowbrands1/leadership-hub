@@ -56,3 +56,22 @@ describe("Sidebar inside a meeting", () => {
     path = "/meetings";
   });
 });
+
+describe("Change password links", () => {
+  it("is in the slim meeting bar when asked for", () => {
+    path = "/meetings/leadership";
+    render(<Sidebar passwordLink />);
+    expect(screen.getByRole("link", { name: "Change password" })).toHaveAttribute("href", "/account/password");
+    path = "/meetings";
+  });
+  it("is not in the bar by default", () => {
+    path = "/meetings/leadership";
+    render(<Sidebar />);
+    expect(screen.queryByRole("link", { name: "Change password" })).toBeNull();
+    path = "/meetings";
+  });
+  it("sits in the footer for meetings-only people too", () => {
+    render(<Sidebar mode="managers" footer={<a href="/account/password">Change password</a>} />);
+    expect(screen.getByRole("link", { name: "Change password" })).toBeInTheDocument();
+  });
+});

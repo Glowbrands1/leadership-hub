@@ -46,7 +46,7 @@ const navItems = (mode: "full" | "managers" | "pending") =>
 /** /meetings/<one of the five meetings>, not the picker, recaps or org chart. */
 export const isMeetingPage = (pathname: string) => /^\/meetings\/(leadership|stc-dm|bcs-dm|bcs-gm|maintenance)\/?$/.test(pathname);
 
-export function Sidebar({ footer, mode = "full" }: { footer?: ReactNode; mode?: "full" | "managers" | "pending" }) {
+export function Sidebar({ footer, mode = "full", passwordLink = false }: { footer?: ReactNode; mode?: "full" | "managers" | "pending"; passwordLink?: boolean }) {
   const pathname = usePathname();
   // Signed-out and no-access visitors get the bare page: no navigation to places they cannot open.
   if (pathname === "/login" || pathname === "/no-access") return null;
@@ -58,6 +58,11 @@ export function Sidebar({ footer, mode = "full" }: { footer?: ReactNode; mode?: 
         <Link href="/" className="inline-flex min-h-9 items-center font-semibold text-gold hover:text-gold-hover">
           ← Leadership Hub
         </Link>
+        {passwordLink && (
+          <Link href="/account/password" className="ml-auto inline-flex min-h-9 items-center text-xs font-semibold text-paper hover:text-gold-hover">
+            Change password
+          </Link>
+        )}
       </div>
     );
   }

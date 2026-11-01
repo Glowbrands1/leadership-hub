@@ -6,7 +6,7 @@ import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { MEMBERS, isMeetingKey } from "@/lib/meetings/config";
 import { displayName } from "@/lib/meetings/doc";
 import { listMyMeetings } from "@/lib/meetings/data.server";
-import { viewerIsManagerOnly } from "@/lib/access.server";
+import { passwordNeverChanged, viewerIsManagerOnly } from "@/lib/access.server";
 import { canViewOrgChart } from "@/lib/meetings/orgAccess.server";
 
 export const metadata: Metadata = { title: "L10 Meetings" };
@@ -32,8 +32,18 @@ async function MeetingList() {
   const [result, orgChart, managerOnly] = await Promise.all([listMyMeetings(), canViewOrgChart(), viewerIsManagerOnly()]);
   // Business Plan is the Leadership meeting's own plan (and /business-plan is not open to meetings-only people).
   const businessPlan = result.ok && !managerOnly && result.meetings.some((m) => m.key === "leadership");
+  // A reminder for meetings-only people who are still on the password an administrator set for them.
+  const remind = managerOnly && (await passwordNeverChanged());
   return (
     <>
+      {remind && (
+        <p role="note" data-testid="change-password-reminder" className="m-0 rounded-lg bg-sunny px-4 py-3 text-sm">
+          Please change your temporary password.{" "}
+          <Link href="/account/password" className="font-semibold text-bronze underline">
+            Change it now
+          </Link>
+        </p>
+      )}
       {!result.ok ? (
         <Card>
           <p className="m-0 text-sm">

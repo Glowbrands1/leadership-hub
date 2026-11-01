@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Sidebar } from "@/components/Sidebar";
+import { ChangePasswordLink } from "@/components/ChangePasswordLink";
 import { SignOutForm } from "@/components/SignOutForm";
 import { viewerIsManagerOnly } from "@/lib/access.server";
 import { hubAuthEnabled } from "@/lib/hub-auth";
@@ -22,10 +23,18 @@ export const metadata: Metadata = {
  * request time; with sign-in off nothing dynamic is read, so the page stays prerendered.
  */
 async function Navigation() {
-  const footer = hubAuthEnabled(process.env) ? <SignOutForm /> : null;
-  if (!hubAuthEnabled(process.env) && !fixtureMode()) return <Sidebar footer={footer} />;
+  const auth = hubAuthEnabled(process.env);
+  // Signed-in people (or the synthetic fixture viewer) get account links in the sidebar footer.
+  const account = auth || fixtureMode();
+  const footer = account ? (
+    <>
+      <ChangePasswordLink />
+      {auth ? <SignOutForm /> : null}
+    </>
+  ) : null;
+  if (!account) return <Sidebar footer={footer} />;
   const managers = await viewerIsManagerOnly();
-  return <Sidebar footer={footer} mode={managers ? "managers" : "full"} />;
+  return <Sidebar footer={footer} mode={managers ? "managers" : "full"} passwordLink />;
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
