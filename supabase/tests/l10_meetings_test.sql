@@ -182,4 +182,47 @@ select pg_temp.expect_error($$insert into l10.meeting_state (meeting_key, data) 
 select pg_temp.expect_error($$update l10.meeting_state set data = '{}'$$, '42501');
 reset role;
 
+-- 10. Role paths through the same public functions the pages call (data.server.ts): hub_admin, an STC DM member, no role.
+reset role;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a6', 'stc-member@example.com');
+insert into app.user_roles (user_id, role) values ('00000000-0000-0000-0000-0000000000a6', 'meeting_stc_dm');
+set role authenticated;
+
+-- the STC DM member
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a6');
+do $$ declare saved jsonb; ended jsonb; begin
+  if (select array_agg(key) from public.l10_my_meetings()) <> array['stc-dm'] then raise exception 'stc member lists only stc-dm'; end if;
+  if public.l10_load_meeting('stc-dm') is not null then raise exception 'nothing saved yet reads as null'; end if;
+  if public.l10_load_meeting('leadership') is not null then raise exception 'another meeting reads as null, never data'; end if;
+  saved := public.l10_save_meeting('stc-dm', 0, '{"issues":[]}');
+  if (saved->>'version')::int <> 1 then raise exception 'stc member saves its own meeting'; end if;
+  ended := public.l10_end_meeting('stc-dm', 'ROLE-1', 'x', 8, 60, '[]', '[]', '[]');
+  if (ended->>'created')::boolean is not true then raise exception 'stc member ends its own meeting'; end if;
+  if (select array_agg(distinct meeting_key) from public.l10_list_recaps()) <> array['stc-dm'] then raise exception 'stc member sees only stc-dm recaps'; end if;
+  if (select count(*) from public.l10_meeting_history('stc-dm')) <> 0 then raise exception 'history empty after the first save'; end if;
+end $$;
+select pg_temp.expect_error($$select public.l10_save_meeting('leadership', 2, '{}'::jsonb)$$, '42501');
+select pg_temp.expect_error($$select public.l10_end_meeting('leadership','ROLE-2','',8,0,'[]','[]','[]')$$, '42501');
+select pg_temp.expect_error($$select public.l10_save_meeting('stc-dm', 0, '{}'::jsonb)$$, 'L1001'); -- stale: already version 1
+
+-- a person with no role
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a3');
+do $$ begin
+  if (select count(*) from public.l10_my_meetings()) <> 0 then raise exception 'no-role lists nothing'; end if;
+  if public.l10_load_meeting('stc-dm') is not null then raise exception 'no-role loads nothing'; end if;
+  if (select count(*) from public.l10_list_recaps()) <> 0 then raise exception 'no-role sees no recaps'; end if;
+end $$;
+select pg_temp.expect_error($$select public.l10_save_meeting('stc-dm', 1, '{}'::jsonb)$$, '42501');
+select pg_temp.expect_error($$select public.l10_end_meeting('stc-dm','ROLE-3','',8,0,'[]','[]','[]')$$, '42501');
+
+-- a hub admin sees and ends every meeting
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a4');
+do $$ begin
+  if (select count(*) from public.l10_my_meetings()) <> 5 then raise exception 'hub_admin lists all five'; end if;
+  if (public.l10_load_meeting('stc-dm')->>'version')::int <> 1 then raise exception 'hub_admin reads stc-dm'; end if;
+  perform public.l10_end_meeting('bcs-gm', 'ROLE-4', '', null, 0, '[]', '[]', '[]');
+  if (select count(distinct meeting_key) from public.l10_list_recaps(null, 200)) < 3 then raise exception 'hub_admin lists recaps of every meeting'; end if;
+end $$;
+reset role;
+
 select 'l10 tests passed' as result;

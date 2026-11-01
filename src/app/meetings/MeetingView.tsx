@@ -43,6 +43,7 @@ export function MeetingView({
   end,
   load,
   viewer,
+  serverTime,
   today,
   debounceMs,
   pollMs,
@@ -53,6 +54,8 @@ export function MeetingView({
   end: EndFn;
   load?: LoadFn;
   viewer: { id: string; label: string };
+  /** The server's time when the page was rendered, to correct for a wrong laptop clock. */
+  serverTime?: number;
   today: string;
   debounceMs?: number;
   pollMs?: number;
@@ -60,7 +63,7 @@ export function MeetingView({
   const key = info.key as MeetingKey;
   const agenda = agendaFor(key);
   const [view, setViewLocal] = useState<View>(agenda[0].key);
-  const { doc, edit, status, conflict, resolveConflict, retry, flushNow } = useMeetingSync({ meetingKey: info.key, initial, save, load, debounceMs, pollMs });
+  const { doc, edit, status, conflict, resolveConflict, retry, flushNow, serverNow } = useMeetingSync({ meetingKey: info.key, initial, save, load, serverTime, debounceMs, pollMs });
 
   const [sectionElapsed, setSectionElapsed] = useState<Partial<Record<AgendaKey, number>>>({});
   const [extras, setExtras] = useState<Partial<Record<AgendaKey, number>>>({});
@@ -73,12 +76,12 @@ export function MeetingView({
   const timer = readTimer(doc);
   const isLeader = !!timer.leader && timer.leader === viewer.id;
   const live = timer.started && !timer.ended;
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
     if (!timer.running) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    const id = setInterval(() => setNow(serverNow()), 1000);
     return () => clearInterval(id);
-  }, [timer.running, timer.startedAt]);
+  }, [timer.running, timer.startedAt, serverNow]);
   const elapsed = elapsedSeconds(timer, now);
 
   const setTimer = (fn: (t: ReturnType<typeof readTimer>) => ReturnType<typeof readTimer>) => edit((d) => ({ ...d, timer: fn(readTimer(d)) }));
@@ -100,25 +103,30 @@ export function MeetingView({
   const go = (i: number) => selectView(agenda[Math.max(0, Math.min(agenda.length - 1, i))].key);
 
   const start = () => {
-    edit((d) => startMeeting(d, Date.now(), viewer, attendees));
-    setNow(Date.now());
+    edit((d) => startMeeting(d, serverNow(), viewer, attendees));
+    setNow(serverNow());
     setViewLocal(agenda[0].key);
+    elapsedBySection.current = {};
+    advanced.current = {};
     setSectionElapsed({});
     setExtras({});
   };
 
   // Time in each section is this screen's own count, as in Lovable. The leader's screen moves on when a
   // section's planned time (plus any extra) runs out; that check lives in the clock's own tick.
-  const latest = useRef({ isLeader, extras, sectionElapsed, section, index, agenda, go });
+  const latest = useRef({ isLeader, extras, section, index, agenda, go });
   useEffect(() => {
-    latest.current = { isLeader, extras, sectionElapsed, section, index, agenda, go };
+    latest.current = { isLeader, extras, section, index, agenda, go };
   });
+  // The count itself lives in a ref (state is only for showing it), so the check below never reads a stale value.
+  const elapsedBySection = useRef<Partial<Record<AgendaKey, number>>>({});
   useEffect(() => {
     if (!timer.running || isReferenceView(view)) return;
     const id = setInterval(() => {
       const L = latest.current;
-      const elapsedHere = (L.sectionElapsed[view] ?? 0) + 1;
-      setSectionElapsed((p) => ({ ...p, [view]: (p[view] ?? 0) + 1 }));
+      const elapsedHere = (elapsedBySection.current[view] ?? 0) + 1;
+      elapsedBySection.current = { ...elapsedBySection.current, [view]: elapsedHere };
+      setSectionElapsed(elapsedBySection.current);
       if (!L.isLeader || view === "conclude" || advanced.current[view]) return;
       const limit = plannedSeconds(L.section?.minutes ?? 0, L.extras[view] ?? 0);
       const next = L.agenda[L.index + 1];
@@ -136,7 +144,7 @@ export function MeetingView({
   const [help, setHelp] = useState(false);
   const toggleClock = () => {
     if (!timer.started || timer.ended) start();
-    else if (isLeader) setTimer((t) => (t.running ? pausedTimer(t, Date.now()) : resumedTimer(t, Date.now())));
+    else if (isLeader) setTimer((t) => (t.running ? pausedTimer(t, serverNow()) : resumedTimer(t, serverNow())));
   };
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
@@ -342,7 +350,7 @@ export function MeetingView({
                 sessionKey={timer.sessionId ?? "pending"}
                 fixedSessionId={timer.sessionId}
                 durationSeconds={elapsed}
-                onEnded={() => setTimer((t) => endedTimer(t, Date.now()))}
+                onEnded={() => setTimer((t) => endedTimer(t, serverNow()))}
               />
             )}
             {view === "business-plan" && <PlanReference vto={doc.vto} />}

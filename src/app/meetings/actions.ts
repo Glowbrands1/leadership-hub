@@ -2,13 +2,20 @@
 
 import { isMeetingKey } from "@/lib/meetings/config";
 import { endMeeting, listMyMeetings, loadMeeting, saveMeeting, type EndOutcome, type SaveOutcome } from "@/lib/meetings/data.server";
+
+/** Every save and refresh also says what time the server thinks it is, so screens can correct for a wrong laptop clock. */
+export type Timed<T> = T & { serverTime?: number };
 import type { LoadedMeeting, RecapInput } from "@/lib/meetings/types";
 
 /**
  * Saves one meeting as the signed-in person. Server Functions can be called directly,
  * so the key and shape are checked here and the database re-checks the person's role.
  */
-export async function saveMeetingAction(key: string, expectedVersion: number, doc: Record<string, unknown>): Promise<SaveOutcome> {
+export async function saveMeetingAction(key: string, expectedVersion: number, doc: Record<string, unknown>): Promise<Timed<SaveOutcome>> {
+  return { ...(await saveChecked(key, expectedVersion, doc)), serverTime: Date.now() };
+}
+
+async function saveChecked(key: string, expectedVersion: number, doc: Record<string, unknown>): Promise<SaveOutcome> {
   if (typeof key !== "string" || !isMeetingKey(key)) return { ok: false, kind: "invalid", message: "Unknown meeting." };
   if (!Number.isInteger(expectedVersion) || expectedVersion < 0) return { ok: false, kind: "invalid", message: "Invalid version." };
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) return { ok: false, kind: "invalid", message: "Invalid meeting data." };
@@ -34,7 +41,11 @@ export async function endMeetingAction(key: string, input: RecapInput): Promise<
 }
 
 /** The latest saved version, for keeping a screen in step with the rest of the meeting. Read only. */
-export async function loadMeetingAction(key: string): Promise<{ ok: true; loaded: LoadedMeeting } | { ok: false }> {
+export async function loadMeetingAction(key: string): Promise<Timed<{ ok: true; loaded: LoadedMeeting } | { ok: false }>> {
+  return { ...(await loadChecked(key)), serverTime: Date.now() };
+}
+
+async function loadChecked(key: string): Promise<{ ok: true; loaded: LoadedMeeting } | { ok: false }> {
   if (typeof key !== "string" || !isMeetingKey(key)) return { ok: false };
   const mine = await listMyMeetings();
   if (!mine.ok || !mine.meetings.some((m) => m.key === key)) return { ok: false };
