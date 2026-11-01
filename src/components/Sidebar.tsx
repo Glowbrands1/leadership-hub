@@ -3,11 +3,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { AppSwitcher } from "./AppSwitcher";
 import { cx } from "./ui";
 
 export const NAV_ITEMS = [
   { href: "/", label: "Home" },
-  { href: "/l10", label: "L10 Meeting" },
   { href: "/meetings", label: "Meetings" },
   { href: "/business-plan", label: "Business Plan" },
   { href: "/org-chart", label: "Org Chart" },
@@ -58,11 +58,14 @@ export function Sidebar({ footer, mode = "full", passwordLink = false }: { foote
         <Link href="/" className="inline-flex min-h-9 items-center font-semibold text-gold hover:text-gold-hover">
           ← Leadership Hub
         </Link>
-        {passwordLink && (
-          <Link href="/account/password" className="ml-auto inline-flex min-h-9 items-center text-xs font-semibold text-paper hover:text-gold-hover">
-            Change password
-          </Link>
-        )}
+        <span className="ml-auto flex items-center gap-3">
+          <AppSwitcher variant="bar" />
+          {passwordLink && (
+            <Link href="/account/password" className="inline-flex min-h-9 items-center text-xs font-semibold whitespace-nowrap text-paper hover:text-gold-hover">
+              Change password
+            </Link>
+          )}
+        </span>
       </div>
     );
   }
@@ -75,6 +78,8 @@ export function Sidebar({ footer, mode = "full", passwordLink = false }: { foote
           Leadership Hub
         </span>
       </Link>
+      {/* Meetings-only people get no way out of /meetings, so no switcher for them. */}
+      {mode === "full" && <AppSwitcher />}
       <nav aria-label="Primary" className="flex flex-col gap-0.5 text-sm max-[847px]:flex-row max-[847px]:flex-wrap">
         {navItems(mode).map((item) => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);

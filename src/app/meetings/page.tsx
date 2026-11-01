@@ -3,8 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import Link from "next/link";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
-import { MEMBERS, isMeetingKey } from "@/lib/meetings/config";
-import { displayName } from "@/lib/meetings/doc";
+import { MeetingCards } from "./_components/MeetingCards";
 import { listMyMeetings } from "@/lib/meetings/data.server";
 import { passwordNeverChanged, viewerIsManagerOnly } from "@/lib/access.server";
 import { canViewOrgChart } from "@/lib/meetings/orgAccess.server";
@@ -57,33 +56,7 @@ async function MeetingList() {
           <p className="m-0 text-sm">You are not on any meeting yet. Ask a Leadership Hub admin to add you.</p>
         </Card>
       ) : (
-        <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-4 p-0">
-          {result.meetings.map((m) => (
-            <li key={m.key}>
-              <Card aria-label={m.name} className="flex h-full flex-col gap-3">
-                <div>
-                  <h2 className="m-0 text-lg font-bold">{m.name}</h2>
-                  <p className="m-0 text-sm text-muted">
-                    {m.team} · {m.cadence}
-                  </p>
-                </div>
-                <p className="m-0 text-sm">{m.description}</p>
-                {isMeetingKey(m.key) && (
-                  <ul aria-label="Members" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-                    {MEMBERS[m.key].map((p) => (
-                      <li key={p} title={displayName(p)} className="rounded-full bg-cream px-2.5 py-0.5 text-xs font-semibold">
-                        {p}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <ButtonLink variant="primary" href={`/meetings/${m.key}`} className="mt-auto self-start" aria-label={`Open ${m.name}`}>
-                  Open meeting
-                </ButtonLink>
-              </Card>
-            </li>
-          ))}
-        </ul>
+        <MeetingCards meetings={result.meetings} />
       )}
       {result.ok && (businessPlan || orgChart) && (
         <section aria-label="Reference" className="flex flex-col gap-3">
