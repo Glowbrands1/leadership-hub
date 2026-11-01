@@ -41,10 +41,13 @@ export function PageHeader({ eyebrow, title, children }: { eyebrow?: string; tit
   );
 }
 
-export function KpiCard({ label, value, testId }: { label: string; value: string; testId?: string }) {
+export function KpiCard({ label, value, testId, note }: { label: string; value: string; testId?: string; note?: string }) {
   return (
     <div className={cx(cardClass, "border-t-[3px] border-t-gold p-4")} data-testid={testId}>
-      <div className="text-[13px] font-medium text-muted">{label}</div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[13px] font-medium text-muted">{label}</span>
+        {note && <span className="text-[11px] text-muted">{note}</span>}
+      </div>
       <div className="mt-1 font-mono text-[26px] font-medium">{value}</div>
     </div>
   );

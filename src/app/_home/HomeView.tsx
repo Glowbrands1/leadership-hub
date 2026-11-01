@@ -3,31 +3,31 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AssistantPanel } from "./AssistantPanel";
-import { Badge, Card, CardTitle, ChipSelect, KpiCard, cardClass, cx, tableHeadClass } from "@/components/ui";
+import { Card, CardTitle, ChipSelect, KpiCard, cardClass, cx, tableHeadClass } from "@/components/ui";
 import { MEETING_TIME } from "@/lib/clock";
-import { kpis, locationCogsVsTarget, locationIdsForRegion, PERIOD_LABELS, summarize, type Period } from "@/lib/data/financials";
+import { COMPANY_OPTIONS, companyName, filterLocations, salonLink, STATE_OPTIONS, type CompanyFilter, type StateFilter } from "@/lib/data/company-locations";
+import { kpis, locationIdsForRegion, PERIOD_LABELS, summarize, type Period } from "@/lib/data/financials";
 import { NEXT_L10_PREVIEW } from "@/lib/data/l10";
-import { LOCATIONS } from "@/lib/data/locations";
 import { formatCompactCurrency, formatPercent, parseIsoDate } from "@/lib/format";
-import { useHvacUnits, useIssues, useTodos } from "@/lib/hub-state";
-import { nextMeetingDate, worstHvacStatus } from "@/lib/status";
-import { REGION_OPTIONS } from "@/lib/options";
+import { nextMeetingDate } from "@/lib/status";
 import type { RegionFilter } from "@/lib/types";
 
 const PERIOD_OPTIONS = (["week", "mtd", "qtd", "ytd"] as const).map((p) => ({ value: p, label: PERIOD_LABELS[p] }));
 
-const COLS = "grid grid-cols-[2fr_1fr_1fr_1fr_1fr] gap-3";
+const COLS = "grid grid-cols-[2fr_1.2fr_0.7fr_0.9fr_0.9fr_0.7fr_0.8fr] gap-3";
+const NO_DATA = "—";
 
 export function HomeView() {
   const [period, setPeriod] = useState<Period>("week");
-  const [region, setRegion] = useState<RegionFilter>("ALL");
-  const [hvac] = useHvacUnits();
-  const [issues] = useIssues();
-  const [todos] = useTodos();
+  const [state, setState] = useState<StateFilter>("ALL");
+  const [company, setCompany] = useState<CompanyFilter>("ALL");
 
-  const locationIds = useMemo(() => locationIdsForRegion(region), [region]);
-  const k = useMemo(() => kpis(summarize(period, locationIds)), [period, locationIds]);
-  const locations = LOCATIONS.filter((l) => locationIds.includes(l.id));
+  // The four key numbers are still the sample figures (no real financial data is connected yet). They follow the region
+  // filter where the sample data has that state; South Dakota has none, so they show a dash.
+  const sampleIds = useMemo(() => locationIdsForRegion(state as RegionFilter), [state]);
+  const k = useMemo(() => kpis(summarize(period, sampleIds)), [period, sampleIds]);
+  const hasSample = sampleIds.length > 0;
+  const locations = useMemo(() => filterLocations(company, state), [company, state]);
 
   const meetingDay = parseIsoDate(nextMeetingDate()).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
 
@@ -37,56 +37,68 @@ export function HomeView() {
         <h1 className="m-0 text-[26px] font-bold">Leadership overview</h1>
         <div className="flex flex-wrap gap-2">
           <ChipSelect label="Period" size="sm" value={period} options={PERIOD_OPTIONS} onChange={setPeriod} />
-          <ChipSelect label="Region" size="sm" value={region} options={REGION_OPTIONS} onChange={setRegion} />
+          <ChipSelect label="Company" size="sm" value={company} options={COMPANY_OPTIONS} onChange={setCompany} />
+          <ChipSelect label="Region" size="sm" value={state} options={STATE_OPTIONS} onChange={setState} />
         </div>
       </header>
 
       <section aria-label="Key numbers" className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3">
-        <KpiCard label="Revenue" value={formatCompactCurrency(k.revenue)} testId="kpi-revenue" />
-        <KpiCard label="EBITDA" value={formatCompactCurrency(k.ebitda)} testId="kpi-ebitda" />
-        <KpiCard label="COGS vs target" value={formatPercent(k.cogsVsTarget)} testId="kpi-cogs" />
-        <KpiCard label="Labor %" value={formatPercent(k.laborPct)} testId="kpi-labor" />
+        <KpiCard label="Revenue" value={hasSample ? formatCompactCurrency(k.revenue) : NO_DATA} testId="kpi-revenue" note="Sample figures" />
+        <KpiCard label="EBITDA" value={hasSample ? formatCompactCurrency(k.ebitda) : NO_DATA} testId="kpi-ebitda" note="Sample figures" />
+        <KpiCard label="COGS vs target" value={hasSample ? formatPercent(k.cogsVsTarget) : NO_DATA} testId="kpi-cogs" note="Sample figures" />
+        <KpiCard label="Labor %" value={hasSample ? formatPercent(k.laborPct) : NO_DATA} testId="kpi-labor" note="Sample figures" />
       </section>
 
       <section aria-label="Locations" className={cx(cardClass, "overflow-x-auto")}>
-        <div className="min-w-[640px]" role="table" aria-label="Locations">
+        <div className="min-w-[860px]" role="table" aria-label="Locations">
           <div role="row" className={cx(COLS, tableHeadClass, "rounded-t-[9px] px-[18px] py-3")}>
             <span role="columnheader">LOCATION</span>
+            <span role="columnheader">COMPANY</span>
+            <span role="columnheader">STATE</span>
             <span role="columnheader">HVAC</span>
             <span role="columnheader">FLOORPLAN</span>
             <span role="columnheader">COGS</span>
             <span role="columnheader">L10 ITEMS</span>
           </div>
-          {locations.map((loc) => {
-            const openItems =
-              issues.filter((i) => i.locationId === loc.id).length +
-              todos.filter((t) => t.locationId === loc.id && !t.done).length;
-            return (
-              <div role="row" key={loc.id} className={cx(COLS, "items-center border-t border-rule px-[18px] py-3.5 text-sm")}>
-                <span role="cell" className="font-semibold">
-                  {loc.name}
-                </span>
-                <span role="cell">
-                  <Link href={`/salon?location=${loc.id}&tab=hvac`} title="View HVAC records">
-                    <Badge>{worstHvacStatus(hvac[loc.id] ?? loc.hvac)}</Badge>
-                  </Link>
-                </span>
-                <span role="cell">
-                  <Link href={`/salon?location=${loc.id}`} className="font-semibold text-bronze hover:underline">
+          {locations.map((loc) => (
+            <div role="row" key={loc.id} className={cx(COLS, "items-center border-t border-rule px-[18px] py-3.5 text-sm")}>
+              <span role="cell" className="font-semibold">
+                {loc.name}
+                {(loc.storeNumber || loc.wovenNumber) && <span className="ml-2 font-mono text-xs font-normal text-muted">{loc.storeNumber ? `#${loc.storeNumber}` : `Woven ${loc.wovenNumber}`}</span>}
+              </span>
+              <span role="cell">{companyName(loc.company)}</span>
+              <span role="cell">{loc.state}</span>
+              <span role="cell">
+                {loc.salonCode ? (
+                  <Link href={salonLink(loc.salonCode, "hvac")} className="font-semibold text-bronze hover:underline" title="View HVAC records" aria-label={`HVAC records for ${loc.name}`}>
                     View
                   </Link>
-                </span>
-                <span role="cell" className="font-mono">
-                  {formatPercent(locationCogsVsTarget(period, loc.id))}
-                </span>
-                <span role="cell" className="font-mono">
-                  <Link href="/l10" className="hover:text-bronze hover:underline">
-                    {openItems}
+                ) : (
+                  <span aria-label="No data">{NO_DATA}</span>
+                )}
+              </span>
+              <span role="cell">
+                {loc.salonCode ? (
+                  <Link href={salonLink(loc.salonCode, "plan")} className="font-semibold text-bronze hover:underline" aria-label={`Floorplan for ${loc.name}`}>
+                    View
                   </Link>
-                </span>
-              </div>
-            );
-          })}
+                ) : (
+                  <span aria-label="No data">{NO_DATA}</span>
+                )}
+              </span>
+              <span role="cell" className="font-mono" aria-label="No data">
+                {NO_DATA}
+              </span>
+              <span role="cell" className="font-mono" aria-label="No data">
+                {NO_DATA}
+              </span>
+            </div>
+          ))}
+          {locations.length === 0 && (
+            <p role="row" className="m-0 border-t border-rule px-[18px] py-4 text-sm text-muted">
+              No locations match these filters.
+            </p>
+          )}
         </div>
       </section>
 
