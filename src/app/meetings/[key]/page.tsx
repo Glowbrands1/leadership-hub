@@ -4,8 +4,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
 import { isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
-import { listMyMeetings, loadMeeting } from "@/lib/meetings/data.server";
-import { endMeetingAction, saveMeetingAction } from "../actions";
+import { getViewer, listMyMeetings, loadMeeting } from "@/lib/meetings/data.server";
+import { endMeetingAction, loadMeetingAction, saveMeetingAction } from "../actions";
 import { MeetingView } from "../MeetingView";
 
 export const metadata: Metadata = { title: "L10 Meeting" };
@@ -48,5 +48,6 @@ async function Meeting({ params }: { params: Promise<{ key: string }> }) {
       </Card>
     );
   }
-  return <MeetingView info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} today={new Date().toISOString().slice(0, 10)} />;
+  const viewer = await getViewer();
+  return <MeetingView info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} today={new Date().toISOString().slice(0, 10)} />;
 }

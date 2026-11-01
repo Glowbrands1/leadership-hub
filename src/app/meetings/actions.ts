@@ -1,8 +1,8 @@
 "use server";
 
 import { isMeetingKey } from "@/lib/meetings/config";
-import { endMeeting, listMyMeetings, saveMeeting, type EndOutcome, type SaveOutcome } from "@/lib/meetings/data.server";
-import type { RecapInput } from "@/lib/meetings/types";
+import { endMeeting, listMyMeetings, loadMeeting, saveMeeting, type EndOutcome, type SaveOutcome } from "@/lib/meetings/data.server";
+import type { LoadedMeeting, RecapInput } from "@/lib/meetings/types";
 
 /**
  * Saves one meeting as the signed-in person. Server Functions can be called directly,
@@ -31,4 +31,13 @@ export async function endMeetingAction(key: string, input: RecapInput): Promise<
   if (!mine.ok) return { ok: false, kind: "unavailable", message: "The meetings database is not connected." };
   if (!mine.meetings.some((m) => m.key === key)) return { ok: false, kind: "forbidden", message: "You do not have access to this meeting." };
   return endMeeting(key, input);
+}
+
+/** The latest saved version, for keeping a screen in step with the rest of the meeting. Read only. */
+export async function loadMeetingAction(key: string): Promise<{ ok: true; loaded: LoadedMeeting } | { ok: false }> {
+  if (typeof key !== "string" || !isMeetingKey(key)) return { ok: false };
+  const mine = await listMyMeetings();
+  if (!mine.ok || !mine.meetings.some((m) => m.key === key)) return { ok: false };
+  const res = await loadMeeting(key);
+  return res.ok ? { ok: true, loaded: res.loaded } : { ok: false };
 }

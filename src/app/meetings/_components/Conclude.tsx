@@ -19,7 +19,9 @@ export function Conclude({
   end,
   flushNow,
   sessionKey,
+  fixedSessionId,
   durationSeconds,
+  onEnded,
 }: {
   meetingKey: string;
   doc: MeetingDoc;
@@ -29,7 +31,11 @@ export function Conclude({
   end: EndFn;
   flushNow: () => Promise<boolean>;
   sessionKey: string;
+  /** The running meeting's own session id, so everyone ending the same meeting saves one recap. */
+  fixedSessionId?: string | null;
   durationSeconds: number;
+  /** Called after the recap is saved, so the meeting can be marked over for everyone. */
+  onEnded?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -50,7 +56,7 @@ export function Conclude({
         setError("Your latest changes are not saved yet, so the recap was not saved. Try again in a moment.");
         return;
       }
-      sessionId.current ??= new Date().toISOString();
+      sessionId.current ??= fixedSessionId ?? new Date().toISOString();
       const id = sessionId.current;
       const res = await end(meetingKey, buildRecap(doc, attendees, sessionKey, id, durationSeconds));
       if (!res.ok) {
@@ -60,6 +66,7 @@ export function Conclude({
       edit((d) => ({ ...d, issues: markRecapped(d.issues, sessionKey, id) }));
       sessionId.current = null;
       setDone({ created: res.created });
+      onEnded?.();
     } catch {
       setError("The recap was not saved. Nothing was lost: try again.");
     } finally {

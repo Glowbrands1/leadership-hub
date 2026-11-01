@@ -6,6 +6,8 @@ import { mergeThreeWay } from "@/lib/meetings/merge";
 import type { SaveOutcome } from "@/lib/meetings/data.server";
 import type { LoadedMeeting, MeetingDoc } from "@/lib/meetings/types";
 
+export type LoadFn = (key: string) => Promise<{ ok: true; loaded: LoadedMeeting } | { ok: false }>;
+
 export type SaveFn = (key: string, expectedVersion: number, doc: Record<string, unknown>) => Promise<SaveOutcome>;
 
 export type SyncStatus =
@@ -31,7 +33,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  *    changes and yours are merged item by item; only a clash on the same value asks you.
  *  - The status is honest: "saved" only after the database confirmed it.
  */
-export function useMeetingSync({ meetingKey, initial, save, debounceMs = 800 }: { meetingKey: string; initial: LoadedMeeting; save: SaveFn; debounceMs?: number }) {
+export function useMeetingSync({ meetingKey, initial, save, load, pollMs = 4000, debounceMs = 800 }: { meetingKey: string; initial: LoadedMeeting; save: SaveFn; load?: LoadFn; pollMs?: number; debounceMs?: number }) {
   const [doc, setDoc] = useState<MeetingDoc>(() => readDoc(initial.doc));
   const [status, setStatus] = useState<SyncStatus>({ kind: initial.version === 0 ? "empty" : "saved" });
   const [conflict, setConflict] = useState<Conflict | null>(null);
@@ -102,6 +104,37 @@ export function useMeetingSync({ meetingKey, initial, save, debounceMs = 800 }: 
     const t = setTimeout(() => void flush(), debounceMs);
     return () => clearTimeout(t);
   }, [tick, flush, debounceMs]);
+
+  // Keep this screen in step with the rest of the meeting: look for a newer version every few seconds and when the
+  // window regains focus. A screen with unsaved edits of its own is left alone; its next save merges instead.
+  useEffect(() => {
+    if (!load || !pollMs) return;
+    let stopped = false;
+    const pull = async () => {
+      const clean = () => !savingRef.current && !conflictRef.current && same(docRef.current, baseRef.current.doc);
+      if (!clean()) return;
+      let res: Awaited<ReturnType<LoadFn>>;
+      try {
+        res = await load(meetingKey);
+      } catch {
+        return;
+      }
+      if (stopped || !res.ok || res.loaded.version <= baseRef.current.version || !clean()) return;
+      const remote = readDoc(res.loaded.doc);
+      baseRef.current = { version: res.loaded.version, doc: remote };
+      docRef.current = remote;
+      setDoc(remote);
+      setStatus({ kind: "saved" });
+    };
+    const id = setInterval(() => void pull(), pollMs);
+    const onFocus = () => void pull();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      stopped = true;
+      clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [load, meetingKey, pollMs]);
 
   const resolveConflict = useCallback((choice: "mine" | "theirs") => {
     const c = conflictRef.current;

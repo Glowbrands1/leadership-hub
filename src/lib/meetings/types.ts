@@ -123,6 +123,8 @@ export interface MeetingDoc {
   vto: Vto;
   seats: unknown[];
   weekCount?: number;
+  /** The shared meeting clock (see timer.ts). */
+  timer?: unknown;
   [extra: string]: unknown;
 }
 

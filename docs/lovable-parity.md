@@ -17,21 +17,21 @@ Extra: F attachments · G MCP server · H PDF export / Culture Index (from the m
 | 2 | Home lists only the meetings the person may open; others show locked | **done** (the picker lists only the meetings the database allows; others are not shown at all) | B | roles per meeting exist; person-to-role grants need approval |
 | 3 | Access by person: client list (`canAccess`) plus DB policy by `meeting_members` email | **partly**: enforced by `meeting_*` roles in the database; only the four hub admins have access today, grants for the other people are not made | B | grants for people without accounts |
 | 4 | "Who's meeting today?" name picker (a local choice, not a login) | **not copied, by design** (the hub uses the signed-in person) | B | none |
-| 5 | Leader per meeting (`LEADERS`): Curt for leadership, Maddie for stc-dm, Marissa for the rest; whoever starts the meeting leads it | missing | D | where the leader is stored is open |
+| 5 | Leader per meeting (`LEADERS`): Curt for leadership, Maddie for stc-dm, Marissa for the rest; whoever starts the meeting leads it | **done** (whoever starts the meeting leads it; the leader is stored with a name to show; Lovable's fixed per-meeting leaders are not enforced) | D | where the leader is stored is open |
 | 6 | Per-meeting agenda: leadership has no Headlines and no To-Do List; others have all 7 sections | **done** (leadership: no Headlines, no To-Do List) | B | none |
 | 7 | Agenda sections and minutes: Business Best 5, Scorecard 5, Rocks 5, Headlines 5, To-Do 5, IDS 60, Conclude 5 | **done** (agenda sidebar with minutes; clock comes in step D) | B | none |
-| 8 | Keyboard shortcuts: N/→ next, P/← back, Space start/pause, T new to-do, I add to IDS, ? help | missing | D | none |
+| 8 | Keyboard shortcuts: N/→ next, P/← back, Space start/pause, T new to-do, I add to IDS, ? help | **done** (N or →, P or ←, Space, T, I, ?; ignored while typing or when a dialog is open) | D | none |
 
 ## 2. Meeting run: timer and flow
 
 | # | Lovable behaviour | Hub today | Phase | Needs |
 |---|---|---|---|---|
-| 9 | Start meeting: clears ratings and Business Best check-offs, sets session id, leader and first section | partly: local timer only | D | none |
-| 10 | Shared clock for everyone (start timestamp in the shared document); pause and resume; reset | missing (local timer) | D | where timer lives (same document or a small second one): to decide with QA |
-| 11 | Per-section elapsed time and progress bar; "+5m" extends a section | missing | D | none |
-| 12 | Auto-advance when a section's planned time (plus extras) runs out, with a notice; not for Conclude | missing | D | none |
-| 13 | Followers' screens track the leader's section | missing | D | none |
-| 14 | Next / Back buttons; section nav shows the next section's name | **partly** (Back / Next buttons done; no shared leader view yet) | D | none |
+| 9 | Start meeting: clears ratings and Business Best check-offs, sets session id, leader and first section | **done** (clears ratings and Business Best, rolls to-dos over, sets the session and leader) | D | none |
+| 10 | Shared clock for everyone (start timestamp in the shared document); pause and resume; reset | **done**, inside the meeting document as Lovable did: one version-checked save per start, pause or section change, not one per second | D | where timer lives (same document or a small second one): to decide with QA |
+| 11 | Per-section elapsed time and progress bar; "+5m" extends a section | **done** (this screen's own count per section, progress bar, +5m) | D | none |
+| 12 | Auto-advance when a section's planned time (plus extras) runs out, with a notice; not for Conclude | **done** (the leader's screen moves on when time runs out, never from Conclude) | D | none |
+| 13 | Followers' screens track the leader's section | **done**, by refreshing every 4 seconds and when the window regains focus (Lovable also used realtime) | D | none |
+| 14 | Next / Back buttons; section nav shows the next section's name | **done** | D | none |
 
 ## 3. Sections
 
@@ -53,17 +53,17 @@ Extra: F attachments · G MCP server · H PDF export / Culture Index (from the m
 | 28 | Duplicate a company rock into a person's section (copy with fresh milestones, unticked) | **done** | A | none |
 | 29 | Add new rock (title, owner, due date) | **done** | A | none |
 | 30 | **Headlines**: Customer and Employee columns, add, remove, author | **done** | A | none |
-| 31 | **To-do list**: add with `@Name` owner mention, owner and due date, overdue first, tick, delete | **partly**: add with `@Name`, owner, due date, tick, delete, overdue first are done; roll-over on Start is not (needs the meeting clock, step D) | A | none |
-| 32 | To-do roll-over on Start: done to-dos drop off, open ones get `carryCount + 1`; at 2 or more they become an issue "Overdue to-do: …" and are marked escalated; "carried nw" badge | missing | A/B | none |
+| 31 | **To-do list**: add with `@Name` owner mention, owner and due date, overdue first, tick, delete | **done** (roll-over on Start included) | A | none |
+| 32 | To-do roll-over on Start: done to-dos drop off, open ones get `carryCount + 1`; at 2 or more they become an issue "Overdue to-do: …" and are marked escalated; "carried nw" badge | **done** (done to-dos drop off, open ones carry, two meetings old becomes an issue, never twice) | A/B | none |
 | 33 | **IDS**: add issue, discussion notes, rename, delete, solve / reopen | **done** (add, rename, notes, delete, solve / reopen, search, solved collapsed) | A | none |
 | 34 | Rank 1–3: click takes the next free slot, click again clears; ranked float to the top; solving clears rank | **done** | A | none |
 | 35 | Solved issues stamped with the meeting session so a recap lists only what was solved in that meeting | **partly**: solved issues are stamped and a recap lists only this meeting's; the stamp is "pending" until the clock exists (step D), and saving a recap moves them on | C | none |
 | 36 | Attach files to an issue (25 MB limit, signed link for 1 hour, remove) in bucket `ids-files` per meeting | missing | F | Storage (new bucket and policies) |
-| 37 | **Park It**: floating "Add to IDS" button, key `I`, toast "Added to IDS" | **partly** (floating Add to IDS button done; the `I` shortcut comes in step D) | A | none |
+| 37 | **Park It**: floating "Add to IDS" button, key `I`, toast "Added to IDS" | **done** (button and the I key) | A | none |
 | 38 | **Convert to: To-Do / Rock / Headline** in the open issue's detail panel (`Ids.tsx`, below "Shared files"). To-Do adds a to-do with the issue title, owner "—", due "Next wk". Rock adds a company rock (On track, no milestones). Headline adds a customer headline authored "IDS". The issue is **not** solved or removed by converting (my first pass missed this; QA found it on the live app) | **done** (To-Do, Rock, Headline from the issue panel) | A | none |
 | 39 | **Conclude**: outstanding to-dos list, cascading message, ratings 1–10 per attendee with average | **done** (outstanding to-dos, cascading message, ratings 1–10 with average) | C | none |
-| 40 | End meeting and save recap: one recap per `(meeting, session)`, ends the meeting for everyone, toast on failure | **partly**: End meeting & save recap saves once per session, tells the truth on failure and refuses while changes are unsaved; it needs `20261117120000_l10_recaps.sql` applied (draft, awaiting review); "ends the meeting for everyone" comes with the shared clock (D) | C | DB (`l10_end_meeting`) |
-| 41 | "Meeting over" page: start a fresh meeting (clears ratings) or reopen; verifies the write landed | **missing** (the hub shows the result on the Conclude screen instead of a separate page; fresh start / reopen come with D) | C | DB |
+| 40 | End meeting and save recap: one recap per `(meeting, session)`, ends the meeting for everyone, toast on failure | **partly**: End meeting & save recap saves once per session and then marks the meeting over for everyone; it needs `20261117120000_l10_recaps.sql` applied (draft, awaiting review) | C | DB (`l10_end_meeting`) |
+| 41 | "Meeting over" page: start a fresh meeting (clears ratings) or reopen; verifies the write landed | **done** as a card on the meeting page: start a new meeting (clean ratings) or reopen it | C | DB |
 | 42 | **Recaps** page: date, overall rating, issues solved, attendees with ratings, solved issue titles, cascade | **done** (`/meetings/recaps`: date, rating, issues solved, attendees with ratings, open to-dos, solved titles, cascade); the picker links to it | C | DB (list function) |
 | 43 | **Business Plan** tab (VTO): core values, purpose, niche, 10-year, marketing strategy, 3-year, 1-year, company rocks list; editable, shared | **partly**: a read-only Business Plan reference tab per meeting; editing it is not done | A | the Lovable `vto` shape differs: reference tab first |
 | 44 | Accountability chart per meeting (`seats`: seat, person, responsibilities, child seats; add and remove) | missing | E | none |
@@ -75,7 +75,7 @@ Extra: F attachments · G MCP server · H PDF export / Culture Index (from the m
 | # | Lovable behaviour | Hub today | Phase | Needs |
 |---|---|---|---|---|
 | 47 | One shared JSON document per meeting (`meeting_state`), saved by a 300 ms debounce, whole-document upsert | **partly**: pages load and save through the versioned database functions with merge and honest status; a history / restore screen is not built | B | DB: versioning migration (approved, not yet applied) |
-| 48 | Live updates: Postgres realtime on the table plus a 4 s poll plus refresh on focus | missing | D | polling first; realtime only if proposed and approved |
+| 48 | Live updates: Postgres realtime on the table plus a 4 s poll plus refresh on focus | **partly**: refresh every 4 s and on focus (a screen with unsaved edits is left alone and merges on its next save); no realtime | D | polling first; realtime only if proposed and approved |
 | 49 | Recaps table with `session_id` unique, `attendees`, `duration_seconds` | **partly**: `attendees` column applied; end-meeting and list functions drafted | C | DB |
 | 50 | MCP server "jba-l10-meeting-hub" (OAuth): `list_meetings`, `get_scorecard`, `list_rocks`, `list_issues`, `add_issue`, `list_todos`, `add_todo`, `list_recaps` | missing | G | External (a server route and OAuth consent) |
 | 51 | Sign-in with email and password through Supabase Auth | done (hub login) | – | none |
@@ -120,6 +120,14 @@ Translation notes (what changed in the move from Lovable):
 New route `/meetings/recaps` and the Conclude section on every meeting page. The two database functions
 (`l10_end_meeting`, `l10_list_recaps`) are a draft migration with tests and are **not applied** until reviewed; until then
 ending a meeting on the hosted site fails honestly ("The recap was not saved") and nothing is lost.
+
+## 7c. Step 4 (Phase D): clock, leader and live sync
+
+Translation notes: the clock lives in the meeting document under `timer` (start time, not a running count). The
+leader is the person who pressed Start, identified by their sign-in (shown by email until the hub has display names).
+Other screens follow the leader's section and pick up changes by refreshing every 4 seconds and on focus; a screen with
+unsaved edits is never overwritten. Section minutes are each screen's own count, as in Lovable. No Supabase realtime and
+no schema exposure. Lovable's per-meeting fixed leaders (`LEADERS`) are kept in `config.ts` but not enforced.
 
 ## 8. Hub status of the data work so far
 

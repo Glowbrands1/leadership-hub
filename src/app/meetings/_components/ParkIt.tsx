@@ -4,8 +4,7 @@ import { useState } from "react";
 import { Button, Modal, inputClass } from "@/components/ui";
 
 /** Floating "Add to IDS": park an issue from any section. */
-export function ParkIt({ onPark }: { onPark: (title: string) => void }) {
-  const [open, setOpen] = useState(false);
+export function ParkIt({ onPark, open, setOpen }: { onPark: (title: string) => void; open: boolean; setOpen: (open: boolean) => void }) {
   const [title, setTitle] = useState("");
   const [notice, setNotice] = useState("");
   const submit = () => {

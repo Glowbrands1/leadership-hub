@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cookies } from "next/headers";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { fixtureStore, FIXTURE_MEETINGS } from "./fixture";
 import type { LoadedMeeting, MeetingInfo, RecapInput, RecapRow } from "./types";
@@ -123,4 +124,19 @@ export async function listRecaps(key: string | null): Promise<{ ok: true; recaps
   const { data, error } = await supabase.rpc("l10_list_recaps", { p_meeting_key: key, p_limit: 100 });
   if (error || !Array.isArray(data)) return { ok: false, reason: "unavailable" };
   return { ok: true, recaps: data as RecapRow[] };
+}
+
+/** The signed-in person, as the meeting clock identifies the leader. Never used to decide access (the database does). */
+export async function getViewer(): Promise<{ id: string; label: string }> {
+  if (fixtureMode()) {
+    // Browser checks can be a second person by setting the fixture-viewer cookie (fixture mode only).
+    const who = (await cookies()).get("fixture-viewer")?.value;
+    return who ? { id: `fixture-${who}`, label: `${who}@example.com` } : { id: "fixture-user", label: "fixture@example.com" };
+  }
+  const config = supabaseConfig(process.env);
+  if (!config) return { id: "anonymous", label: "Someone" };
+  const supabase = await createRequestClient(config);
+  const { data } = await supabase.auth.getUser();
+  const user = data.user;
+  return user ? { id: user.id, label: user.email ?? "A teammate" } : { id: "anonymous", label: "Someone" };
 }
