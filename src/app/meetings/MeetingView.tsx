@@ -38,13 +38,15 @@ export function MeetingView({
   dateLabel,
   canSignOut = false,
   mentionPeople = [],
+  readOnly,
   debounceMs,
   pollMs,
 }: {
   info: MeetingInfo;
   initial: LoadedMeeting;
-  save: SaveFn;
-  end: EndFn;
+  /** Not needed (and never called) for a read-only old version. */
+  save?: SaveFn;
+  end?: EndFn;
   load?: LoadFn;
   viewer: { id: string; label: string; name?: string };
   /** Today, e.g. "Sun, Nov 1", for the header. */
@@ -53,6 +55,8 @@ export function MeetingView({
   canSignOut?: boolean;
   /** The people who can open this meeting, for the @-picker. Empty: no picker. */
   mentionPeople?: Person[];
+  /** An old saved version, shown for reading only: nothing is saved, no clock, no shortcuts, inputs disabled, banner on top. */
+  readOnly?: { version: number; savedAtLabel: string; historyHref: string };
   /** The server's time when the page was rendered, to correct for a wrong laptop clock. */
   serverTime?: number;
   today: string;
@@ -62,7 +66,11 @@ export function MeetingView({
   const key = info.key as MeetingKey;
   const agenda = agendaFor(key);
   const [view, setViewLocal] = useState<View>(agenda[0].key);
-  const { doc, edit, status, conflict, resolveConflict, retry, flushNow, serverNow } = useMeetingSync({ meetingKey: info.key, initial, save, load, serverTime, debounceMs, pollMs });
+  // An old version can never save or end a meeting: whatever happens, these refuse.
+  const refuse = { ok: false as const, kind: "forbidden" as const, message: "This is an old version and cannot be changed." };
+  const saveFn: SaveFn = readOnly || !save ? async () => refuse : save;
+  const endFn: EndFn = readOnly || !end ? async () => refuse : end;
+  const { doc, edit, status, conflict, resolveConflict, retry, flushNow, serverNow } = useMeetingSync({ meetingKey: info.key, initial, save: saveFn, load, serverTime, debounceMs, pollMs });
 
   const [sectionElapsed, setSectionElapsed] = useState<Partial<Record<AgendaKey, number>>>({});
   const [extras, setExtras] = useState<Partial<Record<AgendaKey, number>>>({});
@@ -74,7 +82,8 @@ export function MeetingView({
   const attendees = effectiveAttendees(key, doc.attendees);
 
   /* ── The shared clock ─────────────────────────────────────────────── */
-  const timer = readTimer(doc);
+  // An old version never shows a live meeting: no clock, no leader, no "meeting over" card.
+  const timer = readOnly ? emptyTimer() : readTimer(doc);
   const isLeader = !!timer.leader && timer.leader === viewer.id;
   const live = timer.started && !timer.ended;
   const [now, setNow] = useState(() => serverNow());
@@ -150,6 +159,7 @@ export function MeetingView({
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
     keyHandler.current = (e: KeyboardEvent) => {
+      if (readOnly) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
@@ -206,8 +216,19 @@ export function MeetingView({
             {!live && MEETING_LEADER[key] ? ` · Usually led by ${displayName(MEETING_LEADER[key])}` : ""}
           </p>
         </div>
+        {readOnly ? (
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <PrintButton />
+            <Link href={readOnly.historyHref} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze hover:underline">
+              Back to version history
+            </Link>
+          </div>
+        ) : (
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <PrintButton />
+          <Link href={`/meetings/${info.key}/history`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze hover:underline">
+            History
+          </Link>
           {live ? (
             <div className="flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 shadow-card">
               <span className="text-[11px] font-bold tracking-wider text-muted uppercase">Elapsed</span>
@@ -246,7 +267,14 @@ export function MeetingView({
             )}
           </p>
         </div>
+        )}
       </header>
+
+      {readOnly && (
+        <div role="note" data-testid="history-banner" className="rounded-[10px] border-2 border-ink bg-sunny px-4 py-3 text-sm font-semibold">
+          You are looking at version {readOnly.version} from {readOnly.savedAtLabel}; nothing here is live. Nothing you see can be changed or saved.
+        </div>
+      )}
 
       <p className="m-0 hidden text-sm print:block">{`${info.name} · ${view === "business-plan" ? "Business Plan" : view === "accountability" ? "Accountability Chart" : (section?.title ?? "")} · printed ${today}`}</p>
 
@@ -379,6 +407,7 @@ export function MeetingView({
               <p className="m-0 mt-0.5 text-sm text-muted">{view === "business-plan" ? "Vision, core values and the 1- and 3-year picture. Edits save for everyone." : view === "accountability" ? "One name per seat. Changes save for the whole team." : SECTION_HINTS[view]}</p>
             </div>
 
+            <fieldset disabled={!!readOnly} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
             {view === "business-best" && <BusinessBest attendees={attendees} onChange={(next) => edit((d) => ({ ...d, attendees: next }))} />}
             {view === "scorecard" && <Scorecard doc={doc} edit={edit} people={people} />}
             {view === "rocks" && <Rocks rocks={doc.rocks} onChange={(rocks) => edit((d) => ({ ...d, rocks }))} people={people} today={today} />}
@@ -392,7 +421,7 @@ export function MeetingView({
                 attendees={attendees}
                 edit={edit}
                 onRate={(id, rating) => edit((d) => ({ ...d, attendees: attendees.map((a) => (a.id === id ? { ...a, rating } : a)) }))}
-                end={end}
+                end={endFn}
                 flushNow={flushNow}
                 sessionKey={timer.sessionId ?? "pending"}
                 fixedSessionId={timer.sessionId}
@@ -402,6 +431,7 @@ export function MeetingView({
             )}
             {view === "business-plan" && <BusinessPlan meetingName={info.name} doc={doc} edit={edit} />}
             {view === "accountability" && <AccountabilityChart seats={doc.seats} onChange={(seats) => edit((d) => ({ ...d, seats }))} />}
+            </fieldset>
 
           </div>
         </div>
@@ -409,7 +439,7 @@ export function MeetingView({
 
       {/* Room at the bottom so the floating Add to IDS button never covers the last rows. */}
       <div aria-hidden className="h-20" />
-      <ParkIt open={parkOpen} setOpen={setParkOpen} onPark={(title) => edit((d) => ({ ...d, issues: [...d.issues, { id: newItemId(), title, notes: "", resolved: false }] }))} />
+      {!readOnly && <ParkIt open={parkOpen} setOpen={setParkOpen} onPark={(title) => edit((d) => ({ ...d, issues: [...d.issues, { id: newItemId(), title, notes: "", resolved: false }] }))} />}
     </MentionRoster>
   );
 }

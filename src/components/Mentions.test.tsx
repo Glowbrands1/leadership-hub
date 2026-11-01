@@ -99,3 +99,23 @@ describe("MentionText", () => {
     expect(container.querySelector("[data-mention]")?.textContent).toBe("@Sam Sample");
   });
 });
+
+describe("read-only meeting view", () => {
+  it("shows chips for mentions and an inert field with no picker inside a disabled fieldset", async () => {
+    render(
+      <MentionRoster value={people}>
+        <fieldset disabled>
+          <MentionField aria-label="Note" value={`hi ${makeToken(PAT)}`} onChange={() => {}} />
+        </fieldset>
+        <p data-testid="read">
+          <MentionText text={`hi ${makeToken(PAT)}`} />
+        </p>
+      </MentionRoster>,
+    );
+    const field = screen.getByRole("combobox", { name: "Note" }) as HTMLInputElement;
+    expect(field.matches(":disabled")).toBe(true);
+    await userEvent.type(field, "@");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByTestId("read").querySelector("[data-mention]")?.textContent).toBe("@Pat Example");
+  });
+});

@@ -93,6 +93,8 @@ export function MentionField({ value, onChange, multiline = false, people, class
   };
 
   const handleChange = (text: string, caret: number) => {
+    // A disabled field (for example an old, read-only version of a meeting) never edits or opens the picker.
+    if (ref.current?.matches(":disabled")) return;
     onChange(fromDisplay(text, value, roster));
     const t = roster.length ? activeTrigger(text, caret) : null;
     setTrigger(t);

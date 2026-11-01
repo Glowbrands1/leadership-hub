@@ -1,6 +1,6 @@
-# Names to connect to accounts (for Paulyne to approve)
+# Names to connect to accounts (approved by Paulyne, except Amber Needham)
 
-**Nothing here is applied.** This list says which name written in a meeting should reach which person's Hub account for
+**Nothing here is applied.** Status after Paulyne's review: approved except **Amber Needham (HOLD: do not map)**. This list says which name written in a meeting should reach which person's Hub account for
 "a to-do was given to you" and "a rock was added or changed for you" notes. Mentions made with the @ picker do not need
 this list. People you do not approve get no such notes (and no back-fill later).
 
@@ -16,16 +16,16 @@ How to read the last column:
 | --- | --- | --- | --- | --- |
 | Curt Bowen | Curt | Curt Bowen | all five | exact match |
 | Marissa Lempka | Marissa | Marissa Lempka | all five | exact match |
-| Madeline Patterson | Maddie | Madeline Patterson | all five | NEEDS CHECK (the meetings usually say "Maddie"; the account may say "Madeline") |
-| DJ Wade | DJ | DJ Wade | STC DM, BCS DM | NEEDS CHECK (nickname-style first name; confirm the account's spelling) |
+| Madeline Patterson | Maddie | Madeline Patterson | all five | approved ("Maddie" and "Madeline" both map to this account) |
+| DJ Wade | DJ | DJ Wade | STC DM, BCS DM | approved |
 | Sarah Cotton | Sarah | Sarah Cotton | STC DM | exact match |
 | Rachael Dugan | Rachael | Rachael Dugan | STC DM | exact match |
 | Colene Schildt | Colene | Colene Schildt | STC DM, BCS DM | exact match |
-| Cory Frasier | Cory | Cory Frasier | (listed as a name; not in a meeting roster today) | exact match |
-| Amber Needham | Amber | Amber Needham | BCS DM | exact match |
-| Caden | Caden | (surname unknown) | Maintenance | NEEDS CHECK (no surname in the meeting list) |
-| Jon | Jon | (surname unknown) | Maintenance | NEEDS CHECK (no surname in the meeting list) |
-| Crystal | Crystal | (surname unknown) | BCS DM | NEEDS CHECK (no surname in the meeting list) |
+| Cory Frasier | Cory | Cory Frasier | Maintenance (now has an account) | exact match |
+| Amber Needham | Amber | (none) | BCS DM | **HOLD: do not map** |
+| Caden | Caden | Caden Bowen | Maintenance | approved |
+| Jon | Jon | Jon Baumgartner | Maintenance | approved |
+| Crystal | Crystal | Crystal Robinson | BCS DM | approved |
 
 Notes
 - "exact match" means the **meeting side** is a full name. Whether the account carries the same spelling is checked

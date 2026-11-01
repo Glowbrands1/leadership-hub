@@ -139,7 +139,7 @@ describe("MeetingView", () => {
     const save = vi.fn().mockResolvedValue(ok(4));
     const user = setup(save);
     await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
-    await user.click(screen.getByRole("button", { name: "Mark Second issue as a top 3 issue" }));
+    await user.click(screen.getByRole("button", { name: "Rank this issue (currently none): Second issue" }));
     const open = within(screen.getByRole("list", { name: "Open issues" }));
     expect(open.getAllByRole("listitem")[0]).toHaveTextContent("Second issue");
     await user.click(screen.getByRole("button", { name: "Second issue" }));
