@@ -4,6 +4,8 @@ import { Sidebar } from "@/components/Sidebar";
 import { SignOutForm } from "@/components/SignOutForm";
 import { viewerIsManagerOnly } from "@/lib/access.server";
 import { hubAuthEnabled } from "@/lib/hub-auth";
+import { viewerMayReadReporting } from "@/lib/reporting/data.server";
+import { reportingShow } from "@/lib/reporting/show";
 import { fixtureMode } from "@/lib/meetings/data.server";
 import { jetBrainsMono, publicSans } from "./fonts";
 import "./globals.css";
@@ -23,9 +25,12 @@ export const metadata: Metadata = {
  */
 async function Navigation() {
   const footer = hubAuthEnabled(process.env) ? <SignOutForm /> : null;
-  if (!hubAuthEnabled(process.env) && !fixtureMode()) return <Sidebar footer={footer} />;
+  const reporting = reportingShow(process.env);
+  if (!hubAuthEnabled(process.env) && !fixtureMode() && !reporting) return <Sidebar footer={footer} />;
   const managers = await viewerIsManagerOnly();
-  return <Sidebar footer={footer} mode={managers ? "managers" : "full"} />;
+  // REPORTING_SHOW off (the default): the navigation is exactly as before.
+  const showReporting = !managers && reporting && (await viewerMayReadReporting());
+  return <Sidebar footer={footer} mode={managers ? "managers" : "full"} showReporting={showReporting} />;
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

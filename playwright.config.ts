@@ -43,7 +43,13 @@ function throwawayEncryptedCopy() {
 }
 // Workers re-read this file; only the main process (which starts the server) makes the copy.
 const lockedEnv = LOCKED && !process.env.TEST_WORKER_INDEX ? throwawayEncryptedCopy() : {};
-const ALL_SALON_SPECS = [SALON_SPECS, SAMPLE_SPECS, LOCKED_SPECS];
+// Reporting tab against synthetic fixture data (REPORTING_SHOW=on REPORTING_DATA_SOURCE=fixture), at 1280 and 390 px:
+//   npm run build && npm run test:e2e:reporting
+const REPORTING = !!process.env.E2E_REPORTING;
+const REPORTING_PORT = Number(process.env.REPORTING_PORT ?? 3204);
+const reportingURL = `http://localhost:${REPORTING_PORT}`;
+const REPORTING_SPECS = /reporting\.spec\.ts/;
+const ALL_SALON_SPECS = [SALON_SPECS, SAMPLE_SPECS, LOCKED_SPECS, REPORTING_SPECS];
 
 export default defineConfig({
   testDir: "./e2e",
@@ -71,6 +77,12 @@ export default defineConfig({
           { name: "sample-mobile", use: { ...devices["Pixel 7"], baseURL: sampleURL }, testMatch: SAMPLE_SPECS, grep: /@mobile/ },
         ]
       : []),
+    ...(REPORTING
+      ? [
+          { name: "reporting-desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 }, baseURL: reportingURL }, testMatch: REPORTING_SPECS },
+          { name: "reporting-mobile", use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, baseURL: reportingURL }, testMatch: REPORTING_SPECS, grep: /@mobile/ },
+        ]
+      : []),
     ...(LOCKED
       ? [
           { name: "locked-desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1360, height: 1000 }, baseURL: lockedURL }, testMatch: LOCKED_SPECS },
@@ -79,7 +91,17 @@ export default defineConfig({
       : []),
   ],
   webServer: [
-    ...(process.env.E2E_BASE_URL || SALON_V2 || SAMPLE || LOCKED
+    ...(REPORTING && !process.env.E2E_REPORTING_BASE_URL
+      ? [
+          {
+            command: `REPORTING_SHOW=on REPORTING_DATA_SOURCE=fixture NEXT_DIST_DIR=.next npm run start -- --port ${REPORTING_PORT}`,
+            url: `${reportingURL}/reporting`,
+            reuseExistingServer: !process.env.CI,
+            timeout: 60_000,
+          },
+        ]
+      : []),
+    ...(process.env.E2E_BASE_URL || SALON_V2 || SAMPLE || LOCKED || REPORTING
       ? []
       : [
           {

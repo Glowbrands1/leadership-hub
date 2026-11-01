@@ -40,10 +40,20 @@ function AssistantLink({ url, assistant, className, children }: { url?: string; 
  * `mode` "managers" is for meetings-only people: just Meetings, no assistants. "pending" is the
  * brand alone, shown for a moment while the person's roles load.
  */
-const navItems = (mode: "full" | "managers" | "pending") =>
-  mode === "managers" ? NAV_ITEMS.filter((i) => i.href === "/meetings") : mode === "pending" ? [] : NAV_ITEMS;
+const ALL_ITEMS: readonly { href: string; label: string }[] = NAV_ITEMS;
+const REPORTING_ITEM = { href: "/reporting", label: "Reporting" };
 
-export function Sidebar({ footer, mode = "full" }: { footer?: ReactNode; mode?: "full" | "managers" | "pending" }) {
+/** Reporting sits before Financials (they are separate tabs) and appears only when it is switched on for a person allowed to read it. */
+const navItems = (mode: "full" | "managers" | "pending", showReporting: boolean): readonly { href: string; label: string }[] =>
+  mode === "managers"
+    ? ALL_ITEMS.filter((i) => i.href === "/meetings")
+    : mode === "pending"
+      ? []
+      : showReporting
+        ? ALL_ITEMS.flatMap((i) => (i.href === "/financials" ? [REPORTING_ITEM, i] : [i]))
+        : ALL_ITEMS;
+
+export function Sidebar({ footer, mode = "full", showReporting = false }: { footer?: ReactNode; mode?: "full" | "managers" | "pending"; showReporting?: boolean }) {
   const pathname = usePathname();
   // Signed-out and no-access visitors get the bare page: no navigation to places they cannot open.
   if (pathname === "/login" || pathname === "/no-access") return null;
@@ -57,7 +67,7 @@ export function Sidebar({ footer, mode = "full" }: { footer?: ReactNode; mode?: 
         </span>
       </Link>
       <nav aria-label="Primary" className="flex flex-col gap-0.5 text-sm max-[847px]:flex-row max-[847px]:flex-wrap">
-        {navItems(mode).map((item) => {
+        {navItems(mode, showReporting).map((item) => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
           return (
             <Link
