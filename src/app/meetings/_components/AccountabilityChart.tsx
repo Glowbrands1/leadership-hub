@@ -59,7 +59,7 @@ export function AccountabilityChart({ seats: raw, onChange }: { seats: unknown[]
                 <input
                   aria-label={`Add a responsibility to ${label}`}
                   placeholder="Add a responsibility + Enter"
-                  className={cx(inputClass, "max-w-xs flex-1")}
+                  className={cx(inputClass, "min-w-[200px] max-w-xs flex-1")}
                   onKeyDown={(e) => {
                     if (e.key !== "Enter") return;
                     e.preventDefault();
@@ -67,7 +67,7 @@ export function AccountabilityChart({ seats: raw, onChange }: { seats: unknown[]
                     e.currentTarget.value = "";
                   }}
                 />
-                <input aria-label={`Add a seat below ${label}`} placeholder="Add a seat below + Enter" value={draft[seat.id] ?? ""} onChange={(e) => setDraft((d) => ({ ...d, [seat.id]: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && add(seat.id)} className={cx(inputClass, "max-w-xs flex-1")} />
+                <input aria-label={`Add a seat below ${label}`} placeholder="Add a seat below + Enter" value={draft[seat.id] ?? ""} onChange={(e) => setDraft((d) => ({ ...d, [seat.id]: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && add(seat.id)} className={cx(inputClass, "min-w-[200px] max-w-xs flex-1")} />
                 <Button variant="outline" aria-label={`Add seat below ${label}`} onClick={() => add(seat.id)}>
                   + Seat
                 </Button>
@@ -84,7 +84,7 @@ export function AccountabilityChart({ seats: raw, onChange }: { seats: unknown[]
   return (
     <Card aria-label="Accountability chart" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <input aria-label="Add a top-level seat" placeholder="Add a top-level seat" value={draft.root ?? ""} onChange={(e) => setDraft((d) => ({ ...d, root: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && add(null)} className={cx(inputClass, "max-w-xs flex-1")} />
+        <input aria-label="Add a top-level seat" placeholder="Add a top-level seat" value={draft.root ?? ""} onChange={(e) => setDraft((d) => ({ ...d, root: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && add(null)} className={cx(inputClass, "min-w-[200px] max-w-xs flex-1")} />
         <Button variant="primary" aria-label="Add top-level seat" onClick={() => add(null)}>
           + Seat
         </Button>
