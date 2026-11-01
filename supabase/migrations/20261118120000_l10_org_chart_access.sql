@@ -11,6 +11,10 @@
 -- chart. If that ever needs to differ, add an `org_chart_viewer` role and change only
 -- the body of this function.
 --
+-- Scope: this gates only the NEW /meetings/org-chart page. The same seat names are in the old
+-- /org-chart page's client code (untouched), so they stay visible to every hub user until
+-- Paulyne decides what to do about that page.
+--
 -- Security invoker: it answers for the caller only (auth.uid() of the session) and reads
 -- nothing but through app.has_role, which already ignores expired grants.
 
