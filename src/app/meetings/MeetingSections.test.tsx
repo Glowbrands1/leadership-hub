@@ -26,9 +26,9 @@ const base = () => ({
 });
 const ok = (version: number): SaveOutcome => ({ ok: true, version, updatedAt: "2026-11-01T00:00:00Z" });
 
-function setup() {
+function setup(docOverride: Record<string, unknown> = {}) {
   const save = vi.fn().mockResolvedValue(ok(4));
-  const initial: LoadedMeeting = { version: 3, updatedAt: null, doc: base() };
+  const initial: LoadedMeeting = { version: 3, updatedAt: null, doc: { ...base(), ...docOverride } };
   const user = userEvent.setup();
   render(<MeetingView info={info} initial={initial} save={save as unknown as SaveFn} end={vi.fn() as unknown as EndFn} viewer={{ id: "u", label: "u" }} pollMs={0} debounceMs={0} today="2026-11-01" />);
   const open = (name: RegExp) => user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name }));
@@ -166,5 +166,70 @@ describe("issues (IDS)", () => {
     expect(screen.getByRole("button", { name: "Show solved (1)" })).toBeInTheDocument();
     await user.type(screen.getByLabelText("Search issues"), "zzz");
     expect(screen.getByText("No open issues match.")).toBeInTheDocument();
+  });
+});
+
+describe("business plan tab (editable)", () => {
+  const plan = {
+    vto: {
+      purpose: "Sample purpose",
+      niche: "Sample niche",
+      coreValues: [{ id: "c1", name: "Sample value", desc: "What it means" }],
+      threeYear: [{ id: "t1", text: "Sample three-year goal" }],
+      oneYear: [],
+      unknownPlanKey: { keep: true },
+    },
+  };
+  const openPlan = (open: (n: RegExp) => Promise<void>) => open(/Business Plan/);
+
+  it("edits the core focus fields and saves them in the meeting document, keeping fields it does not show", async () => {
+    const { user, open, lastDoc } = setup(plan);
+    await openPlan(open);
+    const purpose = screen.getByLabelText("Purpose / Cause / Passion");
+    await user.clear(purpose);
+    await user.type(purpose, "A new purpose");
+    await user.type(screen.getByLabelText("10-Year Target"), "25 salons");
+    await user.type(screen.getByLabelText("Marketing Strategy"), "Local first");
+    await waitFor(async () => expect((await lastDoc()).vto).toMatchObject({ purpose: "A new purpose", tenYear: "25 salons", marketingStrategy: "Local first", niche: "Sample niche" }));
+    expect((await lastDoc()).vto.unknownPlanKey).toEqual({ keep: true });
+  });
+  it("adds, edits and removes core values", async () => {
+    const { user, open, lastDoc } = setup(plan);
+    await openPlan(open);
+    await user.click(screen.getByRole("button", { name: "Add value" }));
+    const names = screen.getAllByLabelText("Core value");
+    await user.type(names[1], "Second value");
+    await user.type(screen.getByLabelText("What Second value means in practice"), "in practice");
+    await waitFor(async () => expect((await lastDoc()).vto.coreValues[1]).toMatchObject({ name: "Second value", desc: "in practice" }));
+    await user.click(screen.getByRole("button", { name: "Remove core value Sample value" }));
+    await waitFor(async () => expect((await lastDoc()).vto.coreValues.map((v: { name: string }) => v.name)).toEqual(["Second value"]));
+  });
+  it("adds, edits and removes 3-year and 1-year items", async () => {
+    const { user, open, lastDoc } = setup(plan);
+    await openPlan(open);
+    await user.click(screen.getByRole("button", { name: "Add 1-year item" }));
+    await user.type(screen.getByLabelText("1-year item"), "Grow memberships");
+    await user.type(screen.getByDisplayValue("Sample three-year goal"), " (edited)");
+    await waitFor(async () => {
+      const vto = (await lastDoc()).vto;
+      expect(vto.oneYear.map((i: { text: string }) => i.text)).toEqual(["Grow memberships"]);
+      expect(vto.threeYear[0].text).toBe("Sample three-year goal (edited)");
+    });
+    await user.click(screen.getByRole("button", { name: "Remove 3-year item Sample three-year goal (edited)" }));
+    await waitFor(async () => expect((await lastDoc()).vto.threeYear).toEqual([]));
+  });
+  it("lists the company rocks with their milestone counts (edited in Rock Review)", async () => {
+    const { open } = setup(plan);
+    await openPlan(open);
+    const rocks = within(screen.getByRole("region", { name: "Quarterly Rocks: Company" }));
+    expect(rocks.getByText("Company rock")).toBeInTheDocument();
+    expect(rocks.getByText(/0\/1 milestones · on-track/)).toBeInTheDocument();
+  });
+  it("opens empty for a meeting with no plan, and the first edit creates the plan", async () => {
+    const { user, open, lastDoc } = setup({ vto: undefined });
+    await openPlan(open);
+    expect(screen.getByLabelText("Purpose / Cause / Passion")).toHaveValue("");
+    await user.type(screen.getByLabelText("Niche"), "First entry");
+    await waitFor(async () => expect((await lastDoc()).vto).toEqual({ niche: "First entry" }));
   });
 });

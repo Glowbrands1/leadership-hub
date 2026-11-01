@@ -1,6 +1,11 @@
 # Phase G: the hub's assistant tool (MCP server). Design and threat note
 
-Status: **design only, for review. No code, no migration, nothing applied.**
+Status: **design only, fully gated. No code, no migration, nothing applied.** Nothing in this phase is built or applied until Paulyne decides.
+
+Gates before any of it can happen:
+1. **Paulyne's explicit decision** to proceed at all, and on option A or C below.
+2. **Changing `app.has_role` is a security change to a core function used hub-wide.** It needs her explicit approval and a **regression run over every page and every existing migration test before it is ever applied** (the full local migration chain with all SQL runners, plus the catalog guard test).
+3. **The unverified points below are preconditions, not tasks to do on a spare project.** No throwaway Supabase project is to be created (it can cost money).
 
 ## What it is for
 
@@ -54,9 +59,10 @@ The design, narrowest first:
    There is no `l10_mcp_` function that writes anywhere except `l10.suggestions`.
 3. **Close the two non-`has_role` paths** for OAuth tokens: add `client_id is null` to the `app.user_roles` self-read policy (and make
    `hub_my_roles()` return nothing for such tokens), so the assistant cannot even read the person's role rows.
-4. **Unverified, must be checked before enabling anything:** whether a Supabase OAuth token can call the Auth API itself (for example
-   update the user's email or password). I did not find this answered in the docs I read. It would be tested with a real token on a
-   throwaway project first, and if allowed, mitigated (secure password change / re-authentication, or not enabling the server).
+4. **Precondition, must be verified before enabling anything (not verified today):** whether a Supabase OAuth token can call the Auth
+   API itself (for example update the user's email or password). I did not find this answered in the docs I read. It has to be
+   answered from Supabase's documentation or support, or by a test Paulyne approves, before the OAuth server is switched on; if the
+   answer is "yes, it can", it must be mitigated (secure password change / re-authentication) or the OAuth server stays off.
 
 **Tests (SQL, local Postgres, set the JWT claims the way PostgREST does):**
 - With `{"sub": <hub_admin>, "role": "authenticated", "client_id": "x"}`: `app.has_role('hub_admin')` is false;
@@ -79,14 +85,14 @@ stolen token can do exactly the MCP tools and nothing else, by construction.
 | Security boundary | the database (`has_role` change + allowlist) | the token itself can only reach `l10_mcp_*` |
 | If the token leaks | can call only the `l10_mcp_*` allowlist, as that person, until revoked or the role expires; one-hour access tokens | same reach; no expiry unless we build it |
 | Blast radius of getting it wrong | high: one central function (`has_role`) and the allowlist must be exactly right, but the catalog guard test makes a miss loud | smaller: a new code path, no change to existing security functions |
-| Connecting from Claude | standard OAuth, which is what remote connectors speak (assumption: Claude lets you enter a fixed client id and secret, since dynamic registration stays off; to be verified) | no OAuth: needs the assistant to accept a bearer token, which not every connector UI allows (to be verified); otherwise we would have to build an OAuth server ourselves |
+| Connecting from Claude | standard OAuth, which is what remote connectors speak (**precondition, not verified:** Claude lets you enter a fixed client id and secret, since dynamic registration stays off) | no OAuth: needs the assistant to accept a bearer token, which not every connector UI allows (to be verified); otherwise we would have to build an OAuth server ourselves |
 | What we must build | consent page, `mcp_clients`, `assistant_access`, the `has_role` change, tests | token page, hashing, revocation and expiry UI, lookup functions, rate limiting by token, tests |
 | Revocation | users revoke the app (documented); remove `assistant_access` (instant); expiry on the role | revoke the token on our page |
 
 **Recommendation: A, with the deny-by-default change and the catalog guard test, and C's property imitated as far as possible:** the
 assistant's reach is limited to the `l10_mcp_*` functions by the database, not by the route. A is what remote assistants can connect to
 today, it reuses a standard we do not have to implement, and with the `has_role` change a leaked token is no more powerful than a
-read-only, suggest-only token. If the Auth API check in point 4 fails and cannot be mitigated, or Claude cannot connect with a manually
+read-only, suggest-only token. If the Auth API precondition in point 4 fails and cannot be mitigated, or Claude cannot connect with a manually
 registered client, C is the fallback, and I would then build a small OAuth front for it rather than ship a bearer-token page.
 
 ## Tools
@@ -145,7 +151,7 @@ Lovable's `add_issue` / `add_todo` are **not** copied as direct writes.
 
 ## What I would build, in order (after your review)
 
-1. Verify the unverified points on a throwaway project (Auth API with an OAuth token; manual client registration from Claude).
+1. Satisfy the two preconditions above (Auth API with an OAuth token; manual client registration from Claude) without creating a spare project, and get Paulyne's decision on A or C and on the `has_role` change with its regression run.
 2. Draft migration: the `has_role` change, `app.mcp_clients`, `assistant_access`, `app.assistant_role_ok`, `l10.suggestions`, `l10_mcp_*` functions, `l10_decide_suggestion`, the two policy tightenings, with all the tests above. SQL to you first.
 3. The inbox panel and approve / reject on the meeting page, with fixtures and tests.
 4. The `/mcp` route and tools, tested against a fake token verifier; then the consent page.
