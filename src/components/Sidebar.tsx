@@ -43,10 +43,24 @@ function AssistantLink({ url, assistant, className, children }: { url?: string; 
 const navItems = (mode: "full" | "managers" | "pending") =>
   mode === "managers" ? NAV_ITEMS.filter((i) => i.href === "/meetings") : mode === "pending" ? [] : NAV_ITEMS;
 
+/** /meetings/<one of the five meetings>, not the picker, recaps or org chart. */
+export const isMeetingPage = (pathname: string) => /^\/meetings\/(leadership|stc-dm|bcs-dm|bcs-gm|maintenance)\/?$/.test(pathname);
+
 export function Sidebar({ footer, mode = "full" }: { footer?: ReactNode; mode?: "full" | "managers" | "pending" }) {
   const pathname = usePathname();
   // Signed-out and no-access visitors get the bare page: no navigation to places they cannot open.
   if (pathname === "/login" || pathname === "/no-access") return null;
+  // A meeting is its own full screen, as in the previous app: one small link back to the hub replaces the sidebar.
+  // (Meetings-only people keep their one-item sidebar.)
+  if (mode === "full" && isMeetingPage(pathname)) {
+    return (
+      <div className="box-border flex basis-full items-center bg-ink px-4 py-2 text-sm text-paper print:hidden">
+        <Link href="/" className="inline-flex min-h-9 items-center font-semibold text-gold hover:text-gold-hover">
+          ← Leadership Hub
+        </Link>
+      </div>
+    );
+  }
   return (
     <aside className="box-border flex flex-[0_0_248px] print:hidden flex-col gap-5 bg-ink px-3.5 py-5 text-paper max-[847px]:basis-full max-[847px]:gap-3">
       <Link href="/" className="flex items-center gap-2.5 px-2 py-1 text-[17px] font-bold">

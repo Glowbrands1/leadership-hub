@@ -136,16 +136,20 @@ export async function listRecaps(key: string | null): Promise<{ ok: true; recaps
 }
 
 /** The signed-in person, as the meeting clock identifies the leader. Never used to decide access (the database does). */
-export async function getViewer(): Promise<{ id: string; label: string }> {
+export type Viewer = { id: string; label: string; /** First name for "Signed in as …" (sign-in profile name, else the email). */ name: string };
+
+export async function getViewer(): Promise<Viewer> {
   if (fixtureMode()) {
     // Browser checks can be a second person by setting the fixture-viewer cookie (fixture mode only).
     const who = (await cookies()).get("fixture-viewer")?.value;
-    return who ? { id: `fixture-${who}`, label: `${who}@example.com` } : { id: "fixture-user", label: "fixture@example.com" };
+    return who ? { id: `fixture-${who}`, label: `${who}@example.com`, name: who } : { id: "fixture-user", label: "fixture@example.com", name: "fixture" };
   }
   const config = supabaseConfig(process.env);
-  if (!config) return { id: "anonymous", label: "Someone" };
+  if (!config) return { id: "anonymous", label: "Someone", name: "Someone" };
   const supabase = await createRequestClient(config);
   const { data } = await supabase.auth.getUser();
   const user = data.user;
-  return user ? { id: user.id, label: user.email ?? "A teammate" } : { id: "anonymous", label: "Someone" };
+  if (!user) return { id: "anonymous", label: "Someone", name: "Someone" };
+  const full = typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name.trim() : "";
+  return { id: user.id, label: user.email ?? "A teammate", name: full.split(/\s+/)[0] || user.email || "A teammate" };
 }

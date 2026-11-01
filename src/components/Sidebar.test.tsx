@@ -33,3 +33,26 @@ describe("Sidebar", () => {
     path = "/meetings";
   });
 });
+
+describe("Sidebar inside a meeting", () => {
+  it("is replaced by one small link back to the hub (a meeting is its own full screen)", () => {
+    path = "/meetings/leadership";
+    render(<Sidebar />);
+    expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
+    expect(screen.queryByText("Ask Sunny")).toBeNull();
+    expect(screen.getByRole("link", { name: "← Leadership Hub" })).toHaveAttribute("href", "/");
+    path = "/meetings";
+  });
+  it("stays on the picker, recaps and org chart, and for meetings-only people", () => {
+    for (const p of ["/meetings", "/meetings/recaps", "/meetings/org-chart"]) {
+      path = p;
+      const { unmount } = render(<Sidebar />);
+      expect(screen.getAllByRole("navigation", { name: "Primary" }).length).toBe(1);
+      unmount();
+    }
+    path = "/meetings/stc-dm";
+    render(<Sidebar mode="managers" />);
+    expect(screen.getByRole("link", { name: "Meetings" })).toBeInTheDocument();
+    path = "/meetings";
+  });
+});
