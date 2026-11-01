@@ -121,6 +121,54 @@ do $$ begin
 end $$;
 reset role;
 
+-- 7d. Ending a meeting: role, validation, idempotence, listing.
+reset role;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a5', 'second-lead@example.com');
+insert into app.user_roles (user_id, role) values ('00000000-0000-0000-0000-0000000000a5', 'meeting_leadership');
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a3');
+select pg_temp.expect_error($$select public.l10_end_meeting('leadership','S1','c',8,60,'[]','[]','[]')$$, '42501');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a5');
+select pg_temp.expect_error($$select public.l10_end_meeting('maintenance','S1','c',8,60,'[]','[]','[]')$$, '42501');
+select pg_temp.expect_error($$select public.l10_end_meeting('nope','S1','c',8,60,'[]','[]','[]')$$, '22023');
+select pg_temp.expect_error($$select public.l10_end_meeting('leadership','','c',8,60,'[]','[]','[]')$$, '22023');
+select pg_temp.expect_error($$select public.l10_end_meeting('leadership',repeat('x',65),'c',8,60,'[]','[]','[]')$$, '22023');
+select pg_temp.expect_error($$select public.l10_end_meeting('leadership','S1','c',11,60,'[]','[]','[]')$$, '22023');
+select pg_temp.expect_error($$select public.l10_end_meeting('leadership','S1','c',0.5,60,'[]','[]','[]')$$, '22023');
+select pg_temp.expect_error($$select public.l10_end_meeting('leadership','S1','c',8,-1,'[]','[]','[]')$$, '22023');
+select pg_temp.expect_error($$select public.l10_end_meeting('leadership','S1','c',8,86401,'[]','[]','[]')$$, '22023');
+select pg_temp.expect_error($$select public.l10_end_meeting('leadership','S1','c',8,60,'{}','[]','[]')$$, '22023');
+select pg_temp.expect_error($$select public.l10_end_meeting('leadership','S1','c',8,60,'[]',null,'[]')$$, '22023');
+select pg_temp.expect_error($$select public.l10_end_meeting('leadership','S1',repeat('x',262200),8,60,'[]','[]','[]')$$, '22023');
+do $$ declare a jsonb; b jsonb; begin
+  a := public.l10_end_meeting('leadership', 'S1', 'cascade text', 9.5, 3600,
+    '[{"name":"A","rating":9},{"name":"B","rating":10}]', '[{"text":"open"}]', '["solved one"]');
+  if (a->>'created')::boolean is not true then raise exception 'first end creates the recap: %', a; end if;
+  b := public.l10_end_meeting('leadership', 'S1', 'changed', 1, 1, '[]', '[]', '[]');
+  if (b->>'created')::boolean is not false or b->>'id' <> a->>'id' then raise exception 'second end is a no-op that returns the same recap: % %', a, b; end if;
+  if (select count(*) from l10.meeting_recaps where meeting_key = 'leadership' and session_id = 'S1') <> 1 then raise exception 'one recap per session'; end if;
+  if (select cascade from l10.meeting_recaps where session_id = 'S1') <> 'cascade text' then raise exception 'the second call must not overwrite'; end if;
+  if (select attendee_count from l10.meeting_recaps where session_id = 'S1') <> 2 then raise exception 'attendee_count comes from the attendees list'; end if;
+end $$;
+-- listing: newest first, limited, and only the meetings the person may open.
+do $$ begin
+  perform public.l10_end_meeting('leadership', 'S2', '', null, 0, '[]', '[]', '[]');
+  if (select array_agg(session_id order by held_at desc) from public.l10_list_recaps('leadership')) <> array['S2','S1'] then
+    raise exception 'recaps list newest first, got %', (select array_agg(session_id) from public.l10_list_recaps('leadership'));
+  end if;
+  if (select count(*) from public.l10_list_recaps(null, 1)) <> 1 then raise exception 'limit applies'; end if;
+  if (select count(*) from public.l10_list_recaps('maintenance')) <> 0 then raise exception 'no recaps from a meeting without the role'; end if;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a3');
+do $$ begin
+  if (select count(*) from public.l10_list_recaps()) <> 0 then raise exception 'no-role user sees recaps'; end if;
+end $$;
+reset role;
+set role anon;
+select pg_temp.expect_error($$select public.l10_end_meeting('leadership','S9','',8,0,'[]','[]','[]')$$, '42501');
+select pg_temp.expect_error($$select * from public.l10_list_recaps()$$, '42501');
+reset role;
+
 -- 8. Signed-out (anon) callers get nothing.
 set role anon;
 select pg_temp.expect_error($$select public.l10_load_meeting('leadership')$$, '42501');
