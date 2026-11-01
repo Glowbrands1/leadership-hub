@@ -67,6 +67,7 @@ export const STATUS_TONE: Record<string, Tone> = {
   "On track": "ok",
   "At risk": "warn",
   "Off track": "bad",
+  Done: "ok",
   Active: "ok",
   "Notice soon": "warn",
   Expiring: "bad",

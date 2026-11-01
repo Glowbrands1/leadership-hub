@@ -1,0 +1,170 @@
+/**
+ * The shape of one meeting's saved document, as the Lovable L10 app wrote it
+ * (l10.meeting_state.data). Every object keeps unknown fields: the adapter spreads
+ * instead of rebuilding, so anything Lovable stored that the hub does not show yet
+ * is written back unchanged.
+ */
+export type MetricFormat = "percent" | "currency" | "number";
+
+export interface ScorecardRow {
+  id: string;
+  metric: string;
+  owner: string;
+  admin?: string;
+  /** Goal text, e.g. "≥ 7%" or "> $14". */
+  goal: string;
+  goalValue: number;
+  higherIsBetter: boolean;
+  format: MetricFormat;
+  bidirectional?: boolean;
+  weeks: (number | null)[];
+  [extra: string]: unknown;
+}
+
+export type RockStatus = "on-track" | "off-track" | "done";
+
+export interface Milestone {
+  id: string;
+  text: string;
+  done: boolean;
+  dueDate?: string;
+  [extra: string]: unknown;
+}
+
+export interface Rock {
+  id: string;
+  title: string;
+  /** A person's full name, or "Company". */
+  owner: string;
+  status: RockStatus;
+  milestones: Milestone[];
+  dueDate?: string;
+  archived?: boolean;
+  lead?: string;
+  notes?: string;
+  [extra: string]: unknown;
+}
+
+export interface Headline {
+  id: string;
+  kind: "customer" | "employee";
+  text: string;
+  author: string;
+  [extra: string]: unknown;
+}
+
+export interface Todo {
+  id: string;
+  text: string;
+  owner: string;
+  due?: string;
+  dueDate?: string;
+  done: boolean;
+  carryCount?: number;
+  escalated?: boolean;
+  [extra: string]: unknown;
+}
+
+export interface IssueFile {
+  path: string;
+  name: string;
+  size?: number;
+  uploadedBy?: string;
+}
+
+export interface Issue {
+  id: string;
+  title: string;
+  notes: string;
+  /** 1, 2 or 3 while the issue is one of the top three; absent otherwise. */
+  rank?: number;
+  resolved: boolean;
+  addedBy?: string;
+  resolvedSession?: string | null;
+  files?: IssueFile[];
+  [extra: string]: unknown;
+}
+
+export interface Attendee {
+  id: string;
+  name: string;
+  role: string;
+  shared: boolean;
+  rating: number | null;
+  [extra: string]: unknown;
+}
+
+export interface VtoItem {
+  id: string;
+  text: string;
+}
+
+export interface Vto {
+  purpose?: string;
+  niche?: string;
+  tenYear?: string;
+  marketingStrategy?: string;
+  threeYear?: VtoItem[];
+  oneYear?: VtoItem[];
+  coreValues?: { id: string; name: string; desc: string }[];
+  [extra: string]: unknown;
+}
+
+export interface MeetingDoc {
+  scorecard: ScorecardRow[];
+  /** One MM/DD/YYYY string per scorecard week, oldest first. */
+  weekEndings: string[];
+  rocks: Rock[];
+  headlines: Headline[];
+  todos: Todo[];
+  issues: Issue[];
+  attendees: Attendee[];
+  cascade: string;
+  vto: Vto;
+  seats: unknown[];
+  weekCount?: number;
+  /** The shared meeting clock (see timer.ts). */
+  timer?: unknown;
+  [extra: string]: unknown;
+}
+
+/** A loaded meeting: its document and the version it was loaded at (0 = nothing saved yet). */
+export interface LoadedMeeting {
+  version: number;
+  updatedAt: string | null;
+  doc: Record<string, unknown>;
+}
+
+export interface MeetingInfo {
+  key: string;
+  name: string;
+  team: string;
+  cadence: string;
+  description: string;
+}
+
+/** A saved recap row (l10.meeting_recaps). */
+export interface RecapRow {
+  id: string;
+  meeting_key: string;
+  session_id: string;
+  held_at: string;
+  rating_avg: number | null;
+  attendee_count: number;
+  duration_seconds: number;
+  cascade: string | null;
+  attendees: { name: string; rating: number | null }[];
+  open_todos: { text?: string; owner?: string; due?: string; dueDate?: string }[];
+  resolved_issues: string[];
+}
+
+/** What the page sends when a meeting ends. */
+export interface RecapInput {
+  sessionId: string;
+  cascade: string;
+  ratingAvg: number | null;
+  durationSeconds: number;
+  attendees: { name: string; rating: number | null }[];
+  openTodos: unknown[];
+  resolvedIssues: string[];
+}

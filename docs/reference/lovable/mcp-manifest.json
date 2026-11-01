@@ -1,0 +1,296 @@
+{
+  "version": 1,
+  "sdk_version": "0.26.1",
+  "path": "/mcp",
+  "auth": {
+    "type": "oauth",
+    "issuer": "https://<lovable-project>.supabase.co/auth/v1",
+    "accepted_audiences": [
+      "authenticated"
+    ]
+  },
+  "mcp": {
+    "server": {
+      "name": "jba-l10-meeting-hub",
+      "version": "0.1.0",
+      "title": "JBA L10 Meeting Hub"
+    },
+    "tools": [
+      {
+        "name": "list_meetings",
+        "title": "List meetings",
+        "description": "List the L10 meetings in the hub with their key, team, cadence and roster. Use the key with the other tools.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {}
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "get_scorecard",
+        "title": "Get scorecard",
+        "description": "Read a meeting's weekly scorecard: each metric with its owner, goal and the most recent weekly values.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "meeting_key": {
+              "type": "string",
+              "enum": [
+                "leadership",
+                "stc-dm",
+                "bcs-dm",
+                "bcs-gm",
+                "maintenance"
+              ],
+              "description": "Which L10 meeting to act on."
+            }
+          },
+          "required": [
+            "meeting_key"
+          ]
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_rocks",
+        "title": "List rocks",
+        "description": "List the quarterly rocks for a meeting, with owner, status, due date and milestones.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "meeting_key": {
+              "type": "string",
+              "enum": [
+                "leadership",
+                "stc-dm",
+                "bcs-dm",
+                "bcs-gm",
+                "maintenance"
+              ],
+              "description": "Which L10 meeting to act on."
+            }
+          },
+          "required": [
+            "meeting_key"
+          ]
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_issues",
+        "title": "List issues (IDS)",
+        "description": "List the issues on a meeting's IDS list. Open issues only unless include_solved is true.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "meeting_key": {
+              "type": "string",
+              "enum": [
+                "leadership",
+                "stc-dm",
+                "bcs-dm",
+                "bcs-gm",
+                "maintenance"
+              ],
+              "description": "Which L10 meeting to act on."
+            },
+            "include_solved": {
+              "description": "Include solved/archived issues.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "meeting_key"
+          ]
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "add_issue",
+        "title": "Add issue to IDS",
+        "description": "Park a new issue on a meeting's IDS list so the team can discuss it.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "meeting_key": {
+              "type": "string",
+              "enum": [
+                "leadership",
+                "stc-dm",
+                "bcs-dm",
+                "bcs-gm",
+                "maintenance"
+              ],
+              "description": "Which L10 meeting to act on."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Short description of the issue."
+            },
+            "notes": {
+              "description": "Optional extra context.",
+              "type": "string"
+            },
+            "added_by": {
+              "description": "Who is raising it, e.g. Curt.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "meeting_key",
+            "title"
+          ]
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_todos",
+        "title": "List to-dos",
+        "description": "List a meeting's to-dos with owner, due date and completion state.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "meeting_key": {
+              "type": "string",
+              "enum": [
+                "leadership",
+                "stc-dm",
+                "bcs-dm",
+                "bcs-gm",
+                "maintenance"
+              ],
+              "description": "Which L10 meeting to act on."
+            },
+            "include_done": {
+              "description": "Include completed to-dos.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "meeting_key"
+          ]
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "add_todo",
+        "title": "Add to-do",
+        "description": "Add a to-do (weekly commitment) to a meeting, assigned to a team member.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "meeting_key": {
+              "type": "string",
+              "enum": [
+                "leadership",
+                "stc-dm",
+                "bcs-dm",
+                "bcs-gm",
+                "maintenance"
+              ],
+              "description": "Which L10 meeting to act on."
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "description": "What needs to get done."
+            },
+            "owner": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Who owns it, e.g. Marissa."
+            },
+            "due_date": {
+              "description": "Due date as YYYY-MM-DD.",
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          "required": [
+            "meeting_key",
+            "text",
+            "owner"
+          ]
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_recaps",
+        "title": "List meeting recaps",
+        "description": "List archived recaps from past meetings: date, attendance, rating, cascading message and resolved issues.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "meeting_key": {
+              "type": "string",
+              "enum": [
+                "leadership",
+                "stc-dm",
+                "bcs-dm",
+                "bcs-gm",
+                "maintenance"
+              ],
+              "description": "Which L10 meeting to act on."
+            },
+            "limit": {
+              "description": "How many recaps to return (default 10).",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        },
+        "outputSchema": null
+      }
+    ]
+  }
+}

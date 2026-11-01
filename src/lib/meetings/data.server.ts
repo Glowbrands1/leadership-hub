@@ -1,0 +1,142 @@
+import "server-only";
+
+import { cookies } from "next/headers";
+import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
+import { fixtureStore, FIXTURE_MEETINGS } from "./fixture";
+import type { LoadedMeeting, MeetingInfo, RecapInput, RecapRow } from "./types";
+
+/**
+ * Reads and saves meetings as the signed-in person, through the role-checked functions
+ * public.l10_my_meetings / l10_load_meeting / l10_save_meeting. No service key is used
+ * and no browser Supabase client exists: the database decides who may see or save what.
+ */
+export type Unavailable = { ok: false; reason: "not-configured" | "unavailable" };
+
+/** Synthetic fixture mode: only when asked for, and never on a production deployment. */
+export function fixtureMode(env: Record<string, string | undefined> = process.env): boolean {
+  return env.MEETINGS_DATA_SOURCE === "fixture" && env.VERCEL_ENV !== "production";
+}
+
+export async function listMyMeetings(): Promise<{ ok: true; meetings: MeetingInfo[] } | Unavailable> {
+  if (fixtureMode()) return { ok: true, meetings: FIXTURE_MEETINGS };
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, reason: "not-configured" };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("l10_my_meetings");
+  if (error || !Array.isArray(data)) return { ok: false, reason: "unavailable" };
+  return { ok: true, meetings: data as MeetingInfo[] };
+}
+
+/** Nothing saved yet comes back as version 0 with an empty document. */
+export async function loadMeeting(key: string): Promise<{ ok: true; loaded: LoadedMeeting } | Unavailable> {
+  if (fixtureMode()) return { ok: true, loaded: fixtureStore().meetings.get(key) ?? { version: 0, updatedAt: null, doc: {} } };
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, reason: "not-configured" };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("l10_load_meeting", { p_meeting_key: key });
+  if (error) return { ok: false, reason: "unavailable" };
+  if (!data) return { ok: true, loaded: { version: 0, updatedAt: null, doc: {} } };
+  const row = data as { version: number; updated_at: string | null; data: Record<string, unknown> };
+  return { ok: true, loaded: { version: row.version, updatedAt: row.updated_at, doc: row.data ?? {} } };
+}
+
+export type SaveOutcome =
+  | { ok: true; version: number; updatedAt: string }
+  | { ok: false; kind: "stale"; latest: LoadedMeeting }
+  | { ok: false; kind: "forbidden" | "invalid" | "unavailable"; message: string };
+
+export async function saveMeeting(key: string, expectedVersion: number, doc: Record<string, unknown>): Promise<SaveOutcome> {
+  if (fixtureMode()) {
+    const store = fixtureStore();
+    const current = store.meetings.get(key);
+    const currentVersion = current?.version ?? 0;
+    if (currentVersion !== expectedVersion) {
+      return { ok: false, kind: "stale", latest: current ?? { version: 0, updatedAt: null, doc: {} } };
+    }
+    const updatedAt = new Date().toISOString();
+    store.meetings.set(key, { version: currentVersion + 1, updatedAt, doc });
+    return { ok: true, version: currentVersion + 1, updatedAt };
+  }
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, kind: "unavailable", message: "The meetings database is not connected." };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("l10_save_meeting", { p_meeting_key: key, p_expected_version: expectedVersion, p_data: doc });
+  if (!error) {
+    const row = data as { version: number; updated_at: string };
+    return { ok: true, version: row.version, updatedAt: row.updated_at };
+  }
+  if (error.code === "L1001") {
+    const latest = await loadMeeting(key);
+    if (latest.ok) return { ok: false, kind: "stale", latest: latest.loaded };
+    return { ok: false, kind: "unavailable", message: "Someone else saved first, and the newer version could not be loaded." };
+  }
+  if (error.code === "42501") return { ok: false, kind: "forbidden", message: "You do not have access to save this meeting." };
+  if (error.code === "22023") return { ok: false, kind: "invalid", message: "This meeting could not be saved (it may be too large)." };
+  return { ok: false, kind: "unavailable", message: "The save did not go through. Your changes are still on this page." };
+}
+
+export type EndOutcome = { ok: true; created: boolean } | { ok: false; kind: "forbidden" | "invalid" | "unavailable"; message: string };
+
+/** Saves the recap for one meeting session. Saving the same session twice saves it once. */
+export async function endMeeting(key: string, input: RecapInput): Promise<EndOutcome> {
+  if (fixtureMode()) {
+    const store = fixtureStore();
+    if (store.recaps.some((r) => r.meeting_key === key && r.session_id === input.sessionId)) return { ok: true, created: false };
+    store.recaps.unshift({
+      id: `r${store.recaps.length + 1}`,
+      meeting_key: key,
+      session_id: input.sessionId,
+      held_at: new Date().toISOString(),
+      rating_avg: input.ratingAvg,
+      attendee_count: input.attendees.length,
+      duration_seconds: input.durationSeconds,
+      cascade: input.cascade,
+      attendees: input.attendees,
+      open_todos: input.openTodos as RecapRow["open_todos"],
+      resolved_issues: input.resolvedIssues,
+    });
+    return { ok: true, created: true };
+  }
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, kind: "unavailable", message: "The meetings database is not connected." };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("l10_end_meeting", {
+    p_meeting_key: key,
+    p_session_id: input.sessionId,
+    p_cascade: input.cascade,
+    p_rating_avg: input.ratingAvg,
+    p_duration_seconds: Math.round(input.durationSeconds),
+    p_attendees: input.attendees,
+    p_open_todos: input.openTodos,
+    p_resolved_issues: input.resolvedIssues,
+  });
+  if (!error) return { ok: true, created: (data as { created: boolean }).created };
+  if (error.code === "42501") return { ok: false, kind: "forbidden", message: "You do not have access to end this meeting." };
+  if (error.code === "22023") return { ok: false, kind: "invalid", message: "The recap could not be saved (check the ratings and length)." };
+  return { ok: false, kind: "unavailable", message: "The recap was not saved. Nothing was lost: try again." };
+}
+
+export async function listRecaps(key: string | null): Promise<{ ok: true; recaps: RecapRow[] } | Unavailable> {
+  if (fixtureMode()) return { ok: true, recaps: fixtureStore().recaps.filter((r) => !key || r.meeting_key === key) };
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, reason: "not-configured" };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("l10_list_recaps", { p_meeting_key: key, p_limit: 100 });
+  if (error || !Array.isArray(data)) return { ok: false, reason: "unavailable" };
+  return { ok: true, recaps: data as RecapRow[] };
+}
+
+/** The signed-in person, as the meeting clock identifies the leader. Never used to decide access (the database does). */
+export async function getViewer(): Promise<{ id: string; label: string }> {
+  if (fixtureMode()) {
+    // Browser checks can be a second person by setting the fixture-viewer cookie (fixture mode only).
+    const who = (await cookies()).get("fixture-viewer")?.value;
+    return who ? { id: `fixture-${who}`, label: `${who}@example.com` } : { id: "fixture-user", label: "fixture@example.com" };
+  }
+  const config = supabaseConfig(process.env);
+  if (!config) return { id: "anonymous", label: "Someone" };
+  const supabase = await createRequestClient(config);
+  const { data } = await supabase.auth.getUser();
+  const user = data.user;
+  return user ? { id: user.id, label: user.email ?? "A teammate" } : { id: "anonymous", label: "Someone" };
+}

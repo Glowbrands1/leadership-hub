@@ -8,6 +8,7 @@ import { cx } from "./ui";
 export const NAV_ITEMS = [
   { href: "/", label: "Home" },
   { href: "/l10", label: "L10 Meeting" },
+  { href: "/meetings", label: "Meetings" },
   { href: "/business-plan", label: "Business Plan" },
   { href: "/org-chart", label: "Org Chart" },
   { href: "/salon", label: "Salon Details" },
@@ -40,7 +41,7 @@ export function Sidebar({ footer }: { footer?: ReactNode }) {
   // Signed-out and no-access visitors get the bare page: no navigation to places they cannot open.
   if (pathname === "/login" || pathname === "/no-access") return null;
   return (
-    <aside className="box-border flex flex-[0_0_248px] flex-col gap-5 bg-ink px-3.5 py-5 text-paper max-[847px]:basis-full max-[847px]:gap-3">
+    <aside className="box-border flex flex-[0_0_248px] print:hidden flex-col gap-5 bg-ink px-3.5 py-5 text-paper max-[847px]:basis-full max-[847px]:gap-3">
       <Link href="/" className="flex items-center gap-2.5 px-2 py-1 text-[17px] font-bold">
         <span className="leading-[1.2]">
           <span className="text-gold">JB &amp; Associates</span>
