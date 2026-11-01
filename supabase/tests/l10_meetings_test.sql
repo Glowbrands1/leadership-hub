@@ -99,6 +99,28 @@ do $$ begin
   end if;
 end $$;
 
+-- 7c. Recaps keep attendees (default empty); only service_role writes them, signed-in readers see their own meeting's.
+insert into l10.meeting_recaps (meeting_key, session_id) values ('maintenance', 's-default');
+insert into l10.meeting_recaps (meeting_key, session_id, attendees)
+  values ('maintenance', 's-1', '[{"name":"A","rating":9}]');
+do $$ begin
+  if (select attendees from l10.meeting_recaps where session_id = 's-default') <> '[]'::jsonb then raise exception 'attendees defaults to []'; end if;
+  if (select attendees->0->>'name' from l10.meeting_recaps where session_id = 's-1') <> 'A' then raise exception 'attendees stored'; end if;
+end $$;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a2');
+do $$ begin
+  if (select count(*) from l10.meeting_recaps) <> 2 then raise exception 'maintenance user should see its 2 recaps'; end if;
+end $$;
+select pg_temp.expect_error($$insert into l10.meeting_recaps (meeting_key, session_id) values ('maintenance', 'x')$$, '42501');
+reset role;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a3');
+do $$ begin
+  if (select count(*) from l10.meeting_recaps) <> 0 then raise exception 'no-role user sees recaps'; end if;
+end $$;
+reset role;
+
 -- 8. Signed-out (anon) callers get nothing.
 set role anon;
 select pg_temp.expect_error($$select public.l10_load_meeting('leadership')$$, '42501');

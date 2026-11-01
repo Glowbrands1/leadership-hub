@@ -17,7 +17,7 @@ trap '"$BIN/pg_ctl" -D "$DIR/data" -m immediate stop >/dev/null 2>&1 || true; rm
 P=("$BIN/psql" -X -q -At -v ON_ERROR_STOP=1 -h "$SOCK" -U postgres)
 "${P[@]}" -d postgres -c "create database hub"
 "${P[@]}" -d hub -f "$ROOT/supabase/tests/local_supabase_stub.sql"
-for m in 20261022120000_hub_access 20261114120000_l10_meetings 20261115120000_l10_versioning; do
+for m in 20261022120000_hub_access 20261114120000_l10_meetings 20261115120000_l10_versioning 20261116120000_l10_recap_attendees; do
   "${P[@]}" -d hub -f "$ROOT/supabase/migrations/$m.sql"
 done
 "${P[@]}" -d hub -f "$ROOT/supabase/tests/l10_meetings_test.sql"
