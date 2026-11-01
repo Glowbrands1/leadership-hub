@@ -6,6 +6,7 @@ Migrations for a dedicated Leadership Hub Supabase project. Ask Sunny and Ask Bu
 |---|---|
 | `20261022120000_hub_access.sql` | `app` schema: roles (`hub_admin`, `salon_viewer`, `salon_editor`), `user_roles` linked to Supabase Auth users (with optional expiry), and `app.has_role()` |
 | `20261022120100_salon_schema.sql` | `salon` schema: 17 tables (salons, rooms, equipment, HVAC, removed beds, fixtures, doors, legend, data gaps, bed models, leases, lease documents, actions, billbacks, discrepancies and their links, import history), with Row Level Security on every table |
+| `20261114120000_l10_meetings.sql` | `l10` schema for L10 meetings carried over from Lovable: `meetings`, `meeting_state` (one JSON document per meeting), `meeting_recaps`; roles `meeting_leadership`, `meeting_stc_dm`, `meeting_bcs_dm`, `meeting_bcs_gm`, `meeting_maintenance`; `public.l10_my_meetings()`, `l10_load_meeting()`, `l10_save_meeting()` |
 | `20261022120200_salon_functions.sql` | `salon.load_dataset()` (import, service role only), `salon.build_dataset()` (rebuilds the page's data exactly), and `public.salon_dataset()`, the only call the page makes |
 
 ## Access model
