@@ -82,3 +82,6 @@ export function parseOpenPath(path: unknown): { key: string; issueId: string } |
 
 export const MISSING_FILE_MESSAGE =
   "This file is listed on the issue, but it has not been copied into the new file storage yet, so it cannot be opened for now. Nothing is lost: it is still in the old app.";
+
+/** A reference whose path the hub did not make (from the previous app): it cannot be opened from the new storage. */
+export const isLegacyPath = (path: unknown): boolean => parseNewPath(path) === null;
