@@ -46,7 +46,7 @@ const navItems = (mode: "full" | "managers" | "pending") =>
 /** /meetings/<one of the five meetings>, not the picker, recaps or org chart. */
 export const isMeetingPage = (pathname: string) => /^\/meetings\/(leadership|stc-dm|bcs-dm|bcs-gm|maintenance)\/?$/.test(pathname);
 
-export function Sidebar({ footer, mode = "full", passwordLink = false }: { footer?: ReactNode; mode?: "full" | "managers" | "pending"; passwordLink?: boolean }) {
+export function Sidebar({ footer, mode = "full", passwordLink = false, bell }: { footer?: ReactNode; mode?: "full" | "managers" | "pending"; passwordLink?: boolean; /** The notifications bell (signed-in and fixture viewers only). */ bell?: ReactNode }) {
   const pathname = usePathname();
   // Signed-out and no-access visitors get the bare page: no navigation to places they cannot open.
   if (pathname === "/login" || pathname === "/no-access") return null;
@@ -58,23 +58,29 @@ export function Sidebar({ footer, mode = "full", passwordLink = false }: { foote
         <Link href="/" className="inline-flex min-h-9 items-center font-semibold text-gold hover:text-gold-hover">
           ← Leadership Hub
         </Link>
-        {passwordLink && (
-          <Link href="/account/password" className="ml-auto inline-flex min-h-9 items-center text-xs font-semibold text-paper hover:text-gold-hover">
-            Change password
-          </Link>
-        )}
+        <span className="ml-auto flex items-center gap-3">
+          {bell}
+          {passwordLink && (
+            <Link href="/account/password" className="inline-flex min-h-9 items-center text-xs font-semibold text-paper hover:text-gold-hover">
+              Change password
+            </Link>
+          )}
+        </span>
       </div>
     );
   }
   return (
     <aside className="box-border flex flex-[0_0_248px] print:hidden flex-col gap-5 bg-ink px-3.5 py-5 text-paper max-[847px]:basis-full max-[847px]:gap-3">
-      <Link href="/" className="flex items-center gap-2.5 px-2 py-1 text-[17px] font-bold">
-        <span className="leading-[1.2]">
-          <span className="text-gold">JB &amp; Associates</span>
-          <br />
-          Leadership Hub
-        </span>
-      </Link>
+      <div className="flex items-center justify-between gap-2">
+        <Link href="/" className="flex items-center gap-2.5 px-2 py-1 text-[17px] font-bold">
+          <span className="leading-[1.2]">
+            <span className="text-gold">JB &amp; Associates</span>
+            <br />
+            Leadership Hub
+          </span>
+        </Link>
+        {bell}
+      </div>
       <nav aria-label="Primary" className="flex flex-col gap-0.5 text-sm max-[847px]:flex-row max-[847px]:flex-wrap">
         {navItems(mode).map((item) => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);

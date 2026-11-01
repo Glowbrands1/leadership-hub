@@ -83,9 +83,12 @@ export function isManagerOnly(roles: readonly string[] | null | "error"): boolea
 /** Everyone signed in may change their own password; this exact page is the only one outside /meetings a meetings-only person may open. */
 export const PASSWORD_PATH = "/account/password";
 
+/** Notifications are for everyone signed in, meetings-only people included: exactly these two pages. */
+export const NOTIFICATION_PATHS = ["/notifications", "/notifications/settings"];
+
 /** The only pages a meetings-only person may reach (besides the sign-in, sign-out and no-access pages). */
 export const isManagerPath = (path: string) =>
-  ((path === MANAGER_HOME || path.startsWith(`${MANAGER_HOME}/`)) && !/\/\.\.?(\/|$)/.test(path)) || path === PASSWORD_PATH;
+  ((path === MANAGER_HOME || path.startsWith(`${MANAGER_HOME}/`)) && !/\/\.\.?(\/|$)/.test(path)) || path === PASSWORD_PATH || NOTIFICATION_PATHS.includes(path);
 
 /** Where to go after signing in. Meetings-only people never land anywhere but /meetings/**. */
 export function afterLoginPath(next: unknown, roles: readonly string[]): string {
