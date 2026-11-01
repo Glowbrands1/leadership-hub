@@ -153,22 +153,27 @@ declare
   created integer := 0;
   actor_name text := l10.display_name_of(p_actor);
   members uuid[];
+  lst text; old_map jsonb;
   rec record; fld text; uid uuid; m uuid;
   old_ids uuid[]; seen uuid[];
   oi jsonb; owner_new text; owner_old text; u uuid; ex text; what text;
 begin
-  if jsonb_typeof(p_new) <> 'object' then return; end if;
+  if jsonb_typeof(p_new) <> 'object' or p_new = old_doc then return; end if;
   members := array(select ur.user_id from app.user_roles ur
                    where ur.role = l10.role_for(p_key) and (ur.expires_at is null or ur.expires_at > now())
                      and ur.user_id is distinct from p_actor);
 
+  -- Cost is bounded: an unchanged list is skipped whole, the old items are indexed once per list (no
+  -- nested scan), and an item whose JSON is unchanged is skipped before any mention or regex work.
+  foreach lst in array array['issues', 'todos', 'rocks', 'headlines'] loop
+    if (p_new -> lst) is not distinct from (old_doc -> lst) then continue; end if;
+    old_map := coalesce((select jsonb_object_agg(o.id, o.item) from l10.doc_items(old_doc, lst) o), '{}'::jsonb);
   for rec in
-    select l.list, ni.id, ni.item as nitem,
-           (select o.item from l10.doc_items(old_doc, l.list) o where o.id = ni.id) as oitem
-    from (values ('issues'), ('todos'), ('rocks'), ('headlines')) as l (list)
-    cross join lateral l10.doc_items(p_new, l.list) ni
+    select lst as list, ni.id, ni.item as nitem, old_map -> ni.id as oitem
+    from l10.doc_items(p_new, lst) ni
   loop
     oi := rec.oitem;
+    if oi is not null and oi = rec.nitem then continue; end if;
 
     -- 1. Mentions: tokens that are new in this item.
     old_ids := case when oi is null then '{}'::uuid[]
@@ -239,6 +244,7 @@ begin
         end loop;
       end if;
     end if;
+  end loop;
   end loop;
 
   -- The cascade message (a single text field).

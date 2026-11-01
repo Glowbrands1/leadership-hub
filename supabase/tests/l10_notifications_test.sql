@@ -386,5 +386,72 @@ do $$ begin
   if (select count(*) from app.notifications) <> 1 then raise exception 'purge removed too much'; end if;
 end $$;
 
+-- 16. Cost of the diff (synthetic): a document the size of the real Leadership one (~105 issues with notes, 16 rocks
+-- with 63 milestones, 27 scorecard weeks, ~42 KB) saved through the real save path, and a worst case of 2000
+-- items per list with EVERY item changed (calls the recorder directly: that document is over the 1 MB save limit).
+select pg_temp.clear();
+create function pg_temp.real_size_doc(changed boolean) returns jsonb language sql as $$
+  select jsonb_build_object(
+    'scorecard', (select jsonb_agg(jsonb_build_object('id','sc'||g,'metric','Metric '||g,'owner','Test Two','goal','>= 7%','goalValue',7,
+                    'higherIsBetter',true,'format','percent','weeks',(select jsonb_agg(round((random()*10)::numeric,2)) from generate_series(1,27)))) from generate_series(1,20) g),
+    'weekEndings', (select jsonb_agg('01/'||lpad(g::text,2,'0')||'/2026') from generate_series(1,27) g),
+    'issues', (select jsonb_agg(jsonb_build_object('id','i'||g,'title','Issue title number '||g,
+                 'notes', repeat('Synthetic note text for the benchmark. ', 4)
+                          || case when changed and g = 3 then ' @[T|00000000-0000-0000-0000-0000000000b2]' else '' end,
+                 'resolved', changed and g = 4)) from generate_series(1,105) g)
+               || case when changed then jsonb_build_array(jsonb_build_object('id','inew','title','New','notes','')) else '[]'::jsonb end,
+    'rocks', (select jsonb_agg(jsonb_build_object('id','r'||g,'title','Rock '||g,'owner','Test Two',
+                 'status', case when changed and g = 1 then 'off-track' else 'on-track' end,
+                 'milestones', (select jsonb_agg(jsonb_build_object('id','r'||g||'m'||m,'text','Milestone '||m,'done',false))
+                                from generate_series(1, case when g <= 15 then 4 else 3 end) m))) from generate_series(1,16) g),
+    'todos', (select jsonb_agg(jsonb_build_object('id','t'||g,'text','Todo '||g,'owner','Test Two','done',false)) from generate_series(1,30) g),
+    'headlines', '[]'::jsonb, 'cascade', 'weekly message');
+$$;
+select pg_temp.clear();
+reset role;
+insert into app.user_roles (user_id, role) values ('00000000-0000-0000-0000-0000000000b2', 'meeting_bcs_dm'), ('00000000-0000-0000-0000-0000000000b3', 'meeting_bcs_dm');
+-- baseline version (not timed), then the timed realistic save
+delete from app.notifications;
+insert into l10.meeting_state (meeting_key, data, version) values ('bcs-dm', pg_temp.real_size_doc(false), 1);
+set role authenticated;
+select pg_temp.as_user(:'U4');
+do $$ declare t0 timestamptz; ms numeric; sz int; begin
+  sz := octet_length(pg_temp.real_size_doc(false)::text);
+  t0 := clock_timestamp();
+  perform public.l10_save_meeting('bcs-dm', 1, pg_temp.real_size_doc(true));
+  ms := extract(milliseconds from clock_timestamp() - t0);
+  raise notice 'BENCH realistic save (% bytes, diff included): % ms', sz, round(ms, 1);
+  if ms > 1000 then raise exception 'realistic save too slow: % ms', ms; end if;
+end $$;
+reset role;
+do $$ declare t0 timestamptz; ms numeric; ms_same numeric; a jsonb; b jsonb; begin
+  if pg_temp.notes('00000000-0000-0000-0000-0000000000b2') not like '%mention|issues:i3|1%' then
+    raise exception 'realistic doc: expected the new mention, got %', pg_temp.notes('00000000-0000-0000-0000-0000000000b2'); end if;
+  -- identical documents exit at once
+  a := pg_temp.real_size_doc(false);
+  t0 := clock_timestamp(); perform l10.record_changes('bcs-dm', a, a, null); ms_same := extract(milliseconds from clock_timestamp() - t0);
+  raise notice 'BENCH identical documents: % ms', round(ms_same, 2);
+  -- worst case: 2000 items per list, every item changed (text, owner, status, milestones, tokens)
+  a := jsonb_build_object(
+    'issues',   (select jsonb_agg(jsonb_build_object('id','i'||g,'title','t','notes','a','resolved',false)) from generate_series(1,2000) g),
+    'todos',    (select jsonb_agg(jsonb_build_object('id','t'||g,'text','a','owner','Unmapped','done',false)) from generate_series(1,2000) g),
+    'rocks',    (select jsonb_agg(jsonb_build_object('id','r'||g,'title','a','owner','Test Two','status','on-track','milestones','[]'::jsonb)) from generate_series(1,2000) g),
+    'headlines',(select jsonb_agg(jsonb_build_object('id','h'||g,'text','a')) from generate_series(1,2000) g));
+  b := jsonb_build_object(
+    'issues',   (select jsonb_agg(jsonb_build_object('id','i'||g,'title','t','notes','a @[T|00000000-0000-0000-0000-0000000000b2]','resolved',true)) from generate_series(1,2000) g),
+    'todos',    (select jsonb_agg(jsonb_build_object('id','t'||g,'text','a @[T|00000000-0000-0000-0000-0000000000b3]','owner','Test Two','done',false)) from generate_series(1,2000) g),
+    'rocks',    (select jsonb_agg(jsonb_build_object('id','r'||g,'title','a','owner','Test Two','status','off-track','milestones','[{"id":"m","text":"x","done":false}]'::jsonb)) from generate_series(1,2000) g),
+    'headlines',(select jsonb_agg(jsonb_build_object('id','h'||g,'text','a @[T|00000000-0000-0000-0000-0000000000b2]')) from generate_series(1,2000) g));
+  delete from app.notifications;
+  t0 := clock_timestamp(); perform l10.record_changes('bcs-dm', a, b, '00000000-0000-0000-0000-0000000000b4'); ms := extract(milliseconds from clock_timestamp() - t0);
+  raise notice 'BENCH worst case (8000 items, all changed, % bytes): % ms, % notes', octet_length(b::text), round(ms, 0), (select count(*) from app.notifications);
+  if ms > 15000 then raise exception 'worst case too slow: % ms', ms; end if;
+  -- worst case with NOTHING changed per item but lists "different" only by order
+  delete from app.notifications;
+  t0 := clock_timestamp(); perform l10.record_changes('bcs-dm', b, (select jsonb_object_agg(k, (select jsonb_agg(e order by ord desc) from jsonb_array_elements(v) with ordinality x(e, ord))) from jsonb_each(b) j(k, v)), '00000000-0000-0000-0000-0000000000b4'); ms := extract(milliseconds from clock_timestamp() - t0);
+  raise notice 'BENCH 8000 items reordered, none changed: % ms, % notes', round(ms, 0), (select count(*) from app.notifications);
+  if (select count(*) from app.notifications) <> 0 then raise exception 'reordering alone must notify nothing'; end if;
+end $$;
+
 \o
 select 'notifications tests passed';
