@@ -4,9 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { SaveOutcome } from "@/lib/meetings/data.server";
 import type { LoadedMeeting, MeetingInfo } from "@/lib/meetings/types";
 import { MeetingView } from "./MeetingView";
+import type { EndFn } from "./_components/Conclude";
 import type { SaveFn } from "./useMeetingSync";
 
 const asSave = (fn: unknown) => fn as SaveFn;
+const asEnd = (fn: unknown) => fn as EndFn;
 
 // Synthetic data only.
 const info = (key: string, name: string): MeetingInfo => ({ key, name, team: "Test team", cadence: "Mondays · 60 min", description: "" });
@@ -30,9 +32,9 @@ const doc = () => ({
 const loaded = (version = 3, d: Record<string, unknown> = doc()): LoadedMeeting => ({ version, updatedAt: null, doc: d });
 const ok = (version: number): SaveOutcome => ({ ok: true, version, updatedAt: "2026-11-01T00:00:00Z" });
 
-function setup(save: ReturnType<typeof vi.fn>, init = loaded(), key = "leadership") {
+function setup(save: ReturnType<typeof vi.fn>, init = loaded(), key = "leadership", end: ReturnType<typeof vi.fn> = vi.fn()) {
   const user = userEvent.setup();
-  render(<MeetingView info={info(key, "Test meeting")} initial={init} save={asSave(save)} today="2026-11-01" debounceMs={0} />);
+  render(<MeetingView info={info(key, "Test meeting")} initial={init} save={asSave(save)} end={asEnd(end)} today="2026-11-01" debounceMs={0} />);
   return user;
 }
 
@@ -46,17 +48,17 @@ describe("MeetingView", () => {
   });
 
   it("leadership has no headlines or to-do sections; other meetings do", () => {
-    const { unmount } = render(<MeetingView info={info("leadership", "L")} initial={loaded()} save={asSave(vi.fn())} today="2026-11-01" />);
+    const { unmount } = render(<MeetingView info={info("leadership", "L")} initial={loaded()} save={asSave(vi.fn())} end={asEnd(vi.fn())} today="2026-11-01" />);
     const agenda = within(screen.getByRole("region", { name: "Agenda" }));
     expect(agenda.queryByText(/Headlines/)).not.toBeInTheDocument();
     expect(agenda.queryByText(/To-Do List/)).not.toBeInTheDocument();
     unmount();
-    render(<MeetingView info={info("stc-dm", "S")} initial={loaded()} save={asSave(vi.fn())} today="2026-11-01" />);
+    render(<MeetingView info={info("stc-dm", "S")} initial={loaded()} save={asSave(vi.fn())} end={asEnd(vi.fn())} today="2026-11-01" />);
     expect(within(screen.getByRole("region", { name: "Agenda" })).getByText(/To-Do List/)).toBeInTheDocument();
   });
 
   it("segue lists this meeting's own members, not one shared list", () => {
-    render(<MeetingView info={info("stc-dm", "S")} initial={loaded(0, {})} save={asSave(vi.fn())} today="2026-11-01" />);
+    render(<MeetingView info={info("stc-dm", "S")} initial={loaded(0, {})} save={asSave(vi.fn())} end={asEnd(vi.fn())} today="2026-11-01" />);
     expect(screen.getAllByRole("button", { pressed: false }).filter((b) => /Wade|Cotton|Dugan|Schildt/.test(b.textContent ?? ""))).toHaveLength(4);
   });
 
@@ -157,5 +159,75 @@ describe("MeetingView", () => {
     expect(screen.getByRole("button", { name: "Sample metric 10/25: 7.5%" })).toHaveAttribute("data-tone", "good");
     await user.click(screen.getByRole("button", { name: "Add week" }));
     expect(screen.getByRole("columnheader", { name: "11/1" })).toBeInTheDocument();
+  });
+
+  describe("concluding", () => {
+    const goToConclude = async (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /Conclude/ }));
+
+    it("saves the recap once with ratings, open to-dos and only this meeting's solved issues, then moves them on", async () => {
+      const save = vi.fn().mockResolvedValue(ok(4));
+      const end = vi.fn().mockResolvedValue({ ok: true, created: true });
+      const user = setup(save, loaded(3, { ...doc(), todos: [{ id: "t1", text: "Carry me", owner: "Pat", done: false }] }), "leadership", end);
+      // solve an issue in this meeting, then rate and conclude
+      await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
+      await user.click(screen.getByRole("button", { name: "Solve First issue" }));
+      await goToConclude(user);
+      await user.click(screen.getByRole("button", { name: "Curt Bowen: 9" }));
+      await user.click(screen.getByRole("button", { name: "Marissa Lempka: 10" }));
+      expect(screen.getByTestId("rating-average")).toHaveTextContent("9.5");
+      await user.type(screen.getByLabelText("Cascading message"), "Great week");
+      await user.click(screen.getByRole("button", { name: "End meeting & save recap" }));
+      await waitFor(() => expect(end).toHaveBeenCalledTimes(1));
+      const [key, input] = end.mock.calls[0] as [string, { ratingAvg: number; openTodos: unknown[]; resolvedIssues: string[]; cascade: string; attendees: { name: string }[] }];
+      expect(key).toBe("leadership");
+      expect(input.ratingAvg).toBe(9.5);
+      expect(input.openTodos).toHaveLength(1);
+      expect(input.resolvedIssues).toEqual(["First issue"]);
+      expect(input.cascade).toBe("Great week");
+      expect(input.attendees.map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"]);
+      expect(await screen.findByText(/The recap is saved for the whole team/)).toBeInTheDocument();
+      // the solved issue is moved to the recap session so it cannot show up in the next recap
+      await waitFor(() => {
+        const last = save.mock.calls.at(-1)![2] as { issues: { id: string; resolvedSession?: string }[] };
+        expect(last.issues.find((i) => i.id === "i1")?.resolvedSession).toBe((input as unknown as { sessionId: string }).sessionId);
+      });
+    });
+
+    it("does not claim success when the recap was not saved, and a retry uses the same session so it saves once", async () => {
+      const save = vi.fn().mockResolvedValue(ok(4));
+      const end = vi
+        .fn()
+        .mockResolvedValueOnce({ ok: false, kind: "unavailable", message: "The recap was not saved. Nothing was lost: try again." })
+        .mockResolvedValueOnce({ ok: true, created: true });
+      const user = setup(save, loaded(), "leadership", end);
+      await goToConclude(user);
+      await user.click(screen.getByRole("button", { name: "End meeting & save recap" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("The recap was not saved");
+      expect(screen.queryByText(/saved for the whole team/)).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "End meeting & save recap" }));
+      await waitFor(() => expect(end).toHaveBeenCalledTimes(2));
+      expect((end.mock.calls[1][1] as { sessionId: string }).sessionId).toBe((end.mock.calls[0][1] as { sessionId: string }).sessionId);
+      expect(await screen.findByText(/The recap is saved for the whole team/)).toBeInTheDocument();
+    });
+
+    it("says so when someone else already saved this recap", async () => {
+      const end = vi.fn().mockResolvedValue({ ok: true, created: false });
+      const user = setup(vi.fn().mockResolvedValue(ok(4)), loaded(), "leadership", end);
+      await goToConclude(user);
+      await user.click(screen.getByRole("button", { name: "End meeting & save recap" }));
+      expect(await screen.findByText(/already saved/)).toBeInTheDocument();
+    });
+
+    it("does not save the recap while the latest changes are not saved", async () => {
+      const save = vi.fn().mockResolvedValue({ ok: false, kind: "unavailable", message: "no" } satisfies SaveOutcome);
+      const end = vi.fn();
+      const user = setup(save, loaded(), "leadership", end);
+      await goToConclude(user);
+      await user.type(screen.getByLabelText("Cascading message"), "x");
+      await user.click(screen.getByRole("button", { name: "End meeting & save recap" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("not saved yet");
+      expect(end).not.toHaveBeenCalled();
+    });
   });
 });

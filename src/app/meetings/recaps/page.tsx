@@ -1,0 +1,111 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { Card, PageHeader } from "@/components/ui";
+import { formatDuration, formatHeld } from "@/lib/meetings/doc";
+import { listMyMeetings, listRecaps } from "@/lib/meetings/data.server";
+
+export const metadata: Metadata = { title: "Meeting recaps" };
+
+export default function RecapsPage() {
+  return (
+    <>
+      <PageHeader eyebrow="L10 MEETINGS" title="Meeting recaps">
+        <Link href="/meetings" className="text-[13px] font-semibold text-bronze hover:underline">
+          ← All meetings
+        </Link>
+      </PageHeader>
+      <Suspense fallback={<p className="m-0 text-sm text-muted">Loading recaps…</p>}>
+        <RecapList />
+      </Suspense>
+    </>
+  );
+}
+
+/** Every concluded meeting the person may open: open to-dos, solved issues, cascading message, rating. */
+async function RecapList() {
+  await connection();
+  const [mine, result] = await Promise.all([listMyMeetings(), listRecaps(null)]);
+  if (!mine.ok || !result.ok) {
+    const missing = (!mine.ok && mine.reason === "not-configured") || (!result.ok && result.reason === "not-configured");
+    return (
+      <Card>
+        <p className="m-0 text-sm">{missing ? "Sign in to see recaps. Recaps load from the Leadership Hub database, which is not connected in this environment." : "The recaps could not be loaded just now. Please try again in a minute."}</p>
+      </Card>
+    );
+  }
+  const names = new Map(mine.meetings.map((m) => [m.key, m.name]));
+  if (result.recaps.length === 0) {
+    return (
+      <Card>
+        <p className="m-0 text-sm">No recaps yet. A recap is saved when a meeting ends.</p>
+      </Card>
+    );
+  }
+  return (
+    <ul className="m-0 flex list-none flex-col gap-4 p-0">
+      {result.recaps.map((r) => (
+        <li key={r.id}>
+          <Card aria-label={`${names.get(r.meeting_key) ?? r.meeting_key} recap ${formatHeld(r.held_at)}`} className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="m-0 text-lg font-bold">{names.get(r.meeting_key) ?? r.meeting_key}</h2>
+              <span className="text-sm text-muted">
+                {formatHeld(r.held_at)} · {formatDuration(r.duration_seconds)}
+              </span>
+            </div>
+            <dl className="m-0 grid grid-cols-3 gap-3 text-sm max-[500px]:grid-cols-1">
+              <div>
+                <dt className="text-[11px] font-bold tracking-wide text-muted uppercase">Overall rating</dt>
+                <dd className="m-0 text-3xl font-bold">{r.rating_avg != null ? Number(r.rating_avg).toFixed(1) : "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-bold tracking-wide text-muted uppercase">Issues solved</dt>
+                <dd className="m-0 text-3xl font-bold">{r.resolved_issues?.length ?? 0}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-bold tracking-wide text-muted uppercase">Attendees</dt>
+                <dd className="m-0">
+                  {(r.attendees ?? []).map((a) => (
+                    <span key={a.name} className="mr-1.5 inline-block text-xs">
+                      {a.name}
+                      {a.rating != null ? ` · ${a.rating}` : ""}
+                    </span>
+                  ))}
+                </dd>
+              </div>
+            </dl>
+            {(r.open_todos?.length ?? 0) > 0 && (
+              <div>
+                <h3 className="m-0 mb-1 text-sm font-bold">Outstanding to-dos</h3>
+                <ul className="m-0 list-disc pl-5 text-sm">
+                  {r.open_todos.map((t, i) => (
+                    <li key={i}>
+                      {t.text} <span className="text-muted">· {t.owner} · {t.dueDate ?? t.due}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {(r.resolved_issues?.length ?? 0) > 0 && (
+              <div>
+                <h3 className="m-0 mb-1 text-sm font-bold">Issues solved</h3>
+                <ul className="m-0 list-disc pl-5 text-sm">
+                  {r.resolved_issues.map((t, i) => (
+                    <li key={i}>{t}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {r.cascade && (
+              <div>
+                <h3 className="m-0 mb-1 text-sm font-bold">Cascading message</h3>
+                <p className="m-0 text-sm">{r.cascade}</p>
+              </div>
+            )}
+          </Card>
+        </li>
+      ))}
+    </ul>
+  );
+}

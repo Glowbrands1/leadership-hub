@@ -1,5 +1,5 @@
 import { FULL_NAMES, MEMBERS, type MeetingKey } from "./config";
-import type { Attendee, Issue, MeetingDoc, MetricFormat, Milestone, Rock, RockStatus, ScorecardRow } from "./types";
+import type { Attendee, Issue, MeetingDoc, MetricFormat, Milestone, RecapInput, Rock, RockStatus, ScorecardRow } from "./types";
 
 /* ── Reading a saved document ─────────────────────────────────────────────
  * A meeting that has nothing saved shows empty lists, never invented content.
@@ -226,4 +226,37 @@ let counter = 0;
 export function newItemId(): string {
   counter += 1;
   return `${Date.now().toString(36)}${counter.toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+}
+
+/* ── Concluding a meeting ─────────────────────────────────────────────── */
+
+/** The meeting's recap: ratings, outstanding to-dos, and only the issues solved in this session. */
+export function buildRecap(doc: MeetingDoc, attendees: Attendee[], sessionKey: string, sessionId: string, durationSeconds = 0): RecapInput {
+  const rated = attendees.filter((a) => a.rating != null);
+  const ratingAvg = rated.length ? rated.reduce((sum, a) => sum + (a.rating ?? 0), 0) / rated.length : null;
+  return {
+    sessionId,
+    cascade: doc.cascade,
+    ratingAvg,
+    durationSeconds,
+    attendees: attendees.map((a) => ({ name: a.name, rating: a.rating })),
+    openTodos: doc.todos.filter((t) => !t.done),
+    resolvedIssues: doc.issues.filter((i) => i.resolved && (i.resolvedSession ?? null) === sessionKey).map((i) => i.title),
+  };
+}
+
+/** After a recap is saved its solved issues move to that session, so they never appear in a later recap. */
+export function markRecapped(issues: Issue[], sessionKey: string, sessionId: string): Issue[] {
+  return issues.map((i) => (i.resolved && (i.resolvedSession ?? null) === sessionKey ? { ...i, resolvedSession: sessionId } : i));
+}
+
+/** "2026-10-26T16:23:24Z" -> "Oct 26, 2026" (UTC, so every viewer sees the same date). */
+export function formatHeld(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
+export function formatDuration(seconds: number): string {
+  if (!seconds) return "—";
+  const m = Math.round(seconds / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }

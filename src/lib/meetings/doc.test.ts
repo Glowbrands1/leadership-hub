@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { agendaFor } from "./config";
 import {
+  buildRecap, markRecapped, formatDuration, formatHeld,
   addWeek, cellTone, cycleRank, duplicateRock, effectiveAttendees, formatValue, newestFirst, nextWeekEnding, parseCell, parseMention,
   readDoc, rockSections, searchIssues, setCell, shortDate, sortIssues, sortTodos, toggleSolved,
 } from "./doc";
@@ -135,5 +136,45 @@ describe("to-dos", () => {
   it("sorts overdue, then open, then done", () => {
     const t = [{ done: true }, { done: false, dueDate: "2026-01-01" }, { done: false }];
     expect(sortTodos(t, "2026-06-01").map((x) => `${x.done}${x.dueDate ?? ""}`)).toEqual(["false2026-01-01", "false", "true"]);
+  });
+});
+
+describe("recap", () => {
+  const attendees = [
+    { id: "a", name: "Pat", role: "", shared: false, rating: 9 },
+    { id: "b", name: "Sam", role: "", shared: false, rating: 10 },
+    { id: "c", name: "Alex", role: "", shared: false, rating: null },
+  ];
+  it("averages only the people who rated, lists open to-dos and this session's solved issues only", () => {
+    const d = readDoc({
+      cascade: "tell everyone",
+      todos: [{ id: "t1", text: "open", owner: "Pat", done: false }, { id: "t2", text: "done", owner: "Pat", done: true }],
+      issues: [
+        { id: "i1", title: "solved now", resolved: true, resolvedSession: "pending", notes: "" },
+        { id: "i2", title: "solved long ago", resolved: true, resolvedSession: "2026-08-24T20:00:00Z", notes: "" },
+        { id: "i3", title: "still open", resolved: false, notes: "" },
+      ],
+    });
+    const r = buildRecap(d, attendees, "pending", "S1", 3600);
+    expect(r.ratingAvg).toBe(9.5);
+    expect(r.openTodos).toHaveLength(1);
+    expect(r.resolvedIssues).toEqual(["solved now"]);
+    expect(r).toMatchObject({ sessionId: "S1", cascade: "tell everyone", durationSeconds: 3600 });
+    expect(r.attendees).toEqual([{ name: "Pat", rating: 9 }, { name: "Sam", rating: 10 }, { name: "Alex", rating: null }]);
+  });
+  it("has no average when nobody rated", () => {
+    expect(buildRecap(readDoc({}), attendees.map((a) => ({ ...a, rating: null })), "pending", "S1").ratingAvg).toBeNull();
+  });
+  it("moves this session's solved issues to the recap session so a later recap never repeats them", () => {
+    const issues = [issue("a", { resolved: true, resolvedSession: "pending" }), issue("b", { resolved: true, resolvedSession: "old" })];
+    const next = markRecapped(issues, "pending", "S1");
+    expect(next.map((i) => i.resolvedSession)).toEqual(["S1", "old"]);
+    expect(buildRecap(readDoc({ issues: next }), [], "pending", "S2").resolvedIssues).toEqual([]);
+  });
+  it("formats dates and durations", () => {
+    expect(formatHeld("2026-10-26T16:23:24.355+00:00")).toBe("Oct 26, 2026");
+    expect(formatDuration(0)).toBe("—");
+    expect(formatDuration(2700)).toBe("45 min");
+    expect(formatDuration(6347)).toBe("1 h 46 min");
   });
 });

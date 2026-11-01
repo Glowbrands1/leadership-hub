@@ -140,3 +140,29 @@ export interface MeetingInfo {
   cadence: string;
   description: string;
 }
+
+/** A saved recap row (l10.meeting_recaps). */
+export interface RecapRow {
+  id: string;
+  meeting_key: string;
+  session_id: string;
+  held_at: string;
+  rating_avg: number | null;
+  attendee_count: number;
+  duration_seconds: number;
+  cascade: string | null;
+  attendees: { name: string; rating: number | null }[];
+  open_todos: { text?: string; owner?: string; due?: string; dueDate?: string }[];
+  resolved_issues: string[];
+}
+
+/** What the page sends when a meeting ends. */
+export interface RecapInput {
+  sessionId: string;
+  cascade: string;
+  ratingAvg: number | null;
+  durationSeconds: number;
+  attendees: { name: string; rating: number | null }[];
+  openTodos: unknown[];
+  resolvedIssues: string[];
+}

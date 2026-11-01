@@ -1,7 +1,8 @@
 "use server";
 
 import { isMeetingKey } from "@/lib/meetings/config";
-import { listMyMeetings, saveMeeting, type SaveOutcome } from "@/lib/meetings/data.server";
+import { endMeeting, listMyMeetings, saveMeeting, type EndOutcome, type SaveOutcome } from "@/lib/meetings/data.server";
+import type { RecapInput } from "@/lib/meetings/types";
 
 /**
  * Saves one meeting as the signed-in person. Server Functions can be called directly,
@@ -15,4 +16,19 @@ export async function saveMeetingAction(key: string, expectedVersion: number, do
   if (!mine.ok) return { ok: false, kind: "unavailable", message: "The meetings database is not connected." };
   if (!mine.meetings.some((m) => m.key === key)) return { ok: false, kind: "forbidden", message: "You do not have access to this meeting." };
   return saveMeeting(key, expectedVersion, doc);
+}
+
+const isList = (v: unknown) => Array.isArray(v);
+
+/** Ends a meeting: saves its recap once per session. Re-checked here because Server Functions can be called directly. */
+export async function endMeetingAction(key: string, input: RecapInput): Promise<EndOutcome> {
+  if (typeof key !== "string" || !isMeetingKey(key)) return { ok: false, kind: "invalid", message: "Unknown meeting." };
+  if (!input || typeof input.sessionId !== "string" || !input.sessionId || input.sessionId.length > 64) return { ok: false, kind: "invalid", message: "Invalid recap." };
+  if (typeof input.cascade !== "string" || !isList(input.attendees) || !isList(input.openTodos) || !isList(input.resolvedIssues)) return { ok: false, kind: "invalid", message: "Invalid recap." };
+  if (input.ratingAvg !== null && (typeof input.ratingAvg !== "number" || input.ratingAvg < 1 || input.ratingAvg > 10)) return { ok: false, kind: "invalid", message: "Invalid rating." };
+  if (typeof input.durationSeconds !== "number" || input.durationSeconds < 0) return { ok: false, kind: "invalid", message: "Invalid duration." };
+  const mine = await listMyMeetings();
+  if (!mine.ok) return { ok: false, kind: "unavailable", message: "The meetings database is not connected." };
+  if (!mine.meetings.some((m) => m.key === key)) return { ok: false, kind: "forbidden", message: "You do not have access to this meeting." };
+  return endMeeting(key, input);
 }

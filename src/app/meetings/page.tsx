@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import Link from "next/link";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { MEMBERS, isMeetingKey } from "@/lib/meetings/config";
 import { displayName } from "@/lib/meetings/doc";
@@ -11,7 +12,11 @@ export const metadata: Metadata = { title: "L10 Meetings" };
 export default function MeetingsPage() {
   return (
     <>
-      <PageHeader eyebrow="L10 MEETINGS" title="Meetings" />
+      <PageHeader eyebrow="L10 MEETINGS" title="Meetings">
+        <Link href="/meetings/recaps" className="text-[13px] font-semibold text-bronze hover:underline">
+          Meeting recaps &amp; to-dos →
+        </Link>
+      </PageHeader>
       <Suspense fallback={<p className="m-0 text-sm text-muted">Loading your meetings…</p>}>
         <MeetingList />
       </Suspense>

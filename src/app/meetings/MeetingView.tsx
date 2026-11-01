@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Button, Card, cx } from "@/components/ui";
+import { Conclude, type EndFn } from "./_components/Conclude";
 import { agendaFor, MEMBERS, SECTION_HINTS, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
 import { displayName, effectiveAttendees, newItemId } from "@/lib/meetings/doc";
 import type { LoadedMeeting, MeetingInfo } from "@/lib/meetings/types";
@@ -33,11 +34,11 @@ function statusText(s: SyncStatus): string {
   }
 }
 
-export function MeetingView({ info, initial, save, today, debounceMs }: { info: MeetingInfo; initial: LoadedMeeting; save: SaveFn; today: string; debounceMs?: number }) {
+export function MeetingView({ info, initial, save, end, today, debounceMs }: { info: MeetingInfo; initial: LoadedMeeting; save: SaveFn; end: EndFn; today: string; debounceMs?: number }) {
   const key = info.key as MeetingKey;
   const agenda = agendaFor(key);
   const [view, setView] = useState<View>(agenda[0].key);
-  const { doc, edit, status, conflict, resolveConflict, retry } = useMeetingSync({ meetingKey: info.key, initial, save, debounceMs });
+  const { doc, edit, status, conflict, resolveConflict, retry, flushNow } = useMeetingSync({ meetingKey: info.key, initial, save, debounceMs });
 
   const people = (MEMBERS[key] ?? []).map(displayName);
   const attendees = effectiveAttendees(key, doc.attendees);
@@ -123,9 +124,17 @@ export function MeetingView({ info, initial, save, today, debounceMs }: { info: 
           {view === "todos" && <Todos todos={doc.todos} onChange={(todos) => edit((d) => ({ ...d, todos }))} people={people} today={today} />}
           {view === "ids" && <Ids doc={doc} edit={edit} session="pending" />}
           {view === "conclude" && (
-            <Card>
-              <p className="m-0 text-sm text-muted">Recap, cascading message and ratings arrive with the next step (meeting recaps). Nothing is lost: your to-dos and issues are saved as you go.</p>
-            </Card>
+            <Conclude
+              meetingKey={info.key}
+              doc={doc}
+              attendees={attendees}
+              edit={edit}
+              onRate={(id, rating) => edit((d) => ({ ...d, attendees: attendees.map((a) => (a.id === id ? { ...a, rating } : a)) }))}
+              end={end}
+              flushNow={flushNow}
+              sessionKey="pending"
+              durationSeconds={0}
+            />
           )}
           {view === "business-plan" && <PlanReference vto={doc.vto} />}
 

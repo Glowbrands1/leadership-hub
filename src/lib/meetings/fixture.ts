@@ -3,7 +3,7 @@
  * Only used when MEETINGS_DATA_SOURCE=fixture and the deployment is not production,
  * so a browser check can edit and save without touching the real database.
  */
-import type { LoadedMeeting, MeetingInfo } from "./types";
+import type { LoadedMeeting, MeetingInfo, RecapRow } from "./types";
 
 export const FIXTURE_MEETINGS: MeetingInfo[] = [
   { key: "leadership", name: "Leadership L10", team: "Executive Team", cadence: "Mondays · 90 min", description: "Vision, scorecard, rocks, and top-priority issues for the leadership team." },
@@ -44,7 +44,7 @@ export function fixtureDoc(key: string): Record<string, unknown> | null {
   };
 }
 
-type Store = { meetings: Map<string, LoadedMeeting> };
+type Store = { meetings: Map<string, LoadedMeeting>; recaps: RecapRow[] };
 const g = globalThis as unknown as { __meetingsFixtureStore?: Store };
 
 export function fixtureStore(): Store {
@@ -52,7 +52,10 @@ export function fixtureStore(): Store {
     const meetings = new Map<string, LoadedMeeting>();
     const doc = fixtureDoc("leadership");
     if (doc) meetings.set("leadership", { version: 1, updatedAt: "2026-10-28T12:00:00Z", doc });
-    g.__meetingsFixtureStore = { meetings };
+    const recaps: RecapRow[] = [
+      { id: "r1", meeting_key: "leadership", session_id: "2026-10-26T14:00:00.000Z", held_at: "2026-10-26T16:00:00Z", rating_avg: 9, attendee_count: 2, duration_seconds: 5400, cascade: "Sample cascade message", attendees: [{ name: "Pat Example", rating: 9 }, { name: "Sam Sample", rating: 9 }], open_todos: [{ text: "Sample open to-do", owner: "Pat Example", due: "Next wk" }], resolved_issues: ["Sample solved issue"] },
+    ];
+    g.__meetingsFixtureStore = { meetings, recaps };
   }
   return g.__meetingsFixtureStore;
 }

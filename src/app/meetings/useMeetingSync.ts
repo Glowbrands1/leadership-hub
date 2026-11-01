@@ -121,6 +121,13 @@ export function useMeetingSync({ meetingKey, initial, save, debounceMs = 800 }: 
 
   const retry = useCallback(() => void flush(), [flush]);
 
+  /** Saves now and says whether everything on the page is saved. */
+  const flushNow = useCallback(async () => {
+    while (savingRef.current) await new Promise((r) => setTimeout(r, 25));
+    await flush();
+    return !conflictRef.current && same(docRef.current, baseRef.current.doc);
+  }, [flush]);
+
   // Leaving with a change that is not saved yet asks first.
   const unsaved = status.kind === "saving" || status.kind === "failed" || status.kind === "conflict";
   useEffect(() => {
@@ -130,5 +137,5 @@ export function useMeetingSync({ meetingKey, initial, save, debounceMs = 800 }: 
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
 
-  return { doc, edit, status, conflict, resolveConflict, retry };
+  return { doc, edit, status, conflict, resolveConflict, retry, flushNow };
 }
