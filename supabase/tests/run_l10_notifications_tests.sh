@@ -11,7 +11,7 @@ if [ "$(id -u)" = 0 ]; then
 fi
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BIN="$(ls -d /usr/lib/postgresql/*/bin | tail -1)"
-MIGS="20261022120000_hub_access 20261114120000_l10_meetings 20261115120000_l10_versioning 20261116120000_l10_recap_attendees 20261117120000_l10_recaps 20261118120000_l10_org_chart_access 20261119120000_l10_files 20261124120000_notifications_tables 20261124120100_notifications_recorder 20261124120200_notifications_save_hooks 20261124120300_notifications_api"
+MIGS="20261022120000_hub_access 20261114120000_l10_meetings 20261115120000_l10_versioning 20261116120000_l10_recap_attendees 20261117120000_l10_recaps 20261118120000_l10_org_chart_access 20261119120000_l10_files 20261124120000_notifications_tables 20261124120100_notifications_recorder 20261124120200_notifications_save_hooks 20261124120300_notifications_api 20261124120400_notifications_meeting_people"
 for t in l10_meetings_test l10_files_test l10_org_chart_test l10_notifications_test; do
   DIR="$(mktemp -d)"; SOCK="$DIR/sock"; mkdir -p "$SOCK"
   "$BIN/initdb" -D "$DIR/data" -U postgres --auth=trust >/dev/null

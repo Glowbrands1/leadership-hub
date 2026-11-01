@@ -453,5 +453,40 @@ do $$ declare t0 timestamptz; ms numeric; ms_same numeric; a jsonb; b jsonb; beg
   if (select count(*) from app.notifications) <> 0 then raise exception 'reordering alone must notify nothing'; end if;
 end $$;
 
+-- 17. Who can be picked: only people who can open the meeting, only for someone who can open it; no emails.
+reset role;
+delete from app.user_roles where user_id = '00000000-0000-0000-0000-0000000000b3' and role = 'meeting_bcs_dm';
+insert into app.person_names (user_id, name) values
+  ('00000000-0000-0000-0000-0000000000b1', 'Test One'),
+  ('00000000-0000-0000-0000-0000000000b3', 'Test Three'),
+  ('00000000-0000-0000-0000-0000000000b4', 'Test Four Admin');
+set role authenticated;
+select pg_temp.as_user(:'U1');
+do $$ declare names text; begin
+  select string_agg(name, ',' order by name) into names from public.l10_meeting_people('leadership');
+  if names <> 'Test Four Admin,Test One,Test Three,Test Two' then raise exception 'people of leadership: %', names; end if;
+  if (select count(*) from public.l10_meeting_people('leadership') where id = '00000000-0000-0000-0000-0000000000b5') <> 0 then raise exception 'other meeting member listed'; end if;
+end $$;
+select pg_temp.expect_error($$select * from public.l10_meeting_people('maintenance')$$, '42501');
+select pg_temp.expect_error($$select * from public.l10_meeting_people('nope')$$, '22023');
+select pg_temp.as_user(:'U6');
+select pg_temp.expect_error($$select * from public.l10_meeting_people('leadership')$$, '42501');
+-- a member whose role expired disappears; a person with no known name is left out
+reset role;
+update app.user_roles set expires_at = now() - interval '1 minute' where user_id = '00000000-0000-0000-0000-0000000000b3' and role = 'meeting_leadership';
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000b7', 'n7@example.test');
+insert into app.user_roles (user_id, role) values ('00000000-0000-0000-0000-0000000000b7', 'meeting_leadership');
+set role authenticated;
+select pg_temp.as_user(:'U1');
+do $$ declare names text; begin
+  select string_agg(name, ',' order by name) into names from public.l10_meeting_people('leadership');
+  if names <> 'Test Four Admin,Test One,Test Two' then raise exception 'expired / nameless handling: %', names; end if;
+  if exists (select 1 from public.l10_meeting_people('leadership') where name like '%@%') then raise exception 'an email leaked'; end if;
+end $$;
+reset role;
+set role anon;
+select pg_temp.expect_error($$select * from public.l10_meeting_people('leadership')$$, '42501');
+reset role;
+
 \o
 select 'notifications tests passed';

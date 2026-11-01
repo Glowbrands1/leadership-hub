@@ -2,7 +2,7 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
-import { orderMeetings } from "./config";
+import { FULL_NAMES, MEMBERS, isMeetingKey, orderMeetings } from "./config";
 import { fixtureStore, FIXTURE_MEETINGS } from "./fixture";
 import type { LoadedMeeting, MeetingInfo, RecapInput, RecapRow } from "./types";
 
@@ -152,4 +152,26 @@ export async function getViewer(): Promise<Viewer> {
   if (!user) return { id: "anonymous", label: "Someone", name: "Someone" };
   const full = typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name.trim() : "";
   return { id: user.id, label: user.email ?? "A teammate", name: full.split(/\s+/)[0] || user.email || "A teammate" };
+}
+
+/**
+ * The people who can open a meeting, for the @-picker and for showing mentions as names (public.l10_meeting_people:
+ * only someone who can open the meeting may ask). Returns an empty list when it cannot be read: the fields then
+ * stay plain and mentions show as plain text. Fixture mode (synthetic, never production): the meeting's members
+ * from the config, with made-up ids.
+ */
+export async function listMeetingPeople(key: string): Promise<{ id: string; name: string }[]> {
+  if (fixtureMode()) {
+    if (!isMeetingKey(key)) return [];
+    return MEMBERS[key].map((first, i) => ({ id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`, name: FULL_NAMES[first] ?? first }));
+  }
+  const config = supabaseConfig(process.env);
+  if (!config) return [];
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("l10_meeting_people", { p_meeting_key: key });
+  if (error || !Array.isArray(data)) return [];
+  return data.flatMap((r: unknown) => {
+    const o = r as { id?: unknown; name?: unknown };
+    return typeof o.id === "string" && typeof o.name === "string" && o.name.trim() ? [{ id: o.id, name: o.name }] : [];
+  });
 }

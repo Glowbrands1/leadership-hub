@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import { Button, cx, inputClass } from "@/components/ui";
+import { MentionField, MentionText, useMentionPlain } from "@/components/Mentions";
 import { isOverdue, newItemId, parseMention, sortTodos } from "@/lib/meetings/doc";
 import type { Todo } from "@/lib/meetings/types";
 
 const initials = (name: string) => name.split(" ").map((n) => n[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
 
 export function Todos({ todos, onChange, people, today }: { todos: Todo[]; onChange: (next: Todo[]) => void; people: string[]; today: string }) {
+  const plain = useMentionPlain();
   const [text, setText] = useState("");
   const [owner, setOwner] = useState("");
   const [due, setDue] = useState("");
@@ -29,16 +31,16 @@ export function Todos({ todos, onChange, people, today }: { todos: Todo[]; onCha
           const overdue = isOverdue(t, today);
           return (
             <li key={t.id} className={cx("flex items-center gap-3 rounded-[10px] border p-3 shadow-card", overdue ? "border-warn bg-warn/30" : "border-line bg-white")}>
-              <input type="checkbox" aria-label={`Done: ${t.text}`} checked={t.done} onChange={() => onChange(todos.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)))} className="size-[18px] accent-bronze" />
+              <input type="checkbox" aria-label={`Done: ${plain(t.text)}`} checked={t.done} onChange={() => onChange(todos.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)))} className="size-[18px] accent-bronze" />
               <span className="flex size-7 flex-none items-center justify-center rounded-full bg-cream text-[10px] font-bold">{initials(t.owner)}</span>
               <span className={cx("flex-1 text-sm", t.done && "text-muted line-through")}>
-                {t.text}
+                <MentionText text={t.text} />
                 {!t.done && (t.carryCount ?? 0) > 0 && <span className="ml-2 rounded-full border border-line px-1.5 py-0.5 text-[10px] text-muted">carried {t.carryCount}w</span>}
                 {t.escalated && <span className="ml-2 rounded-full border border-[#8a1c1c]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#8a1c1c]">moved to issues</span>}
               </span>
               <span className="hidden rounded-full bg-cream px-2.5 py-0.5 text-xs sm:inline">{t.owner}</span>
               <span className={cx("text-xs", overdue ? "font-bold text-warn-ink" : "text-muted")}>{t.dueDate ?? t.due ?? ""}</span>
-              <button type="button" aria-label={`Delete to-do ${t.text}`} className="text-xs text-muted hover:text-[#8a1c1c]" onClick={() => onChange(todos.filter((x) => x.id !== t.id))}>
+              <button type="button" aria-label={`Delete to-do ${plain(t.text)}`} className="text-xs text-muted hover:text-[#8a1c1c]" onClick={() => onChange(todos.filter((x) => x.id !== t.id))}>
                 ✕
               </button>
             </li>
@@ -47,7 +49,7 @@ export function Todos({ todos, onChange, people, today }: { todos: Todo[]; onCha
         {todos.length === 0 && <li className="rounded-[10px] border border-dashed border-line p-4 text-sm text-muted">No to-dos yet.</li>}
       </ul>
       <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-dashed border-line bg-cream/60 p-3">
-        <input aria-label="New to-do" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="New to-do… try @Marissa" className={cx(inputClass, "min-w-[220px] flex-1")} />
+        <MentionField aria-label="New to-do" value={text} onChange={setText} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="New to-do… try @Marissa" className="min-w-[220px] flex-1" />
         <select aria-label="To-do owner" value={owner} onChange={(e) => setOwner(e.target.value)} className={cx(inputClass, "w-48")}>
           <option value="">Owner (optional)</option>
           {people.map((p) => (

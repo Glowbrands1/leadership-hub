@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button, cx, inputClass } from "@/components/ui";
+import { MentionField, MentionText, useMentionPlain } from "@/components/Mentions";
 import { SharedFiles } from "./SharedFiles";
 import { cycleRank, newItemId, searchIssues, sortIssues, toggleSolved } from "@/lib/meetings/doc";
 import type { Headline, Issue, MeetingDoc, Rock, Todo } from "@/lib/meetings/types";
@@ -10,6 +11,7 @@ const initials = (name?: string) => (name ?? "").split(" ").map((n) => n[0]).fil
 
 /** Identify, Discuss, Solve. Rank 1–3, solve, edit, delete, and convert to a to-do, rock or headline. */
 export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit: (fn: (d: MeetingDoc) => MeetingDoc) => void; session: string; meetingKey?: string }) {
+  const plain = useMentionPlain();
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [showSolved, setShowSolved] = useState(false);
@@ -42,7 +44,7 @@ export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit:
       <button
         type="button"
         aria-pressed={!!i.rank}
-        aria-label={i.rank ? `Remove ${i.title} from top 3` : `Mark ${i.title} as a top 3 issue`}
+        aria-label={i.rank ? `Remove ${plain(i.title)} from top 3` : `Mark ${plain(i.title)} as a top 3 issue`}
         title={i.rank ? "Remove from top 3" : "Mark as a top 3 issue"}
         disabled={i.resolved}
         onClick={() => setIssues((xs) => cycleRank(xs, i.id))}
@@ -51,7 +53,7 @@ export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit:
         {i.rank ?? "·"}
       </button>
       <button type="button" onClick={() => setActiveId(i.id === activeId ? null : i.id)} className={cx("min-w-0 flex-1 text-left text-sm", i.resolved && "text-muted line-through")}>
-        <span className="font-semibold">{i.title}</span>
+        <span className="font-semibold"><MentionText text={i.title} /></span>
         {(i.files?.length ?? 0) > 0 && <span className="ml-2 text-xs text-muted">📎 {i.files!.length}</span>}
       </button>
       {i.addedBy && (
@@ -60,21 +62,21 @@ export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit:
         </span>
       )}
       {confirmId === i.id ? (
-        <span role="group" aria-label={`Confirm delete ${i.title}`} className="flex flex-none items-center gap-1.5" onKeyDown={(e) => e.key === "Escape" && setConfirmId(null)}>
+        <span role="group" aria-label={`Confirm delete ${plain(i.title)}`} className="flex flex-none items-center gap-1.5" onKeyDown={(e) => e.key === "Escape" && setConfirmId(null)}>
           <span className="text-xs font-semibold text-red-700">Delete this issue?</span>
-          <Button variant="outline" autoFocus className="text-red-700" aria-label={`Yes, delete ${i.title}`} onClick={() => remove(i.id)}>
+          <Button variant="outline" autoFocus className="text-red-700" aria-label={`Yes, delete ${plain(i.title)}`} onClick={() => remove(i.id)}>
             Yes, delete
           </Button>
-          <Button variant="outline" aria-label={`Keep ${i.title}`} onClick={() => setConfirmId(null)}>
+          <Button variant="outline" aria-label={`Keep ${plain(i.title)}`} onClick={() => setConfirmId(null)}>
             Keep
           </Button>
         </span>
       ) : (
         <>
-          <Button variant="outline" aria-label={`${i.resolved ? "Reopen" : "Solve"} ${i.title}`} onClick={() => setIssues((xs) => toggleSolved(xs, i.id, session))}>
+          <Button variant="outline" aria-label={`${i.resolved ? "Reopen" : "Solve"} ${plain(i.title)}`} onClick={() => setIssues((xs) => toggleSolved(xs, i.id, session))}>
             {i.resolved ? "Reopen" : "Solve"}
           </Button>
-          <Button variant="outline" className="text-red-700" aria-label={`Delete ${i.title}`} onClick={() => setConfirmId(i.id)}>
+          <Button variant="outline" className="text-red-700" aria-label={`Delete ${plain(i.title)}`} onClick={() => setConfirmId(i.id)}>
             Delete
           </Button>
         </>
@@ -85,7 +87,7 @@ export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit:
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
-        <input aria-label="Identify a new issue" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Identify a new issue…" className={cx(inputClass, "min-w-[220px] flex-1")} />
+        <MentionField aria-label="Identify a new issue" value={text} onChange={setText} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Identify a new issue…" className="min-w-[220px] flex-1" />
         <Button variant="primary" disabled={!text.trim()} onClick={add}>
           Add issue
         </Button>
@@ -110,7 +112,7 @@ export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit:
       {active && (
         <section aria-label="Issue detail" className="flex flex-col gap-3 rounded-[10px] border border-line bg-white p-5 shadow-card">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <input aria-label="Issue title" value={active.title} onChange={(e) => patch(active.id, { title: e.target.value })} className={cx(inputClass, "min-w-[220px] flex-1 text-lg font-bold")} />
+            <MentionField aria-label="Issue title" value={active.title} onChange={(v) => patch(active.id, { title: v })} className="min-w-[220px] flex-1 text-lg font-bold" />
             <div className="flex gap-2">
               <Button variant={active.resolved ? "secondary" : "primary"} onClick={() => setIssues((xs) => toggleSolved(xs, active.id, session))}>
                 {active.resolved ? "Reopen" : "Solve"}
@@ -127,7 +129,7 @@ export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit:
               </Button>
             </div>
           </div>
-          <textarea aria-label="Discussion notes" value={active.notes ?? ""} onChange={(e) => patch(active.id, { notes: e.target.value })} placeholder="Discussion notes: root cause, proposed solution, decisions…" className={cx(inputClass, "min-h-[160px] py-2")} />
+          <MentionField multiline aria-label="Discussion notes" value={active.notes ?? ""} onChange={(v) => patch(active.id, { notes: v })} placeholder="Discussion notes: root cause, proposed solution, decisions…" className="min-h-[160px] py-2" />
           <SharedFiles
             meetingKey={meetingKey}
             issueId={active.id}

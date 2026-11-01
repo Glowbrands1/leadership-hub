@@ -5,7 +5,8 @@ import { Suspense } from "react";
 import { Card, PageHeader } from "@/components/ui";
 import { PrintButton } from "../_components/PrintButton";
 import { formatDuration, formatHeld } from "@/lib/meetings/doc";
-import { listMyMeetings, listRecaps } from "@/lib/meetings/data.server";
+import { listMeetingPeople, listMyMeetings, listRecaps } from "@/lib/meetings/data.server";
+import { MentionText } from "@/components/Mentions";
 
 export const metadata: Metadata = { title: "Meeting recaps" };
 
@@ -38,6 +39,8 @@ async function RecapList() {
     );
   }
   const names = new Map(mine.meetings.map((m) => [m.key, m.name]));
+  // The roster of each meeting turns @-mentions into name chips (an id that is not on it stays plain text).
+  const people = new Map(await Promise.all(mine.meetings.map(async (m) => [m.key, await listMeetingPeople(m.key)] as const)));
   if (result.recaps.length === 0) {
     return (
       <Card>
@@ -83,7 +86,7 @@ async function RecapList() {
                 <ul className="m-0 list-disc pl-5 text-sm">
                   {r.open_todos.map((t, i) => (
                     <li key={i}>
-                      {t.text} <span className="text-muted">· {t.owner} · {t.dueDate ?? t.due}</span>
+                      <MentionText text={t.text ?? ""} people={people.get(r.meeting_key)} /> <span className="text-muted">· {t.owner} · {t.dueDate ?? t.due}</span>
                     </li>
                   ))}
                 </ul>
@@ -94,7 +97,9 @@ async function RecapList() {
                 <h3 className="m-0 mb-1 text-sm font-bold">Issues solved</h3>
                 <ul className="m-0 list-disc pl-5 text-sm">
                   {r.resolved_issues.map((t, i) => (
-                    <li key={i}>{t}</li>
+                    <li key={i}>
+                      <MentionText text={t} people={people.get(r.meeting_key)} />
+                    </li>
                   ))}
                 </ul>
               </div>
@@ -102,7 +107,9 @@ async function RecapList() {
             {r.cascade && (
               <div>
                 <h3 className="m-0 mb-1 text-sm font-bold">Cascading message</h3>
-                <p className="m-0 text-sm">{r.cascade}</p>
+                <p className="m-0 text-sm">
+                  <MentionText text={r.cascade} people={people.get(r.meeting_key)} />
+                </p>
               </div>
             )}
           </Card>

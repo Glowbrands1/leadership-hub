@@ -21,6 +21,8 @@ import { Todos } from "./_components/Todos";
 import { statusText, useMeetingSync, type LoadFn, type SaveFn } from "./useMeetingSync";
 import { useStoredFlag } from "./useStoredFlag";
 import { SignOutForm } from "@/components/SignOutForm";
+import { MentionRoster } from "@/components/Mentions";
+import type { Person } from "@/lib/mentions/mentions";
 
 const SHORTCUTS = "N or → next · P or ← back · Space start or pause · T new to-do · I add to IDS · ? this help";
 
@@ -35,6 +37,7 @@ export function MeetingView({
   today,
   dateLabel,
   canSignOut = false,
+  mentionPeople = [],
   debounceMs,
   pollMs,
 }: {
@@ -48,6 +51,8 @@ export function MeetingView({
   dateLabel?: string;
   /** Sign-in is on, so the header offers Sign out. */
   canSignOut?: boolean;
+  /** The people who can open this meeting, for the @-picker. Empty: no picker. */
+  mentionPeople?: Person[];
   /** The server's time when the page was rendered, to correct for a wrong laptop clock. */
   serverTime?: number;
   today: string;
@@ -188,7 +193,7 @@ export function MeetingView({
   const progressPct = totalPlanned ? Math.min(100, Math.round((donePlanned / totalPlanned) * 100)) : 0;
 
   return (
-    <>
+    <MentionRoster value={mentionPeople}>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Link href="/meetings" className="text-[13px] font-semibold text-bronze hover:underline print:hidden">
@@ -405,6 +410,6 @@ export function MeetingView({
       {/* Room at the bottom so the floating Add to IDS button never covers the last rows. */}
       <div aria-hidden className="h-20" />
       <ParkIt open={parkOpen} setOpen={setParkOpen} onPark={(title) => edit((d) => ({ ...d, issues: [...d.issues, { id: newItemId(), title, notes: "", resolved: false }] }))} />
-    </>
+    </MentionRoster>
   );
 }

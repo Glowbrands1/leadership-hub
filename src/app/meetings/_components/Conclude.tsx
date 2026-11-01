@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { Button, Card, cx, inputClass } from "@/components/ui";
+import { Button, Card, cx } from "@/components/ui";
+import { MentionField, MentionText } from "@/components/Mentions";
 import { buildRecap, markRecapped } from "@/lib/meetings/doc";
 import type { EndOutcome } from "@/lib/meetings/data.server";
 import type { Attendee, MeetingDoc, RecapInput } from "@/lib/meetings/types";
@@ -84,7 +85,7 @@ export function Conclude({
             {openTodos.length === 0 && <li className="text-sm text-muted">No open to-dos.</li>}
             {openTodos.map((t) => (
               <li key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-cream px-3 py-2 text-sm">
-                <span>{t.text}</span>
+                <span><MentionText text={t.text} /></span>
                 <span className="rounded-full bg-white px-2 py-0.5 text-xs text-muted">
                   {t.owner} · {t.dueDate ?? t.due}
                 </span>
@@ -92,7 +93,7 @@ export function Conclude({
             ))}
           </ul>
           <h4 className="m-0 mt-5 text-base font-bold">Cascading message</h4>
-          <textarea aria-label="Cascading message" value={doc.cascade} onChange={(e) => edit((d) => ({ ...d, cascade: e.target.value }))} className={cx(inputClass, "mt-2 min-h-[100px] py-2")} />
+          <MentionField multiline aria-label="Cascading message" value={doc.cascade} onChange={(v) => edit((d) => ({ ...d, cascade: v }))} className="mt-2 min-h-[100px] py-2" />
         </Card>
         <Card aria-label="Ratings">
           <div className="flex items-end justify-between">
