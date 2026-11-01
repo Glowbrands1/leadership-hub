@@ -1,4 +1,4 @@
--- L10 files migration (20261118120000_l10_files.sql). Synthetic users only. Every check raises on failure.
+-- L10 files migration (20261119120000_l10_files.sql). Synthetic users only. Every check raises on failure.
 \set ON_ERROR_STOP on
 
 insert into auth.users (id, email) values
@@ -30,7 +30,7 @@ do $$ declare b record; begin
   if not found then raise exception 'bucket l10-files missing'; end if;
   if b.public then raise exception 'bucket must be private'; end if;
   if b.file_size_limit <> 26214400 then raise exception 'limit must be 25 MB'; end if;
-  if cardinality(b.allowed_mime_types) <> 5 then raise exception 'five allowed types, got %', b.allowed_mime_types; end if;
+  if cardinality(b.allowed_mime_types) <> 6 then raise exception 'six allowed types, got %', b.allowed_mime_types; end if;
 end $$;
 
 -- 2. The path shape.

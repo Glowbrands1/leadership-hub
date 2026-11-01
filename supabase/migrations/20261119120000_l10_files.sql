@@ -18,6 +18,7 @@ values ('l10-files', 'l10-files', false, 26214400,
         array['application/pdf',
               'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
               'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              'application/vnd.openxmlformats-officedocument.presentationml.presentation',
               'image/png', 'image/jpeg'])
 on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 
@@ -31,7 +32,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select p_name ~ '^[a-z0-9-]{1,40}/[A-Za-z0-9_-]{1,64}/[A-Za-z0-9]{6,40}-[A-Za-z0-9_.-]{1,120}\.(pdf|docx|xlsx|png|jpg|jpeg)$'
+  select p_name ~ '^[a-z0-9-]{1,40}/[A-Za-z0-9_-]{1,64}/[A-Za-z0-9]{6,40}-[A-Za-z0-9_.-]{1,120}\.(pdf|docx|xlsx|pptx|png|jpg)$'
      and length(p_name) <= 300
      and p_name !~ '\.\.'
      and exists (select 1 from l10.meetings m where m.key = split_part(p_name, '/', 1));

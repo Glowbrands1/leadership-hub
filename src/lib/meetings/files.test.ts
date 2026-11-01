@@ -40,4 +40,18 @@ describe("L10 file rules", () => {
     expect(parseOpenPath("nosuch/i3/a.pdf")).toBeNull();
     expect(parseOpenPath("leadership/i3/..%2fa.pdf")).toBeNull();
   });
+  it("lower-cases the extension, turns .jpeg into .jpg, and cleans spaces and accents (the original name stays for display)", () => {
+    expect(validateL10Upload("REPORT.PDF", 10)).toBeNull();
+    expect(buildPath("leadership", "i1", "abcdef123456", "REPORT.PDF")).toBe("leadership/i1/abcdef123456-REPORT.pdf");
+    expect(buildPath("leadership", "i1", "abcdef123456", "Photo.JPEG")).toBe("leadership/i1/abcdef123456-Photo.jpg");
+    const p = buildPath("leadership", "i1", "abcdef123456", "Résumé Q3 – août (final).XLSX");
+    expect(p).toBe("leadership/i1/abcdef123456-Resume_Q3_aout_final.xlsx");
+    expect(parseNewPath(p)).not.toBeNull();
+  });
+  it("accepts PowerPoint but not csv or txt", () => {
+    expect(validateL10Upload("deck.pptx", 10)).toBeNull();
+    expect(parseNewPath(buildPath("leadership", "i1", "abcdef123456", "deck.pptx"))?.ext).toBe("pptx");
+    expect(validateL10Upload("a.csv", 10)?.kind).toBe("validation");
+    expect(validateL10Upload("a.txt", 10)?.kind).toBe("validation");
+  });
 });

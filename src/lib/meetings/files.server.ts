@@ -10,7 +10,6 @@
  *   open     signs a link for one hour, only for a path inside the meeting, and only if Storage lets this person read it.
  */
 import { fixtureFiles } from "./files.fixture";
-import { FILE_TYPES } from "@/lib/salon/files";
 import {
   ISSUE_ID,
   L10_BUCKET,
@@ -18,6 +17,7 @@ import {
   L10_MAX_BYTES,
   MISSING_FILE_MESSAGE,
   buildPath,
+  FILE_TYPES,
   extensionOf,
   fail,
   looksLike,
@@ -143,6 +143,8 @@ export async function openFile(ctx: Ctx, input: { key: unknown; path: unknown })
   const { key, path } = input ?? ({} as typeof input);
   const parsed = parseOpenPath(path);
   if (typeof key !== "string" || !parsed || parsed.key !== key) return fail("validation", "That file could not be read. Reload the page and try again.");
+  // Only paths the hub itself made can be signed. A path from the old app is never sent to Storage: it is reported as not copied yet.
+  if (!parseNewPath(path)) return fail("missing", MISSING_FILE_MESSAGE);
   if (ctx.fixture) {
     const obj = fixtureFiles().get(path as string);
     if (!obj) return fail("missing", MISSING_FILE_MESSAGE);

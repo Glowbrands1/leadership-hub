@@ -83,8 +83,19 @@ describe("openFile", () => {
     for (const path of ["maintenance/i1/x-a.pdf", "leadership/../maintenance/x-a.pdf", "leadership/i1/a/b.pdf"]) expect((await openFile(real(c), { key: "leadership", path })).ok).toBe(false);
     expect(c.calls).toEqual([]);
   });
+  it("never sends a legacy path to Storage: it is reported as not copied yet", async () => {
+    const c = client();
+    for (const path of ["leadership/i3/sample.pdf", "leadership/i3/k3j2h1x9-notes.txt", "leadership/i3/abcdef123456-Plan.PDF"]) {
+      expect(await openFile(real(c), { key: "leadership", path })).toMatchObject({ ok: false, error: { kind: "missing" } });
+    }
+    expect(c.calls).toEqual([]);
+  });
+  it("uploads a mixed-case name with spaces and accents under a clean path", async () => {
+    const r = await prepareUpload(real(client()), { key: "leadership", issueId: "i1", name: "Résumé REPORT.PDF", size: 10 });
+    expect(r).toMatchObject({ ok: true, data: { path: "leadership/i1/abcdef123456-Resume_REPORT.pdf" } });
+  });
   it("says clearly that a listed file has not been copied yet instead of failing", async () => {
-    const r = await openFile(real(client({ signError: "Object not found" })), { key: "leadership", path: "leadership/i3/k3j2h1x9-sample.pdf" });
+    const r = await openFile(real(client({ signError: "Object not found" })), { key: "leadership", path: "leadership/i1/abcdef123456-sample.pdf" });
     expect(r).toMatchObject({ ok: false, error: { kind: "missing", message: expect.stringMatching(/not been copied/) } });
   });
 });
