@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Sidebar } from "./Sidebar";
 
@@ -39,7 +39,9 @@ describe("Sidebar inside a meeting", () => {
     path = "/meetings/leadership";
     render(<Sidebar />);
     expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
-    expect(screen.queryByText("Ask Sunny")).toBeNull();
+    // Only the slim "Switch app" links remain: no Ask Sunny / Ask Bubbles buttons.
+    expect(screen.getAllByRole("link", { name: "Ask Sunny" })).toHaveLength(1);
+    expect(within(screen.getByRole("navigation", { name: "Switch app" })).getByRole("link", { name: "Ask Sunny" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "← Leadership Hub" })).toHaveAttribute("href", "/");
     path = "/meetings";
   });
@@ -73,5 +75,37 @@ describe("Change password links", () => {
   it("sits in the footer for meetings-only people too", () => {
     render(<Sidebar mode="managers" footer={<a href="/account/password">Change password</a>} />);
     expect(screen.getByRole("link", { name: "Change password" })).toBeInTheDocument();
+  });
+});
+
+describe("Switch app", () => {
+  it("shows the app switcher under the logo for everyone except meetings-only people and the loading state", () => {
+    const { unmount } = render(<Sidebar />);
+    expect(screen.getByRole("navigation", { name: "Switch app" })).toBeInTheDocument();
+    unmount();
+    for (const mode of ["managers", "pending"] as const) {
+      const r = render(<Sidebar mode={mode} />);
+      expect(screen.queryByRole("navigation", { name: "Switch app" })).toBeNull();
+      r.unmount();
+    }
+  });
+  it("keeps the Ask Sunny and Ask Bubbles buttons for admins and other roles", () => {
+    render(<Sidebar />);
+    // One in the switcher, one the existing button below the menu.
+    expect(screen.getAllByRole("link", { name: "Ask Sunny" })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "Ask Bubbles" })).toHaveLength(2);
+  });
+  it("puts the other two apps in the slim meeting bar", () => {
+    path = "/meetings/leadership";
+    render(<Sidebar />);
+    const bar = within(screen.getByRole("navigation", { name: "Switch app" }));
+    expect(bar.getAllByRole("link").map((a) => a.textContent)).toEqual(["Ask Sunny", "Ask Bubbles"]);
+    path = "/meetings";
+  });
+  it("gives meetings-only people no switcher inside a meeting either (their sidebar stays)", () => {
+    path = "/meetings/stc-dm";
+    render(<Sidebar mode="managers" />);
+    expect(screen.queryByRole("navigation", { name: "Switch app" })).toBeNull();
+    path = "/meetings";
   });
 });

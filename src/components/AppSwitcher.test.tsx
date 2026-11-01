@@ -65,3 +65,12 @@ describe("Sidebar: the switcher is added and the existing buttons are unchanged"
     expect(nav.getAllByRole("link").map((a) => a.textContent)).toEqual(["Home", "L10 Meeting", "Meetings", "Business Plan", "Org Chart", "Salon Details", "Leases", "Financials"]);
   });
 });
+
+describe("AppSwitcher bar variant", () => {
+  it("lists only the other apps as plain links", () => {
+    render(<AppSwitcher variant="bar" />);
+    const nav = screen.getByRole("navigation", { name: "Switch app" });
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)).toEqual(["Ask Sunny", "Ask Bubbles"]);
+    expect(nav.querySelector("[aria-current]")).toBeNull();
+  });
+});
