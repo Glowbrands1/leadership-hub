@@ -12,7 +12,7 @@ import { newId } from "@/lib/store";
 import type { Issue, Measurable, RockStatus } from "@/lib/types";
 import { formatGoal, formatMeasurable, parseMeasurableInput, shortName, weekLabel } from "./scorecard";
 
-const ROCK_STATUSES: readonly RockStatus[] = ["On track", "At risk", "Off track"];
+const ROCK_STATUSES: readonly RockStatus[] = ["On track", "At risk", "Off track", "Done"];
 const SHOWN_WEEKS = 8;
 const scoreCols = (n: number) => ({ gridTemplateColumns: `minmax(180px,2fr) minmax(90px,1fr) minmax(70px,1fr) repeat(${n},minmax(64px,1fr))` });
 

@@ -43,7 +43,7 @@ export interface Location {
   documents: SalonDocument[];
 }
 
-export type RockStatus = "On track" | "At risk" | "Off track";
+export type RockStatus = "On track" | "At risk" | "Off track" | "Done";
 
 export interface Rock {
   id: string;
