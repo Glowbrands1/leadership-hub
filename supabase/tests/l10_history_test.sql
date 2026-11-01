@@ -1,4 +1,4 @@
--- L10 version history wrappers (DRAFT migration 20261120120000_l10_history_screen.sql). Synthetic users only.
+-- L10 version history wrappers (DRAFT migration 20261119130000_l10_history_screen.sql). Synthetic users only.
 -- Every check raises on failure.
 \set ON_ERROR_STOP on
 
