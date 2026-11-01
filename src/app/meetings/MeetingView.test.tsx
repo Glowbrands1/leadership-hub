@@ -1,0 +1,161 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { SaveOutcome } from "@/lib/meetings/data.server";
+import type { LoadedMeeting, MeetingInfo } from "@/lib/meetings/types";
+import { MeetingView } from "./MeetingView";
+import type { SaveFn } from "./useMeetingSync";
+
+const asSave = (fn: unknown) => fn as SaveFn;
+
+// Synthetic data only.
+const info = (key: string, name: string): MeetingInfo => ({ key, name, team: "Test team", cadence: "Mondays · 60 min", description: "" });
+const doc = () => ({
+  weekEndings: ["10/18/2026", "10/25/2026"],
+  scorecard: [{ id: "s1", metric: "Sample metric", owner: "Pat", goal: "≥ 5%", goalValue: 5, higherIsBetter: true, format: "percent", weeks: [3, null] }],
+  rocks: [{ id: "k1", title: "Sample company rock", owner: "Company", status: "on-track", milestones: [{ id: "m1", text: "Step one", done: false }] }],
+  headlines: [],
+  todos: [],
+  issues: [
+    { id: "i1", title: "First issue", notes: "", resolved: false },
+    { id: "i2", title: "Second issue", notes: "", resolved: false },
+    { id: "i3", title: "Done issue", notes: "", resolved: true },
+  ],
+  attendees: [],
+  cascade: "",
+  vto: { purpose: "Sample purpose" },
+  seats: [],
+  extraKeptKey: { a: 1 },
+});
+const loaded = (version = 3, d: Record<string, unknown> = doc()): LoadedMeeting => ({ version, updatedAt: null, doc: d });
+const ok = (version: number): SaveOutcome => ({ ok: true, version, updatedAt: "2026-11-01T00:00:00Z" });
+
+function setup(save: ReturnType<typeof vi.fn>, init = loaded(), key = "leadership") {
+  const user = userEvent.setup();
+  render(<MeetingView info={info(key, "Test meeting")} initial={init} save={asSave(save)} today="2026-11-01" debounceMs={0} />);
+  return user;
+}
+
+describe("MeetingView", () => {
+  it("never saves just from opening, and says nothing is saved for an empty meeting", async () => {
+    const save = vi.fn();
+    setup(save, loaded(0, {}), "bcs-dm");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByTestId("save-status")).toHaveAttribute("data-status", "empty");
+  });
+
+  it("leadership has no headlines or to-do sections; other meetings do", () => {
+    const { unmount } = render(<MeetingView info={info("leadership", "L")} initial={loaded()} save={asSave(vi.fn())} today="2026-11-01" />);
+    const agenda = within(screen.getByRole("region", { name: "Agenda" }));
+    expect(agenda.queryByText(/Headlines/)).not.toBeInTheDocument();
+    expect(agenda.queryByText(/To-Do List/)).not.toBeInTheDocument();
+    unmount();
+    render(<MeetingView info={info("stc-dm", "S")} initial={loaded()} save={asSave(vi.fn())} today="2026-11-01" />);
+    expect(within(screen.getByRole("region", { name: "Agenda" })).getByText(/To-Do List/)).toBeInTheDocument();
+  });
+
+  it("segue lists this meeting's own members, not one shared list", () => {
+    render(<MeetingView info={info("stc-dm", "S")} initial={loaded(0, {})} save={asSave(vi.fn())} today="2026-11-01" />);
+    expect(screen.getAllByRole("button", { pressed: false }).filter((b) => /Wade|Cotton|Dugan|Schildt/.test(b.textContent ?? ""))).toHaveLength(4);
+  });
+
+  it("saves an edit on top of the loaded version and only then says saved", async () => {
+    const save = vi.fn().mockResolvedValue(ok(4));
+    const user = setup(save);
+    await user.click(screen.getByRole("button", { name: /All$/ }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0][0]).toBe("leadership");
+    expect(save.mock.calls[0][1]).toBe(3);
+    const sent = save.mock.calls[0][2] as { attendees: { shared: boolean }[]; extraKeptKey: unknown };
+    expect(sent.attendees.every((a) => a.shared)).toBe(true);
+    expect(sent.extraKeptKey).toEqual({ a: 1 }); // unknown keys are written back
+    await waitFor(() => expect(screen.getByTestId("save-status")).toHaveAttribute("data-status", "saved"));
+  });
+
+  it("says Saving the moment something changes, never All changes saved while a change is pending", async () => {
+    let finish: (o: SaveOutcome) => void = () => {};
+    const save = vi.fn().mockReturnValue(new Promise<SaveOutcome>((r) => (finish = r)));
+    const user = setup(save);
+    expect(screen.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
+    await user.click(screen.getByRole("button", { name: /All$/ }));
+    expect(screen.getByTestId("save-status")).toHaveAttribute("data-status", "saving");
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(screen.getByTestId("save-status")).toHaveAttribute("data-status", "saving"); // still waiting on the database
+    finish(ok(4));
+    await waitFor(() => expect(screen.getByTestId("save-status")).toHaveAttribute("data-status", "saved"));
+  });
+
+  it("shows a failed save honestly and keeps the edit", async () => {
+    const save = vi.fn().mockResolvedValue({ ok: false, kind: "unavailable", message: "The save did not go through." } satisfies SaveOutcome);
+    const user = setup(save);
+    await user.click(screen.getByRole("button", { name: /All$/ }));
+    await waitFor(() => expect(screen.getByTestId("save-status")).toHaveAttribute("data-status", "failed"));
+    expect(screen.getByTestId("save-status")).toHaveTextContent("Not saved");
+    expect(screen.getByTestId("save-status")).not.toHaveTextContent("All changes saved");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("when someone else saved first, keeps both people's changes and saves again on top", async () => {
+    const theirs = doc();
+    theirs.issues = [...theirs.issues, { id: "i9", title: "Added by someone else", notes: "", resolved: false }];
+    const save = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, kind: "stale", latest: loaded(4, theirs) } satisfies SaveOutcome)
+      .mockResolvedValueOnce(ok(5));
+    const user = setup(save);
+    await user.click(screen.getByRole("button", { name: "Next: Scorecard".replace("Next: ", "") + " →" }).closest("button")!);
+    await user.click(screen.getByRole("button", { name: /Add to IDS/ }));
+    await user.type(screen.getByLabelText("Short issue title"), "My parked issue");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add to IDS" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1][1]).toBe(4); // second save is on top of their version
+    const titles = (save.mock.calls[1][2] as { issues: { title: string }[] }).issues.map((i) => i.title);
+    expect(titles).toEqual(expect.arrayContaining(["Added by someone else", "My parked issue", "First issue"]));
+    await waitFor(() => expect(screen.getByTestId("save-status")).toHaveAttribute("data-status", "saved"));
+  });
+
+  it("asks the person when both changed the same value", async () => {
+    const theirs = doc();
+    (theirs as Record<string, unknown>).rocks = [{ ...theirs.rocks[0], title: "Their new title" }];
+    const save = vi.fn().mockResolvedValueOnce({ ok: false, kind: "stale", latest: loaded(4, theirs) } satisfies SaveOutcome).mockResolvedValue(ok(5));
+    const user = setup(save);
+    await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /Rock Review/ }));
+    await user.click(screen.getByRole("button", { name: /Expand Sample company rock/ }));
+    const title = screen.getByDisplayValue("Sample company rock");
+    await user.type(title, "!");
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    expect(screen.getByRole("alert")).toHaveTextContent("Someone else changed this");
+    await user.click(screen.getByRole("button", { name: "Keep my version" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect((save.mock.calls[1][2] as { rocks: { title: string }[] }).rocks[0].title).toBe("Sample company rock!");
+    expect(save.mock.calls[1][1]).toBe(4);
+  });
+
+  it("ranks the top three, solves, and converts an issue", async () => {
+    const save = vi.fn().mockResolvedValue(ok(4));
+    const user = setup(save);
+    await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
+    await user.click(screen.getByRole("button", { name: "Mark Second issue as a top 3 issue" }));
+    const open = within(screen.getByRole("list", { name: "Open issues" }));
+    expect(open.getAllByRole("listitem")[0]).toHaveTextContent("Second issue");
+    await user.click(screen.getByRole("button", { name: "Second issue" }));
+    await user.click(within(screen.getByRole("region", { name: "Issue detail" })).getByRole("button", { name: "To-Do" }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    const sent = save.mock.calls.at(-1)![2] as { todos: { text: string; owner: string }[]; issues: { id: string; rank?: number; resolved: boolean }[] };
+    expect(sent.todos[0]).toMatchObject({ text: "Second issue", owner: "—" });
+    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ rank: 1, resolved: false }); // converting does not solve it
+  });
+
+  it("edits a scorecard cell and adds a week", async () => {
+    const save = vi.fn().mockResolvedValue(ok(4));
+    const user = setup(save);
+    await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /Scorecard/ }));
+    await user.click(screen.getByRole("button", { name: "Sample metric 10/25: —" }));
+    const input = screen.getByLabelText("Sample metric 10/25");
+    await user.type(input, "7.5{Enter}");
+    expect(screen.getByRole("button", { name: "Sample metric 10/25: 7.5%" })).toHaveAttribute("data-tone", "good");
+    await user.click(screen.getByRole("button", { name: "Add week" }));
+    expect(screen.getByRole("columnheader", { name: "11/1" })).toBeInTheDocument();
+  });
+});

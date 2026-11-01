@@ -1,0 +1,134 @@
+"use client";
+
+import { useState } from "react";
+import { Button, cx, inputClass } from "@/components/ui";
+import { cycleRank, newItemId, searchIssues, sortIssues, toggleSolved } from "@/lib/meetings/doc";
+import type { Headline, Issue, MeetingDoc, Rock, Todo } from "@/lib/meetings/types";
+
+const initials = (name?: string) => (name ?? "").split(" ").map((n) => n[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+
+/** Identify, Discuss, Solve. Rank 1–3, solve, edit, delete, and convert to a to-do, rock or headline. */
+export function Ids({ doc, edit, session }: { doc: MeetingDoc; edit: (fn: (d: MeetingDoc) => MeetingDoc) => void; session: string }) {
+  const [text, setText] = useState("");
+  const [query, setQuery] = useState("");
+  const [showSolved, setShowSolved] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
+
+  const setIssues = (fn: (xs: Issue[]) => Issue[]) => edit((d) => ({ ...d, issues: fn(d.issues) }));
+  const filtered = searchIssues(sortIssues(doc.issues), query);
+  const open = filtered.filter((i) => !i.resolved);
+  const solved = filtered.filter((i) => i.resolved);
+  const active = doc.issues.find((i) => i.id === activeId) ?? null;
+  const patch = (id: string, p: Partial<Issue>) => setIssues((xs) => xs.map((i) => (i.id === id ? { ...i, ...p } : i)));
+
+  const add = () => {
+    const t = text.trim();
+    if (!t) return;
+    setIssues((xs) => [...xs, { id: newItemId(), title: t, notes: "", resolved: false }]);
+    setText("");
+  };
+
+  const row = (i: Issue) => (
+    <li key={i.id} className={cx("flex items-center gap-2 rounded-[10px] border p-2.5 shadow-card", i.id === activeId ? "border-bronze bg-sunny" : "border-line bg-white")}>
+      <button
+        type="button"
+        aria-pressed={!!i.rank}
+        aria-label={i.rank ? `Remove ${i.title} from top 3` : `Mark ${i.title} as a top 3 issue`}
+        title={i.rank ? "Remove from top 3" : "Mark as a top 3 issue"}
+        disabled={i.resolved}
+        onClick={() => setIssues((xs) => cycleRank(xs, i.id))}
+        className={cx("size-8 flex-none rounded-md border text-sm font-bold", i.rank ? "border-ink bg-ink text-gold" : "border-line bg-cream text-muted hover:bg-white", i.resolved && "opacity-40")}
+      >
+        {i.rank ?? "·"}
+      </button>
+      <button type="button" onClick={() => setActiveId(i.id === activeId ? null : i.id)} className={cx("min-w-0 flex-1 text-left text-sm", i.resolved && "text-muted line-through")}>
+        <span className="font-semibold">{i.title}</span>
+        {(i.files?.length ?? 0) > 0 && <span className="ml-2 text-xs text-muted">📎 {i.files!.length}</span>}
+      </button>
+      {i.addedBy && (
+        <span title={`Added by ${i.addedBy}`} className="flex size-6 flex-none items-center justify-center rounded-full bg-cream text-[10px] font-bold">
+          {initials(i.addedBy)}
+        </span>
+      )}
+      <Button variant="outline" aria-label={`${i.resolved ? "Reopen" : "Solve"} ${i.title}`} onClick={() => setIssues((xs) => toggleSolved(xs, i.id, session))}>
+        {i.resolved ? "Reopen" : "Solve"}
+      </Button>
+    </li>
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap gap-2">
+        <input aria-label="Identify a new issue" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Identify a new issue…" className={cx(inputClass, "min-w-[220px] flex-1")} />
+        <Button variant="primary" disabled={!text.trim()} onClick={add}>
+          Add issue
+        </Button>
+        <input aria-label="Search issues" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search issues…" className={cx(inputClass, "w-48")} />
+      </div>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Open issues">
+        {open.map(row)}
+        {open.length === 0 && <li className="rounded-[10px] border border-dashed border-line p-4 text-sm text-muted">{query ? "No open issues match." : "No open issues. Nice work."}</li>}
+      </ul>
+      {solved.length > 0 && (
+        <>
+          <Button variant="link" className="self-start" aria-expanded={showSolved} onClick={() => setShowSolved((s) => !s)}>
+            {showSolved ? "Hide" : "Show"} solved ({solved.length})
+          </Button>
+          {showSolved && (
+            <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Solved issues">
+              {solved.map(row)}
+            </ul>
+          )}
+        </>
+      )}
+      {active && (
+        <section aria-label="Issue detail" className="flex flex-col gap-3 rounded-[10px] border border-line bg-white p-5 shadow-card">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <input aria-label="Issue title" value={active.title} onChange={(e) => patch(active.id, { title: e.target.value })} className={cx(inputClass, "min-w-[220px] flex-1 text-lg font-bold")} />
+            <div className="flex gap-2">
+              <Button variant={active.resolved ? "secondary" : "primary"} onClick={() => setIssues((xs) => toggleSolved(xs, active.id, session))}>
+                {active.resolved ? "Reopen" : "Solve"}
+              </Button>
+              <Button
+                variant="outline"
+                className="text-[#8a1c1c]"
+                onClick={() => {
+                  setIssues((xs) => xs.filter((i) => i.id !== active.id));
+                  setActiveId(null);
+                }}
+              >
+                Delete issue
+              </Button>
+            </div>
+          </div>
+          <textarea aria-label="Discussion notes" value={active.notes ?? ""} onChange={(e) => patch(active.id, { notes: e.target.value })} placeholder="Discussion notes: root cause, proposed solution, decisions…" className={cx(inputClass, "min-h-[160px] py-2")} />
+          {(active.files?.length ?? 0) > 0 && (
+            <div className="border-t border-rule pt-3 text-sm">
+              <div className="mb-1 text-xs font-bold text-muted">Shared files ({active.files!.length})</div>
+              <ul className="m-0 list-none p-0">
+                {active.files!.map((f) => (
+                  <li key={f.path} className="text-muted">
+                    {f.name}
+                    {f.uploadedBy && ` · ${f.uploadedBy}`} <span className="text-xs">(opens once attachments are connected)</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2 border-t border-rule pt-3">
+            <span className="text-xs text-muted">Convert to:</span>
+            <Button variant="outline" onClick={() => edit((d) => ({ ...d, todos: [...d.todos, { id: newItemId(), text: active.title, owner: "—", due: "Next wk", done: false } as Todo] }))}>
+              To-Do
+            </Button>
+            <Button variant="outline" onClick={() => edit((d) => ({ ...d, rocks: [...d.rocks, { id: newItemId(), title: active.title, owner: "Company", status: "on-track", milestones: [] } as Rock] }))}>
+              Rock
+            </Button>
+            <Button variant="outline" onClick={() => edit((d) => ({ ...d, headlines: [...d.headlines, { id: newItemId(), kind: "customer", text: active.title, author: "IDS" } as Headline] }))}>
+              Headline
+            </Button>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

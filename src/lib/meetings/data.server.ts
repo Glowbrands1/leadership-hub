@@ -1,0 +1,75 @@
+import "server-only";
+
+import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
+import { fixtureStore, FIXTURE_MEETINGS } from "./fixture";
+import type { LoadedMeeting, MeetingInfo } from "./types";
+
+/**
+ * Reads and saves meetings as the signed-in person, through the role-checked functions
+ * public.l10_my_meetings / l10_load_meeting / l10_save_meeting. No service key is used
+ * and no browser Supabase client exists: the database decides who may see or save what.
+ */
+export type Unavailable = { ok: false; reason: "not-configured" | "unavailable" };
+
+/** Synthetic fixture mode: only when asked for, and never on a production deployment. */
+export function fixtureMode(env: Record<string, string | undefined> = process.env): boolean {
+  return env.MEETINGS_DATA_SOURCE === "fixture" && env.VERCEL_ENV !== "production";
+}
+
+export async function listMyMeetings(): Promise<{ ok: true; meetings: MeetingInfo[] } | Unavailable> {
+  if (fixtureMode()) return { ok: true, meetings: FIXTURE_MEETINGS };
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, reason: "not-configured" };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("l10_my_meetings");
+  if (error || !Array.isArray(data)) return { ok: false, reason: "unavailable" };
+  return { ok: true, meetings: data as MeetingInfo[] };
+}
+
+/** Nothing saved yet comes back as version 0 with an empty document. */
+export async function loadMeeting(key: string): Promise<{ ok: true; loaded: LoadedMeeting } | Unavailable> {
+  if (fixtureMode()) return { ok: true, loaded: fixtureStore().meetings.get(key) ?? { version: 0, updatedAt: null, doc: {} } };
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, reason: "not-configured" };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("l10_load_meeting", { p_meeting_key: key });
+  if (error) return { ok: false, reason: "unavailable" };
+  if (!data) return { ok: true, loaded: { version: 0, updatedAt: null, doc: {} } };
+  const row = data as { version: number; updated_at: string | null; data: Record<string, unknown> };
+  return { ok: true, loaded: { version: row.version, updatedAt: row.updated_at, doc: row.data ?? {} } };
+}
+
+export type SaveOutcome =
+  | { ok: true; version: number; updatedAt: string }
+  | { ok: false; kind: "stale"; latest: LoadedMeeting }
+  | { ok: false; kind: "forbidden" | "invalid" | "unavailable"; message: string };
+
+export async function saveMeeting(key: string, expectedVersion: number, doc: Record<string, unknown>): Promise<SaveOutcome> {
+  if (fixtureMode()) {
+    const store = fixtureStore();
+    const current = store.meetings.get(key);
+    const currentVersion = current?.version ?? 0;
+    if (currentVersion !== expectedVersion) {
+      return { ok: false, kind: "stale", latest: current ?? { version: 0, updatedAt: null, doc: {} } };
+    }
+    const updatedAt = new Date().toISOString();
+    store.meetings.set(key, { version: currentVersion + 1, updatedAt, doc });
+    return { ok: true, version: currentVersion + 1, updatedAt };
+  }
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, kind: "unavailable", message: "The meetings database is not connected." };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("l10_save_meeting", { p_meeting_key: key, p_expected_version: expectedVersion, p_data: doc });
+  if (!error) {
+    const row = data as { version: number; updated_at: string };
+    return { ok: true, version: row.version, updatedAt: row.updated_at };
+  }
+  if (error.code === "L1001") {
+    const latest = await loadMeeting(key);
+    if (latest.ok) return { ok: false, kind: "stale", latest: latest.loaded };
+    return { ok: false, kind: "unavailable", message: "Someone else saved first, and the newer version could not be loaded." };
+  }
+  if (error.code === "42501") return { ok: false, kind: "forbidden", message: "You do not have access to save this meeting." };
+  if (error.code === "22023") return { ok: false, kind: "invalid", message: "This meeting could not be saved (it may be too large)." };
+  return { ok: false, kind: "unavailable", message: "The save did not go through. Your changes are still on this page." };
+}

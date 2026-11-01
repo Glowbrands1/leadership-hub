@@ -13,13 +13,13 @@ Extra: F attachments · G MCP server · H PDF export / Culture Index (from the m
 
 | # | Lovable behaviour | Hub today | Phase | Needs |
 |---|---|---|---|---|
-| 1 | Five meetings (leadership, stc-dm, bcs-dm, bcs-gm, maintenance) with name, team, cadence, description | missing: one hard-coded "Leadership L10" page | B | DB tables exist (`l10.meetings`) |
-| 2 | Home lists only the meetings the person may open; others show locked | missing | B | roles per meeting exist; person-to-role grants need approval |
-| 3 | Access by person: client list (`canAccess`) plus DB policy by `meeting_members` email | missing; hub uses roles (`meeting_*`, `hub_admin` implies all) | B | grants for people without accounts |
-| 4 | "Who's meeting today?" name picker (a local choice, not a login) | missing; the hub should use the signed-in person, so no picker | B | none |
+| 1 | Five meetings (leadership, stc-dm, bcs-dm, bcs-gm, maintenance) with name, team, cadence, description | **done** (`/meetings`, five meetings from `l10.meetings`) | B | DB tables exist (`l10.meetings`) |
+| 2 | Home lists only the meetings the person may open; others show locked | **done** (the picker lists only the meetings the database allows; others are not shown at all) | B | roles per meeting exist; person-to-role grants need approval |
+| 3 | Access by person: client list (`canAccess`) plus DB policy by `meeting_members` email | **partly**: enforced by `meeting_*` roles in the database; only the four hub admins have access today, grants for the other people are not made | B | grants for people without accounts |
+| 4 | "Who's meeting today?" name picker (a local choice, not a login) | **not copied, by design** (the hub uses the signed-in person) | B | none |
 | 5 | Leader per meeting (`LEADERS`): Curt for leadership, Maddie for stc-dm, Marissa for the rest; whoever starts the meeting leads it | missing | D | where the leader is stored is open |
-| 6 | Per-meeting agenda: leadership has no Headlines and no To-Do List; others have all 7 sections | partly: one fixed 7-section agenda | B | none |
-| 7 | Agenda sections and minutes: Business Best 5, Scorecard 5, Rocks 5, Headlines 5, To-Do 5, IDS 60, Conclude 5 | done (static list) | B | none |
+| 6 | Per-meeting agenda: leadership has no Headlines and no To-Do List; others have all 7 sections | **done** (leadership: no Headlines, no To-Do List) | B | none |
+| 7 | Agenda sections and minutes: Business Best 5, Scorecard 5, Rocks 5, Headlines 5, To-Do 5, IDS 60, Conclude 5 | **done** (agenda sidebar with minutes; clock comes in step D) | B | none |
 | 8 | Keyboard shortcuts: N/→ next, P/← back, Space start/pause, T new to-do, I add to IDS, ? help | missing | D | none |
 
 ## 2. Meeting run: timer and flow
@@ -31,50 +31,50 @@ Extra: F attachments · G MCP server · H PDF export / Culture Index (from the m
 | 11 | Per-section elapsed time and progress bar; "+5m" extends a section | missing | D | none |
 | 12 | Auto-advance when a section's planned time (plus extras) runs out, with a notice; not for Conclude | missing | D | none |
 | 13 | Followers' screens track the leader's section | missing | D | none |
-| 14 | Next / Back buttons; section nav shows the next section's name | partly (Next button) | D | none |
+| 14 | Next / Back buttons; section nav shows the next section's name | **partly** (Back / Next buttons done; no shared leader view yet) | D | none |
 
 ## 3. Sections
 
 | # | Lovable behaviour | Hub today | Phase | Needs |
 |---|---|---|---|---|
-| 15 | **Business Best**: attendee cards, check off each person as they share, All / Clear, "n/m shared" | missing | A | none |
-| 16 | **Scorecard**: metric, owner, goal text, week columns newest first, sticky metric column | partly: 8 newest weeks, no sticky column | A | none |
-| 17 | Scorecard cell edit (tap, Enter commits, Esc cancels, empty clears) | done | A | none |
-| 18 | Cell colour in Lovable: negative value = red text; meets goal = green; misses goal but not negative = normal text. The hub shades whole cells red/green by on/off goal | partly (different look) | A | none |
-| 19 | `bidirectional` goals (BCS Labor % "≈ 18%") are never flagged | done | A | none |
-| 20 | Goal text per metric ("≥ 7%", "> $14") plus goalValue / higherIsBetter / format; extra `admin` field | partly: text and direction kept; `admin` not kept | A | none |
-| 21 | Add week (appends an empty column dated +7 days) | done | A | none |
-| 22 | Add metric form and remove metric (hover trash) | missing | A | none |
+| 15 | **Business Best**: attendee cards, check off each person as they share, All / Clear, "n/m shared" | **done** (attendee cards, Shared / Not yet, All, Clear) | A | none |
+| 16 | **Scorecard**: metric, owner, goal text, week columns newest first, sticky metric column | **done** (all weeks, newest first, sticky metric column, scrolls on a phone) | A | none |
+| 17 | Scorecard cell edit (tap, Enter commits, Esc cancels, empty clears) | **done** | A | none |
+| 18 | Cell colour in Lovable: negative value = red text; meets goal = green; misses goal but not negative = normal text. The hub shades whole cells red/green by on/off goal | **done**, in the hub's palette: negative red, met goal shaded, miss plain | A | none |
+| 19 | `bidirectional` goals (BCS Labor % "≈ 18%") are never flagged | **done** | A | none |
+| 20 | Goal text per metric ("≥ 7%", "> $14") plus goalValue / higherIsBetter / format; extra `admin` field | **done** (goal text, goalValue and `admin` kept in the saved document; `admin` is not shown) | A | none |
+| 21 | Add week (appends an empty column dated +7 days) | **done** | A | none |
+| 22 | Add metric form and remove metric (hover trash) | **done** | A | none |
 | 23 | (re-checked in code and accepted by QA on the live app) Scorecard header says "Any metric off track from goal for two weeks becomes an issue." This is **only text**; no code creates an issue | n/a (do not invent logic unless Paulyne asks) | A | none |
-| 24 | **Rock review**: sections per owner ("Company Rocks", "<Name>'s Rocks"), owner picker from attendees | partly: flat list | A | none |
-| 25 | Rock card: title, owner, due date, status On track / Off track / Done, lead (company rocks), notes | partly: title, owner, status; Done added; due/lead/notes not shown | A | none |
-| 26 | Milestones per rock: add, tick, edit text, due date, delete; "n/m done"; overdue highlight | missing | A | none |
-| 27 | Archive / restore a rock, "Show archived (n)", delete rock | missing | A | none |
-| 28 | Duplicate a company rock into a person's section (copy with fresh milestones, unticked) | missing | A | none |
-| 29 | Add new rock (title, owner, due date) | missing | A | none |
-| 30 | **Headlines**: Customer and Employee columns, add, remove, author | missing | A | none |
-| 31 | **To-do list**: add with `@Name` owner mention, owner and due date, overdue first, tick, delete | partly: tick only | A | none |
+| 24 | **Rock review**: sections per owner ("Company Rocks", "<Name>'s Rocks"), owner picker from attendees | **done** | A | none |
+| 25 | Rock card: title, owner, due date, status On track / Off track / Done, lead (company rocks), notes | **done** (status On track / Off track / Done, owner, due, lead, notes) | A | none |
+| 26 | Milestones per rock: add, tick, edit text, due date, delete; "n/m done"; overdue highlight | **done** | A | none |
+| 27 | Archive / restore a rock, "Show archived (n)", delete rock | **done** | A | none |
+| 28 | Duplicate a company rock into a person's section (copy with fresh milestones, unticked) | **done** | A | none |
+| 29 | Add new rock (title, owner, due date) | **done** | A | none |
+| 30 | **Headlines**: Customer and Employee columns, add, remove, author | **done** | A | none |
+| 31 | **To-do list**: add with `@Name` owner mention, owner and due date, overdue first, tick, delete | **partly**: add with `@Name`, owner, due date, tick, delete, overdue first are done; roll-over on Start is not (needs the meeting clock, step D) | A | none |
 | 32 | To-do roll-over on Start: done to-dos drop off, open ones get `carryCount + 1`; at 2 or more they become an issue "Overdue to-do: …" and are marked escalated; "carried nw" badge | missing | A/B | none |
-| 33 | **IDS**: add issue, discussion notes, rename, delete, solve / reopen | partly: add, solve, "solve and create to-do"; no edit, delete or notes | A | none |
-| 34 | Rank 1–3: click takes the next free slot, click again clears; ranked float to the top; solving clears rank | missing | A | none |
+| 33 | **IDS**: add issue, discussion notes, rename, delete, solve / reopen | **done** (add, rename, notes, delete, solve / reopen, search, solved collapsed) | A | none |
+| 34 | Rank 1–3: click takes the next free slot, click again clears; ranked float to the top; solving clears rank | **done** | A | none |
 | 35 | Solved issues stamped with the meeting session so a recap lists only what was solved in that meeting | missing | C | none |
 | 36 | Attach files to an issue (25 MB limit, signed link for 1 hour, remove) in bucket `ids-files` per meeting | missing | F | Storage (new bucket and policies) |
-| 37 | **Park It**: floating "Add to IDS" button, key `I`, toast "Added to IDS" | missing | A | none |
-| 38 | **Convert to: To-Do / Rock / Headline** in the open issue's detail panel (`Ids.tsx`, below "Shared files"). To-Do adds a to-do with the issue title, owner "—", due "Next wk". Rock adds a company rock (On track, no milestones). Headline adds a customer headline authored "IDS". The issue is **not** solved or removed by converting (my first pass missed this; QA found it on the live app) | missing | A | none |
+| 37 | **Park It**: floating "Add to IDS" button, key `I`, toast "Added to IDS" | **partly** (floating Add to IDS button done; the `I` shortcut comes in step D) | A | none |
+| 38 | **Convert to: To-Do / Rock / Headline** in the open issue's detail panel (`Ids.tsx`, below "Shared files"). To-Do adds a to-do with the issue title, owner "—", due "Next wk". Rock adds a company rock (On track, no milestones). Headline adds a customer headline authored "IDS". The issue is **not** solved or removed by converting (my first pass missed this; QA found it on the live app) | **done** (To-Do, Rock, Headline from the issue panel) | A | none |
 | 39 | **Conclude**: outstanding to-dos list, cascading message, ratings 1–10 per attendee with average | missing | C | none |
 | 40 | End meeting and save recap: one recap per `(meeting, session)`, ends the meeting for everyone, toast on failure | missing | C | DB (`l10_end_meeting`) |
 | 41 | "Meeting over" page: start a fresh meeting (clears ratings) or reopen; verifies the write landed | missing | C | DB |
 | 42 | **Recaps** page: date, overall rating, issues solved, attendees with ratings, solved issue titles, cascade | missing | C | DB (list function) |
-| 43 | **Business Plan** tab (VTO): core values, purpose, niche, 10-year, marketing strategy, 3-year, 1-year, company rocks list; editable, shared | partly: the hub has its own Business Plan page with different fields and mock data | A | the Lovable `vto` shape differs: reference tab first |
+| 43 | **Business Plan** tab (VTO): core values, purpose, niche, 10-year, marketing strategy, 3-year, 1-year, company rocks list; editable, shared | **partly**: a read-only Business Plan reference tab per meeting; editing it is not done | A | the Lovable `vto` shape differs: reference tab first |
 | 44 | Accountability chart per meeting (`seats`: seat, person, responsibilities, child seats; add and remove) | missing | E | none |
 | 45 | **Org chart** page (company tree, expand/collapse all, responsibilities per person); access limited to Curt, Marissa, Maddie (client check only, no DB rule) | partly: stacked-level chart, responsibilities saved but not shown, no restriction | E | role rule for leadership only |
-| 46 | Attendees: seeded per meeting. **Bug:** every meeting seeds the same three people | missing | B | do not copy the 3-person seed |
+| 46 | Attendees: seeded per meeting. **Bug:** every meeting seeds the same three people | **done** (each meeting's segue list comes from its own members) | B | do not copy the 3-person seed |
 
 ## 4. Data, sync and tools
 
 | # | Lovable behaviour | Hub today | Phase | Needs |
 |---|---|---|---|---|
-| 47 | One shared JSON document per meeting (`meeting_state`), saved by a 300 ms debounce, whole-document upsert | partly: tables and functions exist (versioned draft), no page uses them | B | DB: versioning migration (approved, not yet applied) |
+| 47 | One shared JSON document per meeting (`meeting_state`), saved by a 300 ms debounce, whole-document upsert | **partly**: pages load and save through the versioned database functions with merge and honest status; a history / restore screen is not built | B | DB: versioning migration (approved, not yet applied) |
 | 48 | Live updates: Postgres realtime on the table plus a 4 s poll plus refresh on focus | missing | D | polling first; realtime only if proposed and approved |
 | 49 | Recaps table with `session_id` unique, `attendees`, `duration_seconds` | partly: table exists, `attendees` column drafted | C | DB |
 | 50 | MCP server "jba-l10-meeting-hub" (OAuth): `list_meetings`, `get_scorecard`, `list_rocks`, `list_issues`, `add_issue`, `list_todos`, `add_todo`, `list_recaps` | missing | G | External (a server route and OAuth consent) |
@@ -101,7 +101,21 @@ Extra: F attachments · G MCP server · H PDF export / Culture Index (from the m
 | Financials: comp report, bed usage, spa | later | needs the report definitions |
 | Duplicate these meetings in Ask Sunny and Ask Bubbles | later | external: those apps share nothing with the hub on purpose |
 
-## 7. Hub status of the data work so far
+## 7. Step 2 (Phase B + A): the new Meetings tab
+
+New routes only: `/meetings` (picker) and `/meetings/[key]` (one page per meeting), plus one sidebar item
+"L10 Meetings". The existing `/l10`, Org Chart, Business Plan, Home, Salon, Leases and Financials pages are untouched.
+Reverting this step is reverting one commit.
+
+Translation notes (what changed in the move from Lovable):
+- Data goes through `public.l10_my_meetings`, `l10_load_meeting` and `l10_save_meeting` as the signed-in person (Server Components and a Server Action). No browser Supabase client, no realtime yet.
+- Every save names the version it started from. If someone else saved first, the two sets of changes are merged item by item; only a clash on the same value asks the person, and the page is paused until they choose.
+- The status line only says "All changes saved" after the database confirmed it, and says "Saving…" from the moment something changes. A warning shows if you try to leave with an unsaved change.
+- A meeting with nothing saved shows empty lists and writes nothing until someone edits.
+- Colours use the hub palette. "Add week" dates are MM/DD/YYYY as in Lovable.
+- Not in this step: Conclude / recaps (C), meeting clock, leader, shortcuts and live sync (D), org chart and seats (E), attachments (F), MCP (G).
+
+## 8. Hub status of the data work so far
 
 - Starter data ported to the hub pages (11 metrics × 14 weeks, 6 rocks, 3 issues, 2 to-dos, 43-seat org chart).
   This is Lovable's built-in default data, not the live data.
