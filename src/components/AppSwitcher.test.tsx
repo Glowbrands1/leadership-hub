@@ -4,33 +4,20 @@ import { AppSwitcher } from "./AppSwitcher";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
 
-describe("Sidebar: the switcher is added and the existing buttons are unchanged", () => {
+describe("Sidebar", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.resetModules();
   });
 
-  it("without settings the Ask Sunny and Ask Bubbles buttons still open the Home assistant panel", async () => {
+  it("the big Ask Sunny / Ask Bubbles buttons are gone: the Switch app menu replaces them", async () => {
     vi.resetModules();
     const { Sidebar } = await import("./Sidebar");
     render(<Sidebar />);
     const aside = within(screen.getByRole("complementary"));
     expect(aside.getByRole("button", { name: "Switch app — current: Leadership Hub" })).toBeInTheDocument();
-    expect(aside.getByRole("link", { name: "Ask Sunny" })).toHaveAttribute("href", "/?assistant=sunny#assistant");
-    expect(aside.getByRole("link", { name: "Ask Bubbles" })).toHaveAttribute("href", "/?assistant=bubbles#assistant");
-  });
-
-  it("with the settings the existing buttons still open the configured address in a new tab", async () => {
-    vi.stubEnv("NEXT_PUBLIC_ASK_SUNNY_URL", "https://sunny.example.test");
-    vi.stubEnv("NEXT_PUBLIC_ASK_BUBBLES_URL", "https://bubbles.example.test");
-    vi.resetModules();
-    const { Sidebar } = await import("./Sidebar");
-    render(<Sidebar />);
-    const aside = within(screen.getByRole("complementary"));
-    const button = aside.getByRole("link", { name: "Ask Sunny" });
-    expect(button).toHaveAttribute("href", "https://sunny.example.test");
-    expect(button).toHaveAttribute("target", "_blank");
-    expect(button).toHaveAttribute("rel", "noopener noreferrer");
+    expect(aside.queryByRole("link", { name: "Ask Sunny" })).toBeNull();
+    expect(aside.queryByRole("link", { name: "Ask Bubbles" })).toBeNull();
   });
 
   it("the primary navigation items are unchanged", async () => {

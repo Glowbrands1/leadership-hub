@@ -17,28 +17,8 @@ export const NAV_ITEMS = [
   { href: "/financials", label: "Financials" },
 ] as const;
 
-// Ask Sunny / Ask Bubbles are separate apps. Link out only when a URL is
-// configured for this deployment; otherwise open the Home assistant panel.
-const ASK_SUNNY_URL = process.env.NEXT_PUBLIC_ASK_SUNNY_URL;
-const ASK_BUBBLES_URL = process.env.NEXT_PUBLIC_ASK_BUBBLES_URL;
-
-function AssistantLink({ url, assistant, className, children }: { url?: string; assistant: string; className: string; children: string }) {
-  if (url) {
-    return (
-      <a href={url} target="_blank" rel="noopener noreferrer" className={className}>
-        {children}
-      </a>
-    );
-  }
-  return (
-    <Link href={`/?assistant=${assistant}#assistant`} className={className}>
-      {children}
-    </Link>
-  );
-}
-
 /**
- * `mode` "managers" is for meetings-only people: just Meetings, no assistants. "pending" is the
+ * `mode` "managers" is for meetings-only people: just Meetings, no app switcher. "pending" is the
  * brand alone, shown for a moment while the person's roles load.
  */
 const navItems = (mode: "full" | "managers" | "pending") =>
@@ -98,24 +78,6 @@ export function Sidebar({ footer, mode = "full", passwordLink = false }: { foote
         })}
       </nav>
       <div className="mt-auto flex flex-col gap-2 max-[847px]:flex-row max-[847px]:flex-wrap">
-        {mode === "full" && (
-          <>
-            <AssistantLink
-              url={ASK_SUNNY_URL}
-              assistant="sunny"
-              className="flex min-h-[46px] items-center rounded-lg bg-gold px-3.5 text-sm font-bold text-[#111111] transition hover:brightness-105 max-[847px]:flex-1"
-            >
-              Ask Sunny
-            </AssistantLink>
-            <AssistantLink
-              url={ASK_BUBBLES_URL}
-              assistant="bubbles"
-              className="flex min-h-[46px] items-center rounded-lg border border-nav-border px-3.5 text-sm font-semibold transition hover:border-gold-hover hover:text-gold-hover max-[847px]:flex-1"
-            >
-              Ask Bubbles
-            </AssistantLink>
-          </>
-        )}
         {footer}
         {/* The very last thing on the rail. Meetings-only people get no way out of /meetings, so no switcher for them. */}
         {mode === "full" && <AppSwitchMenu />}
