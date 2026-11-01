@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Sidebar } from "@/components/Sidebar";
+import { NotificationBell } from "@/components/NotificationBell";
 import { ChangePasswordLink } from "@/components/ChangePasswordLink";
 import { SignOutForm } from "@/components/SignOutForm";
 import { viewerIsManagerOnly } from "@/lib/access.server";
@@ -34,7 +35,7 @@ async function Navigation() {
   ) : null;
   if (!account) return <Sidebar footer={footer} />;
   const managers = await viewerIsManagerOnly();
-  return <Sidebar footer={footer} mode={managers ? "managers" : "full"} passwordLink />;
+  return <Sidebar footer={footer} mode={managers ? "managers" : "full"} passwordLink bell={<NotificationBell />} />;
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

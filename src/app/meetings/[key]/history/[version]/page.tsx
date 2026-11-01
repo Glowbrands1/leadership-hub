@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
 import { isMeetingKey } from "@/lib/meetings/config";
-import { getVersion, getViewer, listHistory, listMyMeetings } from "@/lib/meetings/data.server";
+import { getVersion, getViewer, listHistory, listMeetingPeople, listMyMeetings } from "@/lib/meetings/data.server";
 import { formatCentral } from "@/lib/meetings/when";
 import { MeetingView } from "../../../MeetingView";
 
@@ -39,7 +39,7 @@ async function Version({ params }: { params: Promise<{ key: string; version: str
   const info = mine.meetings.find((m) => m.key === key);
   if (!info) notFound();
 
-  const [old, row, viewer] = await Promise.all([getVersion(key, version), listHistory(key, 1, version + 1), getViewer()]);
+  const [old, row, viewer, mentionPeople] = await Promise.all([getVersion(key, version), listHistory(key, 1, version + 1), getViewer(), listMeetingPeople(key)]);
   if (!old.ok || !row.ok) {
     return (
       <Card>
@@ -51,6 +51,7 @@ async function Version({ params }: { params: Promise<{ key: string; version: str
   const savedAt = row.rows.find((r) => r.version === version)?.savedAt;
   return (
     <MeetingView
+      mentionPeople={mentionPeople}
       info={info}
       initial={{ version, updatedAt: savedAt ?? null, doc: old.doc }}
       viewer={viewer}

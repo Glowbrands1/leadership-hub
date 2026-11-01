@@ -1,0 +1,57 @@
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/app/notifications/actions", () => ({ unreadCountAction: vi.fn() }));
+import { NOTIFICATIONS_CHANGED, NotificationBell } from "./NotificationBell";
+import { Sidebar } from "./Sidebar";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/meetings/leadership" }));
+
+afterEach(() => vi.useRealTimers());
+
+describe("NotificationBell", () => {
+  it("shows the unread count, names it for screen readers and links to the page", async () => {
+    const read = vi.fn().mockResolvedValue(3);
+    render(<NotificationBell read={read} />);
+    const link = await screen.findByRole("link", { name: "Notifications, 3 unread" });
+    expect(link.getAttribute("href")).toBe("/notifications");
+    expect(screen.getByTestId("bell-count").textContent).toBe("3");
+  });
+  it("shows no number at zero and keeps the last number when a refresh fails", async () => {
+    const read = vi.fn().mockResolvedValueOnce(0);
+    render(<NotificationBell read={read} />);
+    expect(await screen.findByRole("link", { name: "Notifications" })).toBeTruthy();
+    expect(screen.queryByTestId("bell-count")).toBeNull();
+    read.mockResolvedValueOnce(5).mockRejectedValueOnce(new Error("down")).mockResolvedValue(null);
+    await act(async () => {
+      window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
+    });
+    expect(await screen.findByRole("link", { name: "Notifications, 5 unread" })).toBeTruthy();
+    await act(async () => {
+      window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
+    });
+    expect(screen.getByRole("link", { name: "Notifications, 5 unread" })).toBeTruthy();
+  });
+  it("refreshes on a timer", async () => {
+    vi.useFakeTimers();
+    const read = vi.fn().mockResolvedValue(1);
+    render(<NotificationBell read={read} refreshMs={1000} />);
+    await act(async () => {});
+    const first = read.mock.calls.length;
+    await act(async () => {
+      vi.advanceTimersByTime(2100);
+    });
+    expect(read.mock.calls.length).toBeGreaterThan(first);
+  });
+});
+
+describe("Sidebar bell", () => {
+  it("sits in the slim meeting bar and in the full sidebar when given, and is absent otherwise", () => {
+    const { rerender } = render(<Sidebar bell={<a href="/notifications">bell</a>} passwordLink />);
+    expect(screen.getByText("bell")).toBeTruthy(); // meeting bar
+    rerender(<Sidebar bell={<a href="/notifications">bell</a>} mode="managers" />);
+    expect(screen.getByText("bell")).toBeTruthy(); // meetings-only people see it too (their sidebar)
+    rerender(<Sidebar mode="pending" />);
+    expect(screen.queryByText("bell")).toBeNull();
+  });
+});
