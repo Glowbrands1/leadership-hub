@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { buildPath, parseNewPath, parseOpenPath, sanitiseName, validateL10Upload } from "./files";
+
+describe("L10 file rules", () => {
+  it("accepts the five types and refuses the rest", () => {
+    for (const n of ["a.pdf", "a.DOCX", "a.xlsx", "a.png", "a.jpg", "a.jpeg"]) expect(validateL10Upload(n, 10)).toBeNull();
+    for (const n of ["a.exe", "a.csv", "a", "a.pdf.exe", ".pdf"]) expect(validateL10Upload(n, 10)?.kind).toBe("validation");
+  });
+  it("limits size to 25 MB and refuses empty files", () => {
+    expect(validateL10Upload("a.pdf", 26_214_400)).toBeNull();
+    expect(validateL10Upload("a.pdf", 26_214_401)?.message).toMatch(/25 MB/);
+    expect(validateL10Upload("a.pdf", 0)?.message).toMatch(/empty/);
+    expect(validateL10Upload("a.pdf", Number.NaN)?.kind).toBe("validation");
+  });
+  it("refuses slashes, control characters and long names", () => {
+    expect(validateL10Upload("../a.pdf", 1)?.kind).toBe("validation");
+    expect(validateL10Upload("a\\b.pdf", 1)?.kind).toBe("validation");
+    expect(validateL10Upload("a\nb.pdf", 1)?.kind).toBe("validation");
+    expect(validateL10Upload(`${"a".repeat(130)}.pdf`, 1)?.kind).toBe("validation");
+  });
+  it("sanitises names for the path", () => {
+    expect(sanitiseName("Q3 plan (final).PDF")).toBe("Q3_plan_final.pdf");
+    expect(sanitiseName("../../etc/passwd.pdf")).toBe("etc_passwd.pdf");
+    expect(sanitiseName("..pdf")).not.toContain("..");
+    expect(sanitiseName("résumé.png")).toMatch(/^[\w.-]+$/);
+  });
+  it("builds only paths the database accepts", () => {
+    const p = buildPath("leadership", "i1", "abcdef123456", "Q3 plan.pdf");
+    expect(p).toBe("leadership/i1/abcdef123456-Q3_plan.pdf");
+    expect(parseNewPath(p)).toEqual({ key: "leadership", issueId: "i1", ext: "pdf" });
+    expect(buildPath("nosuch", "i1", "abcdef123456", "a.pdf")).toBeNull();
+    expect(buildPath("leadership", "../x", "abcdef123456", "a.pdf")).toBeNull();
+    expect(buildPath("leadership", "i1", "a/b", "a.pdf")).toBeNull();
+  });
+  it("refuses traversal and extra folders when opening", () => {
+    expect(parseOpenPath("leadership/i3/k3j2h1x9-a.pdf")).toEqual({ key: "leadership", issueId: "i3" });
+    expect(parseOpenPath("leadership/../maintenance/x-a.pdf")).toBeNull();
+    expect(parseOpenPath("leadership/i3/sub/x-a.pdf")).toBeNull();
+    expect(parseOpenPath("/leadership/i3/a.pdf")).toBeNull();
+    expect(parseOpenPath("nosuch/i3/a.pdf")).toBeNull();
+    expect(parseOpenPath("leadership/i3/..%2fa.pdf")).toBeNull();
+  });
+});
