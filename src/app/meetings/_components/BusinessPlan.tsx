@@ -1,6 +1,8 @@
 "use client";
 
+import { StatusBadge } from "@/components/StatusBadge";
 import { Button, cx, inputClass } from "@/components/ui";
+import { rockState } from "@/lib/meetings/dueStatus";
 import { newItemId } from "@/lib/meetings/doc";
 import type { MeetingDoc, Rock, Vto, VtoItem } from "@/lib/meetings/types";
 
@@ -46,7 +48,7 @@ function ItemList({ label, items, placeholder, onChange }: { label: string; item
 }
 
 /** This meeting's Vision / Traction Organizer. Edits go through the same version-checked save and merge as everything else. */
-export function BusinessPlan({ meetingName, doc, edit }: { meetingName: string; doc: MeetingDoc; edit: (fn: (d: MeetingDoc) => MeetingDoc) => void }) {
+export function BusinessPlan({ meetingName, doc, edit, today }: { meetingName: string; doc: MeetingDoc; edit: (fn: (d: MeetingDoc) => MeetingDoc) => void; today?: string }) {
   const vto = doc.vto;
   const patch = (p: Partial<Vto>) => edit((d) => ({ ...d, vto: { ...d.vto, ...p } }));
   const values = vto.coreValues ?? [];
@@ -100,7 +102,9 @@ export function BusinessPlan({ meetingName, doc, edit }: { meetingName: string; 
           {companyRocks.map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-cream px-3 py-2 text-sm">
               <span className="font-semibold">{r.title}</span>
-              <span className="text-xs text-muted">
+              {today && r.status === "done" && <StatusBadge state="done" />}
+              {today && (rockState(r, today) === "overdue" || rockState(r, today) === "soon") && <StatusBadge state={rockState(r, today) as "overdue" | "soon"} />}
+              <span className="ml-auto text-xs text-muted">
                 {r.milestones.filter((m) => m.done).length}/{r.milestones.length} milestones · {r.status}
               </span>
             </li>

@@ -63,7 +63,7 @@ export function PlanEditor({ meetingKey, meetingName, initial, save, load, serve
         </div>
       )}
       <div inert={conflict ? true : undefined} aria-busy={conflict ? true : undefined}>
-        <BusinessPlan meetingName={meetingName} doc={doc} edit={edit} />
+        <BusinessPlan meetingName={meetingName} doc={doc} edit={edit} today={today} />
       </div>
     </>
   );

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { Card } from "@/components/ui";
 import { isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
 import { hubAuthEnabled } from "@/lib/hub-auth";
+import { businessDate } from "@/lib/meetings/dueStatus";
 import { getViewer, listMyMeetings, loadMeeting } from "@/lib/meetings/data.server";
 import { endMeetingAction, loadMeetingAction, saveMeetingAction } from "../actions";
 import { MeetingView } from "../MeetingView";
@@ -53,5 +54,5 @@ async function Meeting({ params }: { params: Promise<{ key: string }> }) {
     );
   }
   const viewer = await getViewer();
-  return <MeetingView info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} canSignOut={hubAuthEnabled(process.env)} dateLabel={dateLabel(new Date())} serverTime={new Date().getTime()} today={new Date().toISOString().slice(0, 10)} />;
+  return <MeetingView info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} canSignOut={hubAuthEnabled(process.env)} dateLabel={dateLabel(new Date())} serverTime={new Date().getTime()} today={businessDate()} />;
 }

@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { Button, cx, inputClass } from "@/components/ui";
+import { StatusBadge } from "@/components/StatusBadge";
+import { milestoneState, rockState } from "@/lib/meetings/dueStatus";
 import { duplicateRock, newItemId, ROCK_STATUS_LABEL, ROCK_STATUS_ORDER, rockSections } from "@/lib/meetings/doc";
 import type { Milestone, Rock, RockStatus } from "@/lib/meetings/types";
 
-const STATUS_TONE: Record<RockStatus, string> = { "on-track": "bg-ok text-ink", "off-track": "bg-warn text-warn-ink", done: "bg-ink text-gold" };
+const STATUS_TONE: Record<RockStatus, string> = { "on-track": "bg-ok text-ink", "off-track": "bg-warn text-warn-ink", done: "border border-[#1b5e2a] bg-[#e1f1e4] text-[#154a21] print:border-black print:bg-white print:text-black" };
 
 function RockCard({ rock, owners, today, onChange, onDuplicate, onDelete }: { rock: Rock; owners: string[]; today: string; onChange: (r: Rock) => void; onDuplicate: (owner: string) => void; onDelete: () => void }) {
   const [open, setOpen] = useState(false);
@@ -13,7 +15,7 @@ function RockCard({ rock, owners, today, onChange, onDuplicate, onDelete }: { ro
   const done = rock.milestones.filter((m) => m.done).length;
   const patch = (p: Partial<Rock>) => onChange({ ...rock, ...p });
   const setMs = (id: string, p: Partial<Milestone>) => patch({ milestones: rock.milestones.map((m) => (m.id === id ? { ...m, ...p } : m)) });
-  const overdue = (date?: string, complete?: boolean) => !!date && !complete && date < today;
+  const rState = rockState(rock, today);
   return (
     <div className={cx("border-t border-rule first:border-t-0", rock.archived && "opacity-60")}>
       <div className="flex items-center gap-3 px-3 py-2.5">
@@ -25,11 +27,12 @@ function RockCard({ rock, owners, today, onChange, onDuplicate, onDelete }: { ro
             <span className="block text-sm font-semibold">{rock.title}</span>
             <span className="block text-xs text-muted">
               {rock.milestones.length > 0 && `${done}/${rock.milestones.length} milestones`}
-              {rock.dueDate && <span className={cx(overdue(rock.dueDate, rock.status === "done") && "font-bold text-[#8a1c1c]")}>{rock.milestones.length > 0 ? " · " : ""}due {rock.dueDate}</span>}
+              {rock.dueDate && <span className={cx(rState === "overdue" && "font-bold text-[#7a1717]")}>{rock.milestones.length > 0 ? " · " : ""}due {rock.dueDate}</span>}
               {rock.archived && " · archived"}
             </span>
           </span>
         </button>
+        {(rState === "overdue" || rState === "soon") && <StatusBadge state={rState} />}
         <button
           type="button"
           title={`Change status from ${ROCK_STATUS_LABEL[rock.status]}`}
@@ -78,7 +81,8 @@ function RockCard({ rock, owners, today, onChange, onDuplicate, onDelete }: { ro
                 <li key={m.id} className="flex flex-wrap items-center gap-2">
                   <input type="checkbox" aria-label={`Milestone done: ${m.text}`} checked={m.done} onChange={() => setMs(m.id, { done: !m.done })} className="size-[18px] accent-bronze" />
                   <input aria-label="Milestone text" value={m.text} onChange={(e) => setMs(m.id, { text: e.target.value })} className={cx(inputClass, "min-w-[200px] flex-1", m.done && "text-muted line-through")} />
-                  <input type="date" aria-label={`Milestone due date: ${m.text}`} value={m.dueDate ?? ""} onChange={(e) => setMs(m.id, { dueDate: e.target.value || undefined })} className={cx(inputClass, "w-40", overdue(m.dueDate, m.done) && "border-[#8a1c1c]")} />
+                  <input type="date" aria-label={`Milestone due date: ${m.text}`} value={m.dueDate ?? ""} onChange={(e) => setMs(m.id, { dueDate: e.target.value || undefined })} className={cx(inputClass, "w-40", milestoneState(m, today) === "overdue" && "border-[#8a1c1c]")} />
+                  {milestoneState(m, today) !== "none" && <StatusBadge state={milestoneState(m, today) as "done" | "overdue" | "soon"} />}
                   <button type="button" aria-label={`Delete milestone ${m.text}`} className="text-xs text-muted hover:text-[#8a1c1c]" onClick={() => patch({ milestones: rock.milestones.filter((x) => x.id !== m.id) })}>
                     ✕
                   </button>

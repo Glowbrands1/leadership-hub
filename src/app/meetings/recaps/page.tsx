@@ -4,7 +4,9 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card, PageHeader } from "@/components/ui";
 import { PrintButton } from "../_components/PrintButton";
+import { StatusBadge } from "@/components/StatusBadge";
 import { formatDuration, formatHeld } from "@/lib/meetings/doc";
+import { businessDate, todoState } from "@/lib/meetings/dueStatus";
 import { listMyMeetings, listRecaps } from "@/lib/meetings/data.server";
 
 export const metadata: Metadata = { title: "Meeting recaps" };
@@ -38,6 +40,7 @@ async function RecapList() {
     );
   }
   const names = new Map(mine.meetings.map((m) => [m.key, m.name]));
+  const today = businessDate();
   if (result.recaps.length === 0) {
     return (
       <Card>
@@ -84,6 +87,7 @@ async function RecapList() {
                   {r.open_todos.map((t, i) => (
                     <li key={i}>
                       {t.text} <span className="text-muted">· {t.owner} · {t.dueDate ?? t.due}</span>
+                      {todoState({ done: false, dueDate: t.dueDate }, today) !== "none" && <StatusBadge className="ml-2 align-middle" state={todoState({ done: false, dueDate: t.dueDate }, today) as "overdue" | "soon"} />}
                     </li>
                   ))}
                 </ul>

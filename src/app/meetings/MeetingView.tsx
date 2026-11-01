@@ -395,7 +395,7 @@ export function MeetingView({
                 onEnded={() => setTimer((t) => endedTimer(t, serverNow()))}
               />
             )}
-            {view === "business-plan" && <BusinessPlan meetingName={info.name} doc={doc} edit={edit} />}
+            {view === "business-plan" && <BusinessPlan meetingName={info.name} doc={doc} edit={edit} today={today} />}
             {view === "accountability" && <AccountabilityChart seats={doc.seats} onChange={(seats) => edit((d) => ({ ...d, seats }))} />}
 
           </div>
