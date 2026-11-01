@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Salon Details flag-on build used by the end-to-end tests.
     ".next-salon-v2/**",
+    // Read-only reference copy of the Lovable app: not hub code, never built.
+    "docs/**",
   ]),
 ]);
 
