@@ -16,9 +16,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${publicSans.variable} ${jetBrainsMono.variable} antialiased`}>
       <body>
-        <div className="flex min-h-screen flex-wrap items-stretch bg-sand text-ink">
+        <div className="flex min-h-screen flex-wrap items-start text-ink">
           <Sidebar />
-          <main className="box-border flex min-w-0 flex-[999_1_600px] flex-col gap-5 px-4 py-6 sm:px-8 sm:py-7">
+          <main className="box-border flex min-w-0 flex-[999_1_600px] flex-col gap-5 px-4 py-6 sm:px-6 sm:py-7 lg:px-8">
             {children}
           </main>
         </div>

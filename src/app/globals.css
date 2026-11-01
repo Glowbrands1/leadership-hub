@@ -16,6 +16,8 @@
   --color-gold-head: #d9b93e;
   --color-gold-hover: #e0b93a;
   --color-bronze: #8a6a0f;
+  /* Same hue as the primary button hover; used for small bronze text on glass so it clears 4.5:1. */
+  --color-bronze-deep: #755a0c;
   --color-cream: #f1eee3;
   --color-sunny: #fbf3d5;
   --color-bubbles: #f2f0e8;
@@ -29,6 +31,23 @@
   --color-bar: #eadfb5;
 
   --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.1);
+
+  /* Floating glass layer (additive: brand colors above are unchanged). */
+  --color-glass: rgb(255 255 255 / 0.45);
+  --color-glass-solid: rgb(255 255 255 / 0.9);
+  --color-glass-edge: rgb(255 255 255 / 0.6);
+  --shadow-float:
+    inset 0 1px 0 rgb(255 255 255 / 0.95), 0 20px 50px -12px rgb(10 10 10 / 0.18), 0 4px 12px -4px rgb(138 106 15 / 0.12);
+  --shadow-float-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.95), 0 28px 60px -14px rgb(10 10 10 / 0.22), 0 6px 16px -6px rgb(138 106 15 / 0.16);
+}
+
+:root {
+  --bg-hub:
+    radial-gradient(60% 50% at 10% 0%, rgb(201 162 39 / 0.28), transparent 70%),
+    radial-gradient(50% 45% at 95% 20%, rgb(10 10 10 / 0.14), transparent 70%),
+    radial-gradient(55% 50% at 50% 100%, #fbf3d5, transparent 70%),
+    linear-gradient(160deg, #f1eee3 0%, #e9e5d8 55%, #e3dcc4 100%);
 }
 
 @layer base {
@@ -40,7 +59,10 @@
 
   body {
     margin: 0;
-    background: var(--color-sand);
+    min-height: 100vh;
+    background: var(--bg-hub);
+    background-color: var(--color-sand);
+    background-attachment: fixed;
     color: var(--color-ink);
     font-family: var(--font-sans);
   }
@@ -53,5 +75,52 @@
   button,
   select {
     cursor: pointer;
+  }
+}
+
+/* ── Glass utilities ───────────────────────────────────────────
+   Solid white fallback first; translucent + blur only where supported.
+   Blur is reserved for cards, the sidebar, modals and table heads. */
+
+@utility glass {
+  border-radius: var(--radius-3xl);
+  border: 1px solid rgb(255 255 255 / 0.5);
+  background-color: var(--color-glass-solid);
+  @apply shadow-float ring-1 ring-white/60;
+
+  @supports (backdrop-filter: blur(1px)) {
+    /* 0.6 rather than the 0.45 token keeps muted and bronze text at 4.5:1+
+       over the gold corner of the hub background. */
+    background-color: rgb(255 255 255 / 0.6);
+    backdrop-filter: blur(var(--blur-2xl)) saturate(1.5);
+  }
+}
+
+@utility glass-hover {
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    transition-property: translate, box-shadow;
+    transition-duration: 200ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+
+    &:hover {
+      @apply -translate-y-0.5 shadow-float-hover;
+    }
+  }
+}
+
+@utility glass-tile {
+  border-radius: var(--radius-2xl);
+  background-color: rgb(255 255 255 / 0.55);
+  @apply ring-1 ring-white/70 inset-shadow-[0_1px_0_rgb(255_255_255/0.9)];
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
