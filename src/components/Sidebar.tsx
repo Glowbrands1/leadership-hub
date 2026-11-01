@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { AppSwitcher } from "./AppSwitcher";
 import { cx } from "./ui";
 
 export const NAV_ITEMS = [
@@ -49,6 +50,7 @@ export function Sidebar({ footer }: { footer?: ReactNode }) {
           Leadership Hub
         </span>
       </Link>
+      <AppSwitcher />
       <nav aria-label="Primary" className="flex flex-col gap-0.5 text-sm max-[847px]:flex-row max-[847px]:flex-wrap">
         {NAV_ITEMS.map((item) => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
