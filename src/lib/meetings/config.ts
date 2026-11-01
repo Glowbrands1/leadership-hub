@@ -21,6 +21,35 @@ export function orderMeetings<T extends { key: string }>(meetings: T[]): T[] {
   return [...meetings].sort((a, b) => rank(a.key) - rank(b.key));
 }
 
+/** What each meeting card says. Public text only (no meeting data), so a card can be shown locked to someone who cannot open the meeting. */
+export const MEETING_CATALOG: Record<MeetingKey, { name: string; team: string; cadence: string; description: string }> = {
+  leadership: { name: "Leadership L10", team: "Executive Team", cadence: "Mondays · 90 min", description: "Vision, scorecard, rocks, and top-priority issues for the leadership team." },
+  "stc-dm": { name: "STC DM L10", team: "STC District Managers", cadence: "Tuesdays · 90 min", description: "STC district operations, staffing, and regional priorities." },
+  "bcs-dm": { name: "BCS DM L10", team: "BCS District Managers", cadence: "Tuesdays · 90 min", description: "BCS district operations, staffing, and regional priorities." },
+  "bcs-gm": { name: "BCS GM L10", team: "BCS General Managers", cadence: "Wednesdays · 60 min", description: "BCS GM-level performance, escalations, and store priorities." },
+  maintenance: { name: "Maintenance L10", team: "Maintenance Crew", cadence: "Thursdays · 60 min", description: "Preventive maintenance, work orders, and equipment health." },
+};
+
+export interface PickerEntry {
+  info: { key: string; name: string; team: string; cadence: string; description: string };
+  locked: boolean;
+}
+
+/**
+ * The cards on the meetings page: all five meetings in Lovable's order, those the database lists as open and the rest
+ * locked. Someone who can open no meeting at all gets nothing (the page says they are not on any meeting yet).
+ * The database list alone decides what is open; the catalog only supplies the words on a locked card.
+ */
+export function pickerEntries(allowed: { key: string; name: string; team: string; cadence: string; description: string }[]): PickerEntry[] {
+  if (allowed.length === 0) return [];
+  const open = new Map(allowed.map((m) => [m.key, m]));
+  const known: PickerEntry[] = MEETING_KEYS.map((key) => {
+    const mine = open.get(key);
+    return mine ? { info: mine, locked: false } : { info: { key, ...MEETING_CATALOG[key] }, locked: true };
+  });
+  return [...known, ...orderMeetings(allowed.filter((m) => !isMeetingKey(m.key))).map((info) => ({ info, locked: false }))];
+}
+
 export const FULL_NAMES: Record<string, string> = {
   Curt: "Curt Bowen",
   Marissa: "Marissa Lempka",
