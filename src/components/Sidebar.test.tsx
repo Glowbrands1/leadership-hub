@@ -79,21 +79,27 @@ describe("Change password links", () => {
 });
 
 describe("Switch app", () => {
-  it("shows the app switcher under the logo for everyone except meetings-only people and the loading state", () => {
-    const { unmount } = render(<Sidebar />);
-    expect(screen.getByRole("navigation", { name: "Switch app" })).toBeInTheDocument();
+  it("puts the Switch app menu at the very bottom of the rail, for everyone except meetings-only people and the loading state", () => {
+    const { unmount } = render(<Sidebar footer={<button>Sign out</button>} />);
+    const aside = screen.getByRole("complementary");
+    const trigger = within(aside).getByRole("button", { name: "Switch app — current: Leadership Hub" });
+    // Last control in the rail: after the Ask buttons and the footer (Sign out).
+    const controls = Array.from(aside.querySelectorAll("a, button"));
+    expect(controls.at(-1)).toBe(trigger);
+    expect(controls.indexOf(screen.getByRole("button", { name: "Sign out" }))).toBeLessThan(controls.indexOf(trigger));
+    expect(aside.querySelector('nav[aria-label="Switch app"]')).toBeNull(); // nothing left under the logo
     unmount();
     for (const mode of ["managers", "pending"] as const) {
       const r = render(<Sidebar mode={mode} />);
-      expect(screen.queryByRole("navigation", { name: "Switch app" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Switch app/ })).toBeNull();
       r.unmount();
     }
   });
   it("keeps the Ask Sunny and Ask Bubbles buttons for admins and other roles", () => {
     render(<Sidebar />);
-    // One in the switcher, one the existing button below the menu.
-    expect(screen.getAllByRole("link", { name: "Ask Sunny" })).toHaveLength(2);
-    expect(screen.getAllByRole("link", { name: "Ask Bubbles" })).toHaveLength(2);
+    // Just the existing buttons (the menu's entries only exist while it is open).
+    expect(screen.getAllByRole("link", { name: "Ask Sunny" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Ask Bubbles" })).toHaveLength(1);
   });
   it("puts the other two apps in the slim meeting bar", () => {
     path = "/meetings/leadership";

@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { AppSwitcher } from "./AppSwitcher";
+import { AppSwitchMenu } from "./AppSwitchMenu";
 import { cx } from "./ui";
 
 export const NAV_ITEMS = [
@@ -59,7 +60,7 @@ export function Sidebar({ footer, mode = "full", passwordLink = false }: { foote
           ← Leadership Hub
         </Link>
         <span className="ml-auto flex items-center gap-3">
-          <AppSwitcher variant="bar" />
+          <AppSwitcher />
           {passwordLink && (
             <Link href="/account/password" className="inline-flex min-h-9 items-center text-xs font-semibold whitespace-nowrap text-paper hover:text-gold-hover">
               Change password
@@ -78,8 +79,6 @@ export function Sidebar({ footer, mode = "full", passwordLink = false }: { foote
           Leadership Hub
         </span>
       </Link>
-      {/* Meetings-only people get no way out of /meetings, so no switcher for them. */}
-      {mode === "full" && <AppSwitcher />}
       <nav aria-label="Primary" className="flex flex-col gap-0.5 text-sm max-[847px]:flex-row max-[847px]:flex-wrap">
         {navItems(mode).map((item) => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
@@ -98,7 +97,7 @@ export function Sidebar({ footer, mode = "full", passwordLink = false }: { foote
           );
         })}
       </nav>
-      <div className="mt-auto flex flex-col gap-2 max-[847px]:flex-row">
+      <div className="mt-auto flex flex-col gap-2 max-[847px]:flex-row max-[847px]:flex-wrap">
         {mode === "full" && (
           <>
             <AssistantLink
@@ -118,6 +117,8 @@ export function Sidebar({ footer, mode = "full", passwordLink = false }: { foote
           </>
         )}
         {footer}
+        {/* The very last thing on the rail. Meetings-only people get no way out of /meetings, so no switcher for them. */}
+        {mode === "full" && <AppSwitchMenu />}
       </div>
     </aside>
   );
