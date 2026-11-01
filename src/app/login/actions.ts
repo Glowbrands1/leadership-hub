@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { hubAuthEnabled, safeNextPath } from "@/lib/hub-auth";
+import { afterLoginPath, hubAuthEnabled } from "@/lib/hub-auth";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 
 export type LoginState = { error?: string };
@@ -19,6 +19,6 @@ export async function signIn(_prev: LoginState, form: FormData): Promise<LoginSt
   if (error) return { error: "That email and password did not work." };
   // Straight to the no-access page when the account has no active role.
   const { data: roles, error: rolesError } = await supabase.rpc("hub_my_roles");
-  if (!rolesError && Array.isArray(roles) && roles.length === 0) redirect("/no-access");
-  redirect(safeNextPath(form.get("next")));
+  // A person whose roles are all meeting roles lands on /meetings; everyone else goes where they were going.
+  redirect(afterLoginPath(form.get("next"), !rolesError && Array.isArray(roles) ? (roles as string[]) : ["unknown"]));
 }

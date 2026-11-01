@@ -19,7 +19,11 @@ export function fixtureMode(env: Record<string, string | undefined> = process.en
 }
 
 export async function listMyMeetings(): Promise<{ ok: true; meetings: MeetingInfo[] } | Unavailable> {
-  if (fixtureMode()) return { ok: true, meetings: orderMeetings(FIXTURE_MEETINGS) };
+  if (fixtureMode()) {
+    // The synthetic "manager" viewer is a member of one meeting only (the database does this for real people).
+    const manager = (await cookies()).get("fixture-viewer")?.value === "manager";
+    return { ok: true, meetings: orderMeetings(manager ? FIXTURE_MEETINGS.filter((m) => m.key === "stc-dm") : FIXTURE_MEETINGS) };
+  }
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, reason: "not-configured" };
   const supabase = await createRequestClient(config);
@@ -118,7 +122,11 @@ export async function endMeeting(key: string, input: RecapInput): Promise<EndOut
 }
 
 export async function listRecaps(key: string | null): Promise<{ ok: true; recaps: RecapRow[] } | Unavailable> {
-  if (fixtureMode()) return { ok: true, recaps: fixtureStore().recaps.filter((r) => !key || r.meeting_key === key) };
+  if (fixtureMode()) {
+    const mine = await listMyMeetings();
+    const allowed = new Set(mine.ok ? mine.meetings.map((m) => m.key) : []);
+    return { ok: true, recaps: fixtureStore().recaps.filter((r) => allowed.has(r.meeting_key) && (!key || r.meeting_key === key)) };
+  }
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, reason: "not-configured" };
   const supabase = await createRequestClient(config);
