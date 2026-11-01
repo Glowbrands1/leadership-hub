@@ -12,6 +12,7 @@ import { BusinessBest } from "./_components/BusinessBest";
 import { Conclude, type EndFn } from "./_components/Conclude";
 import { Headlines } from "./_components/Headlines";
 import { Ids } from "./_components/Ids";
+import { PrintButton } from "./_components/PrintButton";
 import { ParkIt } from "./_components/ParkIt";
 import { PlanReference } from "./_components/PlanReference";
 import { Rocks } from "./_components/Rocks";
@@ -191,7 +192,7 @@ export function MeetingView({
     <>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Link href="/meetings" className="text-[13px] font-semibold text-bronze hover:underline">
+          <Link href="/meetings" className="text-[13px] font-semibold text-bronze hover:underline print:hidden">
             ← All meetings
           </Link>
           <h1 className="m-0 mt-0.5 text-[26px] font-bold">{info.name}</h1>
@@ -199,7 +200,8 @@ export function MeetingView({
             {info.team} · {info.cadence}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <PrintButton />
           {live ? (
             <div className="flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 shadow-card">
               <span className="text-[11px] font-bold tracking-wider text-muted uppercase">Elapsed</span>
@@ -233,6 +235,8 @@ export function MeetingView({
           </p>
         </div>
       </header>
+
+      <p className="m-0 hidden text-sm print:block">{`${info.name} · ${view === "business-plan" ? "Business Plan" : view === "accountability" ? "Accountability Chart" : (section?.title ?? "")} · printed ${today}`}</p>
 
       {help && (
         <p role="note" className="m-0 rounded-lg bg-cream px-4 py-2 text-sm">
@@ -278,7 +282,7 @@ export function MeetingView({
         </Card>
       ) : (
         <div className="flex flex-wrap items-start gap-4">
-          <Card aria-label="Agenda" className="flex flex-[0_1_280px] flex-col gap-1 max-[700px]:flex-auto">
+          <Card aria-label="Agenda" className="flex flex-[0_1_280px] flex-col gap-1 max-[700px]:flex-auto print:hidden">
             <h2 className="m-0 mb-2 text-base font-bold">Agenda · {agenda.reduce((s, a) => s + a.minutes, 0)} min</h2>
             <ol className="m-0 list-none p-0">
               {agenda.map((a, i) => (
@@ -357,7 +361,7 @@ export function MeetingView({
             {view === "accountability" && <AccountabilityChart seats={doc.seats} onChange={(seats) => edit((d) => ({ ...d, seats }))} />}
 
             {!isReferenceView(view) && (
-              <div className="flex items-center justify-between gap-2 border-t border-rule pt-3">
+              <div className="flex items-center justify-between gap-2 border-t border-rule pt-3 print:hidden">
                 <Button disabled={index <= 0} onClick={() => go(index - 1)}>
                   ← {index > 0 ? agenda[index - 1].title.split("·").pop()?.trim() : "Back"}
                 </Button>

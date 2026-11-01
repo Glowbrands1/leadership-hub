@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card, PageHeader } from "@/components/ui";
+import { PrintButton } from "../_components/PrintButton";
 import { formatDuration, formatHeld } from "@/lib/meetings/doc";
 import { listMyMeetings, listRecaps } from "@/lib/meetings/data.server";
 
@@ -12,7 +13,8 @@ export default function RecapsPage() {
   return (
     <>
       <PageHeader eyebrow="L10 MEETINGS" title="Meeting recaps">
-        <Link href="/meetings" className="text-[13px] font-semibold text-bronze hover:underline">
+        <PrintButton />
+        <Link href="/meetings" className="text-[13px] font-semibold text-bronze hover:underline print:hidden">
           ← All meetings
         </Link>
       </PageHeader>

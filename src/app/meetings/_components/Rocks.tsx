@@ -161,7 +161,7 @@ export function Rocks({ rocks, onChange, people, today }: { rocks: Rock[]; onCha
           {showArchived ? "Hide" : "Show"} archived ({archivedCount})
         </Button>
       )}
-      <div className="rounded-[10px] border border-dashed border-line bg-cream/60 p-3">
+      <div className="rounded-[10px] border border-dashed border-line bg-cream/60 p-3 print:hidden">
         <div className="mb-2 text-xs font-bold text-muted">Add new rock</div>
         <div className="flex flex-wrap items-center gap-2">
           <input aria-label="New rock title" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Rock title…" className={cx(inputClass, "min-w-[220px] flex-1")} />

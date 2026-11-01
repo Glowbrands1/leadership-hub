@@ -356,6 +356,10 @@ describe("MeetingView", () => {
           await vi.advanceTimersByTimeAsync(305_000);
         });
         expect(screen.getByRole("heading", { name: "Scorecard" })).toBeInTheDocument();
+        // let the autosave that follows the section change run (it is scheduled just after the screen changes)
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(200);
+        });
         const writes = save.mock.calls.map((c) => (c[2] as { timer: { leaderView: string } }).timer.leaderView);
         expect(writes.at(-1)).toBe("scorecard");
         expect(writes.filter((v) => v === "scorecard").length).toBeGreaterThan(0);

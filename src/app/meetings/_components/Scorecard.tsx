@@ -83,8 +83,8 @@ export function Scorecard({ doc, edit, people }: { doc: MeetingDoc; edit: (fn: (
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="m-0 text-sm text-muted">Most recent week first. Tap any cell to edit.</p>
-        <Button variant="outline" onClick={() => edit(addWeek)}>
+        <p className="m-0 text-sm text-muted print:hidden">Most recent week first. Tap any cell to edit.</p>
+        <Button variant="outline" className="print:hidden" onClick={() => edit(addWeek)}>
           Add week
         </Button>
       </div>
@@ -115,7 +115,7 @@ export function Scorecard({ doc, edit, people }: { doc: MeetingDoc; edit: (fn: (
                         type="button"
                         aria-label={`Remove metric ${r.metric}`}
                         title="Remove metric"
-                        className="rounded px-1 text-xs text-muted hover:bg-cream hover:text-[#8a1c1c]"
+                        className="rounded px-1 text-xs text-muted hover:bg-cream hover:text-[#8a1c1c] print:hidden"
                         onClick={() => edit((d) => ({ ...d, scorecard: d.scorecard.filter((x) => x.id !== r.id) }))}
                       >
                         ✕
@@ -135,7 +135,7 @@ export function Scorecard({ doc, edit, people }: { doc: MeetingDoc; edit: (fn: (
           </table>
         </div>
       )}
-      <div className="rounded-[10px] border border-dashed border-line bg-cream/60 p-3">
+      <div className="rounded-[10px] border border-dashed border-line bg-cream/60 p-3 print:hidden">
         <div className="mb-2 text-xs font-bold text-muted">Add metric</div>
         <div className="flex flex-wrap items-center gap-2">
           <input aria-label="Metric name" value={metric} onChange={(e) => setMetric(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addMetric()} placeholder="Metric name…" className={cx(inputClass, "min-w-[220px] flex-1")} />
