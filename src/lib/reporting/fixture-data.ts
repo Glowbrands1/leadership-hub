@@ -15,11 +15,11 @@ const SALONS = [
 const RECEIVED = "2026-11-02T13:05:00Z";
 
 export const FIXTURE_STATUS: StatusRow[] = [
-  { family: "bed_usage", label: "Bed Usage", enabled: false, last_success_at: null, as_of: null, rows_written: null, rejected_salons: null, last_failure_reason: null, last_failure_at: null },
-  { family: "comp_report", label: "Comp Report", enabled: true, last_success_at: RECEIVED, as_of: "2026-10-31", rows_written: 600, rejected_salons: 1, last_failure_reason: null, last_failure_at: null },
-  { family: "sales_totals", label: "Sales Totals", enabled: true, last_success_at: RECEIVED, as_of: "2026-11-01", rows_written: 80, rejected_salons: 2, last_failure_reason: "unknown_metric", last_failure_at: "2026-10-30T13:00:00Z" },
-  { family: "spa_engagement", label: "Spa Engagement", enabled: true, last_success_at: null, as_of: null, rows_written: null, rejected_salons: null, last_failure_reason: null, last_failure_at: null },
-  { family: "spa_wellness", label: "Spa Wellness", enabled: false, last_success_at: null, as_of: null, rows_written: null, rejected_salons: null, last_failure_reason: null, last_failure_at: null },
+  { family: "bed_usage", label: "Bed Usage", enabled: false, last_success_at: null, as_of: null, rows_written: null, rejected_salons: null, skipped_blank_company: null, last_failure_reason: null, last_failure_at: null },
+  { family: "comp_report", label: "Comp Report", enabled: true, last_success_at: RECEIVED, as_of: "2026-10-31", rows_written: 600, rejected_salons: 1, skipped_blank_company: null, last_failure_reason: null, last_failure_at: null },
+  { family: "sales_totals", label: "Sales Totals", enabled: true, last_success_at: RECEIVED, as_of: "2026-11-01", rows_written: 80, rejected_salons: 2, skipped_blank_company: null, last_failure_reason: "unknown_metric", last_failure_at: "2026-10-30T13:00:00Z" },
+  { family: "spa_engagement", label: "Spa Engagement", enabled: true, last_success_at: null, as_of: null, rows_written: null, rejected_salons: null, skipped_blank_company: null, last_failure_reason: null, last_failure_at: null },
+  { family: "spa_wellness", label: "Spa Wellness", enabled: false, last_success_at: null, as_of: null, rows_written: null, rejected_salons: null, skipped_blank_company: null, last_failure_reason: null, last_failure_at: null },
 ];
 
 export const FIXTURE_DATES = { comp_report: ["2026-10-31"], sales_totals: ["2026-11-01", "2026-10-31", "2026-10-30"], spa_engagement: [] as string[] };

@@ -62,15 +62,18 @@ export function parseSalesTotalsFile(bytes: Uint8Array): ParsedSalesTotalsReport
  *
  * The vendored parser keeps one company per call (its default is the one authorised company, AUTHORIZED_COMPANY in
  * store-identity.ts) and accepts an explicit `company` option. So no vendored file is patched: this reads the Roster's
- * company column, calls the parser once per company, and merges the salon lists. A roster salon with a blank company, or a
- * company with no salon in the summary, contributes nothing (the parser reports that as authorized_company_absent).
+ * company column, calls the parser once per company, and merges the salon lists. A roster salon with a blank company is skipped
+ * but COUNTED (skippedBlankCompany: it is reported, never silently dropped); a company with no salon in the summary
+ * contributes nothing (the parser reports that as authorized_company_absent).
  */
-export async function parseSpaEngagementFile(bytes: Uint8Array): Promise<ParsedSpaEngagementReport> {
+export type SpaEngagementAllCompanies = ParsedSpaEngagementReport & { skippedBlankCompany: number };
+
+export async function parseSpaEngagementFile(bytes: Uint8Array): Promise<SpaEngagementAllCompanies> {
   const workbook = await readWorkbook(bytes);
-  const companies = rosterCompanies(workbook.sheet("Roster"));
+  const { companies, blank } = rosterCompanies(workbook.sheet("Roster"));
   if (companies.length === 0) {
     // No readable roster companies: let the vendored parser give its own precise refusal (template drift, missing sheet).
-    return parseSpaEngagement(workbook);
+    return { ...parseSpaEngagement(workbook), skippedBlankCompany: blank };
   }
   let merged = null as ParsedSpaEngagementReport | null;
   for (const company of companies) {
@@ -84,11 +87,12 @@ export async function parseSpaEngagementFile(bytes: Uint8Array): Promise<ParsedS
     merged = merged ? { ...merged, salons: [...merged.salons, ...one.salons] } : one;
   }
   if (!merged) throw new ReportParseError("authorized_company_absent", "No company in the roster has a salon in this report.");
-  return merged;
+  return { ...merged, skippedBlankCompany: blank };
 }
 
-function rosterCompanies(sheet: SheetView | null): string[] {
-  if (!sheet) return [];
+/** Distinct company names on the Roster, and how many roster salons (name and number present) have NO company: those are skipped and counted. */
+function rosterCompanies(sheet: SheetView | null): { companies: string[]; blank: number } {
+  if (!sheet) return { companies: [], blank: 0 };
   const text = (row: number, column: number) => sheet.cell(row, column).text.replace(/\s+/g, " ").trim();
   for (let row = 1; row <= Math.min(6, sheet.rowCount); row += 1) {
     const headers = new Map<string, number>();
@@ -99,12 +103,15 @@ function rosterCompanies(sheet: SheetView | null): string[] {
     const company = headers.get("corp"); // the operating company ("Corp/Fran" is the franchise flag: a different column)
     if (headers.has("storelocation") && headers.has("salonnumber") && company) {
       const seen = new Set<string>();
+      let blank = 0;
+      const store = headers.get("storelocation")!, number = headers.get("salonnumber")!;
       for (let r = row + 1; r <= sheet.rowCount; r += 1) {
         const value = text(r, company);
         if (value) seen.add(value);
+        else if (text(r, store) && text(r, number)) blank += 1;
       }
-      return [...seen].slice(0, 100);
+      return { companies: [...seen].slice(0, 100), blank };
     }
   }
-  return [];
+  return { companies: [], blank: 0 };
 }

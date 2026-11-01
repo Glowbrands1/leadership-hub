@@ -29,6 +29,13 @@ describe("ReportingView", () => {
     expect(screen.queryByTestId("not-in-mapping")).toBeNull();
   });
 
+  it("Spa: roster salons with no company are counted in 'not shown' and listed, never dropped silently", () => {
+    const spaStatus = FIXTURE_STATUS.map((s) => (s.family === "spa_engagement" ? { ...s, last_success_at: "2026-11-02T13:05:00Z", as_of: "2026-11-01", skipped_blank_company: 3 } : s));
+    render(<ReportingView {...base} tab="spa" status={spaStatus} rows={[{ salon_code: "FX-ALP", salon_name: "Fixture Alpha", company: "Fixture Holdings", report_date: "2026-11-01", metric_code: "spa_sessions", value: 5, received_at: "x" }]} rejections={[]} />);
+    expect(screen.getByTestId("not-shown")).toHaveTextContent("Salons not shown: 3 (not in mapping)");
+    expect(screen.getByTestId("skipped-blank")).toHaveTextContent("3 salons");
+  });
+
   it("flags a report that is older than its cadence", () => {
     render(<ReportingView {...base} todayIso="2026-11-10" />);
     expect(screen.getByTestId("stale")).toHaveTextContent("9 days old");

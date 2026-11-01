@@ -49,7 +49,9 @@ export function ReportingView(props: ReportingViewProps) {
     : spaTable(props.rows as SpaRow[], company);
   const age = asOf ? daysOld(asOf, todayIso) : null;
   const stale = age !== null && age > STALE_AFTER_DAYS[tab];
-  const notShown = rejections.length;
+  // Roster salons with no company are skipped by the Spa parser; they are counted so nothing disappears silently.
+  const skippedBlank = tab === "spa" ? familyStatus?.skipped_blank_company ?? 0 : 0;
+  const notShown = rejections.length + skippedBlank;
 
   return (
     <>
@@ -140,9 +142,12 @@ export function ReportingView(props: ReportingViewProps) {
 
           {notShown > 0 && (
             <details className={cx(cardClass, "p-4")} data-testid="not-in-mapping">
-              <summary className="cursor-pointer text-sm font-semibold">{notShown} {notShown === 1 ? "salon is" : "salons are"} in the report but not in the mapping</summary>
-              <p className="mb-2 mt-2 text-[13px] text-muted">Each one needs a row in the salon mapping before its figures can appear. Nothing is guessed.</p>
-              <ul className="m-0 list-none p-0 text-sm">{rejections.map((r) => <li key={r.identifier} className="flex justify-between gap-4 border-t border-line py-1.5"><span>{r.identifier}</span><span className="font-mono text-muted">{r.row_count} figures</span></li>)}</ul>
+              <summary className="cursor-pointer text-sm font-semibold">{notShown} {notShown === 1 ? "salon is" : "salons are"} in the report but not shown</summary>
+              <p className="mb-2 mt-2 text-[13px] text-muted">Each one needs a row in the salon mapping (or, for a roster salon with no company, a company in the report) before its figures can appear. Nothing is guessed.</p>
+              <ul className="m-0 list-none p-0 text-sm">
+                {skippedBlank > 0 && <li data-testid="skipped-blank" className="flex justify-between gap-4 border-t border-line py-1.5"><span>Roster salons with no company (skipped)</span><span className="font-mono text-muted">{skippedBlank} {skippedBlank === 1 ? "salon" : "salons"}</span></li>}
+                {rejections.map((r) => <li key={r.identifier} className="flex justify-between gap-4 border-t border-line py-1.5"><span>{r.identifier}</span><span className="font-mono text-muted">{r.row_count} figures</span></li>)}
+              </ul>
             </details>
           )}
 

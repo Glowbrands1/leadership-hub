@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ParsedReport, ParsedSalesTotalsReport, ParsedSpaEngagementReport } from "../parsers";
+import type { ParsedReport, ParsedSalesTotalsReport, SpaEngagementAllCompanies } from "../parsers";
 import { COMP_PARSERS } from "../parsers";
 
 /**
@@ -88,7 +88,7 @@ export function salesPayload(report: ParsedSalesTotalsReport, meta: FileMeta) {
   return { ...base(meta, "sales_totals", report.parserKey, report.parserVersion, report.reportDate, fingerprint, []), rows, descriptors: [] };
 }
 
-export function spaPayload(report: ParsedSpaEngagementReport, meta: FileMeta) {
+export function spaPayload(report: SpaEngagementAllCompanies, meta: FileMeta) {
   const rows: Record<string, unknown>[] = [];
   for (const s of report.salons) {
     const id = s.salonNumber ? { salon_number: s.salonNumber } : { store_name: neutralizeText(s.storeName) };
@@ -104,5 +104,5 @@ export function spaPayload(report: ParsedSpaEngagementReport, meta: FileMeta) {
     for (const [code, rank] of Object.entries(s.reportedRanks)) put(code, rank);
   }
   const fingerprint = createHash("sha256").update([...report.sourceSheetNames].sort().join("\n")).digest("hex");
-  return { ...base(meta, "spa_engagement", report.parserKey, report.parserVersion, report.period.periodEnd, fingerprint, warningCodes([])), rows, descriptors: [] };
+  return { ...base(meta, "spa_engagement", report.parserKey, report.parserVersion, report.period.periodEnd, fingerprint, warningCodes([])), skipped_blank_company: report.skippedBlankCompany, rows, descriptors: [] };
 }

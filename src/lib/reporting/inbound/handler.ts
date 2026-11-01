@@ -136,7 +136,7 @@ export async function handleInboundEmail(request: Request, deps: InboundDeps): P
 
   // 8. Ingest through the one limited function; the answer is reduced to fixed words and counts.
   const ingest = deps.ingest ? deps.ingest(config) : deps.createIngest(config.ingestDbUrl);
-  const results: { parser: string; status: string; written: number; rejected: number }[] = [];
+  const results: { parser: string; status: string; written: number; rejected: number; skipped_blank_company?: number }[] = [];
   try {
     for (const payload of payloads) {
       const out = await ingest(payload);
@@ -145,6 +145,7 @@ export async function handleInboundEmail(request: Request, deps: InboundDeps): P
         status: typeof out.status === "string" && /^[a-z_]{1,40}$/.test(out.status) ? out.status : "unknown",
         written: typeof out.rows_written === "number" ? out.rows_written : 0,
         rejected: typeof out.unmapped === "number" ? out.unmapped : 0,
+        ...(typeof (payload as { skipped_blank_company?: unknown }).skipped_blank_company === "number" ? { skipped_blank_company: (payload as { skipped_blank_company: number }).skipped_blank_company } : {}),
       });
     }
   } catch (error) {

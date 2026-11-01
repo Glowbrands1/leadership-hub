@@ -65,6 +65,7 @@ create table reporting.ingestions (
   rows_written   integer not null default 0,
   rows_rejected  integer not null default 0,
   rows_superseded integer not null default 0,
+  skipped_blank_company integer not null default 0 check (skipped_blank_company between 0 and 100000),  -- Spa roster salons with no company: skipped, counted, shown as 'not shown'
   warnings       text[] not null default '{}',
   failure_reason text check (failure_reason is null or failure_reason ~ '^[a-z_]{1,40}$'),
   started_at     timestamptz not null default now(),

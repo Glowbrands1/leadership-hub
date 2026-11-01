@@ -22,6 +22,7 @@
 -- Payload (built by the webhook route after it has parsed the workbook; every field is re-validated here):
 --   { family, parser_key, parser_version, sha256, message_id, delivery_id, sender, received_at, size_bytes,
 --     as_of (the report date / period end), fingerprint, warnings: [code,...],
+--     skipped_blank_company (optional integer: Spa roster salons with no company, counted not stored),
 --     rows: [ { salon_number | store_name | group, salon_count, metric, basis_year, window, value } ],
 --     descriptors: [ { salon_number, values: { dma: ..., ... } } ] }
 -- Statuses returned: ingested | ingested_with_rejections | already_ingested | duplicate_message |
@@ -50,7 +51,7 @@ as $$
 declare
   v_family text; v_pkey text; v_pver text; v_sha text; v_msg text; v_delivery text; v_sender text;
   v_received timestamptz; v_size integer; v_asof date; v_fp text;
-  v_rows jsonb; v_desc jsonb; v_warn text[];
+  v_rows jsonb; v_desc jsonb; v_warn text[]; v_blank integer;
   v_file_id uuid; v_file_family text; v_ing uuid;
   v_enabled boolean;
   v_in int := 0; v_nulls int := 0; v_unmapped int := 0; v_written int := 0; v_super int := 0;
@@ -75,6 +76,7 @@ begin
     v_size     := (p ->> 'size_bytes')::integer;
     v_asof     := (p ->> 'as_of')::date;
     v_fp       := nullif(p ->> 'fingerprint', '');
+    v_blank    := coalesce(nullif(p ->> 'skipped_blank_company', '')::integer, 0);
     v_rows     := p -> 'rows';
     v_desc     := coalesce(p -> 'descriptors', '[]'::jsonb);
     v_warn     := coalesce(array(select jsonb_array_elements_text(coalesce(p -> 'warnings', '[]'::jsonb))), '{}');
@@ -82,7 +84,7 @@ begin
        or v_size is null or v_asof is null or v_rows is null
        or jsonb_typeof(v_rows) <> 'array' or jsonb_array_length(v_rows) > 50000
        or jsonb_typeof(v_desc) <> 'array' or jsonb_array_length(v_desc) > 5000
-       or cardinality(v_warn) > 50
+       or cardinality(v_warn) > 50 or v_blank not between 0 and 100000
        or v_sha !~ '^[0-9a-f]{64}$' or v_pkey !~ '^[a-z0-9_]{1,40}$' or v_pver !~ '^[0-9A-Za-z._-]{1,20}$'
        or v_size not between 1 and 104857600
        or (v_msg is not null and length(v_msg) > 998) or (v_sender is not null and length(v_sender) > 320)
@@ -128,8 +130,8 @@ begin
     returning id into v_file_id;
   end if;
 
-  insert into reporting.ingestions (file_id, family, parser_key, parser_version, status, as_of, fingerprint, delivery_id, warnings)
-  values (v_file_id, v_family, v_pkey, v_pver, 'running', v_asof, v_fp, v_delivery, v_warn)
+  insert into reporting.ingestions (file_id, family, parser_key, parser_version, status, as_of, fingerprint, delivery_id, warnings, skipped_blank_company)
+  values (v_file_id, v_family, v_pkey, v_pver, 'running', v_asof, v_fp, v_delivery, v_warn, v_blank)
   returning id into v_ing;
 
   -- Work table. Null values are "n/a" in the report: they are not facts and are dropped here.
@@ -285,7 +287,7 @@ begin
   return jsonb_build_object(
     'status', case when v_unmapped > 0 then 'ingested_with_rejections' else 'ingested' end,
     'rows_in', v_in, 'rows_written', v_written, 'rows_null', v_nulls, 'rows_superseded', v_super,
-    'unmapped', v_unmapped,
+    'unmapped', v_unmapped, 'skipped_blank_company', v_blank,
     'unmapped_names', coalesce((select jsonb_agg(r.identifier order by r.identifier)
                                 from reporting.rejected_rows r where r.ingestion_id = v_ing), '[]'::jsonb));
 end

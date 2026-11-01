@@ -279,6 +279,10 @@ select pg_temp.eq('two companies mapped: both ingested', pg_temp.ingest(pg_temp.
   {"salon_number":"0999","metric":"spa_sessions","value":30}]'))->>'status', 'ingested_with_rejections');
 select pg_temp.eq('both mapped companies have facts', (select string_agg(m.company, ',' order by m.company) from reporting.spa_facts f join reporting.salon_map m on m.salon_code = f.salon_code where f.report_date = '2026-11-05'), 'JB and Associates,Other Holdings Co');
 select pg_temp.eq('an unmapped salon of another company is listed with its number', (select identifier from reporting.rejected_rows r join reporting.ingestions i on i.id = r.ingestion_id where i.as_of = '2026-11-05'), '0999');
+select pg_temp.eq('blank-company salons are counted, stored and reported', pg_temp.ingest(pg_temp.payload('spa_engagement', 43, 'm43', '2026-11-06', '[
+  {"salon_number":"0468","metric":"spa_sessions","value":10}]') || '{"skipped_blank_company": 4}')->>'skipped_blank_company', '4');
+select pg_temp.eq('skipped count is on the ingestion', (select skipped_blank_company::text from reporting.ingestions where as_of = '2026-11-06'), '4');
+select pg_temp.eq('a bad skipped count is a bad payload', pg_temp.ingest(pg_temp.payload('spa_engagement', 44, 'm44', '2026-11-07', '[]') || '{"skipped_blank_company": -1}')->>'status', 'rejected');
 select pg_temp.eq('company is stored per salon', (select company from reporting.salon_map where sunny_salon_number = '0512'), 'Other Holdings Co');
 
 -- 6. Reads: only people holding the role (hub_admin implies it) --------------------------------------------------------
@@ -295,6 +299,7 @@ insert into app.user_roles (user_id, role) values
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
 select pg_temp.eq('admin: status rows', (select count(*)::text from public.reporting_read_status()), '5');
+select pg_temp.eq('admin: status carries the skipped count of the latest spa report', (select skipped_blank_company::text from public.reporting_read_status() where family = 'spa_engagement'), '4');
 select pg_temp.eq('admin: sales default is the newest date with data', (select max(report_date)::text from public.reporting_read_sales()), '2026-11-04');
 select pg_temp.eq('admin: sales for 2026-10-30 holds only the live correction', (select count(*)::text from public.reporting_read_sales('2026-10-30')), '1');
 select pg_temp.eq('admin: salon name joined', (select salon_name from public.reporting_read_sales('2026-10-30')), 'Alpha');

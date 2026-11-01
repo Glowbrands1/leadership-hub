@@ -9,11 +9,11 @@
 -- Latest state per family: enabled, newest successful report and its date, failures.
 create function reporting.read_status()
 returns table (family text, label text, enabled boolean, last_success_at timestamptz, as_of date,
-               rows_written integer, rejected_salons integer, last_failure_reason text, last_failure_at timestamptz)
+               rows_written integer, rejected_salons integer, skipped_blank_company integer, last_failure_reason text, last_failure_at timestamptz)
 language sql stable security definer set search_path = ''
 as $$
   select s.family, s.label, s.enabled, ls.finished_at, ls.as_of, ls.rows_written,
-         (select count(distinct r.identifier)::int from reporting.rejected_rows r where r.ingestion_id = ls.id),
+         (select count(distinct r.identifier)::int from reporting.rejected_rows r where r.ingestion_id = ls.id), ls.skipped_blank_company,
          lf.failure_reason, lf.finished_at
   from reporting.sources s
   left join lateral (select i.* from reporting.ingestions i
@@ -125,7 +125,7 @@ $$;
 -- reporting.* function it calls. The reporting.* functions themselves are executable by nobody but their owner.
 create function public.reporting_read_status()
 returns table (family text, label text, enabled boolean, last_success_at timestamptz, as_of date,
-               rows_written integer, rejected_salons integer, last_failure_reason text, last_failure_at timestamptz)
+               rows_written integer, rejected_salons integer, skipped_blank_company integer, last_failure_reason text, last_failure_at timestamptz)
 language sql stable security definer set search_path = ''
 as $$ select * from reporting.read_status(); $$;
 

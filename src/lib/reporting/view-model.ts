@@ -9,7 +9,7 @@ export const TAB_LABEL: Record<ReportingTab, string> = { comp: "Comp Report", sa
 
 export interface StatusRow {
   family: string; label: string; enabled: boolean; last_success_at: string | null; as_of: string | null;
-  rows_written: number | null; rejected_salons: number | null; last_failure_reason: string | null; last_failure_at: string | null;
+  rows_written: number | null; rejected_salons: number | null; skipped_blank_company: number | null; last_failure_reason: string | null; last_failure_at: string | null;
 }
 export interface CompRow { salon_code: string; salon_name: string; company: string | null; sheet: string; period_end: string; metric_code: string; basis_year: number | null; value: number; received_at: string }
 export interface SalesRow { salon_code: string | null; salon_name: string | null; company: string | null; group_code: string | null; salon_count: number | null; report_date: string; win: string; metric_code: string; value: number; received_at: string }

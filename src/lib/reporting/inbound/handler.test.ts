@@ -261,6 +261,13 @@ describe("families", () => {
     expect(JSON.stringify(p)).not.toMatch(/Fixture, (Manager|Regional)|Dunmore|Eastmoor/);
   });
 
+  it("Spa: the answer carries the skipped-blank-company count in fixed words (0 when none)", async () => {
+    const h = harness({ bytes: await buildSpaWorkbook(), filename: "Spa.xlsx", contentType: XLSX });
+    const out = await body(await handleInboundEmail(signedRequest(eventFor({ from: "spa@example.test", subject: "Spa Sessions per Unique Tanner per Spa Bed" })), h.deps));
+    expect((out.results as { skipped_blank_company: number }[])[0].skipped_blank_company).toBe(0);
+    expect((h.payloads[0] as { skipped_blank_company: number }).skipped_blank_company).toBe(0);
+  });
+
   it("never sends manager names (district/region) or other free text from the Comp file", async () => {
     const h = harness({ bytes: await buildCompWorkbook({ withManagerNames: true, withHostileCells: true }), filename: "Comp Report.xlsx", contentType: XLSX });
     await handleInboundEmail(signedRequest(eventFor()), h.deps);

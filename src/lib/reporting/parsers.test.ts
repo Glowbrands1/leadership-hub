@@ -114,6 +114,19 @@ describe("Spa Engagement (synthetic)", () => {
     expect(report.salons).toHaveLength(3);
   });
 
+  it("counts roster salons with no company instead of dropping them silently", async () => {
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load((await buildSpaWorkbook()) as unknown as ArrayBuffer);
+    const roster = workbook.getWorksheet("Roster")!;
+    roster.getRow(2).getCell(8).value = null; // Fixture Aurora loses its company
+    roster.getRow(3).getCell(8).value = "";   // and Fixture Brook
+    const bytes = new Uint8Array((await workbook.xlsx.writeBuffer()) as ArrayBuffer);
+    const report = await parseSpaEngagementFile(bytes);
+    expect(report.skippedBlankCompany).toBe(2);
+    expect(report.salons.map((s) => s.storeName)).not.toContain("Fixture Aurora");
+    expect((await parseSpaEngagementFile(await buildSpaWorkbook())).skippedBlankCompany).toBe(0);
+  });
+
   it("refuses a workbook without the Roster sheet (no salon numbers = nothing can be mapped)", async () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load((await buildSpaWorkbook()) as unknown as ArrayBuffer);

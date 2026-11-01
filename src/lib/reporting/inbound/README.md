@@ -9,6 +9,8 @@ download with a streaming cap -> bytes checked (zip guard for `.xlsx`, HTML chec
 -> `reporting.ingest_report` as the limited `reporting_ingest` role -> answer in fixed words and counts.
 Ignored or refused mail answers 200 (so Resend does not retry forever); a Resend or database outage answers 503 (retry).
 
+Go-live checklist, order and roll-back: [docs/reporting-go-live.md](../../../../docs/reporting-go-live.md).
+
 Settings (names only, values in Vercel, Sensitive, different per environment): `REPORTING_RESEND_WEBHOOK_SECRET`,
 `REPORTING_RESEND_API_KEY`, `REPORTING_INGEST_DB_URL` (needs `sslmode=require`), `REPORTING_FAMILIES_ENABLED`,
 `REPORTING_APPROVED_SENDERS`, `REPORTING_SALES_TOTALS_SENDERS`, `REPORTING_SPA_ENGAGEMENT_SENDERS`, optional
