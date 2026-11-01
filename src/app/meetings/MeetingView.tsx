@@ -18,22 +18,7 @@ import { BusinessPlan } from "./_components/BusinessPlan";
 import { Rocks } from "./_components/Rocks";
 import { Scorecard } from "./_components/Scorecard";
 import { Todos } from "./_components/Todos";
-import { useMeetingSync, type LoadFn, type SaveFn, type SyncStatus } from "./useMeetingSync";
-
-function statusText(s: SyncStatus): string {
-  switch (s.kind) {
-    case "empty":
-      return "Nothing saved yet. Changes save as you go.";
-    case "saved":
-      return "All changes saved";
-    case "saving":
-      return "Saving…";
-    case "failed":
-      return `Not saved: ${s.message}`;
-    case "conflict":
-      return "Someone else changed this: choose below";
-  }
-}
+import { statusText, useMeetingSync, type LoadFn, type SaveFn } from "./useMeetingSync";
 
 const SHORTCUTS = "N or → next · P or ← back · Space start or pause · T new to-do · I add to IDS · ? this help";
 
