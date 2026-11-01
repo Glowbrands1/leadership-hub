@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authDecision, hardenCookie, hubAuthEnabled, hubAuthMisconfigured, safeNextPath, sameSiteRequest } from "./hub-auth";
+import { afterLoginPath, authDecision, hardenCookie, hubAuthEnabled, hubAuthMisconfigured, isManagerOnly, isManagerPath, safeNextPath, sameSiteRequest } from "./hub-auth";
 
 const on = { SALON_DATA_SOURCE: "supabase", LEADERSHIP_HUB_SUPABASE_URL: "https://x.supabase.co", LEADERSHIP_HUB_SUPABASE_PUBLISHABLE_KEY: "k" };
 
@@ -85,5 +85,60 @@ describe("authDecision", () => {
   it("lets people with a role in, and away from /login", () => {
     expect(authDecision("/salon", "", ["salon_viewer"])).toEqual({ action: "next" });
     expect(authDecision("/login", "", ["salon_viewer"])).toEqual({ action: "redirect", to: "/salon" });
+  });
+});
+
+describe("meetings-only people (every role is a meeting_* role)", () => {
+  const mgr = ["meeting_stc_dm"];
+  it("recognises only a non-empty list of meeting roles", () => {
+    expect(isManagerOnly(["meeting_stc_dm"])).toBe(true);
+    expect(isManagerOnly(["meeting_bcs_dm", "meeting_bcs_gm"])).toBe(true);
+    expect(isManagerOnly([])).toBe(false);
+    expect(isManagerOnly(null)).toBe(false);
+    expect(isManagerOnly("error")).toBe(false);
+    expect(isManagerOnly(["hub_admin"])).toBe(false);
+    expect(isManagerOnly(["meeting_stc_dm", "salon_viewer"])).toBe(false);
+    expect(isManagerOnly(["meeting_stc_dm", "hub_admin"])).toBe(false);
+    expect(isManagerOnly(["xmeeting_a"])).toBe(false);
+  });
+  it("matches /meetings and below, not look-alikes", () => {
+    for (const p of ["/meetings", "/meetings/stc-dm", "/meetings/recaps", "/meetings/org-chart"]) expect(isManagerPath(p)).toBe(true);
+    for (const p of ["/", "/meetings2", "/meetingsx/a", "/salon", "/l10", "/api/other"]) expect(isManagerPath(p)).toBe(false);
+  });
+  it("sends them from /login to /meetings", () => {
+    expect(authDecision("/login", "", mgr)).toEqual({ action: "redirect", to: "/meetings" });
+  });
+  it("lets them reach /meetings/** and the open pages", () => {
+    for (const p of ["/meetings", "/meetings/stc-dm", "/meetings/recaps", "/no-access", "/logout"]) expect(authDecision(p, "", mgr)).toEqual({ action: "next" });
+  });
+  it("redirects every other page and API path to /meetings", () => {
+    for (const p of ["/", "/salon", "/salon/details", "/l10", "/leases", "/financials", "/business-plan", "/org-chart", "/api/other", "/meetings2", "/meetings/../salon"]) {
+      expect(authDecision(p, "", mgr)).toEqual({ action: "redirect", to: "/meetings" });
+    }
+  });
+  it("still fails closed when roles cannot be read, and signed-out visitors still go to /login", () => {
+    expect(authDecision("/meetings", "", "error")).toEqual({ action: "unavailable" });
+    expect(authDecision("/meetings", "", null)).toMatchObject({ action: "redirect", to: expect.stringMatching(/^\/login/) });
+  });
+  it("leaves admins and existing roles exactly as before", () => {
+    for (const roles of [["hub_admin"], ["salon_viewer"], ["meeting_stc_dm", "salon_viewer"], ["hub_admin", "meeting_stc_dm"]]) {
+      for (const p of ["/", "/salon", "/l10", "/meetings", "/financials", "/api/other"]) expect(authDecision(p, "", roles)).toEqual({ action: "next" });
+      expect(authDecision("/login", "", roles)).toEqual({ action: "redirect", to: "/salon" });
+    }
+  });
+  describe("afterLoginPath", () => {
+    it("meetings-only: /meetings unless they were heading to a meetings page", () => {
+      expect(afterLoginPath(undefined, mgr)).toBe("/meetings");
+      expect(afterLoginPath("/salon", mgr)).toBe("/meetings");
+      expect(afterLoginPath("/", mgr)).toBe("/meetings");
+      expect(afterLoginPath("/meetings/stc-dm", mgr)).toBe("/meetings/stc-dm");
+      expect(afterLoginPath("//evil.example", mgr)).toBe("/meetings");
+    });
+    it("everyone else: as before", () => {
+      expect(afterLoginPath(undefined, ["hub_admin"])).toBe("/salon");
+      expect(afterLoginPath("/l10", ["salon_viewer"])).toBe("/l10");
+      expect(afterLoginPath("/l10", [])).toBe("/no-access");
+      expect(afterLoginPath("/l10", ["unknown"])).toBe("/l10");
+    });
   });
 });

@@ -36,7 +36,14 @@ function AssistantLink({ url, assistant, className, children }: { url?: string; 
   );
 }
 
-export function Sidebar({ footer }: { footer?: ReactNode }) {
+/**
+ * `mode` "managers" is for meetings-only people: just Meetings, no assistants. "pending" is the
+ * brand alone, shown for a moment while the person's roles load.
+ */
+const navItems = (mode: "full" | "managers" | "pending") =>
+  mode === "managers" ? NAV_ITEMS.filter((i) => i.href === "/meetings") : mode === "pending" ? [] : NAV_ITEMS;
+
+export function Sidebar({ footer, mode = "full" }: { footer?: ReactNode; mode?: "full" | "managers" | "pending" }) {
   const pathname = usePathname();
   // Signed-out and no-access visitors get the bare page: no navigation to places they cannot open.
   if (pathname === "/login" || pathname === "/no-access") return null;
@@ -50,7 +57,7 @@ export function Sidebar({ footer }: { footer?: ReactNode }) {
         </span>
       </Link>
       <nav aria-label="Primary" className="flex flex-col gap-0.5 text-sm max-[847px]:flex-row max-[847px]:flex-wrap">
-        {NAV_ITEMS.map((item) => {
+        {navItems(mode).map((item) => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
           return (
             <Link
@@ -68,20 +75,24 @@ export function Sidebar({ footer }: { footer?: ReactNode }) {
         })}
       </nav>
       <div className="mt-auto flex flex-col gap-2 max-[847px]:flex-row">
-        <AssistantLink
-          url={ASK_SUNNY_URL}
-          assistant="sunny"
-          className="flex min-h-[46px] items-center rounded-lg bg-gold px-3.5 text-sm font-bold text-[#111111] transition hover:brightness-105 max-[847px]:flex-1"
-        >
-          Ask Sunny
-        </AssistantLink>
-        <AssistantLink
-          url={ASK_BUBBLES_URL}
-          assistant="bubbles"
-          className="flex min-h-[46px] items-center rounded-lg border border-nav-border px-3.5 text-sm font-semibold transition hover:border-gold-hover hover:text-gold-hover max-[847px]:flex-1"
-        >
-          Ask Bubbles
-        </AssistantLink>
+        {mode === "full" && (
+          <>
+            <AssistantLink
+              url={ASK_SUNNY_URL}
+              assistant="sunny"
+              className="flex min-h-[46px] items-center rounded-lg bg-gold px-3.5 text-sm font-bold text-[#111111] transition hover:brightness-105 max-[847px]:flex-1"
+            >
+              Ask Sunny
+            </AssistantLink>
+            <AssistantLink
+              url={ASK_BUBBLES_URL}
+              assistant="bubbles"
+              className="flex min-h-[46px] items-center rounded-lg border border-nav-border px-3.5 text-sm font-semibold transition hover:border-gold-hover hover:text-gold-hover max-[847px]:flex-1"
+            >
+              Ask Bubbles
+            </AssistantLink>
+          </>
+        )}
         {footer}
       </div>
     </aside>

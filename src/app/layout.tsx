@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Sidebar } from "@/components/Sidebar";
 import { SignOutForm } from "@/components/SignOutForm";
+import { viewerIsManagerOnly } from "@/lib/access.server";
 import { hubAuthEnabled } from "@/lib/hub-auth";
+import { fixtureMode } from "@/lib/meetings/data.server";
 import { jetBrainsMono, publicSans } from "./fonts";
 import "./globals.css";
 
@@ -14,12 +17,25 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/**
+ * The navigation. Only a signed-in (or fixture) viewer can be meetings-only, and that is known at
+ * request time; with sign-in off nothing dynamic is read, so the page stays prerendered.
+ */
+async function Navigation() {
+  const footer = hubAuthEnabled(process.env) ? <SignOutForm /> : null;
+  if (!hubAuthEnabled(process.env) && !fixtureMode()) return <Sidebar footer={footer} />;
+  const managers = await viewerIsManagerOnly();
+  return <Sidebar footer={footer} mode={managers ? "managers" : "full"} />;
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${publicSans.variable} ${jetBrainsMono.variable} antialiased`}>
       <body>
         <div className="flex min-h-screen flex-wrap items-stretch bg-sand text-ink">
-          <Sidebar footer={hubAuthEnabled(process.env) ? <SignOutForm /> : null} />
+          <Suspense fallback={<Sidebar mode="pending" />}>
+            <Navigation />
+          </Suspense>
           <main className="box-border flex min-w-0 flex-[999_1_600px] flex-col gap-5 px-4 py-6 sm:px-8 sm:py-7">
             {children}
           </main>
