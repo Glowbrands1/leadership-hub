@@ -12,6 +12,15 @@ export function isMeetingKey(value: string): value is MeetingKey {
   return (MEETING_KEYS as readonly string[]).includes(value);
 }
 
+/** Lovable's order (Leadership, STC DM, BCS DM, BCS GM, Maintenance). The database lists meetings alphabetically; anything unknown goes last. */
+export function orderMeetings<T extends { key: string }>(meetings: T[]): T[] {
+  const rank = (k: string) => {
+    const i = (MEETING_KEYS as readonly string[]).indexOf(k);
+    return i < 0 ? MEETING_KEYS.length : i;
+  };
+  return [...meetings].sort((a, b) => rank(a.key) - rank(b.key));
+}
+
 export const FULL_NAMES: Record<string, string> = {
   Curt: "Curt Bowen",
   Marissa: "Marissa Lempka",
