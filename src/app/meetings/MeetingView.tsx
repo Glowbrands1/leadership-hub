@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button, Card, cx } from "@/components/ui";
-import { agendaFor, MEMBERS, SECTION_HINTS, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
+import { agendaFor, MEETING_LEADER, MEMBERS, SECTION_HINTS, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
 import { displayName, effectiveAttendees, newItemId } from "@/lib/meetings/doc";
 import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, plannedSeconds, isReferenceView, readTimer, resumedTimer, startMeeting, type View } from "@/lib/meetings/timer";
 import type { LoadedMeeting, MeetingInfo } from "@/lib/meetings/types";
@@ -19,6 +19,8 @@ import { Rocks } from "./_components/Rocks";
 import { Scorecard } from "./_components/Scorecard";
 import { Todos } from "./_components/Todos";
 import { statusText, useMeetingSync, type LoadFn, type SaveFn } from "./useMeetingSync";
+import { useStoredFlag } from "./useStoredFlag";
+import { SignOutForm } from "@/components/SignOutForm";
 
 const SHORTCUTS = "N or → next · P or ← back · Space start or pause · T new to-do · I add to IDS · ? this help";
 
@@ -31,6 +33,8 @@ export function MeetingView({
   viewer,
   serverTime,
   today,
+  dateLabel,
+  canSignOut = false,
   debounceMs,
   pollMs,
 }: {
@@ -39,7 +43,11 @@ export function MeetingView({
   save: SaveFn;
   end: EndFn;
   load?: LoadFn;
-  viewer: { id: string; label: string };
+  viewer: { id: string; label: string; name?: string };
+  /** Today, e.g. "Sun, Nov 1", for the header. */
+  dateLabel?: string;
+  /** Sign-in is on, so the header offers Sign out. */
+  canSignOut?: boolean;
   /** The server's time when the page was rendered, to correct for a wrong laptop clock. */
   serverTime?: number;
   today: string;
@@ -56,6 +64,8 @@ export function MeetingView({
   const advanced = useRef<Partial<Record<AgendaKey, boolean>>>({});
   const [notice, setNotice] = useState("");
   const people = (MEMBERS[key] ?? []).map(displayName);
+  // The agenda panel can be tucked away; the choice is remembered in this browser for this person.
+  const [agendaHidden, setAgendaHidden] = useStoredFlag(`l10-agenda-hidden:${viewer.id}`);
   const attendees = effectiveAttendees(key, doc.attendees);
 
   /* ── The shared clock ─────────────────────────────────────────────── */
@@ -172,6 +182,10 @@ export function MeetingView({
   const leaderName = isLeader ? "You're leading" : timer.leaderLabel ? `${timer.leaderLabel} is leading` : "";
   const planned = plannedSeconds(section?.minutes ?? 0, isReferenceView(view) ? 0 : (extras[view] ?? 0));
   const inSection = isReferenceView(view) ? 0 : (sectionElapsed[view] ?? 0);
+  // Share of the planned agenda time used so far: each section's time on this screen, never counted past its plan.
+  const totalPlanned = agenda.reduce((sum, a) => sum + plannedSeconds(a.minutes, extras[a.key] ?? 0), 0);
+  const donePlanned = agenda.reduce((sum, a) => sum + Math.min(sectionElapsed[a.key] ?? 0, plannedSeconds(a.minutes, extras[a.key] ?? 0)), 0);
+  const progressPct = totalPlanned ? Math.min(100, Math.round((donePlanned / totalPlanned) * 100)) : 0;
 
   return (
     <>
@@ -182,7 +196,9 @@ export function MeetingView({
           </Link>
           <h1 className="m-0 mt-0.5 text-[26px] font-bold">{info.name}</h1>
           <p className="m-0 text-sm text-muted">
+            {dateLabel ? `${dateLabel} · ` : ""}
             {info.team} · {info.cadence}
+            {!live && MEETING_LEADER[key] ? ` · Usually led by ${displayName(MEETING_LEADER[key])}` : ""}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -210,6 +226,12 @@ export function MeetingView({
             </Button>
           )}
           {live && leaderName && <span className="rounded-full bg-cream px-3 py-1.5 text-xs font-semibold">{leaderName}</span>}
+          {viewer.name && viewer.id !== "anonymous" && (
+            <span data-testid="signed-in-as" className="flex items-center gap-2 text-xs text-muted">
+              Signed in as <b className="text-ink">{viewer.name}</b>
+              {canSignOut && <SignOutForm className="[&_button]:min-h-9 [&_button]:px-3 [&_button]:text-xs" />}
+            </span>
+          )}
           <p role="status" aria-live="polite" data-testid="save-status" data-status={status.kind} className={cx("m-0 rounded-lg px-3 py-1.5 text-[13px] font-semibold", status.kind === "failed" || status.kind === "conflict" ? "bg-warn text-warn-ink" : "bg-cream text-muted")}>
             {statusText(status)}
             {status.kind === "failed" && (
@@ -267,8 +289,24 @@ export function MeetingView({
         </Card>
       ) : (
         <div className="flex flex-wrap items-start gap-4">
-          <Card aria-label="Agenda" className="flex flex-[0_1_280px] flex-col gap-1 max-[700px]:flex-auto print:hidden">
-            <h2 className="m-0 mb-2 text-base font-bold">Agenda · {agenda.reduce((s, a) => s + a.minutes, 0)} min</h2>
+          <Card aria-label="Agenda" className={cx("flex flex-col gap-1 print:hidden", agendaHidden ? "flex-[0_0_auto]" : "flex-[0_1_280px] max-[700px]:flex-auto")}>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="m-0 text-base font-bold">{agendaHidden ? "Agenda" : `Agenda · ${agenda.reduce((s, a) => s + a.minutes, 0)} min`}</h2>
+              <Button variant="outline" aria-expanded={!agendaHidden} aria-label={agendaHidden ? "Show the agenda" : "Hide the agenda"} onClick={() => setAgendaHidden(!agendaHidden)}>
+                {agendaHidden ? "Show" : "Hide"}
+              </Button>
+            </div>
+            <div className="mb-2 flex flex-col gap-1" aria-label="Agenda progress">
+              <div className="flex items-center justify-between text-xs text-muted">
+                <span>Agenda progress</span>
+                <span data-testid="agenda-progress" className="font-mono">{progressPct}%</span>
+              </div>
+              <span role="progressbar" aria-label="Agenda progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPct} className="h-1.5 w-full overflow-hidden rounded-full bg-cream">
+                <span className="block h-full bg-gold" style={{ width: `${progressPct}%` }} />
+              </span>
+            </div>
+            {!agendaHidden && (
+              <>
             <ol className="m-0 list-none p-0">
               {agenda.map((a, i) => (
                 <li key={a.key}>
@@ -293,20 +331,23 @@ export function MeetingView({
             <button type="button" aria-current={view === "accountability" ? "step" : undefined} onClick={() => selectView("accountability")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze", view === "accountability" && "font-bold text-bronze")}>
               Accountability Chart
             </button>
+              </>
+            )}
           </Card>
 
           <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-4" inert={conflict ? true : undefined} aria-busy={conflict ? true : undefined}>
-            <div>
-              <h2 className="m-0 text-xl font-bold">{view === "business-plan" ? "Business Plan" : view === "accountability" ? "Accountability Chart" : section?.title}</h2>
-              <p className="m-0 mt-0.5 text-sm text-muted">{view === "business-plan" ? "Vision, core values and the 1- and 3-year picture. Edits save for everyone." : view === "accountability" ? "One name per seat. Changes save for the whole team." : SECTION_HINTS[view]}</p>
-              {live && !isReferenceView(view) && (
-                <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted">
-                  <span data-testid="section-clock" className={cx("font-mono", inSection > planned && "font-bold text-[#8a1c1c]")}>
-                    {formatClock(inSection)} / {formatClock(planned)}
-                  </span>
-                  <span aria-hidden className="h-1.5 w-40 overflow-hidden rounded-full bg-cream">
-                    <span className="block h-full bg-gold" style={{ width: `${planned ? Math.min(100, (inSection / planned) * 100) : 0}%` }} />
-                  </span>
+            {!isReferenceView(view) && index >= 0 && (
+              <div role="group" aria-label="Section controls" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[10px] border border-line bg-white px-4 py-2.5 text-sm shadow-card print:hidden">
+                <span className="font-semibold" data-testid="section-position">
+                  Section {index + 1} of {agenda.length}
+                </span>
+                <span data-testid="section-clock" className={cx("font-mono text-xs text-muted", inSection > planned && "font-bold text-[#8a1c1c]")}>
+                  {formatClock(inSection)} / {formatClock(planned)}
+                </span>
+                <span aria-hidden className="h-1.5 w-32 overflow-hidden rounded-full bg-cream">
+                  <span className="block h-full bg-gold" style={{ width: `${planned ? Math.min(100, (inSection / planned) * 100) : 0}%` }} />
+                </span>
+                {live && (
                   <Button
                     variant="outline"
                     aria-label="Add 5 minutes to this section"
@@ -317,8 +358,20 @@ export function MeetingView({
                   >
                     +5m
                   </Button>
-                </div>
-              )}
+                )}
+                <span className="ml-auto flex flex-wrap items-center gap-2">
+                  <Button disabled={index <= 0} onClick={() => go(index - 1)}>
+                    ← {index > 0 ? agenda[index - 1].title.split("·").pop()?.trim() : "Back"}
+                  </Button>
+                  <Button variant="primary" disabled={index >= agenda.length - 1} onClick={() => go(index + 1)}>
+                    {index < agenda.length - 1 ? agenda[index + 1].title.split("·").pop()?.trim() : "Done"} →
+                  </Button>
+                </span>
+              </div>
+            )}
+            <div>
+              <h2 className="m-0 text-xl font-bold">{view === "business-plan" ? "Business Plan" : view === "accountability" ? "Accountability Chart" : section?.title}</h2>
+              <p className="m-0 mt-0.5 text-sm text-muted">{view === "business-plan" ? "Vision, core values and the 1- and 3-year picture. Edits save for everyone." : view === "accountability" ? "One name per seat. Changes save for the whole team." : SECTION_HINTS[view]}</p>
             </div>
 
             {view === "business-best" && <BusinessBest attendees={attendees} onChange={(next) => edit((d) => ({ ...d, attendees: next }))} />}
@@ -345,16 +398,6 @@ export function MeetingView({
             {view === "business-plan" && <BusinessPlan meetingName={info.name} doc={doc} edit={edit} />}
             {view === "accountability" && <AccountabilityChart seats={doc.seats} onChange={(seats) => edit((d) => ({ ...d, seats }))} />}
 
-            {!isReferenceView(view) && (
-              <div className="flex items-center justify-between gap-2 border-t border-rule pt-3 print:hidden">
-                <Button disabled={index <= 0} onClick={() => go(index - 1)}>
-                  ← {index > 0 ? agenda[index - 1].title.split("·").pop()?.trim() : "Back"}
-                </Button>
-                <Button variant="primary" disabled={index >= agenda.length - 1} onClick={() => go(index + 1)}>
-                  {index < agenda.length - 1 ? agenda[index + 1].title.split("·").pop()?.trim() : "Done"} →
-                </Button>
-              </div>
-            )}
           </div>
         </div>
       )}

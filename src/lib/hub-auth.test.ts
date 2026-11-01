@@ -142,3 +142,23 @@ describe("meetings-only people (every role is a meeting_* role)", () => {
     });
   });
 });
+
+describe("the change-password page for meetings-only people", () => {
+  const mgr = ["meeting_bcs_dm"];
+  it("is reachable (exactly this path) and nothing else under /account is", () => {
+    expect(authDecision("/account/password", "", mgr)).toEqual({ action: "next" });
+    for (const p of ["/account", "/account/", "/account/password/x", "/account/passwordx", "/account/other", "/account/password/../salon"]) {
+      expect(authDecision(p, "", mgr)).toEqual({ action: "redirect", to: "/meetings" });
+    }
+    expect(isManagerPath("/account/password")).toBe(true);
+    expect(isManagerPath("/account/password/")).toBe(false);
+  });
+  it("is open to admins and existing roles as any page, and signed-out visitors go to /login", () => {
+    for (const roles of [["hub_admin"], ["salon_viewer"]]) expect(authDecision("/account/password", "", roles)).toEqual({ action: "next" });
+    expect(authDecision("/account/password", "", null)).toMatchObject({ action: "redirect", to: expect.stringMatching(/^\/login\?next=/) });
+    expect(authDecision("/account/password", "", [])).toEqual({ action: "redirect", to: "/no-access" });
+  });
+  it("lets a meetings-only person land there after sign-in when that is where they were going", () => {
+    expect(afterLoginPath("/account/password", mgr)).toBe("/account/password");
+  });
+});

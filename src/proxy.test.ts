@@ -41,3 +41,9 @@ describe("proxy decision for a meetings-only person (every role is meeting_*)", 
     for (const r of [["hub_admin"], ["salon_viewer"], ["meeting_bcs_dm", "salon_viewer"]]) expect(authDecision("/salon", "", r)).toEqual({ action: "next" });
   });
 });
+
+describe("proxy and the change-password page", () => {
+  it("gates /account/password like any page", () => {
+    expect(gated("/account/password")).toBe(true);
+  });
+});
