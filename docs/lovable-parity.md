@@ -77,7 +77,7 @@ Extra: F attachments · G MCP server · H PDF export / Culture Index (from the m
 | 47 | One shared JSON document per meeting (`meeting_state`), saved by a 300 ms debounce, whole-document upsert | **partly**: pages load and save through the versioned database functions with merge and honest status; a history / restore screen is not built | B | DB: versioning migration (approved, not yet applied) |
 | 48 | Live updates: Postgres realtime on the table plus a 4 s poll plus refresh on focus | **partly**: refresh every 4 s and on focus (a screen with unsaved edits is left alone and merges on its next save); no realtime | D | polling first; realtime only if proposed and approved |
 | 49 | Recaps table with `session_id` unique, `attendees`, `duration_seconds` | **partly**: `attendees` column applied; end-meeting and list functions drafted | C | DB |
-| 50 | MCP server "jba-l10-meeting-hub" (OAuth): `list_meetings`, `get_scorecard`, `list_rocks`, `list_issues`, `add_issue`, `list_todos`, `add_todo`, `list_recaps` | missing | G | External (a server route and OAuth consent) |
+| 50 | MCP server "jba-l10-meeting-hub" (OAuth): `list_meetings`, `get_scorecard`, `list_rocks`, `list_issues`, `add_issue`, `list_todos`, `add_todo`, `list_recaps` | **design written** (`docs/mcp-design.md`, for review): per-person OAuth, read tools plus suggest-only writes into an approval inbox (Phase G extra: the Granola flow); nothing built | G | External (a server route and OAuth consent) |
 | 51 | Sign-in with email and password through Supabase Auth | done (hub login) | – | none |
 
 ## 5. Lovable behaviours that should NOT be copied
