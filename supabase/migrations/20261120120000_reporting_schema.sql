@@ -96,41 +96,71 @@ create table reporting.metrics (
   family      text not null references reporting.sources (family),
   code        text not null check (code ~ '^[a-z][a-z0-9_]{1,60}$'),
   label       text not null,
-  unit        text not null check (unit in ('usd', 'count', 'fraction', 'ratio', 'rank')),
+  unit        text not null check (unit in ('currency', 'count', 'percent', 'ratio', 'rank')),  -- Sunny's units; percent values are fractions
   aggregation text not null default 'none' check (aggregation in ('none', 'average')),
   primary key (family, code)
 );
 
--- Indicative vocabulary from plan section 6.1; step 2 (the vendored parsers) reconciles it with their metric codes in a
--- contract test, and any difference is fixed here before this draft is ever applied.
+-- Reconciled with the vendored parsers (src/lib/reporting/vendor/sunny@9879bcd): a contract test extracts this list from this file and
+-- compares it with every metric code the parsers can emit, so the two can never drift silently. Units and codes are Sunny's.
 insert into reporting.metrics (family, code, label, unit) values
-  ('comp_report', 'otc_revenue',    'OTC Revenue',    'usd'),
-  ('comp_report', 'eft_revenue',    'EFT Revenue',    'usd'),
-  ('comp_report', 'total_revenue',  'Total Revenue',  'usd'),
-  ('comp_report', 'uv_tans',        'UV Tans',        'count'),
-  ('comp_report', 'sunless_tans',   'Sunless Tans',   'count'),
-  ('comp_report', 'spa_sessions',   'Spa Sessions',   'count'),
+  ('comp_report', 'otc_revenue', 'OTC Revenue', 'currency'),
+  ('comp_report', 'eft_revenue', 'EFT Revenue', 'currency'),
+  ('comp_report', 'total_revenue', 'Total Revenue', 'currency'),
+  ('comp_report', 'uv_tans', 'UV Tans', 'count'),
+  ('comp_report', 'sunless_tans', 'Sunless Tans', 'count'),
+  ('comp_report', 'spa_sessions', 'Spa Sessions', 'count'),
   ('comp_report', 'unique_tanners', 'Unique Tanners', 'count'),
-  ('comp_report', 'total_tans',     'Total Tans',     'count'),
-  ('comp_report', 'rolling_total_revenue', 'Rolling Total Revenue', 'usd'),
-  ('comp_report', 'rolling_total_tans',    'Rolling Total Tans',    'count'),
-  ('sales_totals', 'grand_total',      'Grand Total',      'usd'),
-  ('sales_totals', 'ppta',             'PPTA',             'usd'),
-  ('sales_totals', 'tans',             'Tans',             'count'),
-  ('sales_totals', 'efts',             'EFTs',             'count'),
-  ('sales_totals', 'new_customers',    'New Customers',    'count'),
+  ('comp_report', 'total_tans', 'Total Tans', 'count'),
+  ('comp_report', 'otc_revenue_pct_change', 'OTC Revenue % change', 'percent'),
+  ('comp_report', 'eft_revenue_pct_change', 'EFT Revenue % change', 'percent'),
+  ('comp_report', 'total_revenue_pct_change', 'Total Revenue % change', 'percent'),
+  ('comp_report', 'uv_tans_pct_change', 'UV Tans % change', 'percent'),
+  ('comp_report', 'sunless_tans_pct_change', 'Sunless Tans % change', 'percent'),
+  ('comp_report', 'spa_sessions_pct_change', 'Spa Sessions % change', 'percent'),
+  ('comp_report', 'unique_tanners_pct_change', 'Unique Tanners % change', 'percent'),
+  ('comp_report', 'total_tans_pct_change', 'Total Tans % change', 'percent'),
+  ('comp_report', 'total_revenue_last_3m_current', 'Total Revenue, last 3 months', 'currency'),
+  ('comp_report', 'total_revenue_last_3m_prior', 'Total Revenue, prior year, last 3 months', 'currency'),
+  ('comp_report', 'total_revenue_last_3m_pct_change', 'Total Revenue, last 3 months, % change', 'percent'),
+  ('comp_report', 'total_revenue_last_6m_current', 'Total Revenue, last 6 months', 'currency'),
+  ('comp_report', 'total_revenue_last_6m_prior', 'Total Revenue, prior year, last 6 months', 'currency'),
+  ('comp_report', 'total_revenue_last_6m_pct_change', 'Total Revenue, last 6 months, % change', 'percent'),
+  ('comp_report', 'total_revenue_last_9m_current', 'Total Revenue, last 9 months', 'currency'),
+  ('comp_report', 'total_revenue_last_9m_prior', 'Total Revenue, prior year, last 9 months', 'currency'),
+  ('comp_report', 'total_revenue_last_9m_pct_change', 'Total Revenue, last 9 months, % change', 'percent'),
+  ('comp_report', 'total_revenue_last_12m_current', 'Total Revenue, last 12 months', 'currency'),
+  ('comp_report', 'total_revenue_last_12m_prior', 'Total Revenue, prior year, last 12 months', 'currency'),
+  ('comp_report', 'total_revenue_last_12m_pct_change', 'Total Revenue, last 12 months, % change', 'percent'),
+  ('comp_report', 'total_tans_last_3m_current', 'Total Tans, last 3 months', 'count'),
+  ('comp_report', 'total_tans_last_3m_prior', 'Total Tans, prior year, last 3 months', 'count'),
+  ('comp_report', 'total_tans_last_3m_pct_change', 'Total Tans, last 3 months, % change', 'percent'),
+  ('comp_report', 'total_tans_last_6m_current', 'Total Tans, last 6 months', 'count'),
+  ('comp_report', 'total_tans_last_6m_prior', 'Total Tans, prior year, last 6 months', 'count'),
+  ('comp_report', 'total_tans_last_6m_pct_change', 'Total Tans, last 6 months, % change', 'percent'),
+  ('comp_report', 'total_tans_last_9m_current', 'Total Tans, last 9 months', 'count'),
+  ('comp_report', 'total_tans_last_9m_prior', 'Total Tans, prior year, last 9 months', 'count'),
+  ('comp_report', 'total_tans_last_9m_pct_change', 'Total Tans, last 9 months, % change', 'percent'),
+  ('comp_report', 'total_tans_last_12m_current', 'Total Tans, last 12 months', 'count'),
+  ('comp_report', 'total_tans_last_12m_prior', 'Total Tans, prior year, last 12 months', 'count'),
+  ('comp_report', 'total_tans_last_12m_pct_change', 'Total Tans, last 12 months, % change', 'percent'),
+  ('sales_totals', 'grand_total', 'Grand Total', 'currency'),
+  ('sales_totals', 'ppta', 'PPTA', 'currency'),
+  ('sales_totals', 'tans', 'Tans', 'count'),
+  ('sales_totals', 'efts', 'EFTs', 'count'),
+  ('sales_totals', 'new_customers', 'New Customers', 'count'),
   ('sales_totals', 'sunless_sessions', 'Sunless Sessions', 'count'),
-  ('spa_engagement', 'spa_sessions',                    'Spa Sessions',                          'count'),
-  ('spa_engagement', 'total_unique_tanners',            'Total Unique Tanners',                  'count'),
-  ('spa_engagement', 'unique_spa_tanners',              'Unique Spa Tanners',                    'count'),
-  ('spa_engagement', 'spa_beds',                        'Spa Beds',                              'count'),
-  ('spa_engagement', 'spa_per_unique_pct',              'Spa Per Unique %',                      'fraction'),
-  ('spa_engagement', 'spa_sessions_per_bed',            'Spa Sessions per Bed',                  'ratio'),
+  ('spa_engagement', 'spa_sessions', 'Spa Sessions', 'count'),
+  ('spa_engagement', 'total_unique_tanners', 'Total Unique Tanners', 'count'),
+  ('spa_engagement', 'unique_spa_tanners', 'Unique Spa Tanners', 'count'),
+  ('spa_engagement', 'spa_beds', 'Spa Beds', 'count'),
+  ('spa_engagement', 'spa_per_unique_pct', 'Spa Per Unique %', 'percent'),
+  ('spa_engagement', 'spa_sessions_per_bed', 'Spa Sessions per Bed', 'ratio'),
   ('spa_engagement', 'spa_sessions_per_unique_per_bed', 'Spa Sessions per Unique Tanner per Spa Bed', 'ratio'),
-  ('spa_engagement', 'unique_spa_tanner_pct',           'Unique Spa Tanner %',                   'fraction'),
-  ('spa_engagement', 'rank_spa_sessions_per_bed',       'Rank: Spa Sessions per Bed',            'rank'),
-  ('spa_engagement', 'rank_per_unique_per_bed',         'Rank: Per Unique per Bed',              'rank'),
-  ('spa_engagement', 'rank_unique_spa_tanner_pct',      'Rank: Unique Spa Tanner %',             'rank');
+  ('spa_engagement', 'unique_spa_tanner_pct', 'Unique Spa Tanner %', 'percent'),
+  ('spa_engagement', 'rank_spa_sessions_per_bed', 'Rank: Spa Sessions per Bed', 'rank'),
+  ('spa_engagement', 'rank_spa_sessions_per_unique_per_bed', 'Rank: Spa Sessions per Unique per Bed', 'rank'),
+  ('spa_engagement', 'rank_unique_spa_tanner_pct', 'Rank: Unique Spa Tanner %', 'rank');
 
 -- 6. Facts. "Live" rows have superseded_by_ingestion_id null; a corrected file for the same period/date supersedes
 --    (marks) the old rows, nothing is ever deleted. ---------------------------------------------------------------
@@ -142,15 +172,16 @@ create table reporting.comp_facts (
   sheet                      text not null check (sheet ~ '^[a-z0-9_]{1,24}$'),   -- mtd, ytd, rolling_...
   period_end                 date not null,
   metric_code                text not null,
-  basis                      text not null check (basis in ('current', 'baseline', 'pct_change')),
+  basis_year                 integer check (basis_year is null or basis_year between 1990 and 2100),  -- the year a figure describes (for a % change, the year compared against); null for rolling windows
   value                      numeric not null check (abs(value) < 1e12),
   foreign key (family, metric_code) references reporting.metrics (family, code)
 );
-create unique index comp_facts_live on reporting.comp_facts (salon_code, sheet, period_end, metric_code, basis)
+create unique index comp_facts_live on reporting.comp_facts (salon_code, sheet, period_end, metric_code, coalesce(basis_year, 0))
   where superseded_by_ingestion_id is null;
 create index comp_facts_by_period on reporting.comp_facts (period_end) where superseded_by_ingestion_id is null;
 
--- Descriptors (district, region ...) per salon and period. Manager names are not stored (D7).
+-- Descriptors (DMA, pricing plan, spa pieces ...) per salon and period. The source's district and region fields hold a manager's
+-- personal name, so they are NOT stored (D7).
 create table reporting.comp_descriptors (
   ingestion_id               uuid not null references reporting.ingestions (id),
   superseded_by_ingestion_id uuid references reporting.ingestions (id),
@@ -161,7 +192,7 @@ create table reporting.comp_descriptors (
 create unique index comp_descriptors_live on reporting.comp_descriptors (salon_code, period_end)
   where superseded_by_ingestion_id is null;
 
--- Sales Totals: one snapshot per report date; windows are previous_day and mtd. Summary groups (All Salons ...)
+-- Sales Totals: one snapshot per report date; windows are daily (shown as Previous Day) and mtd. Summary groups (All Salons ...)
 -- hold per-salon AVERAGES with the number of salons, never totals; they have no salon_code.
 create table reporting.sales_facts (
   ingestion_id               uuid not null references reporting.ingestions (id),
@@ -171,7 +202,7 @@ create table reporting.sales_facts (
   group_code                 text check (group_code in ('all_salons', 'stc_consolidated', 'stc_franchisees')),
   salon_count                integer check (salon_count is null or salon_count > 0),
   report_date                date not null,
-  win                        text not null check (win in ('previous_day', 'mtd')),
+  win                        text not null check (win in ('daily', 'mtd')),
   metric_code                text not null,
   value                      numeric not null check (abs(value) < 1e12),
   check ((salon_code is not null) <> (group_code is not null)),

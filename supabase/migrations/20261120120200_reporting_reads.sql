@@ -57,11 +57,11 @@ $$;
 
 -- Comp Report facts for one period end (default: the newest with live data).
 create function reporting.read_comp(p_period_end date default null)
-returns table (salon_code text, salon_name text, sheet text, period_end date, metric_code text, basis text,
+returns table (salon_code text, salon_name text, sheet text, period_end date, metric_code text, basis_year integer,
                value numeric, received_at timestamptz)
 language sql stable security definer set search_path = ''
 as $$
-  select f.salon_code, s.name, f.sheet, f.period_end, f.metric_code, f.basis, f.value, fl.received_at
+  select f.salon_code, s.name, f.sheet, f.period_end, f.metric_code, f.basis_year, f.value, fl.received_at
   from reporting.comp_facts f
   join salon.salons s on s.code = f.salon_code
   join reporting.ingestions i on i.id = f.ingestion_id
@@ -69,7 +69,7 @@ as $$
   where f.superseded_by_ingestion_id is null
     and f.period_end = coalesce(p_period_end, (select max(x.period_end) from reporting.comp_facts x where x.superseded_by_ingestion_id is null))
     and (select app.has_role('reporting_viewer'))
-  order by s.name, f.sheet, f.metric_code, f.basis;
+  order by s.name, f.sheet, f.metric_code, f.basis_year;
 $$;
 
 create function reporting.read_comp_descriptors(p_period_end date default null)
@@ -137,7 +137,7 @@ language sql stable security definer set search_path = ''
 as $$ select * from reporting.read_rejections(p_family, p_as_of); $$;
 
 create function public.reporting_read_comp(p_period_end date default null)
-returns table (salon_code text, salon_name text, sheet text, period_end date, metric_code text, basis text,
+returns table (salon_code text, salon_name text, sheet text, period_end date, metric_code text, basis_year integer,
                value numeric, received_at timestamptz)
 language sql stable security definer set search_path = ''
 as $$ select * from reporting.read_comp(p_period_end); $$;

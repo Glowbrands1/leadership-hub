@@ -186,7 +186,7 @@ select pg_temp.eq('nothing written by bad payloads', (select count(*)::text from
 
 select pg_temp.eq('first sales file', pg_temp.ingest(pg_temp.payload('sales_totals', 10, 'm10', '2026-10-30', '[
   {"store_name":"Alpha Salon","metric":"grand_total","window":"mtd","value":1000.5},
-  {"store_name":"Alpha Salon","metric":"tans","window":"previous_day","value":40},
+  {"store_name":"Alpha Salon","metric":"tans","window":"daily","value":40},
   {"store_name":"Beta Salon","metric":"grand_total","window":"mtd","value":2000},
   {"store_name":"Gamma Unmapped","metric":"tans","window":"mtd","value":1},
   {"group":"all_salons","salon_count":12,"metric":"ppta","window":"mtd","value":9.1},
@@ -241,24 +241,25 @@ select pg_temp.eq('near miss is not matched', pg_temp.ingest(pg_temp.payload('sa
 
 -- 5. Ingest: Comp Report and Spa Engagement -------------------------------------------------------------------------
 select pg_temp.eq('comp', pg_temp.ingest(pg_temp.payload('comp_report', 30, 'm30', '2026-10-31', '[
-  {"salon_number":"0468","metric":"total_revenue","window":"mtd","basis":"current","value":5000},
-  {"salon_number":"0468","metric":"total_revenue","window":"mtd","basis":"baseline","value":4000},
-  {"salon_number":"0468","metric":"total_revenue","window":"mtd","basis":"pct_change","value":0.25},
-  {"salon_number":"0512","metric":"total_tans","window":"ytd","basis":"current","value":900},
-  {"salon_number":"9999","metric":"total_tans","window":"mtd","basis":"current","value":1}]',
-  '[{"salon_number":"0468","values":{"district":"Synthetic North","comp_flag":true}}]'))->>'status', 'ingested_with_rejections');
-select pg_temp.eq('comp rows', (select count(*)::text from reporting.comp_facts), '4');
-select pg_temp.eq('comp descriptor', (select descriptors->>'district' from reporting.comp_descriptors), 'Synthetic North');
+  {"salon_number":"0468","metric":"total_revenue","window":"mtd","basis_year":2026,"value":5000},
+  {"salon_number":"0468","metric":"total_revenue","window":"mtd","basis_year":2024,"value":4000},
+  {"salon_number":"0468","metric":"total_revenue_pct_change","window":"mtd","basis_year":2024,"value":0.25},
+  {"salon_number":"0512","metric":"total_tans","window":"ytd","basis_year":2026,"value":900},
+  {"salon_number":"0512","metric":"total_tans_last_3m_current","window":"rolling_3","value":300},
+  {"salon_number":"9999","metric":"total_tans","window":"mtd","basis_year":2026,"value":1}]',
+  '[{"salon_number":"0468","values":{"dma":"Synthetic Metro","comp_flag":true}}]'))->>'status', 'ingested_with_rejections');
+select pg_temp.eq('comp rows', (select count(*)::text from reporting.comp_facts), '5');
+select pg_temp.eq('comp descriptor', (select descriptors->>'dma' from reporting.comp_descriptors), 'Synthetic Metro');
 select pg_temp.eq('comp salon needs a number', pg_temp.ingest(pg_temp.payload('comp_report', 31, 'm31', '2026-11-30', '[
-  {"store_name":"Alpha Salon","metric":"total_tans","window":"mtd","basis":"current","value":1}]'))->>'reason', 'bad_rows');
+  {"store_name":"Alpha Salon","metric":"total_tans","window":"mtd","basis_year":2026,"value":1}]'))->>'reason', 'bad_rows');
 select pg_temp.eq('manager key refused (D7)', pg_temp.ingest(pg_temp.payload('comp_report', 32, 'm32', '2026-11-30', '[
-  {"salon_number":"0468","metric":"total_tans","window":"mtd","basis":"current","value":1}]',
+  {"salon_number":"0468","metric":"total_tans","window":"mtd","basis_year":2026,"value":1}]',
   '[{"salon_number":"0468","values":{"manager":"Someone"}}]'))->>'reason', 'bad_descriptor');
 select pg_temp.eq('formula start refused', pg_temp.ingest(pg_temp.payload('comp_report', 33, 'm33', '2026-11-30', '[
-  {"salon_number":"0468","metric":"total_tans","window":"mtd","basis":"current","value":1}]',
+  {"salon_number":"0468","metric":"total_tans","window":"mtd","basis_year":2026,"value":1}]',
   '[{"salon_number":"0468","values":{"district":"=HYPERLINK(1)"}}]'))->>'reason', 'bad_descriptor');
 select pg_temp.eq('comp correction supersedes same period and sheet only', pg_temp.ingest(pg_temp.payload('comp_report', 34, 'm34', '2026-10-31', '[
-  {"salon_number":"0468","metric":"total_revenue","window":"mtd","basis":"current","value":5100}]'))->>'rows_superseded', '3');
+  {"salon_number":"0468","metric":"total_revenue","window":"mtd","basis_year":2026,"value":5100}]'))->>'rows_superseded', '3');
 select pg_temp.eq('ytd sheet untouched', (select count(*)::text from reporting.comp_facts where sheet = 'ytd' and superseded_by_ingestion_id is null), '1');
 
 select pg_temp.eq('spa', pg_temp.ingest(pg_temp.payload('spa_engagement', 40, 'm40', '2026-10-31', '[
@@ -286,7 +287,7 @@ select pg_temp.eq('admin: status rows', (select count(*)::text from public.repor
 select pg_temp.eq('admin: sales default is the newest date with data', (select max(report_date)::text from public.reporting_read_sales()), '2026-11-04');
 select pg_temp.eq('admin: sales for 2026-10-30 holds only the live correction', (select count(*)::text from public.reporting_read_sales('2026-10-30')), '1');
 select pg_temp.eq('admin: salon name joined', (select salon_name from public.reporting_read_sales('2026-10-30')), 'Alpha');
-select pg_temp.eq('admin: comp', (select count(*)::text from public.reporting_read_comp('2026-10-31')), '2');
+select pg_temp.eq('admin: comp', (select count(*)::text from public.reporting_read_comp('2026-10-31')), '3');
 select pg_temp.eq('admin: comp descriptors', (select count(*)::text from public.reporting_read_comp_descriptors()), '1');
 select pg_temp.eq('admin: spa', (select count(*)::text from public.reporting_read_spa()), '3');
 select pg_temp.eq('admin: dates', (select count(*)::text from public.reporting_read_report_dates('sales_totals')), '4');

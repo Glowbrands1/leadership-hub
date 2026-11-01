@@ -22,8 +22,8 @@
 -- Payload (built by the webhook route after it has parsed the workbook; every field is re-validated here):
 --   { family, parser_key, parser_version, sha256, message_id, delivery_id, sender, received_at, size_bytes,
 --     as_of (the report date / period end), fingerprint, warnings: [code,...],
---     rows: [ { salon_number | store_name | group, salon_count, metric, basis, window, value } ],
---     descriptors: [ { salon_number, values: { district: ..., ... } } ] }
+--     rows: [ { salon_number | store_name | group, salon_count, metric, basis_year, window, value } ],
+--     descriptors: [ { salon_number, values: { dma: ..., ... } } ] }
 -- Statuses returned: ingested | ingested_with_rejections | already_ingested | duplicate_message |
 --                    family_disabled | rejected (bad payload, nothing written) | failed (recorded, nothing in facts)
 
@@ -55,7 +55,7 @@ declare
   v_enabled boolean;
   v_in int := 0; v_nulls int := 0; v_unmapped int := 0; v_written int := 0; v_super int := 0;
   v_fail text;
-  v_allowed_desc constant text[] := array['district', 'region', 'ownership', 'dma', 'pricing_plan', 'comp_flag',
+  v_allowed_desc constant text[] := array['company', 'ownership', 'dma', 'pricing_plan', 'comp_flag',
     'spa_pieces', 'spa_install_date', 'quintile_group', 'revenue_rank', 'salon_age', 'avg_client_age',
     'market_consolidation', 'nearest_competitor_distance'];
 begin
@@ -141,7 +141,7 @@ begin
            nullif(t.r ->> 'group', '')        as grp,
            (t.r ->> 'salon_count')::int       as salon_count,
            t.r ->> 'metric'                   as metric,
-           nullif(t.r ->> 'basis', '')        as basis,
+           (t.r ->> 'basis_year')::int        as basis_year,
            nullif(t.r ->> 'window', '')       as win,
            (t.r ->> 'value')::numeric         as value,
            null::text                         as salon_code
@@ -157,11 +157,11 @@ begin
   if v_family = 'comp_report' then
     if exists (select 1 from pg_temp._rep_in where salon_number is null or store_name is not null or grp is not null
                                               or win is null or win !~ '^[a-z0-9_]{1,24}$'
-                                              or basis is null or basis not in ('current', 'baseline', 'pct_change')) then
+                                              or (basis_year is not null and basis_year not between 1990 and 2100)) then
       v_fail := 'bad_rows';
     end if;
   elsif v_family = 'sales_totals' then
-    if exists (select 1 from pg_temp._rep_in where win is null or win not in ('previous_day', 'mtd') or basis is not null
+    if exists (select 1 from pg_temp._rep_in where win is null or win not in ('daily', 'mtd') or basis_year is not null
                  or (grp is null and (store_name is null or salon_number is not null))
                  or (grp is not null and (grp not in ('all_salons', 'stc_consolidated', 'stc_franchisees')
                                           or salon_count is null or salon_count < 1
@@ -169,7 +169,7 @@ begin
       v_fail := 'bad_rows';
     end if;
   elsif v_family = 'spa_engagement' then
-    if exists (select 1 from pg_temp._rep_in where grp is not null or win is not null or basis is not null
+    if exists (select 1 from pg_temp._rep_in where grp is not null or win is not null or basis_year is not null
                  or (salon_number is null and store_name is null)) then
       v_fail := 'bad_rows';
     end if;
@@ -215,7 +215,7 @@ begin
   -- Two rows for the same fact in one file is ambiguous: refuse rather than choose.
   if v_fail is null and exists (
        select 1 from pg_temp._rep_in
-       group by coalesce(salon_code, ''), coalesce(grp, ''), coalesce(win, ''), coalesce(basis, ''), metric
+       group by coalesce(salon_code, ''), coalesce(grp, ''), coalesce(win, ''), coalesce(basis_year, 0), metric
        having count(*) > 1) then
     v_fail := 'duplicate_rows';
   end if;
@@ -253,8 +253,8 @@ begin
     get diagnostics v_super = row_count;
     update reporting.comp_descriptors d set superseded_by_ingestion_id = v_ing
       where d.superseded_by_ingestion_id is null and d.period_end = v_asof and jsonb_array_length(v_desc) > 0;
-    insert into reporting.comp_facts (ingestion_id, salon_code, sheet, period_end, metric_code, basis, value)
-      select v_ing, salon_code, win, v_asof, metric, basis, value from pg_temp._rep_in;
+    insert into reporting.comp_facts (ingestion_id, salon_code, sheet, period_end, metric_code, basis_year, value)
+      select v_ing, salon_code, win, v_asof, metric, basis_year, value from pg_temp._rep_in;
     get diagnostics v_written = row_count;
     insert into reporting.comp_descriptors (ingestion_id, salon_code, period_end, descriptors)
       select v_ing, m.salon_code, v_asof, e -> 'values'
