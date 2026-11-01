@@ -59,6 +59,9 @@ export async function saveMeeting(key: string, expectedVersion: number, doc: Rec
       return { ok: false, kind: "stale", latest: current ?? { version: 0, updatedAt: null, doc: {} } };
     }
     const updatedAt = new Date().toISOString();
+    // The replaced version goes to history, as the database does; the signed-in person is the saver of the new one.
+    if (current) store.history.set(key, [...(store.history.get(key) ?? []), { version: current.version, savedAt: current.updatedAt ?? updatedAt, savedByName: store.currentBy.get(key) ?? null, doc: current.doc }]);
+    store.currentBy.set(key, (await getViewer()).name);
     store.meetings.set(key, { version: currentVersion + 1, updatedAt, doc });
     return { ok: true, version: currentVersion + 1, updatedAt };
   }
@@ -152,4 +155,81 @@ export async function getViewer(): Promise<Viewer> {
   if (!user) return { id: "anonymous", label: "Someone", name: "Someone" };
   const full = typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name.trim() : "";
   return { id: user.id, label: user.email ?? "A teammate", name: full.split(/\s+/)[0] || user.email || "A teammate" };
+}
+
+
+/* ── Version history ───────────────────────────────────────────────────── */
+
+export interface HistoryRow {
+  version: number;
+  savedAt: string;
+  savedByName: string | null;
+  isCurrent: boolean;
+  /** Written by the Lovable import (or its starter data), not by a person. */
+  isImport: boolean;
+  /** The import marker: "lovable" for the real import, "lovable-starter-data" for the placeholder. */
+  source: string | null;
+  bytes: number;
+}
+
+/** Every saved version of a meeting, newest first, without the documents. `beforeVersion` pages backwards. */
+export async function listHistory(key: string, limit = 25, beforeVersion?: number): Promise<{ ok: true; rows: HistoryRow[] } | Unavailable> {
+  if (fixtureMode()) {
+    const store = fixtureStore();
+    const current = store.meetings.get(key);
+    const all = [
+      ...(store.history.get(key) ?? []).map((h) => ({ version: h.version, savedAt: h.savedAt, savedByName: h.savedByName, isCurrent: false, doc: h.doc })),
+      ...(current ? [{ version: current.version, savedAt: current.updatedAt ?? "", savedByName: store.currentBy.get(key) ?? null, isCurrent: true, doc: current.doc }] : []),
+    ].sort((a, b) => a.version - b.version);
+    const rows = all
+      .map((v, i) => {
+        const marker = (v.doc._source as { from?: unknown } | undefined)?.from ?? v.doc.source;
+        const src = typeof marker === "string" ? marker : null;
+        const prevHas = i > 0 && !!all[i - 1].doc._source;
+        return { version: v.version, savedAt: v.savedAt, savedByName: v.savedByName, isCurrent: v.isCurrent, isImport: v.savedByName === null && src !== null && !prevHas, source: src, bytes: JSON.stringify(v.doc).length };
+      })
+      .filter((r) => beforeVersion === undefined || r.version < beforeVersion)
+      .sort((a, b) => b.version - a.version)
+      .slice(0, limit);
+    return { ok: true, rows };
+  }
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, reason: "not-configured" };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("l10_history_list", { p_meeting_key: key, p_limit: limit, p_before_version: beforeVersion ?? null });
+  if (error || !Array.isArray(data)) return { ok: false, reason: "unavailable" };
+  type Row = { version: number; saved_at: string; saved_by_name: string | null; is_current: boolean; is_import: boolean; source: string | null; bytes: number };
+  return { ok: true, rows: (data as Row[]).map((r) => ({ version: r.version, savedAt: r.saved_at, savedByName: r.saved_by_name, isCurrent: r.is_current, isImport: r.is_import, source: r.source, bytes: r.bytes })) };
+}
+
+/** Documents for versions `from`..`to` (at most 31), keyed by version. Missing or not permitted versions are simply absent. */
+export async function getVersionRange(key: string, from: number, to: number): Promise<{ ok: true; docs: Map<number, Record<string, unknown>> } | Unavailable> {
+  if (fixtureMode()) {
+    const store = fixtureStore();
+    const docs = new Map<number, Record<string, unknown>>();
+    for (const h of store.history.get(key) ?? []) if (h.version >= from && h.version <= to) docs.set(h.version, h.doc);
+    const cur = store.meetings.get(key);
+    if (cur && cur.version >= from && cur.version <= to) docs.set(cur.version, cur.doc);
+    return { ok: true, docs };
+  }
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, reason: "not-configured" };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("l10_history_range", { p_meeting_key: key, p_from_version: from, p_to_version: to });
+  if (error || !Array.isArray(data)) return { ok: false, reason: "unavailable" };
+  return { ok: true, docs: new Map((data as { version: number; data: Record<string, unknown> }[]).map((r) => [r.version, r.data ?? {}])) };
+}
+
+/** One old (or current) version's document, or null when there is no such version or no access. */
+export async function getVersion(key: string, version: number): Promise<{ ok: true; doc: Record<string, unknown> | null } | Unavailable> {
+  if (fixtureMode()) {
+    const r = await getVersionRange(key, version, version);
+    return r.ok ? { ok: true, doc: r.docs.get(version) ?? null } : r;
+  }
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, reason: "not-configured" };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("l10_history_get", { p_meeting_key: key, p_version: version });
+  if (error) return { ok: false, reason: "unavailable" };
+  return { ok: true, doc: data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null };
 }

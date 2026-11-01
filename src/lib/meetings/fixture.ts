@@ -39,18 +39,28 @@ export function fixtureDoc(key: string): Record<string, unknown> | null {
   };
 }
 
-type Store = { meetings: Map<string, LoadedMeeting>; recaps: RecapRow[] };
+/** One replaced version, as the database's history table keeps it. */
+export type FixtureHistoryRow = { version: number; savedAt: string; savedByName: string | null; doc: Record<string, unknown> };
+type Store = { meetings: Map<string, LoadedMeeting>; recaps: RecapRow[]; history: Map<string, FixtureHistoryRow[]>; /** Who saved each meeting's current version (null = nobody signed in, as the import was). */ currentBy: Map<string, string | null> };
 const g = globalThis as unknown as { __meetingsFixtureStore?: Store };
 
 export function fixtureStore(): Store {
   if (!g.__meetingsFixtureStore) {
     const meetings = new Map<string, LoadedMeeting>();
     const doc = fixtureDoc("leadership");
-    if (doc) meetings.set("leadership", { version: 1, updatedAt: "2026-10-28T12:00:00Z", doc });
+    // Synthetic history: starter data (v1) and an import (v2) written without a person, then a person's edit is the current v3.
+    const history = new Map<string, FixtureHistoryRow[]>();
+    if (doc) {
+      meetings.set("leadership", { version: 3, updatedAt: "2026-10-28T12:00:00Z", doc: { ...doc, _source: { from: "lovable", meeting_key: "leadership" } } });
+      history.set("leadership", [
+        { version: 1, savedAt: "2026-10-26T15:00:00Z", savedByName: null, doc: { source: "lovable-starter-data", issues: [{ id: "h1", title: "Sample starter issue", resolved: false }], todos: [], rocks: [], scorecard: [], headlines: [], vto: {} } },
+        { version: 2, savedAt: "2026-10-27T15:00:00Z", savedByName: null, doc: { ...doc, _source: { from: "lovable", meeting_key: "leadership" }, cascade: "" } },
+      ]);
+    }
     const recaps: RecapRow[] = [
       { id: "r1", meeting_key: "leadership", session_id: "2026-10-26T14:00:00.000Z", held_at: "2026-10-26T16:00:00Z", rating_avg: 9, attendee_count: 2, duration_seconds: 5400, cascade: "Sample cascade message", attendees: [{ name: "Pat Example", rating: 9 }, { name: "Sam Sample", rating: 9 }], open_todos: [{ text: "Sample open to-do", owner: "Pat Example", due: "Next wk" }], resolved_issues: ["Sample solved issue"] },
     ];
-    g.__meetingsFixtureStore = { meetings, recaps };
+    g.__meetingsFixtureStore = { meetings, recaps, history, currentBy: new Map(doc ? [["leadership", "Pat Example"]] : []) };
   }
   return g.__meetingsFixtureStore;
 }
