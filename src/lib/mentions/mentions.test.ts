@@ -18,9 +18,9 @@ describe("tokens", () => {
     const segs = splitMentions(forged, roster);
     expect(segs.filter((s) => s.type === "mention")).toEqual([
       { type: "mention", name: "Pat Example", id: PAT.id, known: true },
-      { type: "mention", name: "Ghost Person", id: "00000000-0000-4000-8000-00000000ffff", known: false },
+      { type: "mention", name: "Unknown person", id: "00000000-0000-4000-8000-00000000ffff", known: false },
     ]);
-    expect(mentionsToText(forged, roster)).toBe("hi @Pat Example and @Ghost Person");
+    expect(mentionsToText(forged, roster)).toBe("hi @Pat Example and @Unknown person");
   });
   it("ignores half-typed, malformed and over-long tokens", () => {
     for (const t of ["@[Pat|nope]", `@[Pat|${PAT.id}`, `@Pat Example`, `@[${"x".repeat(81)}|${PAT.id}]`, `@[|${PAT.id}]`]) {

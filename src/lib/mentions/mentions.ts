@@ -24,6 +24,9 @@ export function makeToken(p: Person): string {
   return `@[${tokenName(p.name)}|${p.id.toLowerCase()}]`;
 }
 
+/** Shown for a mention whose account is not on the meeting's roster. */
+export const UNKNOWN_PERSON = "Unknown person";
+
 export type Segment = { type: "text"; text: string } | { type: "mention"; name: string; id: string; known: boolean };
 
 /** Splits text into plain parts and mentions. A mention is `known` only when its id is on the roster. */
@@ -35,8 +38,9 @@ export function splitMentions(text: string, roster: readonly Person[]): Segment[
     if (m.index > last) out.push({ type: "text", text: text.slice(last, m.index) });
     const id = m[2].toLowerCase();
     const known = byId.get(id);
-    // Unknown id: plain text, never a chip (the name inside the token is only what its author wrote).
-    out.push(known !== undefined ? { type: "mention", name: known, id, known: true } : { type: "mention", name: m[1], id, known: false });
+    // Unknown id: a neutral label, never a chip and never the name written inside the token (that is whatever
+    // its author chose, and could imitate a real colleague).
+    out.push(known !== undefined ? { type: "mention", name: known, id, known: true } : { type: "mention", name: UNKNOWN_PERSON, id, known: false });
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push({ type: "text", text: text.slice(last) });

@@ -88,7 +88,7 @@ describe("MentionText", () => {
     const { container } = render(<MentionText people={people} text={`<b>x</b> @[Ghost|00000000-0000-4000-8000-00000000ffff]`} />);
     expect(container.querySelector("[data-mention]")).toBeNull();
     expect(container.querySelector("b")).toBeNull();
-    expect(container.textContent).toBe("<b>x</b> @Ghost");
+    expect(container.textContent).toBe("<b>x</b> @Unknown person");
   });
   it("takes the roster from the meeting when none is given", () => {
     const { container } = render(
