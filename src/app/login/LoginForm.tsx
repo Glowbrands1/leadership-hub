@@ -90,7 +90,7 @@ export function LoginForm({ next }: { next: string }) {
 }
 
 /** Label plus a rounded control that warms to gold while focused. */
-function Field({ label, htmlFor, icon, trailing, children }: { label: string; htmlFor: string; icon: ReactNode; trailing?: ReactNode; children: ReactNode }) {
+export function Field({ label, htmlFor, icon, trailing, children }: { label: string; htmlFor: string; icon: ReactNode; trailing?: ReactNode; children: ReactNode }) {
   const [focused, setFocused] = useState(false);
   return (
     <div className="flex flex-col gap-2">
@@ -132,21 +132,21 @@ const MailIcon = () => (
   </Icon>
 );
 
-const LockIcon = () => (
+export const LockIcon = () => (
   <Icon>
     <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
     <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
   </Icon>
 );
 
-const EyeIcon = () => (
+export const EyeIcon = () => (
   <Icon>
     <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
     <circle cx="12" cy="12" r="3" />
   </Icon>
 );
 
-const EyeOffIcon = () => (
+export const EyeOffIcon = () => (
   <Icon>
     <path d="M10.6 5.6A9.7 9.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.6 3.4M6.5 7.2C3.9 8.9 2.5 12 2.5 12S6 18.5 12 18.5c1.8 0 3.3-.5 4.6-1.3" />
     <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
@@ -154,7 +154,7 @@ const EyeOffIcon = () => (
   </Icon>
 );
 
-const Spinner = () => (
+export const Spinner = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" className="animate-spin motion-reduce:animate-none" aria-hidden="true">
     <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="3" />
     <path d="M21 12a9 9 0 0 0-9-9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />

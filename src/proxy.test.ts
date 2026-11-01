@@ -72,3 +72,9 @@ describe("proxy matcher: the reporting webhook exemption", () => {
     expect(open).toEqual(["/api/reporting/inbound-email"]);
   });
 });
+
+describe("proxy and the change-password page", () => {
+  it("gates /account/password like any page", () => {
+    expect(gated("/account/password")).toBe(true);
+  });
+});

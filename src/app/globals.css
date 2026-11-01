@@ -62,3 +62,8 @@
     cursor: pointer;
   }
 }
+
+/* A meeting replaces the sidebar with a slim bar; keep that bar its own height instead of stretching the row. */
+.hub-shell:has(> .meeting-bar) {
+  align-content: flex-start;
+}

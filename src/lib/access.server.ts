@@ -22,3 +22,32 @@ export async function viewerIsManagerOnly(): Promise<boolean> {
   const { data, error } = await supabase.rpc("hub_my_roles");
   return !error && Array.isArray(data) && isManagerOnly(data as string[]);
 }
+
+/**
+ * Whether the signed-in person has not yet changed the password an administrator set. Only a reminder:
+ * the flag lives in their own profile data (user_metadata.password_changed_at, set by the change-password page),
+ * so it is never used to decide access. Fixture mode: the "fixture-password" cookie says "changed" once done.
+ */
+export async function passwordNeverChanged(): Promise<boolean> {
+  await connection();
+  if (fixtureMode()) return (await cookies()).get("fixture-password")?.value !== "changed";
+  const config = supabaseConfig(process.env);
+  if (!config) return false;
+  const supabase = await createRequestClient(config);
+  const { data } = await supabase.auth.getUser();
+  return !!data.user && !data.user.user_metadata?.password_changed_at;
+}
+
+/**
+ * Whether the signed-in person holds the hub_admin role (used to offer "Restore this version"; the database and the
+ * restore action both check again). Fixture mode: everyone is an admin except the "manager" and "restricted" viewers.
+ */
+export async function viewerIsAdmin(): Promise<boolean> {
+  await connection();
+  if (fixtureMode()) return !["manager", "restricted"].includes((await cookies()).get("fixture-viewer")?.value ?? "");
+  const config = supabaseConfig(process.env);
+  if (!config) return false;
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("hub_my_roles");
+  return !error && Array.isArray(data) && (data as string[]).includes("hub_admin");
+}

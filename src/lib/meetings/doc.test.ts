@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { agendaFor } from "./config";
 import {
   buildRecap, markRecapped, formatDuration, formatHeld,
-  addWeek, cellTone, cycleRank, duplicateRock, effectiveAttendees, formatValue, newestFirst, nextWeekEnding, parseCell, parseMention,
+  addWeek, canRank, cellTone, cycleRank, duplicateRock, effectiveAttendees, formatValue, newestFirst, nextWeekEnding, parseCell, parseMention,
   readDoc, rockSections, searchIssues, setCell, shortDate, sortIssues, sortTodos, toggleSolved,
 } from "./doc";
 import type { Issue, Rock, ScorecardRow } from "./types";
@@ -131,14 +131,40 @@ describe("issues", () => {
     const list = [issue("a"), issue("b", { rank: 2 }), issue("c", { resolved: true }), issue("d", { rank: 1 })];
     expect(sortIssues(list).map((i) => i.id)).toEqual(["d", "b", "a", "c"]);
   });
-  it("click takes the next free slot, again clears, and a fourth does nothing", () => {
+  it("an unranked issue takes the lowest free rank, and a fourth does nothing", () => {
+    // Changed from "clicking a ranked issue clears it": a click now moves it along 1 -> 2 -> 3 -> none.
     let l = [issue("a"), issue("b"), issue("c"), issue("d")];
     for (const id of ["a", "b", "c"]) l = cycleRank(l, id);
     expect(l.map((i) => i.rank)).toEqual([1, 2, 3, undefined]);
     expect(cycleRank(l, "d")).toEqual(l);
-    l = cycleRank(l, "b");
-    expect(l.find((i) => i.id === "b")?.rank).toBeUndefined();
-    expect(cycleRank(l, "d").find((i) => i.id === "d")?.rank).toBe(2);
+    expect(canRank(l, "d")).toBe(false);
+    expect(canRank(l, "a")).toBe(true);
+  });
+  it("clicking a ranked issue cycles 1 -> 2 -> 3 -> none, skipping ranks others hold, never giving the same rank twice", () => {
+    let l = [issue("a"), issue("b")];
+    l = cycleRank(l, "a"); // a = 1
+    const ranks = (id: string) => l.find((i) => i.id === id)?.rank;
+    const seen: (number | undefined)[] = [ranks("a")];
+    for (let i = 0; i < 3; i++) {
+      l = cycleRank(l, "a");
+      seen.push(ranks("a"));
+    }
+    expect(seen).toEqual([1, 2, 3, undefined]);
+    // With b holding 2: a goes 1 -> 3 -> none -> 1, never 2.
+    l = cycleRank([issue("a"), issue("b", { rank: 2 })], "a");
+    expect(ranks("a")).toBe(1);
+    l = cycleRank(l, "a");
+    expect(ranks("a")).toBe(3);
+    l = cycleRank(l, "a");
+    expect(ranks("a")).toBeUndefined();
+    l = cycleRank(l, "a");
+    expect(ranks("a")).toBe(1);
+    for (const n of [1, 2, 3]) expect(l.filter((i) => i.rank === n).length).toBeLessThanOrEqual(1);
+  });
+  it("a solved issue's old rank does not block a free slot", () => {
+    const l = [issue("a", { rank: 1, resolved: true }), issue("b")];
+    expect(cycleRank(l, "b").find((i) => i.id === "b")?.rank).toBe(1);
+    expect(canRank(l, "a")).toBe(false);
   });
   it("solving clears the rank and stamps the meeting session; reopening undoes it", () => {
     const solved = toggleSolved([issue("a", { rank: 1 })], "a", "S1")[0];

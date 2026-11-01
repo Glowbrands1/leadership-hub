@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Sidebar } from "@/components/Sidebar";
+import { ChangePasswordLink } from "@/components/ChangePasswordLink";
 import { SignOutForm } from "@/components/SignOutForm";
 import { viewerIsManagerOnly } from "@/lib/access.server";
 import { hubAuthEnabled } from "@/lib/hub-auth";
@@ -24,20 +25,28 @@ export const metadata: Metadata = {
  * request time; with sign-in off nothing dynamic is read, so the page stays prerendered.
  */
 async function Navigation() {
-  const footer = hubAuthEnabled(process.env) ? <SignOutForm /> : null;
+  const auth = hubAuthEnabled(process.env);
+  // Signed-in people (or the synthetic fixture viewer) get account links in the sidebar footer.
+  const account = auth || fixtureMode();
+  const footer = account ? (
+    <>
+      <ChangePasswordLink />
+      {auth ? <SignOutForm /> : null}
+    </>
+  ) : null;
   const reporting = reportingShow(process.env);
-  if (!hubAuthEnabled(process.env) && !fixtureMode() && !reporting) return <Sidebar footer={footer} />;
+  if (!account && !reporting) return <Sidebar footer={footer} />;
   const managers = await viewerIsManagerOnly();
   // REPORTING_SHOW off (the default): the navigation is exactly as before.
   const showReporting = !managers && reporting && (await viewerMayReadReporting());
-  return <Sidebar footer={footer} mode={managers ? "managers" : "full"} showReporting={showReporting} />;
+  return <Sidebar footer={footer} mode={managers ? "managers" : "full"} passwordLink={account} showReporting={showReporting} />;
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${publicSans.variable} ${jetBrainsMono.variable} antialiased`}>
       <body>
-        <div className="flex min-h-screen flex-wrap items-stretch bg-sand text-ink">
+        <div className="hub-shell flex min-h-screen flex-wrap items-stretch bg-sand text-ink">
           <Suspense fallback={<Sidebar mode="pending" />}>
             <Navigation />
           </Suspense>

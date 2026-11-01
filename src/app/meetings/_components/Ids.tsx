@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button, cx, inputClass } from "@/components/ui";
 import { SharedFiles } from "./SharedFiles";
-import { cycleRank, newItemId, searchIssues, sortIssues, toggleSolved } from "@/lib/meetings/doc";
+import { canRank, cycleRank, newItemId, searchIssues, sortIssues, toggleSolved } from "@/lib/meetings/doc";
 import type { Headline, Issue, MeetingDoc, Rock, Todo } from "@/lib/meetings/types";
 
 const initials = (name?: string) => (name ?? "").split(" ").map((n) => n[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
@@ -39,17 +39,26 @@ export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit:
 
   const row = (i: Issue) => (
     <li key={i.id} className={cx("flex items-center gap-2 rounded-[10px] border p-2.5 shadow-card", i.id === activeId ? "border-bronze bg-sunny" : "border-line bg-white")}>
-      <button
-        type="button"
-        aria-pressed={!!i.rank}
-        aria-label={i.rank ? `Remove ${i.title} from top 3` : `Mark ${i.title} as a top 3 issue`}
-        title={i.rank ? "Remove from top 3" : "Mark as a top 3 issue"}
-        disabled={i.resolved}
-        onClick={() => setIssues((xs) => cycleRank(xs, i.id))}
-        className={cx("size-8 flex-none rounded-md border text-sm font-bold", i.rank ? "border-ink bg-ink text-gold" : "border-line bg-cream text-muted hover:bg-white", i.resolved && "opacity-40")}
-      >
-        {i.rank ?? "·"}
-      </button>
+      {(() => {
+        const can = canRank(doc.issues, i.id);
+        const hint = i.resolved ? "Solved issues are not ranked" : !can ? "The top 3 are taken: clear one first" : i.rank ? "Click for the next rank (1, 2, 3, then none)" : "Click to rank 1, 2, 3";
+        return (
+          <button
+            type="button"
+            aria-label={`Rank this issue (currently ${i.rank ?? "none"}): ${i.title}`}
+            title={hint}
+            aria-disabled={!can || undefined}
+            onClick={() => can && setIssues((xs) => cycleRank(xs, i.id))}
+            className={cx(
+              "flex flex-none items-center justify-center rounded-full border-2 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black",
+              i.rank ? "size-11 border-ink bg-gold text-xl font-extrabold text-ink" : "h-11 min-w-16 border-line bg-cream px-3 text-muted hover:bg-white",
+              !can && !i.rank && "cursor-not-allowed opacity-50",
+            )}
+          >
+            {i.rank ?? "Rank"}
+          </button>
+        );
+      })()}
       <button type="button" onClick={() => setActiveId(i.id === activeId ? null : i.id)} className={cx("min-w-0 flex-1 text-left text-sm", i.resolved && "text-muted line-through")}>
         <span className="font-semibold">{i.title}</span>
         {(i.files?.length ?? 0) > 0 && <span className="ml-2 text-xs text-muted">📎 {i.files!.length}</span>}
