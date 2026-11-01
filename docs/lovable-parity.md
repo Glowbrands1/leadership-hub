@@ -97,7 +97,7 @@ Extra: F attachments · G MCP server · H PDF export / Culture Index (from the m
 | Edit and delete issues (Lovable has rename and delete; the notes want the same) | A | none |
 | Number issues 1–3 by clicking (Lovable has it) | A | none |
 | Culture Index org chart showing gaps, moving positions like a real chart ("Bloom") | later | needs an example from Paulyne |
-| PDF export (of recaps, scorecard, org chart) | H | none expected |
+| PDF export (of recaps, scorecard, org chart) | H | **done for the meeting pages and recaps**: an Export PDF button opens the browser print window (Save as PDF) with print styles (landscape, sidebar and controls hidden, a printed-on line); the org chart can reuse `PrintButton` when it lands. Not a generated file: nothing is stored or sent |
 | Financials: comp report, bed usage, spa | later | needs the report definitions |
 | Duplicate these meetings in Ask Sunny and Ask Bubbles | later | external: those apps share nothing with the hub on purpose |
 
