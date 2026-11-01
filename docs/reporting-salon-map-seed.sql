@@ -63,7 +63,10 @@ insert into reporting.salon_map (sunny_salon_number, salon_code, company, note) 
 -- select m.sunny_salon_number, m.salon_code, s.name as hub_name, m.company from reporting.salon_map m join salon.salons s on s.code = m.salon_code order by 1;
 
 -- ================================================================================================================================
--- BUFF CITY SOAP (7 stores): NOT SEEDED. They need an answer first.
+-- DECISION (Paulyne): the report emails come from Ask Sunny ONLY for now (Sun Tan City). Buff City Soap stays OUT of the reporting map: no rows,
+-- no schema change. salon_map stays as drafted for the 15 Sun Tan City salons. The design stays open for a later Buff City / Bubbles source
+-- (the proposal below is kept for that day, not for now).
+-- BUFF CITY SOAP (7 stores): NOT SEEDED.
 --   The hub's own list (src/lib/data/company-locations.ts) now has them, with ids and Woven numbers (Bubbles' numbers, NOT Sunny numbers):
 --   bcs-grand-island (123), bcs-lees-summit (219), bcs-omaha-dodge (225), bcs-sioux-falls (264), bcs-kearney (66), bcs-bellevue (67),
 --   bcs-dawley-farms (no Woven number). None has a Salon Details code.

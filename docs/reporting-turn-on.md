@@ -1,37 +1,62 @@
-# How you turn on Reporting (plain version)
+# How you turn on Reporting (the one page to follow)
 
-**What you get.** You keep forwarding the report emails the way you do now. The Leadership Hub reads the attached reports by itself and
-shows the numbers on a new **Reporting** tab: Comp Report, Sales Totals and Spa, with the date each report is "as of", and a list of any
-salons it could not place. There is no dashboard yet; this is the overview. Ask Sunny is not touched and keeps working as before.
+**What you get.** You keep forwarding Elliot's report emails the way you do now. The Leadership Hub reads the attached reports by itself and
+shows the numbers on a new **Reporting** tab (Comp Report, Sales Totals, Spa) and on **Home** (real month-to-date Revenue and Tans for the
+Sun Tan City salons). It shows which date each report is "as of" and lists any salon it could not place. There is no dashboard yet; this is the
+overview. Ask Sunny is not touched and keeps working exactly as before.
 
-**Nothing is switched on yet.** All of this is prepared on a work branch. Until you do the steps below, the Hub does not read any email and
-the Reporting tab does not exist.
+**Scope for now: Ask Sunny's emails only (Sun Tan City, 15 salons).** Buff City Soap is not part of this yet. The design leaves room to add a
+Buff City / Bubbles source later without redoing anything (one extra sender list and a location key).
 
-## The steps, in order (about half a day of your time, spread over a few days)
+**Nothing is switched on yet.** Everything is prepared on a work branch. Until the steps below are done, the Hub reads no email and the
+Reporting tab does not exist.
 
-1. **Tell Resend to notify the Hub too (10 minutes).** In the Resend website, add a second "webhook" for received email that points at the
-   Hub, then send one test email. You should see both Ask Sunny and the Hub receive it. If the Hub does not, tell us: there is a fallback
-   (forward to a second address).
-2. **Say which salons there are.** Send the list: for each salon its Hub name, its Ask Sunny number, and which company it belongs to. A draft
-   for the 15 Sun Tan City salons is ready for you to check (`docs/reporting-salon-map-seed.sql`). The 7 Buff City Soap stores need a decision
-   first, because they are not in Salon Details (the same file explains the options).
-3. **Approve the database changes.** A reviewer checks the database drafts and applies them to a practice copy first, then the real one.
-4. **Enter the settings in Vercel.** A short list of settings, listed by name in `docs/reporting-go-live.md`. Passwords and secrets are typed in
-   by you, directly into Vercel; nobody else sees them, and they are never written in a document or a chat. The three "who may send" settings
-   are the sender addresses Ask Sunny already uses.
-5. **Try it with made-up reports.** A small script sends test messages to the practice site and checks it answers correctly; then you email
-   five invented report files through the normal forward. Nothing real is used.
-6. **Let it run quietly for two to four weeks.** The Hub collects the reports but shows nothing. Each week compare the counts with Ask Sunny.
-7. **Switch it on.** One setting, `REPORTING_SHOW`, set to `on`. The Reporting tab appears for administrators.
+Who does what: **You** = Paulyne. **Reviewer** = the QA session / whoever approves and applies database changes. **Builder** = the Claude coding session.
+
+| # | Step | Who | What you click or do | What you should see |
+|---|---|---|---|---|
+| 1 | **Tell Resend to notify the Hub too** (10 min) | You | In the Resend website: Webhooks, Add Webhook, event `email.received`, URL = the Hub's Preview address the Builder gives you (`https://<preview>/api/reporting/inbound-email`). Copy the signing secret Resend shows. Send one test email through your normal forward. | Both webhooks (Ask Sunny's and the Hub's) list a delivery for that email. If only Sunny's does: tell the Builder, there is a fallback (forward to a second address). |
+| 2 | **Give the Builder the three plain facts below** | You | Send them in chat (none is a secret). | Builder confirms they are in the checklist. |
+| 3 | **Check the salon list** | You + Reviewer | Open `docs/reporting-salon-map-seed.sql`: 15 Sun Tan City salons, each Sunny number with its Hub code. Reviewer runs the read-only STEP 1 query to confirm every code exists in Salon Details. | The 15 pairs match what you know. Say "approved" or correct a line. |
+| 4 | **Approve and apply the database changes** | Reviewer | Applies the three database drafts to a practice copy first, runs the checks at the top of `supabase/tests/reporting_test.sql`, then to the real project; then runs the salon list (step 3). | Checks print nothing wrong; "Salons not shown" will later list anything not in the list. |
+| 5 | **Set the database password** | You | In the Supabase dashboard, Database, Roles: set a password for the role `reporting_ingest`. Copy the connection string it gives (pooler form). | You hold a connection string. Do not paste it anywhere except step 6. |
+| 6 | **Enter the settings in Vercel** | You | In the Hub's Vercel project, Settings, Environment Variables: add the names listed in "What you enter yourself" below, mark each **Sensitive**, Preview and Production with **different** values. Leave `REPORTING_SHOW` unset. | The variables show as Sensitive. |
+| 7 | **Smoke test the Preview (made-up data)** | Builder or You | Run `REPORTING_SMOKE_SECRET='…' node tools/reporting-smoke.mjs https://<preview>/api/reporting/inbound-email --sender <approved address> --subject "Comp Report smoke test"` (the secret is typed in your own terminal, never shared). | Eight lines, every one `PASS`. A `NOTE` line says which setting is wrong if not. |
+| 8 | **Try it with five invented reports** | You | The Builder generates five made-up files (`SYNTHETIC_OUT=<folder> npx vitest run src/lib/reporting/make-synthetic.test.ts`). Email them, one per mail, from an approved address with the report's name in the subject, through the normal forward. | Resend shows the Hub's delivery answered 200 `processed`. The made-up salons appear as "not in mapping". The Reporting tab is still hidden. |
+| 9 | **Let it run quietly (2 to 4 weeks)** | You + Reviewer | Point the production webhook at the Hub. Leave `REPORTING_SHOW` unset. Each week compare counts with Ask Sunny (counts and checksums only). | Nothing visible in the Hub; Resend shows 200s. |
+| 10 | **Switch it on** | You | In Vercel, Production: add `REPORTING_SHOW` = `on`, redeploy. Sign in as an administrator. | A **Reporting** tab before Financials; real Revenue and Tans on Home with an "as of" line. |
+
+## The three plain facts to tell the Builder (not secrets)
+
+1. **Which mailbox or domain Resend receives on**, for example the receiving domain name shown in Resend under Domains / Receiving.
+2. **The forwarding address you use today** (the address the Outlook rule forwards to). The Hub's webhook listens to the same address, so no new address is needed. A second address is only needed for the fallback in step 1.
+3. **The subject wording Elliot's three emails use** (for example "Comp Report ...", "Sales Totals for ...", "Spa Sessions per Unique Tanner ..."). The Hub routes on these words.
+
+## What you enter yourself in Vercel (names only; you type the values, nobody else sees them)
+
+| Name | Where the value comes from |
+|---|---|
+| `REPORTING_RESEND_WEBHOOK_SECRET` | The signing secret Resend showed in step 1 (a different one for Preview and Production). |
+| `REPORTING_RESEND_API_KEY` | A new Resend API key you create just for the Hub (so it can be switched off alone). |
+| `REPORTING_INGEST_DB_URL` | The `reporting_ingest` connection string from step 5. |
+| `REPORTING_FAMILIES_ENABLED` | Type `comp_report,sales_totals,spa_engagement`. |
+| `REPORTING_APPROVED_SENDERS` | The Comp Report sender addresses: copy them from **Ask Sunny's** Vercel project, variable `REPORTING_APPROVED_SENDERS`. |
+| `REPORTING_SALES_TOTALS_SENDERS` | Copy from Ask Sunny's variable `SALES_TOTALS_APPROVED_SENDERS`. |
+| `REPORTING_SPA_ENGAGEMENT_SENDERS` | Copy from Ask Sunny's variable `SPA_ENGAGEMENT_APPROVED_SENDERS`. |
+| `REPORTING_SHOW` | Leave empty until step 10. |
+
+Optional, only if something asks for it: `REPORTING_EXPECTED_RECIPIENT` (the fallback address), `REPORTING_ATTACHMENT_HOSTS` (once the real
+download host is seen in a delivery), `REPORTING_INGEST_DB_CA` (only if the first smoke test says the database certificate is not trusted).
+
+The sender addresses are copied by you from Ask Sunny's settings into the Hub's settings. Do not paste them into chat or documents.
 
 ## If you want it off again
 
-Set `REPORTING_SHOW` back to `off`: the tab disappears at once. To stop reading email altogether, switch off the Hub's webhook in Resend.
-Nothing is deleted either way, and Ask Sunny is never affected.
+Remove `REPORTING_SHOW` (or set it to `off`) and redeploy: the tab and the Home figures disappear at once. To stop reading email altogether, switch
+off the Hub's webhook in Resend. Nothing is deleted either way, and Ask Sunny is never affected.
 
 ## What you will notice
 
-- **"Salons not shown: N (not in mapping)"** lists salons in a report that are not in the salon list yet. Add them and re-send; nothing is
-  guessed.
-- If a report's layout ever changes, the tab says the latest report was refused and keeps showing the previous one.
-- The full "what can go wrong and what you will see" table is at the end of `docs/reporting-go-live.md`.
+- **"Salons not shown: N (not in mapping)"** lists salons in a report that are not in the salon list yet. Add them and re-send; nothing is guessed.
+- If a report's layout changes, the tab says the latest report was refused and keeps showing the previous one.
+- The full "what can go wrong and what you will see" table is at the end of `docs/reporting-go-live.md` (the technical checklist behind this page).

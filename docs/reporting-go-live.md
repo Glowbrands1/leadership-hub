@@ -3,6 +3,8 @@
 Names only: no secret value belongs in this file, in chat, in a commit or in a log. Nothing on branch `claude/hub-reporting-build`
 is released until steps 1 and 3 are done and you have approved the salon map. Nothing here is applied or deployed yet.
 
+> Scope for now: Ask Sunny's emails only (the 15 Sun Tan City salons). Buff City Soap / Bubbles is not mapped (no schema change); the design stays open for a later source (one more sender list and a location key; see `docs/reporting-salon-map-seed.sql`). The plain-language version of this page is `docs/reporting-turn-on.md`.
+
 ## Order
 
 1. **Resend step 0 (10 minutes).** In the Resend dashboard add a second webhook for `email.received` (the hub's preview address, or a
