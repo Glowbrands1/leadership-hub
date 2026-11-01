@@ -93,16 +93,25 @@ describe("Sales Totals (synthetic HTML)", () => {
 });
 
 describe("Spa Engagement (synthetic)", () => {
-  it("reads salons, measures and ranks, scoped to the authorized company only", async () => {
+  it("reads the salons of EVERY company in the roster (the hub takes all companies; the salon map decides what is kept)", async () => {
     const report = await parseSpaEngagementFile(await buildSpaWorkbook());
     const names = report.salons.map((s) => s.storeName).sort();
-    expect(names).toEqual(["Fixture Aurora", "Fixture Brook", "Fixture Calder"]); // the other company is dropped
+    expect(names).toEqual(["Fixture Aurora", "Fixture Brook", "Fixture Calder", "Fixture Dunmore", "Fixture Eastmoor"]);
+    expect(new Set(report.salons.map((s) => s.company))).toEqual(new Set(["JB and Associates", "Fixture Other Co"]));
     expect(report.period.periodEnd).toBe("2026-09-01");
     const aurora = report.salons.find((s) => s.storeName === "Fixture Aurora");
     expect(aurora?.salonNumber).toBe("0307");
     expect(aurora?.spaSessions).toBe(32);
-    const ranks = expectedSpaRanks(SPA_FIXTURE_SALONS);
-    expect(report.rankPopulation).toBe(ranks.length); // ranked across the whole chain file before scoping
+    const dunmore = report.salons.find((s) => s.storeName === "Fixture Dunmore");
+    expect(dunmore?.salonNumber).toBe("0101");
+    expect(dunmore?.spaBeds).toBe(2);
+    expect(report.rankPopulation).toBe(expectedSpaRanks(SPA_FIXTURE_SALONS).length);
+  });
+
+  it("a company in the roster with no salon in the summary is skipped, not fatal", async () => {
+    const only = SPA_FIXTURE_SALONS.filter((s) => s.company === "JB and Associates");
+    const report = await parseSpaEngagementFile(await buildSpaWorkbook({ salons: only }));
+    expect(report.salons).toHaveLength(3);
   });
 
   it("refuses a workbook without the Roster sheet (no salon numbers = nothing can be mapped)", async () => {

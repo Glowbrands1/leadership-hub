@@ -57,13 +57,14 @@ $$;
 
 -- Comp Report facts for one period end (default: the newest with live data).
 create function reporting.read_comp(p_period_end date default null)
-returns table (salon_code text, salon_name text, sheet text, period_end date, metric_code text, basis_year integer,
+returns table (salon_code text, salon_name text, company text, sheet text, period_end date, metric_code text, basis_year integer,
                value numeric, received_at timestamptz)
 language sql stable security definer set search_path = ''
 as $$
-  select f.salon_code, s.name, f.sheet, f.period_end, f.metric_code, f.basis_year, f.value, fl.received_at
+  select f.salon_code, s.name, m.company, f.sheet, f.period_end, f.metric_code, f.basis_year, f.value, fl.received_at
   from reporting.comp_facts f
   join salon.salons s on s.code = f.salon_code
+  left join reporting.salon_map m on m.salon_code = f.salon_code
   join reporting.ingestions i on i.id = f.ingestion_id
   join reporting.files fl on fl.id = i.file_id
   where f.superseded_by_ingestion_id is null
@@ -86,13 +87,14 @@ $$;
 
 -- Sales Totals facts for one report date (default: newest). Salon rows have salon_code; summary rows have group_code.
 create function reporting.read_sales(p_report_date date default null)
-returns table (salon_code text, salon_name text, group_code text, salon_count integer, report_date date,
+returns table (salon_code text, salon_name text, company text, group_code text, salon_count integer, report_date date,
                win text, metric_code text, value numeric, received_at timestamptz)
 language sql stable security definer set search_path = ''
 as $$
-  select f.salon_code, s.name, f.group_code, f.salon_count, f.report_date, f.win, f.metric_code, f.value, fl.received_at
+  select f.salon_code, s.name, m.company, f.group_code, f.salon_count, f.report_date, f.win, f.metric_code, f.value, fl.received_at
   from reporting.sales_facts f
   left join salon.salons s on s.code = f.salon_code
+  left join reporting.salon_map m on m.salon_code = f.salon_code
   join reporting.ingestions i on i.id = f.ingestion_id
   join reporting.files fl on fl.id = i.file_id
   where f.superseded_by_ingestion_id is null
@@ -102,12 +104,13 @@ as $$
 $$;
 
 create function reporting.read_spa(p_report_date date default null)
-returns table (salon_code text, salon_name text, report_date date, metric_code text, value numeric, received_at timestamptz)
+returns table (salon_code text, salon_name text, company text, report_date date, metric_code text, value numeric, received_at timestamptz)
 language sql stable security definer set search_path = ''
 as $$
-  select f.salon_code, s.name, f.report_date, f.metric_code, f.value, fl.received_at
+  select f.salon_code, s.name, m.company, f.report_date, f.metric_code, f.value, fl.received_at
   from reporting.spa_facts f
   join salon.salons s on s.code = f.salon_code
+  left join reporting.salon_map m on m.salon_code = f.salon_code
   join reporting.ingestions i on i.id = f.ingestion_id
   join reporting.files fl on fl.id = i.file_id
   where f.superseded_by_ingestion_id is null
@@ -137,7 +140,7 @@ language sql stable security definer set search_path = ''
 as $$ select * from reporting.read_rejections(p_family, p_as_of); $$;
 
 create function public.reporting_read_comp(p_period_end date default null)
-returns table (salon_code text, salon_name text, sheet text, period_end date, metric_code text, basis_year integer,
+returns table (salon_code text, salon_name text, company text, sheet text, period_end date, metric_code text, basis_year integer,
                value numeric, received_at timestamptz)
 language sql stable security definer set search_path = ''
 as $$ select * from reporting.read_comp(p_period_end); $$;
@@ -148,13 +151,13 @@ language sql stable security definer set search_path = ''
 as $$ select * from reporting.read_comp_descriptors(p_period_end); $$;
 
 create function public.reporting_read_sales(p_report_date date default null)
-returns table (salon_code text, salon_name text, group_code text, salon_count integer, report_date date,
+returns table (salon_code text, salon_name text, company text, group_code text, salon_count integer, report_date date,
                win text, metric_code text, value numeric, received_at timestamptz)
 language sql stable security definer set search_path = ''
 as $$ select * from reporting.read_sales(p_report_date); $$;
 
 create function public.reporting_read_spa(p_report_date date default null)
-returns table (salon_code text, salon_name text, report_date date, metric_code text, value numeric, received_at timestamptz)
+returns table (salon_code text, salon_name text, company text, report_date date, metric_code text, value numeric, received_at timestamptz)
 language sql stable security definer set search_path = ''
 as $$ select * from reporting.read_spa(p_report_date); $$;
 

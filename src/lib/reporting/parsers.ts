@@ -12,7 +12,7 @@ import { compSalesYtdParser } from "./vendor/sunny@9879bcd/comp-sales/ytd-parser
 import { parseSalesTotals, type ParsedSalesTotalsReport } from "./vendor/sunny@9879bcd/sales-totals/parser";
 import { parseSpaEngagement, type ParsedSpaEngagementReport } from "./vendor/sunny@9879bcd/spa-engagement/parser";
 import { looksLikeHtmlReport, readHtmlReport } from "./vendor/sunny@9879bcd/html-report";
-import { readWorkbook } from "./vendor/sunny@9879bcd/workbook";
+import { readWorkbook, type SheetView } from "./vendor/sunny@9879bcd/workbook";
 import { validateParsedReport } from "./vendor/sunny@9879bcd/validation";
 import type { ParsedReport } from "./vendor/sunny@9879bcd/types";
 
@@ -56,6 +56,55 @@ export function parseSalesTotalsFile(bytes: Uint8Array): ParsedSalesTotalsReport
   return parseSalesTotals(readHtmlReport(bytes));
 }
 
+/**
+ * Spa Engagement for EVERY company in the workbook (decision from Paulyne: the hub takes all salons, from every company;
+ * a salon is kept only if it is in reporting.salon_map, exactly as for the other reports).
+ *
+ * The vendored parser keeps one company per call (its default is the one authorised company, AUTHORIZED_COMPANY in
+ * store-identity.ts) and accepts an explicit `company` option. So no vendored file is patched: this reads the Roster's
+ * company column, calls the parser once per company, and merges the salon lists. A roster salon with a blank company, or a
+ * company with no salon in the summary, contributes nothing (the parser reports that as authorized_company_absent).
+ */
 export async function parseSpaEngagementFile(bytes: Uint8Array): Promise<ParsedSpaEngagementReport> {
-  return parseSpaEngagement(await readWorkbook(bytes));
+  const workbook = await readWorkbook(bytes);
+  const companies = rosterCompanies(workbook.sheet("Roster"));
+  if (companies.length === 0) {
+    // No readable roster companies: let the vendored parser give its own precise refusal (template drift, missing sheet).
+    return parseSpaEngagement(workbook);
+  }
+  let merged = null as ParsedSpaEngagementReport | null;
+  for (const company of companies) {
+    let one: ParsedSpaEngagementReport;
+    try {
+      one = parseSpaEngagement(workbook, { company });
+    } catch (error) {
+      if (error instanceof ReportParseError && error.code === "authorized_company_absent") continue;
+      throw error;
+    }
+    merged = merged ? { ...merged, salons: [...merged.salons, ...one.salons] } : one;
+  }
+  if (!merged) throw new ReportParseError("authorized_company_absent", "No company in the roster has a salon in this report.");
+  return merged;
+}
+
+function rosterCompanies(sheet: SheetView | null): string[] {
+  if (!sheet) return [];
+  const text = (row: number, column: number) => sheet.cell(row, column).text.replace(/\s+/g, " ").trim();
+  for (let row = 1; row <= Math.min(6, sheet.rowCount); row += 1) {
+    const headers = new Map<string, number>();
+    for (let column = 1; column <= sheet.columnCount; column += 1) {
+      const header = text(row, column).toLowerCase();
+      if (header && !headers.has(header)) headers.set(header, column);
+    }
+    const company = headers.get("corp"); // the operating company ("Corp/Fran" is the franchise flag: a different column)
+    if (headers.has("storelocation") && headers.has("salonnumber") && company) {
+      const seen = new Set<string>();
+      for (let r = row + 1; r <= sheet.rowCount; r += 1) {
+        const value = text(r, company);
+        if (value) seen.add(value);
+      }
+      return [...seen].slice(0, 100);
+    }
+  }
+  return [];
 }

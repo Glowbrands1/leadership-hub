@@ -10,7 +10,8 @@
 --    role, which owns the SECURITY DEFINER functions, so those keep working even where that role lacks BYPASSRLS.)
 --  * Roles: reporting_viewer is defined here and granted to nobody (D4: only hub_admin sees Reporting at first;
 --    app.has_role already lets hub_admin through).
---  * Salons are matched ONLY through reporting.salon_map / salon_aliases (exact text). No fuzzy matching, ever.
+--  * Salons are matched ONLY through reporting.salon_map / salon_aliases (exact text). No fuzzy matching, ever. Salons of EVERY company
+--    are accepted when they are in the map (salon_map.company says which company); an unmapped salon is rejected and listed.
 --  * D7: salon-level only. No manager names or per-manager rollups are stored (descriptor keys are a short allow list).
 
 create schema if not exists reporting;
@@ -79,6 +80,7 @@ create table reporting.salon_map (
   sunny_salon_number text primary key check (sunny_salon_number ~ '^[0-9]{3,6}$'),
   salon_code         text not null unique references salon.salons (code),
   region             text,
+  company            text check (company is null or length(company) between 1 and 120),  -- operating company; every company's salons are accepted when mapped
   status             text not null default 'active' check (status in ('active', 'inactive')),
   reviewed_by        uuid references auth.users (id) on delete set null,
   reviewed_at        timestamptz,

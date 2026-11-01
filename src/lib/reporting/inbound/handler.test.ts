@@ -252,12 +252,12 @@ describe("families", () => {
     expect(p.rows.some((r) => r.store_name === "Fixture Alpha" && r.metric === "grand_total" && r.window === "daily" && r.value === 700.11)).toBe(true);
   });
 
-  it("Spa Engagement: only the authorized company's salons, salon numbers as keys, no manager names anywhere", async () => {
+  it("Spa Engagement: salons of every company, salon numbers as keys, no manager names anywhere", async () => {
     const h = harness({ bytes: await buildSpaWorkbook(), filename: "Spa.xlsx", contentType: XLSX });
     const res = await handleInboundEmail(signedRequest(eventFor({ from: "spa@example.test", subject: "Spa Sessions per Unique Tanner per Spa Bed (2026 09 01)" })), h.deps);
     expect((await body(res)).status).toBe("processed");
     const p = h.payloads[0] as { rows: Record<string, unknown>[] };
-    expect(new Set(p.rows.map((r) => r.salon_number))).toEqual(new Set(["0307", "0312", "0468"])); // the other company's salons are dropped
+    expect(new Set(p.rows.map((r) => r.salon_number))).toEqual(new Set(["0307", "0312", "0468", "0101", "0102"])); // both companies; the salon map decides
     expect(JSON.stringify(p)).not.toMatch(/Fixture, (Manager|Regional)|Dunmore|Eastmoor/);
   });
 

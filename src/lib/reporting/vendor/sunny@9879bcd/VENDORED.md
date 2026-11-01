@@ -19,9 +19,12 @@ Deliberately NOT copied: everything with `server-only`, Supabase or repository c
 `read/*`, `scope/*`, `inbound/*`), the AI/briefing code, Sunny's tests and fixtures (the hub writes its own synthetic ones in
 `../../__fixtures__`), and the Bed Usage and Spa Wellness parsers (D2: those families stay off).
 
-Note on identity: `store-identity.ts` names the one company Sunny is authorised to describe (`AUTHORIZED_COMPANY`); Spa Engagement
-parsing keeps only that company. The hub inherits the same scope. The source's district and region fields hold a manager's personal
-name; the hub's database does not store them (D7).
+Note on company scope: `store-identity.ts` names one company (`AUTHORIZED_COMPANY`, "JB and Associates"), which is the vendored Spa
+parser's DEFAULT scope. The hub takes salons from EVERY company (decision from Paulyne), so it does not rely on that default and no
+vendored file is patched: `src/lib/reporting/parsers.ts` reads the Roster's company column and calls the vendored parser once per
+company through its own `company` option, then merges the salons. Comp Report and Sales Totals never filtered by company. What is
+kept is decided only by `reporting.salon_map` (exact match; an unmapped salon of any company is rejected and listed by name).
+The source's district and region fields hold a manager's personal name; the hub's database does not store them (D7).
 
 ## Detecting drift
 

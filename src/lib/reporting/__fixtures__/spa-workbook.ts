@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 
 /** Synthetic Spa Engagement workbook. Invented salons, people and figures only. */
 
-export const SPA_FIXTURE_COMPANY = "JB and Associates"; // the one company the vendored parser admits (a constant in its source)
+export const SPA_FIXTURE_COMPANY = "JB and Associates"; // the vendored parser's default company; the hub reads every company
 export const SPA_FIXTURE_OTHER_COMPANY = "Fixture Other Co";
 export const SPA_FIXTURE_WEIGHTS = { perBed: 0.25, perUniquePerBed: 0.25, uniquePct: 0.5 } as const;
 

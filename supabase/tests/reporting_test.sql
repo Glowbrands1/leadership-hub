@@ -67,7 +67,7 @@ insert into salon.salons (code, sort, state, name, brand_code, phone, address, a
   ('KS-AAA', 1, 'KS', 'Alpha', 'x', '', '', '', 's', '', '{}', '{}'),
   ('KS-BBB', 2, 'KS', 'Beta',  'x', '', '', '', 's', '', '{}', '{}'),
   ('KS-CCC', 3, 'KS', 'Gamma', 'x', '', '', '', 's', '', '{}', '{}');
-insert into reporting.salon_map (sunny_salon_number, salon_code, region) values ('0468', 'KS-AAA', 'West'), ('0512', 'KS-BBB', 'East');
+insert into reporting.salon_map (sunny_salon_number, salon_code, region, company) values ('0468', 'KS-AAA', 'West', 'JB and Associates'), ('0512', 'KS-BBB', 'East', 'Other Holdings Co');
 insert into reporting.salon_aliases (store_name, sunny_salon_number) values ('Alpha Salon', '0468'), ('Beta Salon', '0512');
 
 -- 1. Catalog: the ingest role can do exactly one thing ----------------------------------------------------------
@@ -272,6 +272,15 @@ select pg_temp.eq('spa rows', (select count(*)::text from reporting.spa_facts), 
 select pg_temp.eq('spa window not allowed', pg_temp.ingest(pg_temp.payload('spa_engagement', 41, 'm41', '2026-11-30', '[
   {"store_name":"Alpha Salon","metric":"spa_sessions","window":"mtd","value":1}]'))->>'reason', 'bad_rows');
 
+-- 5b. Every company's salons are accepted when mapped; an unmapped salon of any company is rejected and listed by name
+select pg_temp.eq('two companies mapped: both ingested', pg_temp.ingest(pg_temp.payload('spa_engagement', 42, 'm42', '2026-11-05', '[
+  {"salon_number":"0468","metric":"spa_sessions","value":10},
+  {"salon_number":"0512","metric":"spa_sessions","value":20},
+  {"salon_number":"0999","metric":"spa_sessions","value":30}]'))->>'status', 'ingested_with_rejections');
+select pg_temp.eq('both mapped companies have facts', (select string_agg(m.company, ',' order by m.company) from reporting.spa_facts f join reporting.salon_map m on m.salon_code = f.salon_code where f.report_date = '2026-11-05'), 'JB and Associates,Other Holdings Co');
+select pg_temp.eq('an unmapped salon of another company is listed with its number', (select identifier from reporting.rejected_rows r join reporting.ingestions i on i.id = r.ingestion_id where i.as_of = '2026-11-05'), '0999');
+select pg_temp.eq('company is stored per salon', (select company from reporting.salon_map where sunny_salon_number = '0512'), 'Other Holdings Co');
+
 -- 6. Reads: only people holding the role (hub_admin implies it) --------------------------------------------------------
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000c1', 'admin@example.com'),
@@ -291,12 +300,13 @@ select pg_temp.eq('admin: sales for 2026-10-30 holds only the live correction', 
 select pg_temp.eq('admin: salon name joined', (select salon_name from public.reporting_read_sales('2026-10-30')), 'Alpha');
 select pg_temp.eq('admin: comp', (select count(*)::text from public.reporting_read_comp('2026-10-31')), '3');
 select pg_temp.eq('admin: comp descriptors', (select count(*)::text from public.reporting_read_comp_descriptors()), '1');
-select pg_temp.eq('admin: spa', (select count(*)::text from public.reporting_read_spa()), '3');
+select pg_temp.eq('admin: spa', (select count(*)::text from public.reporting_read_spa('2026-10-31')), '3');
+select pg_temp.eq('admin: reads expose company per salon', (select string_agg(distinct company, ',' order by company) from public.reporting_read_spa('2026-11-05')), 'JB and Associates,Other Holdings Co');
 select pg_temp.eq('admin: dates', (select count(*)::text from public.reporting_read_report_dates('sales_totals')), '4');
 select pg_temp.eq('admin: rejections shown for the report on that date', (select identifier || ':' || row_count from public.reporting_read_rejections('sales_totals', '2026-11-04')), 'Alpha Salons:1');
 select pg_temp.eq('admin: rejections of the first file are superseded by the correction', (select count(*)::text from public.reporting_read_rejections('sales_totals', '2026-10-30')), '0');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
-select pg_temp.eq('viewer role: reads', (select count(*)::text from public.reporting_read_spa()), '3');
+select pg_temp.eq('viewer role: reads', (select count(*)::text from public.reporting_read_spa('2026-10-31')), '3');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c3');
 select pg_temp.eq('salon_viewer: nothing', (select count(*)::text from public.reporting_read_sales()) || (select count(*)::text from public.reporting_read_status()) || (select count(*)::text from public.reporting_read_comp()), '000');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c4');

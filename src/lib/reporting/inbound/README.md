@@ -18,6 +18,10 @@ Limits (`limits.ts`): webhook body 256 KB; attachment 20 MB; zip entries 500, en
 40 worksheets; parse budget 40 s; timestamp tolerance 5 min. The zip guard reads the central directory first and then inflates
 each entry with a cap equal to its declared size, so an archive that lies about its size is refused before ExcelJS sees it.
 
+Company scope: salons of every company are accepted if they are in `reporting.salon_map` (which carries `company`); an unmapped
+salon of any company is rejected and listed by name. The hub currently knows only the 15 JB and Associates salons (Salon Details), so
+every other company's salons will show as "not in mapping" until Paulyne supplies the map rows.
+
 Known limits: the time budget cannot interrupt CPU-bound work inside ExcelJS (the platform `maxDuration` of 60 s is the hard
 stop); ExcelJS loads a whole sheet, so memory is bounded by the byte caps above, not by a row count; a parse failure is
 answered but not recorded in the database (nothing is parsed to record); the svix-id is stored but not enforced as unique.
