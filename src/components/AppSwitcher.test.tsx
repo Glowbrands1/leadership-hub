@@ -62,7 +62,7 @@ describe("Sidebar: the switcher is added and the existing buttons are unchanged"
     const { Sidebar } = await import("./Sidebar");
     render(<Sidebar />);
     const nav = within(screen.getByRole("navigation", { name: "Primary" }));
-    expect(nav.getAllByRole("link").map((a) => a.textContent)).toEqual(["Home", "L10 Meeting", "Meetings", "Business Plan", "Org Chart", "Salon Details", "Leases", "Financials"]);
+    expect(nav.getAllByRole("link").map((a) => a.textContent)).toEqual(["Home", "Meetings", "Business Plan", "Org Chart", "Salon Details", "Leases", "Financials"]);
   });
 });
 

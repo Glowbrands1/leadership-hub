@@ -11,7 +11,7 @@ describe("Sidebar", () => {
   it("shows the whole navigation and the assistants by default (admins and existing roles)", () => {
     render(<Sidebar />);
     expect(screen.getAllByRole("navigation", { name: "Primary" })[0]).toBeTruthy();
-    expect(links()).toEqual(expect.arrayContaining(["Home", "L10 Meeting", "Meetings", "Business Plan", "Org Chart", "Salon Details", "Leases", "Financials", "Ask Sunny", "Ask Bubbles"]));
+    expect(links()).toEqual(expect.arrayContaining(["Home", "Meetings", "Business Plan", "Org Chart", "Salon Details", "Leases", "Financials", "Ask Sunny", "Ask Bubbles"]));
   });
   it("shows only Meetings to a meetings-only person (no assistants, no other pages)", () => {
     render(<Sidebar mode="managers" footer={<button>Sign out</button>} />);
@@ -107,5 +107,18 @@ describe("Switch app", () => {
     render(<Sidebar mode="managers" />);
     expect(screen.queryByRole("navigation", { name: "Switch app" })).toBeNull();
     path = "/meetings";
+  });
+});
+
+describe("the old L10 Meeting tab", () => {
+  it("is gone from the navigation in every mode (Meetings replaces it)", () => {
+    for (const mode of ["full", "managers", "pending"] as const) {
+      const { unmount } = render(<Sidebar mode={mode} />);
+      expect(screen.queryByRole("link", { name: "L10 Meeting" })).toBeNull();
+      unmount();
+    }
+    const { unmount } = render(<Sidebar />);
+    expect(screen.getByRole("link", { name: "Meetings" })).toHaveAttribute("href", "/meetings");
+    unmount();
   });
 });
