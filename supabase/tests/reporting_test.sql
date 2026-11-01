@@ -14,6 +14,14 @@
 --      and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
 --      and has_function_privilege('reporting_ingest', p.oid, 'execute') and has_schema_privilege('reporting_ingest', n.oid, 'usage')
 --      and p.oid::regprocedure::text <> 'reporting.ingest_report(jsonb)';
+--
+-- RUN ON A SUPABASE BRANCH BEFORE PRODUCTION (forced RLS + the owner_only policy). Read-only, expect the stated results:
+--   select current_user, (select rolbypassrls from pg_roles where rolname = current_user) as owner_bypasses_rls;   -- the migrating role; either value is fine
+--   select c.relname, c.relrowsecurity, c.relforcerowsecurity, (select count(*) from pg_policy p where p.polrelid = c.oid) as policies
+--     from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'reporting' and c.relkind = 'r';  -- all true, true, 1
+--   select polname, pg_get_userbyid(unnest(polroles)) from pg_policy where polrelid = 'reporting.files'::regclass;     -- owner_only, <the migrating role>
+-- Then, connected as reporting_ingest (branch only, synthetic payload for a disabled family, writes nothing):
+--   select reporting.ingest_report('{"family":"bed_usage","parser_key":"x","parser_version":"1","sha256":"' || repeat('0',64) || '","received_at":"2026-01-01T00:00:00Z","size_bytes":1,"as_of":"2026-01-01","rows":[]}');  -- {"status": "family_disabled"}
 \set ON_ERROR_STOP on
 set client_min_messages = warning;
 
@@ -274,27 +282,50 @@ insert into app.user_roles (user_id, role) values
 
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
-select pg_temp.eq('admin: status rows', (select count(*)::text from reporting.read_status()), '5');
-select pg_temp.eq('admin: sales default is the newest date with data', (select max(report_date)::text from reporting.read_sales()), '2026-11-04');
-select pg_temp.eq('admin: sales for 2026-10-30 holds only the live correction', (select count(*)::text from reporting.read_sales('2026-10-30')), '1');
-select pg_temp.eq('admin: salon name joined', (select salon_name from reporting.read_sales('2026-10-30')), 'Alpha');
-select pg_temp.eq('admin: comp', (select count(*)::text from reporting.read_comp('2026-10-31')), '2');
-select pg_temp.eq('admin: comp descriptors', (select count(*)::text from reporting.read_comp_descriptors()), '1');
-select pg_temp.eq('admin: spa', (select count(*)::text from reporting.read_spa()), '3');
-select pg_temp.eq('admin: dates', (select count(*)::text from reporting.read_report_dates('sales_totals')), '4');
-select pg_temp.eq('admin: rejections shown for the report on that date', (select identifier || ':' || row_count from reporting.read_rejections('sales_totals', '2026-11-04')), 'Alpha Salons:1');
-select pg_temp.eq('admin: rejections of the first file are superseded by the correction', (select count(*)::text from reporting.read_rejections('sales_totals', '2026-10-30')), '0');
+select pg_temp.eq('admin: status rows', (select count(*)::text from public.reporting_read_status()), '5');
+select pg_temp.eq('admin: sales default is the newest date with data', (select max(report_date)::text from public.reporting_read_sales()), '2026-11-04');
+select pg_temp.eq('admin: sales for 2026-10-30 holds only the live correction', (select count(*)::text from public.reporting_read_sales('2026-10-30')), '1');
+select pg_temp.eq('admin: salon name joined', (select salon_name from public.reporting_read_sales('2026-10-30')), 'Alpha');
+select pg_temp.eq('admin: comp', (select count(*)::text from public.reporting_read_comp('2026-10-31')), '2');
+select pg_temp.eq('admin: comp descriptors', (select count(*)::text from public.reporting_read_comp_descriptors()), '1');
+select pg_temp.eq('admin: spa', (select count(*)::text from public.reporting_read_spa()), '3');
+select pg_temp.eq('admin: dates', (select count(*)::text from public.reporting_read_report_dates('sales_totals')), '4');
+select pg_temp.eq('admin: rejections shown for the report on that date', (select identifier || ':' || row_count from public.reporting_read_rejections('sales_totals', '2026-11-04')), 'Alpha Salons:1');
+select pg_temp.eq('admin: rejections of the first file are superseded by the correction', (select count(*)::text from public.reporting_read_rejections('sales_totals', '2026-10-30')), '0');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
-select pg_temp.eq('viewer role: reads', (select count(*)::text from reporting.read_spa()), '3');
+select pg_temp.eq('viewer role: reads', (select count(*)::text from public.reporting_read_spa()), '3');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c3');
-select pg_temp.eq('salon_viewer: nothing', (select count(*)::text from reporting.read_sales()) || (select count(*)::text from reporting.read_status()) || (select count(*)::text from reporting.read_comp()), '000');
+select pg_temp.eq('salon_viewer: nothing', (select count(*)::text from public.reporting_read_sales()) || (select count(*)::text from public.reporting_read_status()) || (select count(*)::text from public.reporting_read_comp()), '000');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c4');
-select pg_temp.eq('no role: nothing', (select count(*)::text from reporting.read_spa()) || (select count(*)::text from reporting.read_report_dates('comp_report')), '00');
+select pg_temp.eq('no role: nothing', (select count(*)::text from public.reporting_read_spa()) || (select count(*)::text from public.reporting_read_report_dates('comp_report')), '00');
 reset role;
 -- no signed-in person at all
 set role authenticated;
 select set_config('request.jwt.claims', '', false);
-select pg_temp.eq('no session: nothing', (select count(*)::text from reporting.read_sales()), '0');
+select pg_temp.eq('no session: nothing', (select count(*)::text from public.reporting_read_sales()), '0');
 reset role;
+
+-- the path the app uses is public.reporting_read_*; the reporting.read_* functions behind them are closed to everyone
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.expect_error('select * from reporting.read_status()', '42501');
+select pg_temp.expect_error('select * from reporting.read_sales()', '42501');
+reset role;
+set role anon;
+select pg_temp.expect_error('select * from public.reporting_read_status()', '42501');
+reset role;
+set role reporting_ingest;
+select pg_temp.expect_error('select * from public.reporting_read_sales()', '42501');
+reset role;
+do $$ begin
+  if has_schema_privilege('authenticated', 'reporting', 'usage') then raise exception 'authenticated must not have USAGE on reporting'; end if;
+  if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'reporting\_read\_%'
+             and (not p.prosecdef or not p.proconfig @> array['search_path=""'] or not has_function_privilege('authenticated', p.oid, 'execute')
+                  or has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('reporting_ingest', p.oid, 'execute'))) then
+    raise exception 'a public.reporting_read_* wrapper is not hardened';
+  end if;
+  if (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'reporting\_read\_%') <> 7 then
+    raise exception 'expected 7 wrappers'; end if;
+end $$;
 
 \echo reporting tests passed

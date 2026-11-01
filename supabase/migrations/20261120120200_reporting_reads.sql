@@ -1,7 +1,7 @@
 -- DRAFT (not applied). Reporting ingest, part 3 of 3: the read functions the Reporting tab and Home will call.
 --
 -- People never touch the tables: no table privilege exists for anon or authenticated. Each function is SECURITY DEFINER
--- (search_path = ''), granted to `authenticated` only, and returns rows only when app.has_role('reporting_viewer') is
+-- (search_path = ''), reached through the public.reporting_read_* wrappers at the bottom, and returns rows only when app.has_role('reporting_viewer') is
 -- true for the signed-in person (hub_admin implies it; nobody else holds it yet, D4). A person without the role gets
 -- zero rows, not an error. Salon names come from Salon Details (salon.salons); only mapped salons ever have facts.
 -- Summary groups (All Salons ...) are per-salon AVERAGES with the salon count, never totals.
@@ -116,16 +116,58 @@ as $$
   order by s.name, f.metric_code;
 $$;
 
--- Rights: signed-in people only (the function itself then checks the role). The ingest role, anon and PUBLIC get nothing.
+-- The `reporting` schema is NOT exposed through the project's API (same as app, salon and l10), so the pages cannot call
+-- reporting.read_* through supabase.rpc(). They call these public wrappers, exactly as L10 uses public.l10_*. Each wrapper is
+-- SECURITY DEFINER with an empty search_path, granted to `authenticated` only, and the role gate still runs inside the
+-- reporting.* function it calls. The reporting.* functions themselves are executable by nobody but their owner.
+create function public.reporting_read_status()
+returns table (family text, label text, enabled boolean, last_success_at timestamptz, as_of date,
+               rows_written integer, rejected_salons integer, last_failure_reason text, last_failure_at timestamptz)
+language sql stable security definer set search_path = ''
+as $$ select * from reporting.read_status(); $$;
+
+create function public.reporting_read_report_dates(p_family text)
+returns table (as_of date)
+language sql stable security definer set search_path = ''
+as $$ select * from reporting.read_report_dates(p_family); $$;
+
+create function public.reporting_read_rejections(p_family text, p_as_of date)
+returns table (identifier text, row_count integer)
+language sql stable security definer set search_path = ''
+as $$ select * from reporting.read_rejections(p_family, p_as_of); $$;
+
+create function public.reporting_read_comp(p_period_end date default null)
+returns table (salon_code text, salon_name text, sheet text, period_end date, metric_code text, basis text,
+               value numeric, received_at timestamptz)
+language sql stable security definer set search_path = ''
+as $$ select * from reporting.read_comp(p_period_end); $$;
+
+create function public.reporting_read_comp_descriptors(p_period_end date default null)
+returns table (salon_code text, period_end date, descriptors jsonb)
+language sql stable security definer set search_path = ''
+as $$ select * from reporting.read_comp_descriptors(p_period_end); $$;
+
+create function public.reporting_read_sales(p_report_date date default null)
+returns table (salon_code text, salon_name text, group_code text, salon_count integer, report_date date,
+               win text, metric_code text, value numeric, received_at timestamptz)
+language sql stable security definer set search_path = ''
+as $$ select * from reporting.read_sales(p_report_date); $$;
+
+create function public.reporting_read_spa(p_report_date date default null)
+returns table (salon_code text, salon_name text, report_date date, metric_code text, value numeric, received_at timestamptz)
+language sql stable security definer set search_path = ''
+as $$ select * from reporting.read_spa(p_report_date); $$;
+
+-- Rights. No `grant usage on schema reporting to authenticated`: not needed, because the wrappers are definers.
 do $$
 declare fn text;
 begin
   foreach fn in array array[
-    'reporting.read_status()', 'reporting.read_report_dates(text)', 'reporting.read_rejections(text, date)',
-    'reporting.read_comp(date)', 'reporting.read_comp_descriptors(date)', 'reporting.read_sales(date)', 'reporting.read_spa(date)']
+    'read_status()', 'read_report_dates(text)', 'read_rejections(text, date)',
+    'read_comp(date)', 'read_comp_descriptors(date)', 'read_sales(date)', 'read_spa(date)']
   loop
-    execute format('revoke all on function %s from public, anon, service_role, reporting_ingest', fn);
-    execute format('grant execute on function %s to authenticated', fn);
+    execute format('revoke all on function reporting.%s from public, anon, authenticated, service_role, reporting_ingest', fn);
+    execute format('revoke all on function public.reporting_%s from public, anon, service_role, reporting_ingest', fn);
+    execute format('grant execute on function public.reporting_%s to authenticated', fn);
   end loop;
 end $$;
-grant usage on schema reporting to authenticated;

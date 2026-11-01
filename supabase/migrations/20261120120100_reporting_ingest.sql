@@ -10,6 +10,15 @@
 --    text), write the file, ingestion, facts and rejected rows, supersede a corrected file's older rows.
 --  * Its answers are small fixed words and counts (plus the list of unmapped identifiers); no cell content is echoed.
 --
+-- HOW THE ROUTE REACHES IT (decision D3): a direct Postgres connection as reporting_ingest, NOT PostgREST. The `reporting`
+-- schema is not exposed through the project's API (and must not be), so supabase-js/rpc cannot call this function. The route
+-- uses a small Postgres client and one environment variable, REPORTING_INGEST_DB_URL (Vercel, Sensitive, Production and Preview
+-- values different). Shape of the value, names only: postgresql://reporting_ingest.<PROJECT_REF>:<PASSWORD>@<POOLER_HOST>:<PORT>/postgres?sslmode=require
+-- (Supabase pooler username form `<role>.<project ref>`; the transaction pooler port is fine: the function uses only
+-- transaction-scoped state: a pg_advisory_xact_lock and an `on commit drop` temp table; the client must not use prepared
+-- statements through the transaction pooler). TLS is required (sslmode=require, or verify-full with Supabase's CA).
+-- The password is set once in the Supabase dashboard by whoever applies this migration, never in the repo, chat or logs.
+--
 -- Payload (built by the webhook route after it has parsed the workbook; every field is re-validated here):
 --   { family, parser_key, parser_version, sha256, message_id, delivery_id, sender, received_at, size_bytes,
 --     as_of (the report date / period end), fingerprint, warnings: [code,...],
