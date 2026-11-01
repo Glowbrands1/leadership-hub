@@ -16,6 +16,9 @@ export default function MeetingsPage() {
         <Link href="/meetings/recaps" className="text-[13px] font-semibold text-bronze hover:underline">
           Meeting recaps &amp; to-dos →
         </Link>
+        <Link href="/meetings/org-chart" className="text-[13px] font-semibold text-bronze hover:underline">
+          Company org chart →
+        </Link>
       </PageHeader>
       <Suspense fallback={<p className="m-0 text-sm text-muted">Loading your meetings…</p>}>
         <MeetingList />

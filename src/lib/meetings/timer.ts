@@ -6,7 +6,10 @@ import type { Attendee, Issue, MeetingDoc, Todo } from "./types";
  * It stores a start time, not a running count, so it costs one save per start, pause or
  * section change, not one per second; every screen works out the elapsed time itself.
  */
-export type View = AgendaKey | "business-plan";
+export type View = AgendaKey | "business-plan" | "accountability";
+
+/** Reference items sit beside the agenda: they have no planned time and no clock. */
+export const isReferenceView = (v: View): v is "business-plan" | "accountability" => v === "business-plan" || v === "accountability";
 
 export interface Timer {
   /** Epoch ms the clock last started running, or null when paused or stopped. */
