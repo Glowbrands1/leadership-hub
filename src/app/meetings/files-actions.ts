@@ -33,7 +33,7 @@ export async function finishL10Upload(input: { key: string; issueId: string; pat
   return c.ok ? finishUpload(c.data, input) : c;
 }
 
-export async function openL10File(input: { key: string; path: string }): Promise<L10Reply<Opened>> {
+export async function openL10File(input: { key: string; path: string; name?: string }): Promise<L10Reply<Opened>> {
   const c = await context(input?.key);
   return c.ok ? openFile(c.data, input) : c;
 }

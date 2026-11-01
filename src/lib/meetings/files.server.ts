@@ -17,6 +17,7 @@ import {
   L10_MAX_BYTES,
   MISSING_FILE_MESSAGE,
   buildPath,
+  downloadName,
   FILE_TYPES,
   extensionOf,
   fail,
@@ -34,7 +35,7 @@ export interface FilesClient {
   storage?: {
     from(bucket: string): {
       createSignedUploadUrl(path: string): PromiseLike<{ data: { signedUrl: string; token: string; path: string } | null; error: { message: string } | null }>;
-      createSignedUrl(path: string, expiresIn: number): PromiseLike<{ data: { signedUrl: string } | null; error: { message: string } | null }>;
+      createSignedUrl(path: string, expiresIn: number, options?: { download?: string | boolean }): PromiseLike<{ data: { signedUrl: string } | null; error: { message: string } | null }>;
     };
   };
 }
@@ -139,8 +140,8 @@ export async function finishUpload(
 
 export type Opened = { kind: "url"; url: string } | { kind: "inline"; name: string; mime: string; base64: string };
 
-export async function openFile(ctx: Ctx, input: { key: unknown; path: unknown }, fetcher: RangeFetch = fetch as unknown as RangeFetch): Promise<L10Reply<Opened>> {
-  const { key, path } = input ?? ({} as typeof input);
+export async function openFile(ctx: Ctx, input: { key: unknown; path: unknown; name?: unknown }, fetcher: RangeFetch = fetch as unknown as RangeFetch): Promise<L10Reply<Opened>> {
+  const { key, path, name } = input ?? ({} as typeof input);
   const parsed = parseOpenPath(path);
   if (typeof key !== "string" || !parsed || parsed.key !== key) return fail("validation", "That file could not be read. Reload the page and try again.");
   // Only paths the hub itself made can be signed. A path from the old app is never sent to Storage: it is reported as not copied yet.
@@ -148,11 +149,11 @@ export async function openFile(ctx: Ctx, input: { key: unknown; path: unknown },
   if (ctx.fixture) {
     const obj = fixtureFiles().get(path as string);
     if (!obj) return fail("missing", MISSING_FILE_MESSAGE);
-    return { ok: true, data: { kind: "inline", name: (path as string).split("/").pop() as string, mime: obj.mime, base64: Buffer.from(obj.bytes).toString("base64") } };
+    return { ok: true, data: { kind: "inline", name: downloadName(name, path as string), mime: obj.mime, base64: Buffer.from(obj.bytes).toString("base64") } };
   }
   if (!ctx.client?.storage) return fail("unavailable", "File storage is not available here, so the file cannot be opened.");
   try {
-    const { data, error } = await ctx.client.storage.from(L10_BUCKET).createSignedUrl(path as string, L10_LINK_SECONDS);
+    const { data, error } = await ctx.client.storage.from(L10_BUCKET).createSignedUrl(path as string, L10_LINK_SECONDS, { download: downloadName(name, path as string) });
     if (error || !data) {
       // Storage answers a missing object and one this person may not read in the same way (policies hide it).
       if (/not found|does not exist|no such|404/i.test(error?.message ?? "")) return fail("missing", MISSING_FILE_MESSAGE);

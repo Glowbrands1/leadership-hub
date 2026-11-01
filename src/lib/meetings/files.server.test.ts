@@ -5,10 +5,12 @@ import { finishUpload, openFile, prepareUpload, type Ctx, type FilesClient } fro
 const PDF = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0, 0, 0, 0, 0, 0, 0, 0]);
 const ZIP = Uint8Array.from([0x50, 0x4b, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
-function client(over: { signedUrl?: string; uploadError?: string; signError?: string } = {}): FilesClient & { calls: string[] } {
+function client(over: { signedUrl?: string; uploadError?: string; signError?: string } = {}): FilesClient & { calls: string[]; downloads: unknown[] } {
   const calls: string[] = [];
+  const downloads: unknown[] = [];
   return {
     calls,
+    downloads,
     auth: { getUser: async () => ({ data: { user: { user_metadata: { full_name: "Pat Example" } } } }) },
     storage: {
       from: (bucket: string) => ({
@@ -16,8 +18,9 @@ function client(over: { signedUrl?: string; uploadError?: string; signError?: st
           calls.push(`upload:${bucket}:${path}`);
           return over.uploadError ? { data: null, error: { message: over.uploadError } } : { data: { signedUrl: "https://s.example/up", token: "t", path }, error: null };
         },
-        createSignedUrl: async (path: string, seconds: number) => {
+        createSignedUrl: async (path: string, seconds: number, options?: { download?: string | boolean }) => {
           calls.push(`sign:${bucket}:${path}:${seconds}`);
+          downloads.push(options?.download);
           return over.signError ? { data: null, error: { message: over.signError } } : { data: { signedUrl: over.signedUrl ?? "https://s.example/get" }, error: null };
         },
       }),
@@ -79,6 +82,14 @@ describe("openFile", () => {
     const c = client();
     expect(await openFile(real(c), { key: "leadership", path: "leadership/i1/abcdef123456-a.pdf" }, found)).toEqual({ ok: true, data: { kind: "url", url: "https://s.example/get" } });
     expect(c.calls).toEqual(["sign:l10-files:leadership/i1/abcdef123456-a.pdf:3600"]);
+  });
+  it("asks for the link to download under the name shown on the issue, not the stored name with its random prefix", async () => {
+    const c = client();
+    const path = "leadership/crgn3fpv/abcdef123456-L10.docx";
+    await openFile(real(c), { key: "leadership", path, name: "L10.docx" }, found);
+    await openFile(real(c), { key: "leadership", path, name: 'Q3 "plan"; final/v2.docx' }, found);
+    await openFile(real(c), { key: "leadership", path }, found); // no name known: the stored name without its prefix
+    expect(c.downloads).toEqual(["L10.docx", "Q3 _plan_ final_v2.docx", "L10.docx"]);
   });
   it("looks for the stored object before handing out a link: a missing one gets a plain message, not a dead link", async () => {
     const path = "leadership/crgn3fpv/n4z62oqa-L10.docx"; // an old-app path that happens to look like the hub's own

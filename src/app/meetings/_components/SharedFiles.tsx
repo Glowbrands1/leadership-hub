@@ -94,7 +94,7 @@ export function SharedFiles({ meetingKey: keyProp, issueId, files, onChange }: {
     setNote(null);
     setBusy(`Opening ${f.name}…`);
     try {
-      const r = await openL10File({ key: meetingKey(), path: f.path });
+      const r = await openL10File({ key: meetingKey(), path: f.path, name: f.name });
       if (!r.ok) {
         problem(r.error);
         return;
