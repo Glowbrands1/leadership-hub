@@ -10,8 +10,8 @@ Written at the end-to-end review pass. **Evidence** names where it is built and 
 
 | | Rows |
 | --- | --- |
-| **Built and tested** | 1, 2, 5–22, 24–34, 37–39, 41, 42, 46 |
-| **Built, with a stated limit** | 3, 35, 40, 43, 47, 48, 49 |
+| **Built and tested** | 1, 2, 5–22, 24–34, 37–39, 41–43, 46 |
+| **Built, with a stated limit** | 3, 35, 40, 47, 48, 49 |
 | **Not built here** (other sessions' branches, not merged into this one) | 36 attachments, 44 accountability chart, 45 org chart |
 | **Not copied, on purpose** | 4 (name picker), 23 ("two weeks off track becomes an issue" is only text in Lovable) |
 | **Design only** | 50 (assistant tool, `docs/mcp-design.md`) |
@@ -79,7 +79,7 @@ Written at the end-to-end review pass. **Evidence** names where it is built and 
 | 40 | End meeting and recap | built, limit | MV (once per session, failure honest, refuses while unsaved), SQL §7d (role, limits, idempotent) | Applied to the hosted project, never run there |
 | 41 | Meeting over | done | MV "meeting over card" | A card on the meeting page, not a separate page |
 | 42 | Recaps page | done | BROWSER (fixture), PDF check | |
-| 43 | Business Plan | built, limit | PlanReference, BROWSER | Read-only; Lovable's is editable |
+| 43 | Business Plan | done | `BusinessPlan.tsx`; MS "business plan tab (editable)" (5 tests: core focus, core values, 3-year and 1-year items, company rocks list, empty meeting) | The accountability chart Lovable shows under it is row 44 |
 | 44 | Accountability chart | not built here | | Other session |
 | 45 | Org chart | not built here | | Other session; the old `/org-chart` page is unchanged |
 | 46 | Attendees per meeting | done | DOC "come from the meeting's own members" | Fixes Lovable's 3-person seed |

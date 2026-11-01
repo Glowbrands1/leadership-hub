@@ -13,7 +13,7 @@ import { Headlines } from "./_components/Headlines";
 import { Ids } from "./_components/Ids";
 import { PrintButton } from "./_components/PrintButton";
 import { ParkIt } from "./_components/ParkIt";
-import { PlanReference } from "./_components/PlanReference";
+import { BusinessPlan } from "./_components/BusinessPlan";
 import { Rocks } from "./_components/Rocks";
 import { Scorecard } from "./_components/Scorecard";
 import { Todos } from "./_components/Todos";
@@ -309,7 +309,7 @@ export function MeetingView({
           <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-4" inert={conflict ? true : undefined} aria-busy={conflict ? true : undefined}>
             <div>
               <h2 className="m-0 text-xl font-bold">{view === "business-plan" ? "Business Plan" : section?.title}</h2>
-              <p className="m-0 mt-0.5 text-sm text-muted">{view === "business-plan" ? "Vision, core values and the 1- and 3-year picture for this meeting." : SECTION_HINTS[view]}</p>
+              <p className="m-0 mt-0.5 text-sm text-muted">{view === "business-plan" ? "Vision, core values and the 1- and 3-year picture. Edits save for everyone." : SECTION_HINTS[view]}</p>
               {live && view !== "business-plan" && (
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted">
                   <span data-testid="section-clock" className={cx("font-mono", inSection > planned && "font-bold text-[#8a1c1c]")}>
@@ -353,7 +353,7 @@ export function MeetingView({
                 onEnded={() => setTimer((t) => endedTimer(t, serverNow()))}
               />
             )}
-            {view === "business-plan" && <PlanReference vto={doc.vto} />}
+            {view === "business-plan" && <BusinessPlan meetingName={info.name} doc={doc} edit={edit} />}
 
             {view !== "business-plan" && (
               <div className="flex items-center justify-between gap-2 border-t border-rule pt-3 print:hidden">
