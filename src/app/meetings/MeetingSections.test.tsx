@@ -262,3 +262,30 @@ describe("business plan tab (editable)", () => {
     await waitFor(async () => expect((await lastDoc()).vto).toEqual({ niche: "First entry" }));
   });
 });
+
+describe("issue rank control", () => {
+  it("shows the word Rank when unranked and a big numbered badge once ranked, never the same number twice", async () => {
+    const { user, open } = setup();
+    await open(/IDS · Issues/);
+    const rankBtn = () => screen.getByRole("button", { name: /^Rank this issue \(currently none\): Existing issue$/ });
+    expect(rankBtn()).toHaveTextContent("Rank");
+    expect(rankBtn()).toHaveAttribute("title", "Click to rank 1, 2, 3");
+    await user.click(rankBtn());
+    const badge = screen.getByRole("button", { name: "Rank this issue (currently 1): Existing issue" });
+    expect(badge).toHaveTextContent("1");
+    expect(badge.className).toContain("size-11"); // thumb-sized
+    await user.click(badge);
+    expect(screen.getByRole("button", { name: "Rank this issue (currently 2): Existing issue" })).toHaveTextContent("2");
+    await user.click(screen.getByRole("button", { name: "Rank this issue (currently 2): Existing issue" }));
+    expect(screen.getByRole("button", { name: "Rank this issue (currently 3): Existing issue" })).toHaveTextContent("3");
+    await user.click(screen.getByRole("button", { name: "Rank this issue (currently 3): Existing issue" }));
+    expect(rankBtn()).toHaveTextContent("Rank"); // back to none
+  });
+  it("Solve and Delete on the row are unchanged", async () => {
+    const { user, open } = setup();
+    await open(/IDS · Issues/);
+    expect(screen.getByRole("button", { name: "Solve Existing issue" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete Existing issue" }));
+    expect(screen.getByText("Delete this issue?")).toBeInTheDocument();
+  });
+});

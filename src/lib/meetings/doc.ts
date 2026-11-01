@@ -154,14 +154,31 @@ export function sortIssues(issues: Issue[]): Issue[] {
   return [...ranked, ...rest, ...issues.filter((i) => i.resolved)];
 }
 
-/** Click takes the next free slot of 1–3 (nothing happens if all are taken); clicking again clears it. */
+/** The ranks open issues can hold, in order. */
+export const RANKS = [1, 2, 3] as const;
+
+/**
+ * One click moves an issue along 1 -> 2 -> 3 -> no rank -> 1, always skipping a rank another open issue already holds,
+ * so two issues never share a rank. An unranked issue takes the lowest free rank; nothing changes if all three are taken
+ * (the control says so). Solved issues do not hold a rank.
+ */
 export function cycleRank(issues: Issue[], id: string): Issue[] {
-  const current = issues.find((i) => i.id === id)?.rank;
-  if (current) return issues.map((i) => (i.id === id ? withoutKey(i, "rank") : i));
+  const me = issues.find((i) => i.id === id);
+  if (!me) return issues;
   const used = new Set(issues.filter((i) => i.id !== id && !i.resolved && i.rank).map((i) => i.rank as number));
-  const next = [1, 2, 3].find((n) => !used.has(n));
+  const free = RANKS.filter((n) => !used.has(n));
+  const next = me.rank ? free.find((n) => n > (me.rank as number)) : free[0];
+  if (me.rank) return issues.map((i) => (i.id === id ? (next ? { ...i, rank: next } : withoutKey(i, "rank")) : i));
   if (!next) return issues;
   return issues.map((i) => (i.id === id ? { ...i, rank: next } : i));
+}
+
+/** Whether pressing the rank control on this issue would do anything (it would not if it has no rank and all three are held). */
+export function canRank(issues: Issue[], id: string): boolean {
+  const me = issues.find((i) => i.id === id);
+  if (!me || me.resolved) return false;
+  if (me.rank) return true;
+  return issues.filter((i) => i.id !== id && !i.resolved && i.rank).length < RANKS.length;
 }
 
 /** Solving or reopening clears the rank. */
