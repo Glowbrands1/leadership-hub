@@ -10,9 +10,9 @@ Written at the end-to-end review pass. **Evidence** names where it is built and 
 
 | | Rows |
 | --- | --- |
-| **Built and tested** | 1, 2, 5–22, 24–34, 37–39, 41–43, 46 |
+| **Built and tested** | 1, 2, 5–22, 24–34, 37–39, 41–46 |
 | **Built, with a stated limit** | 3, 35, 40, 47, 48, 49 |
-| **Not built here** (other sessions' branches, not merged into this one) | 36 attachments, 44 accountability chart, 45 org chart |
+| **Not built here** (another session's branch, not merged into this one yet) | 36 attachments |
 | **Not copied, on purpose** | 4 (name picker), 23 ("two weeks off track becomes an issue" is only text in Lovable) |
 | **Design only** | 50 (assistant tool, `docs/mcp-design.md`) |
 | **Already existed** | 51 (hub sign-in) |
@@ -80,8 +80,8 @@ Written at the end-to-end review pass. **Evidence** names where it is built and 
 | 41 | Meeting over | done | MV "meeting over card" | A card on the meeting page, not a separate page |
 | 42 | Recaps page | done | BROWSER (fixture), PDF check | |
 | 43 | Business Plan | done | `BusinessPlan.tsx`; MS "business plan tab (editable)" (5 tests: core focus, core values, 3-year and 1-year items, company rocks list, empty meeting) | The accountability chart Lovable shows under it is row 44 |
-| 44 | Accountability chart | not built here | | Other session |
-| 45 | Org chart | not built here | | Other session; the old `/org-chart` page is unchanged |
+| 44 | Accountability chart | done | `AccountabilityChart.tsx`; `AccountabilityChart.test.tsx` (sidebar item, add seat/person/responsibility/child with version, remove seat removes the seats below), `seats.test.ts` | Merged from the org chart session (fe8239f) |
+| 45 | Org chart | done | `/meetings/org-chart`; `OrgChartTree.test.tsx`, `orgTree.test.ts` (43 seats nested, expand and collapse all), `OrgChartGate.test.tsx` (no role: no seat names in the response), SQL `l10_org_chart_test.sql` (leadership member and hub_admin yes; maintenance-only, no role, expired grant and signed-out no) | Applied to the hosted project. Fixed content in code, as in Lovable. The old `/org-chart` page is unchanged and still open to every hub user |
 | 46 | Attendees per meeting | done | DOC "come from the meeting's own members" | Fixes Lovable's 3-person seed |
 | 47 | One document per meeting, saved | built, limit | MERGE, MV (version, merge, conflict, failure), SQL §3–§5 | No history or restore screen yet (history table exists) |
 | 48 | Live updates | built, limit | MV (refresh, no overwrite of unsaved edits) | Polling every 4 s and on focus |
@@ -90,8 +90,8 @@ Written at the end-to-end review pass. **Evidence** names where it is built and 
 | 51 | Sign-in | existing | | Not changed |
 
 Also done and not a Lovable row: Export PDF (browser print, tested in `PrintButton.test.tsx` and by generating real PDFs: one landscape
-page each, no sidebar text), a no-write-on-open rule (MV, BROWSER), honest save status with a leave warning (MV), and four
-database migrations applied with tests.
+page each, no sidebar text), a no-write-on-open rule (MV, BROWSER), honest save status with a leave warning (MV), and five
+database migrations applied with tests (meetings, versioning, recap attendees, recaps, org chart access).
 
 ## Where this differs from Lovable on purpose
 
