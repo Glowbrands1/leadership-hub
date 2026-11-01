@@ -53,7 +53,7 @@ do $$ declare r jsonb; begin
 end $$;
 
 -- 4. A stale save is refused and changes nothing.
-select pg_temp.expect_error($$select public.l10_save_meeting('leadership', 1, '{"rocks":["lost"]}')$$, '40001');
+select pg_temp.expect_error($$select public.l10_save_meeting('leadership', 1, '{"rocks":["lost"]}')$$, 'L1001');
 do $$ begin
   if (public.l10_load_meeting('leadership')->>'version')::int <> 2 then raise exception 'stale save changed the version'; end if;
   if (public.l10_load_meeting('leadership')->'data'->'rocks')::text <> '[1, 2]' then raise exception 'stale save changed the data'; end if;
@@ -61,7 +61,7 @@ end $$;
 -- nothing saved yet for another meeting: expected version must be 0.
 reset role; set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a4');
-select pg_temp.expect_error($$select public.l10_save_meeting('bcs-dm', 3, '{}'::jsonb)$$, '40001');
+select pg_temp.expect_error($$select public.l10_save_meeting('bcs-dm', 3, '{}'::jsonb)$$, 'L1001');
 
 -- 5. Unknown meeting, wrong shape, too big: 22023.
 select pg_temp.expect_error($$select public.l10_save_meeting('nope', 0, '{}'::jsonb)$$, '22023');
@@ -86,6 +86,18 @@ select pg_temp.expect_error($$delete from l10.meeting_state_history$$, '42501');
 reset role;
 select pg_temp.expect_error($$update l10.meeting_state_history set data = '{}'$$, '55000');
 select pg_temp.expect_error($$delete from l10.meeting_state_history$$, '55000');
+
+-- 7b. Deleting a person who saved a meeting still works (history keeps a plain uuid).
+reset role;
+delete from auth.users where id = '00000000-0000-0000-0000-0000000000a1';
+do $$ begin
+  if (select count(*) from l10.meeting_state_history where meeting_key = 'leadership') <> 1 then
+    raise exception 'history must survive deleting the user who saved it';
+  end if;
+  if (select updated_by from l10.meeting_state where meeting_key = 'leadership') is not null then
+    raise exception 'meeting_state.updated_by should be cleared';
+  end if;
+end $$;
 
 -- 8. Signed-out (anon) callers get nothing.
 set role anon;

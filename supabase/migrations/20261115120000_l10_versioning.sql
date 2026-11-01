@@ -2,7 +2,7 @@
 --
 -- Before: l10_save_meeting overwrote the whole document, last writer wins, so two
 -- people editing during a live meeting silently overwrote each other.
--- After: every save names the version it was based on. A stale save is refused (40001)
+-- After: every save names the version it was based on. A stale save is refused (L1001)
 -- and nothing is lost; every replaced version is kept in l10.meeting_state_history.
 
 alter table l10.meeting_state add column version integer not null default 1;
@@ -13,7 +13,9 @@ create table l10.meeting_state_history (
   version     integer not null,
   data        jsonb not null,
   saved_at    timestamptz not null,
-  saved_by    uuid references auth.users (id) on delete set null,
+  -- Plain uuid, not a foreign key: history is append-only, so a cascade that nulls this
+  -- column when an auth user is deleted would be blocked and make the delete fail.
+  saved_by    uuid,
   unique (meeting_key, version)
 );
 
@@ -51,7 +53,9 @@ $$;
 -- Save on top of the version you loaded (0 when nothing is saved yet).
 --   22023 unknown meeting or a document that is not a JSON object / is over 1 MB
 --   42501 no access to this meeting
---   40001 someone saved first: reload and merge (the other save is untouched)
+--   L1001 someone saved first: reload and merge (the other save is untouched).
+--         A custom code on purpose: 40001 (serialization failure) can be retried
+--         automatically by some clients, which would just fail the same way again.
 create function public.l10_save_meeting(p_meeting_key text, p_expected_version integer, p_data jsonb)
 returns jsonb
 language plpgsql security definer set search_path = ''
@@ -77,7 +81,7 @@ begin
 
   if not found then
     if p_expected_version <> 0 then
-      raise exception 'stale: nothing is saved yet' using errcode = '40001';
+      raise exception 'stale: nothing is saved yet' using errcode = 'L1001';
     end if;
     new_version := 1;
     insert into l10.meeting_state (meeting_key, data, version, updated_by)
@@ -85,7 +89,7 @@ begin
   else
     if current_row.version <> p_expected_version then
       raise exception 'stale: saved version is %, yours is %', current_row.version, p_expected_version
-        using errcode = '40001';
+        using errcode = 'L1001';
     end if;
     insert into l10.meeting_state_history (meeting_key, version, data, saved_at, saved_by)
     values (current_row.meeting_key, current_row.version, current_row.data, current_row.updated_at, current_row.updated_by);
