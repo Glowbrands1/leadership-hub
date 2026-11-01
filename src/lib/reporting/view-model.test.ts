@@ -104,3 +104,30 @@ describe("Spa table", () => {
     expect(FIXTURE_DATES.sales_totals[0]).toBe("2026-11-01");
   });
 });
+
+import { homeFigures } from "./view-model";
+import { fixtureHomeSales } from "./fixture-data";
+import { COMPANY_LOCATIONS } from "@/lib/data/company-locations";
+
+describe("Home figures", () => {
+  it("keys month-to-date revenue and tans by Home location id, only for locations the report placed", () => {
+    const home = homeFigures(fixtureHomeSales(), COMPANY_LOCATIONS, true)!;
+    expect(Object.keys(home.byLocation).sort()).toEqual(["stc-0306", "stc-0307", "stc-0309", "stc-0468", "stc-0476"]);
+    expect(home.byLocation["stc-0468"]).toEqual({ revenue: 41_000 + 3 * 3_900, tans: 1_150 + 3 * 90 });
+    expect(home.asOf).toBe("2026-11-01");
+    expect(home.synthetic).toBe(true);
+    expect(home.byLocation["bcs-kearney"]).toBeUndefined(); // Buff City has no Salon Details code yet
+  });
+  it("ignores previous-day rows, summary averages, other metrics and salons Home does not list", () => {
+    const rows = [
+      { salon_code: "KS-LAW", salon_name: "x", company: null, group_code: null, salon_count: null, report_date: "2026-11-01", win: "daily", metric_code: "grand_total", value: 1, received_at: "a" },
+      { salon_code: null, salon_name: null, company: null, group_code: "all_salons", salon_count: 12, report_date: "2026-11-01", win: "mtd", metric_code: "grand_total", value: 2, received_at: "a" },
+      { salon_code: "KS-LAW", salon_name: "x", company: null, group_condition: null, group_code: null, salon_count: null, report_date: "2026-11-01", win: "mtd", metric_code: "ppta", value: 3, received_at: "a" },
+      { salon_code: "ZZ-NOPE", salon_name: "x", company: null, group_code: null, salon_count: null, report_date: "2026-11-01", win: "mtd", metric_code: "grand_total", value: 4, received_at: "a" },
+    ] as never[];
+    expect(homeFigures(rows, COMPANY_LOCATIONS)).toBeNull();
+  });
+  it("is null when there are no rows (Home stays exactly as it is today)", () => {
+    expect(homeFigures([], COMPANY_LOCATIONS)).toBeNull();
+  });
+});

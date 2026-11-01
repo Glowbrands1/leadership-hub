@@ -137,3 +137,38 @@ export function daysOld(asOf: string, todayIso: string): number {
   const a = Date.parse(`${asOf}T00:00:00Z`), b = Date.parse(`${todayIso}T00:00:00Z`);
   return Math.floor((b - a) / 86_400_000);
 }
+
+/* ---------------- Home ---------------- */
+export interface HomeReporting {
+  /** The Sales Totals report date these figures are as of (ISO). */
+  asOf: string;
+  receivedAt: string | null;
+  /** Month-to-date figures per Home location id (src/lib/data/company-locations.ts). Only locations the report placed are present. */
+  byLocation: Record<string, { revenue: number | null; tans: number | null }>;
+  /** True when the figures are synthetic fixture data (never on production). */
+  synthetic: boolean;
+}
+
+/**
+ * Month-to-date Sales Totals per Home location. A row belongs to a location when its salon code is that location's Salon Details code.
+ * Rows for salons Home does not list are ignored here (they still show on the Reporting tab); summary rows are never used (they are
+ * averages). Returns null when nothing lines up, so Home falls back to exactly what it shows today.
+ */
+export function homeFigures(rows: SalesRow[], locations: { id: string; salonCode?: string }[], synthetic = false): HomeReporting | null {
+  const idByCode = new Map(locations.filter((l) => l.salonCode).map((l) => [l.salonCode!, l.id]));
+  const byLocation: HomeReporting["byLocation"] = {};
+  let asOf: string | null = null;
+  let receivedAt: string | null = null;
+  for (const r of rows) {
+    if (!r.salon_code || r.win !== "mtd") continue;
+    const id = idByCode.get(r.salon_code);
+    if (!id) continue;
+    const entry = (byLocation[id] ??= { revenue: null, tans: null });
+    if (r.metric_code === "grand_total") entry.revenue = r.value;
+    else if (r.metric_code === "tans") entry.tans = r.value;
+    else continue;
+    if (asOf === null || r.report_date > asOf) asOf = r.report_date;
+    if (receivedAt === null || r.received_at > receivedAt) receivedAt = r.received_at;
+  }
+  return asOf && Object.keys(byLocation).length > 0 ? { asOf, receivedAt, byLocation, synthetic } : null;
+}

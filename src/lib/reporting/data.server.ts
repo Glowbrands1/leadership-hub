@@ -2,8 +2,9 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { reportingFixtureMode, reportingShow } from "./show";
-import { FIXTURE_DATES, FIXTURE_REJECTIONS, FIXTURE_STATUS, fixtureComp, fixtureSales, fixtureSpa } from "./fixture-data";
-import { TAB_FAMILY, type CompRow, type Rejection, type ReportingTab, type SalesRow, type SpaRow, type StatusRow } from "./view-model";
+import { FIXTURE_DATES, FIXTURE_REJECTIONS, FIXTURE_STATUS, fixtureComp, fixtureHomeSales, fixtureSales, fixtureSpa } from "./fixture-data";
+import { COMPANY_LOCATIONS } from "@/lib/data/company-locations";
+import { TAB_FAMILY, homeFigures, type CompRow, type HomeReporting, type Rejection, type ReportingTab, type SalesRow, type SpaRow, type StatusRow } from "./view-model";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 
 /**
@@ -61,4 +62,23 @@ export async function loadReporting(tab: ReportingTab, requestedDate: string | n
   }
   const receivedAt = (rows as { received_at: string }[]).reduce<string | null>((max, r) => (max === null || r.received_at > max ? r.received_at : max), null);
   return { state: "ready", status: status.data as StatusRow[], dates: dateList, asOf, rows, rejections, receivedAt };
+}
+
+/**
+ * Real month-to-date Sales Totals for Home, or null: when Reporting is off, the person may not read it, there is no data yet, nothing lines
+ * up with Home's locations, or anything goes wrong. Null means Home shows exactly what it shows today.
+ */
+export async function loadHomeReporting(): Promise<HomeReporting | null> {
+  try {
+    if (!reportingShow(process.env) || !(await viewerMayReadReporting())) return null;
+    if (reportingFixtureMode(process.env)) return homeFigures(fixtureHomeSales(), COMPANY_LOCATIONS, true);
+    const config = supabaseConfig(process.env);
+    if (!config) return null;
+    const supabase = await createRequestClient(config);
+    const { data, error } = await supabase.rpc("reporting_read_sales", { p_report_date: null });
+    if (error || !Array.isArray(data)) return null;
+    return homeFigures(data as SalesRow[], COMPANY_LOCATIONS);
+  } catch {
+    return null;
+  }
 }

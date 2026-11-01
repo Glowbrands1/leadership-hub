@@ -45,10 +45,23 @@ test.describe("Reporting tab (fixture)", () => {
     await expect(page.getByRole("link", { name: "Reporting" })).toHaveAttribute("aria-current", "page");
   });
 
-  test("Financials and Home still load as before", async ({ page }) => {
+  test("Home: real Revenue and Tans (synthetic here), two extra columns, sample cards still labelled @mobile", async ({ page }, info) => {
+    await page.goto("/");
+    await expect(page.getByTestId("reporting-asof")).toContainText("as of Nov 1, 2026");
+    await expect(page.getByTestId("reporting-synthetic")).toBeVisible();
+    await expect(page.getByTestId("kpi-revenue-real")).toContainText("MTD · 5 of 22 locations");
+    await expect(page.getByTestId("kpi-tans-real")).toBeVisible();
+    for (const id of ["kpi-ebitda", "kpi-cogs", "kpi-labor"]) await expect(page.getByTestId(id)).toContainText("Sample figures");
+    const table = page.getByRole("table", { name: "Locations" });
+    await expect(table.getByRole("columnheader", { name: "MTD REVENUE" })).toBeVisible();
+    await expect(table.getByRole("row")).toHaveCount(23);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: `test-results/reporting-home-${info.project.name}.png`, fullPage: true });
+  });
+
+  test("Financials still loads as before", async ({ page }) => {
     await page.goto("/financials");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await page.goto("/");
-    await expect(page.getByTestId("kpi-revenue").first()).toBeVisible();
   });
 });

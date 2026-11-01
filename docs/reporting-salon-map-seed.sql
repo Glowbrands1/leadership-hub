@@ -4,10 +4,11 @@
 -- WHAT THIS IS: the exact-match table that decides which salon a report row belongs to. A row in a report whose salon is not in
 -- here is rejected and listed ("Salons not shown: N (not in mapping)"); nothing is ever matched by guessing or similarity.
 --
--- WHERE THE HUB CODES COME FROM: the hub's real Salon Details data is private and is not in this repository, so I could not read
--- the live names. The 15 codes below are the hub's own codes as they appear in the import tool (tools/salon-import/parse_sources.py),
--- matched to Sunny's names by the obvious place name. EVERY match is therefore "CHECK against the live salon.salons.name", and the
--- ones marked NEEDS CHECK are the ones where the place name alone is not enough. Run STEP 1 and compare by eye before STEP 2.
+-- WHERE THE HUB CODES COME FROM: src/lib/data/company-locations.ts (the hub's Home list of 22 locations), where each Sun Tan City store
+-- carries BOTH its Sunny store number and its Salon Details code (matched by name against the real Salon Details by whoever built that
+-- list). All 15 number-to-code pairs below equal that file's pairs exactly, and the same pairs appear independently in the import tool
+-- (tools/salon-import/parse_sources.py). The real Salon Details data itself is private and not in this repository, so STEP 1 (read-only)
+-- is still the final check: every code must exist in salon.salons.
 -- The Sunny numbers and names are as supplied by the QA session from Ask Sunny (read-only); company is Sunny's own string.
 
 -- STEP 1 (read-only): the hub's salons. Compare with the table in STEP 2; every code below must appear here.
@@ -25,21 +26,21 @@ end $$;
 
 insert into reporting.salon_map (sunny_salon_number, salon_code, company, note) values
   -- number, hub code, company, note.            Sunny's store name in the comment.
-  ('0306', 'MO-WOR', 'JB and Associates', 'CHECK: MO Kansas City Wornall (import tool fragment "Wornall")'),
-  ('0307', 'NE-GI',  'JB and Associates', 'CHECK: NE Grand Island ("Grand Island"). NOTE Buff City Soap also has a Grand Island store: not this row'),
-  ('0309', 'NE-KEA', 'JB and Associates', 'CHECK: NE Kearney ("Kearney"). NOTE Buff City Soap also has a Kearney store: not this row'),
-  ('0310', 'NE-L27', 'JB and Associates', 'NEEDS CHECK: NE Lincoln 27th Street (fragments "Lincoln 27" / "27th St"; one document is titled "3rd Lease Extension")'),
-  ('0311', 'NE-LO',  'JB and Associates', 'CHECK: NE Lincoln O Street ("Lincoln O")'),
-  ('0312', 'NE-LPL', 'JB and Associates', 'NEEDS CHECK: NE Lincoln Pine Lake (fragments "Lincoln Pine Lake" / "Lincoln 4.3")'),
-  ('0313', 'NE-OM',  'JB and Associates', 'NEEDS CHECK: NE Omaha 132nd and Maple (fragments "Omaha Maple" / "Maple")'),
-  ('0314', 'NE-OC',  'JB and Associates', 'NEEDS CHECK: NE Omaha 144th and Center (fragments "Omaha Center" / "Center" / "HarveyOaks": which Omaha store is "Center" must be confirmed)'),
-  ('0394', 'MO-LIB', 'JB and Associates', 'CHECK: MO Kansas City Liberty ("Liberty")'),
-  ('0410', 'NE-OP',  'JB and Associates', 'NEEDS CHECK: NE Omaha Pacific (fragments "Omaha Pacific" / "ShoppesatAk": confirm the Pacific store is the Shoppes at Aksarben one)'),
-  ('0462', 'KS-MAN', 'JB and Associates', 'CHECK: KS Manhattan ("Manhattan")'),
-  ('0463', 'KS-SHA', 'JB and Associates', 'NEEDS CHECK: KS Shawnee Mission Pkwy (fragment "Shawnee")'),
-  ('0468', 'KS-LAW', 'JB and Associates', 'CHECK: KS Lawrence ("Lawrence"). Not KS Lawrenceburg'),
-  ('0476', 'KS-OP',  'JB and Associates', 'CHECK: KS Overland Park ("Overland Park")'),
-  ('0495', 'MO-STJ', 'JB and Associates', 'NEEDS CHECK: MO St Joseph (fragment "St. Joe")');
+  ('0306', 'MO-WOR', 'JB and Associates', 'MO Kansas City Wornall (import tool fragment "Wornall") (pair confirmed against company-locations.ts)'),
+  ('0307', 'NE-GI',  'JB and Associates', 'NE Grand Island ("Grand Island"). NOTE Buff City Soap also has a Grand Island store: not this row (pair confirmed against company-locations.ts)'),
+  ('0309', 'NE-KEA', 'JB and Associates', 'NE Kearney ("Kearney"). NOTE Buff City Soap also has a Kearney store: not this row (pair confirmed against company-locations.ts)'),
+  ('0310', 'NE-L27', 'JB and Associates', 'NE Lincoln 27th Street (fragments "Lincoln 27" / "27th St"; one document is titled "3rd Lease Extension") (pair confirmed against company-locations.ts)'),
+  ('0311', 'NE-LO',  'JB and Associates', 'NE Lincoln O Street ("Lincoln O") (pair confirmed against company-locations.ts)'),
+  ('0312', 'NE-LPL', 'JB and Associates', 'NE Lincoln Pine Lake (fragments "Lincoln Pine Lake" / "Lincoln 4.3") (pair confirmed against company-locations.ts)'),
+  ('0313', 'NE-OM',  'JB and Associates', 'NE Omaha 132nd and Maple (fragments "Omaha Maple" / "Maple") (pair confirmed against company-locations.ts)'),
+  ('0314', 'NE-OC',  'JB and Associates', 'NE Omaha 144th and Center (fragments "Omaha Center" / "Center" / "HarveyOaks": which Omaha store is "Center" must be confirmed) (pair confirmed against company-locations.ts)'),
+  ('0394', 'MO-LIB', 'JB and Associates', 'MO Kansas City Liberty ("Liberty") (pair confirmed against company-locations.ts)'),
+  ('0410', 'NE-OP',  'JB and Associates', 'NE Omaha Pacific (fragments "Omaha Pacific" / "ShoppesatAk": confirm the Pacific store is the Shoppes at Aksarben one) (pair confirmed against company-locations.ts)'),
+  ('0462', 'KS-MAN', 'JB and Associates', 'KS Manhattan ("Manhattan") (pair confirmed against company-locations.ts)'),
+  ('0463', 'KS-SHA', 'JB and Associates', 'KS Shawnee Mission Pkwy (fragment "Shawnee") (pair confirmed against company-locations.ts)'),
+  ('0468', 'KS-LAW', 'JB and Associates', 'KS Lawrence ("Lawrence"). Not KS Lawrenceburg (pair confirmed against company-locations.ts)'),
+  ('0476', 'KS-OP',  'JB and Associates', 'KS Overland Park ("Overland Park") (pair confirmed against company-locations.ts)'),
+  ('0495', 'MO-STJ', 'JB and Associates', 'MO St Joseph (fragment "St. Joe") (pair confirmed against company-locations.ts)');
 
 -- STEP 3: aliases for the NAME-ONLY report (Sales Totals spells salons by name, never by number). NOT PRE-FILLED, on purpose.
 -- An alias is keyed by (company, store name) because two companies can have a store with the same name (NE Grand Island, NE Kearney),
@@ -63,24 +64,24 @@ insert into reporting.salon_map (sunny_salon_number, salon_code, company, note) 
 
 -- ================================================================================================================================
 -- BUFF CITY SOAP (7 stores): NOT SEEDED. They need an answer first.
---   Stores (names as supplied): NE Grand Island, MO Lee's Summit, NE Omaha Dodge, SD Sioux Falls, NE Kearney, NE Bellevue, SD Dawley Farms.
---   Their Sunny salon numbers and company strings were not supplied: NEEDS INPUT (nothing is invented here). Two of them share a name with a
---   JB store (NE Grand Island, NE Kearney): that is safe, because aliases match on (company, store name) together, and Comp Report and Spa never use names.
+--   The hub's own list (src/lib/data/company-locations.ts) now has them, with ids and Woven numbers (Bubbles' numbers, NOT Sunny numbers):
+--   bcs-grand-island (123), bcs-lees-summit (219), bcs-omaha-dodge (225), bcs-sioux-falls (264), bcs-kearney (66), bcs-bellevue (67),
+--   bcs-dawley-farms (no Woven number). None has a Salon Details code.
 --
---   THE PROBLEM: reporting.salon_map.salon_code is NOT NULL, UNIQUE and a foreign key to salon.salons(code), and the read functions
---   join salon.salons for the name. A store with no Salon Details row therefore cannot be mapped, and its figures would be rejected
---   as "not in mapping" for good.
---
---   OPTIONS (smallest first), for QA / Paulyne (D10) to choose; none is applied:
---   A. RECOMMENDED, smallest change: let the map hold a location that has no Salon Details row. In the (still draft) migrations:
---        1. drop the foreign key from salon_map.salon_code to salon.salons (salon_code stays unique text; the facts only reference salon_map);
---        2. add salon_map.display_name text not null (copy the Salon Details name for the 15, the store name for the rest);
---        3. the read functions use coalesce(salon.salons.name, salon_map.display_name) via a LEFT join.
---      The code for a store without Salon Details must be chosen by the person who owns locations (do not invent: for example
---      whatever key the Home locations work on branch claude/hub-home-locations settles on, so the two never disagree).
---   B. A proper `reporting.locations` table (key, name, company, optional salon_code) that both the map and the facts point at.
---      Cleaner long term, larger change (facts get a location key instead of a salon code). Worth it only if Home's 22 locations
---      already have such a table: then reuse it rather than adding a second one.
---   C. Rejected: adding pseudo-rows to salon.salons. That table is Salon Details' own; fake salons would appear on its pages.
---   Until one of these is chosen, Buff City Soap rows in the reports show as "not in mapping" (counted and listed, never lost).
+--   TWO OPEN QUESTIONS (for Paulyne / QA; nothing is invented here):
+--   1. WHICH report email carries Buff City figures? Comp Report, Sales Totals and Spa come from Sunny's world and carry Sunny store numbers
+--      and company strings; the Woven numbers belong to Bubbles. If the Buff City stores never appear in those three reports, mapping them
+--      changes nothing yet and only the location rows are needed. If they do appear, their Sunny numbers and exact company strings are needed.
+--   2. THE KEY. reporting.salon_map.salon_code is NOT NULL, UNIQUE and a foreign key to salon.salons(code), and the facts reference it, so a
+--      store with no Salon Details row cannot be stored. Now that Home's list exists, PROPOSAL (option B, reuse it; not applied, for review):
+--        - the key of a reported location becomes the hub's location id from company-locations.ts (text such as 'stc-0468', 'bcs-kearney');
+--        - reporting.salon_map gets location_id text not null unique; salon_code becomes nullable (still a foreign key when present);
+--          company stays; the 15 Sun Tan City rows get location_id 'stc-<number>' (derivable, no new data);
+--        - facts, aliases and the read functions use location_id instead of salon_code, and the read functions return the id so Home can
+--          key its rows by it directly (today Home maps salon_code to a location id through the same list: it works for the 15, not for BCS);
+--        - the names shown come from the list itself, so the read functions no longer need to join salon.salons.
+--      It is a contained change to the three draft migrations plus Home's mapping helper and tests; it is the cleaner long-term key
+--      because the same ids already drive Home. Alternative A (smaller, but a second key to keep in step): drop the foreign key, add
+--      display_name, keep salon_code as a text key. Rejected: fake rows in salon.salons (Salon Details' own table).
+--   Until the key is decided, Buff City Soap rows in a report (if any) show as "not in mapping" (counted and listed, never lost).
 -- ================================================================================================================================

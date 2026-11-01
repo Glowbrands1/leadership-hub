@@ -78,3 +78,14 @@ export function fixtureSales(date: string): SalesRow[] {
 }
 
 export const fixtureSpa = (): SpaRow[] => [];
+
+/** Synthetic Sales Totals rows for Home, keyed by REAL Salon Details codes of five of the 15 Sun Tan City salons (figures invented). */
+export function fixtureHomeSales(): SalesRow[] {
+  const codes = ["MO-WOR", "NE-GI", "NE-KEA", "KS-LAW", "KS-OP"];
+  return codes.flatMap((code, i) =>
+    [["grand_total", 41_000 + i * 3_900], ["tans", 1_150 + i * 90]].map(([metric, value]) => ({
+      salon_code: code, salon_name: code, company: "Fixture Holdings", group_code: null, salon_count: null, report_date: "2026-11-01",
+      win: "mtd", metric_code: metric as string, value: value as number, received_at: RECEIVED,
+    })),
+  );
+}
