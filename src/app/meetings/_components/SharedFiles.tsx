@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Button, cx } from "@/components/ui";
-import { L10_FILE_ACCEPT, extensionOf, formatBytes, looksLike, validateL10Upload, type L10FileError } from "@/lib/meetings/files";
+import { L10_FILE_ACCEPT, extensionOf, formatBytes, isLegacyPath, looksLike, validateL10Upload, type L10FileError } from "@/lib/meetings/files";
 import type { IssueFile } from "@/lib/meetings/types";
 import { finishL10Upload, openL10File, prepareL10Upload, putFixtureL10File } from "../files-actions";
 
@@ -158,9 +158,15 @@ export function SharedFiles({ meetingKey: keyProp, issueId, files, onChange }: {
                   {f.uploadedBy ? ` · ${f.uploadedBy}` : ""}
                 </span>
               </span>
-              <Button variant="outline" aria-label={`Open ${f.name}`} disabled={busy !== null} onClick={() => void open(f)}>
-                Open
-              </Button>
+              {isLegacyPath(f.path) ? (
+                <span className="text-xs text-muted" data-testid="shared-file-legacy">
+                  Old file from the previous app, attach it again
+                </span>
+              ) : (
+                <Button variant="outline" aria-label={`Open ${f.name}`} disabled={busy !== null} onClick={() => void open(f)}>
+                  Open
+                </Button>
+              )}
               {confirming === f.path ? (
                 <>
                   <Button variant="outline" className="text-[#8a1c1c]" aria-label={`Confirm remove ${f.name}`} onClick={() => remove(f)}>
