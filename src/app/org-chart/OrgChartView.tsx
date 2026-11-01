@@ -9,11 +9,11 @@ import { REGION_OPTIONS } from "@/lib/options";
 
 const LEVELS = [1, 2, 3, 4, 5] as const;
 const LEVEL_NAMES: Record<OrgRole["level"], string> = {
-  1: "Leadership team",
-  2: "Department leads",
-  3: "District / traveling",
-  4: "Salon Directors",
-  5: "Assistant Salon Directors",
+  1: "CEO / Visionary",
+  2: "Executive team and regional directors",
+  3: "Managers and district managers",
+  4: "Salon directors, GMs and technicians",
+  5: "Other seats",
 };
 
 export function visibleRoles(roles: OrgRole[], region: RegionFilter): OrgRole[] {
@@ -120,6 +120,7 @@ function RoleModal({
   const [title, setTitle] = useState(role?.title ?? "");
   const [level, setLevel] = useState<OrgRole["level"]>(role?.level ?? 4);
   const [region, setRegion] = useState<RegionCode | "">(role?.region ?? "");
+  const [responsibilities, setResponsibilities] = useState((role?.responsibilities ?? []).join("\n"));
 
   const isTop = role?.level === 1;
 
@@ -147,6 +148,7 @@ function RoleModal({
                 level,
                 region: region || null,
                 structural: role?.structural,
+                responsibilities: responsibilities.split("\n").map((r) => r.trim()).filter(Boolean),
               })
             }
           >
@@ -187,6 +189,9 @@ function RoleModal({
           </select>
         </Field>
       </div>
+      <Field label="Responsibilities (one per line)">
+        <textarea className={cx(inputClass, "min-h-24 py-2")} value={responsibilities} onChange={(e) => setResponsibilities(e.target.value)} />
+      </Field>
     </Modal>
   );
 }

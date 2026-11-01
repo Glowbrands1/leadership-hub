@@ -49,7 +49,7 @@ export interface Rock {
   id: string;
   title: string;
   owner: string;
-  due: string;
+  due?: string;
   status: RockStatus;
 }
 
@@ -60,7 +60,12 @@ export interface Measurable {
   goal: number;
   direction: "atLeast" | "atMost";
   unit: "currency" | "count" | "percent";
-  weeks: [number, number, number, number];
+  /** Display text for the goal, e.g. "> $14". Falls back to direction + goal. */
+  goalText?: string;
+  /** Goal is a target band, so values are never flagged off track. */
+  bidirectional?: boolean;
+  /** One value per week in SCORECARD_WEEKS (null = not entered yet). */
+  weeks: (number | null)[];
 }
 
 export interface Todo {
@@ -96,6 +101,7 @@ export interface OrgRole {
   level: 1 | 2 | 3 | 4 | 5;
   region: RegionCode | null; // null = spans all regions
   structural?: boolean; // shown dashed: seat shown for structure
+  responsibilities?: string[];
 }
 
 export interface LeaseDocument {
