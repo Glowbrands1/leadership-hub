@@ -2,11 +2,11 @@
 
 import { useRef, useState } from "react";
 import { Button, cx } from "@/components/ui";
-import { L10_FILE_ACCEPT, extensionOf, formatBytes, isLegacyPath, looksLike, validateL10Upload, type L10FileError } from "@/lib/meetings/files";
+import { L10_FILE_ACCEPT, extensionOf, formatBytes, isLegacyFile, looksLike, validateL10Upload, type L10FileError } from "@/lib/meetings/files";
 import type { IssueFile } from "@/lib/meetings/types";
 import { finishL10Upload, openL10File, prepareL10Upload, putFixtureL10File } from "../files-actions";
 
-type Note = { tone: "ok" | "error" | "info"; text: string };
+type Note = { tone: "ok" | "error" | "info"; text: string; link?: { href: string; label: string } };
 
 /**
  * Files attached to one issue. Attach (PDF, Word, Excel, PNG or JPG, up to 25 MB), list, open (a link that works for one
@@ -94,17 +94,21 @@ export function SharedFiles({ meetingKey: keyProp, issueId, files, onChange }: {
     setNote(null);
     setBusy(`Opening ${f.name}…`);
     try {
-      const r = await openL10File({ key: meetingKey(), path: f.path });
+      const r = await openL10File({ key: meetingKey(), path: f.path, name: f.name });
       if (!r.ok) {
         problem(r.error);
         return;
       }
+      let href: string;
       if (r.data.kind === "url") {
-        window.open(r.data.url, "_blank", "noopener,noreferrer");
+        href = r.data.url;
       } else {
         const bytes = Uint8Array.from(atob(r.data.base64), (c) => c.charCodeAt(0));
-        window.open(URL.createObjectURL(new Blob([bytes], { type: r.data.mime })), "_blank", "noopener,noreferrer");
+        href = URL.createObjectURL(new Blob([bytes], { type: r.data.mime }));
       }
+      window.open(href, "_blank", "noopener,noreferrer");
+      // A browser that blocks the new tab gives no sign, so say what to do instead of leaving the click looking dead.
+      setNote({ tone: "info", text: `${f.name}: if it did not open, your browser may have blocked the new tab.`, link: { href, label: "Open it here" } });
     } catch {
       setNote({ tone: "error", text: "The file could not be opened. Check your connection and try again." });
     } finally {
@@ -143,6 +147,14 @@ export function SharedFiles({ meetingKey: keyProp, issueId, files, onChange }: {
           className={cx("mb-2 rounded-md border p-2 text-xs", note.tone === "error" ? "border-[#8a1c1c] text-[#8a1c1c]" : "border-line text-ink")}
         >
           {note.text}
+          {note.link && (
+            <>
+              {" "}
+              <a href={note.link.href} target="_blank" rel="noopener noreferrer" className="font-semibold text-bronze underline">
+                {note.link.label}
+              </a>
+            </>
+          )}
         </div>
       )}
       {files.length === 0 ? (
@@ -158,7 +170,7 @@ export function SharedFiles({ meetingKey: keyProp, issueId, files, onChange }: {
                   {f.uploadedBy ? ` · ${f.uploadedBy}` : ""}
                 </span>
               </span>
-              {isLegacyPath(f.path) ? (
+              {isLegacyFile(f) ? (
                 <span className="text-xs text-muted" data-testid="shared-file-legacy">
                   Old file from the previous app, attach it again
                 </span>

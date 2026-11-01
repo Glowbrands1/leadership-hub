@@ -21,3 +21,23 @@ describe("proxy matcher", () => {
     }
   });
 });
+
+describe("proxy decision for a meetings-only person (every role is meeting_*)", () => {
+  const roles = ["meeting_bcs_dm", "meeting_bcs_gm"];
+  it("lets them reach /meetings/** and the open pages only", () => {
+    for (const path of ["/meetings", "/meetings/bcs-dm", "/meetings/recaps", "/meetings/org-chart", "/login", "/logout", "/no-access"]) {
+      const d = authDecision(path, "", roles);
+      expect(d.action === "next" || (path === "/login" && d.action === "redirect")).toBe(true);
+    }
+  });
+  it("sends every other gated page to /meetings (the salon function itself is not gated by the proxy)", () => {
+    for (const path of ["/", "/salon", "/l10", "/leases", "/financials", "/business-plan", "/org-chart", "/api/other"]) {
+      expect(gated(path)).toBe(true);
+      expect(authDecision(path, "", roles)).toEqual({ action: "redirect", to: "/meetings" });
+    }
+    expect(gated("/api/salon_parse")).toBe(false);
+  });
+  it("leaves a hub admin and a salon role untouched", () => {
+    for (const r of [["hub_admin"], ["salon_viewer"], ["meeting_bcs_dm", "salon_viewer"]]) expect(authDecision("/salon", "", r)).toEqual({ action: "next" });
+  });
+});

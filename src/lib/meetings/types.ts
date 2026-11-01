@@ -70,6 +70,8 @@ export interface IssueFile {
   name: string;
   size?: number;
   uploadedBy?: string;
+  /** Set to "l10-files" on every file the hub stored. A reference without it came from the previous app (Lovable) and cannot be opened here. */
+  bucket?: string;
 }
 
 export interface Issue {

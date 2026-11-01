@@ -85,3 +85,24 @@ export const MISSING_FILE_MESSAGE =
 
 /** A reference whose path the hub did not make (from the previous app): it cannot be opened from the new storage. */
 export const isLegacyPath = (path: unknown): boolean => parseNewPath(path) === null;
+
+/**
+ * Whether an issue's file entry came from the previous app. The path shape alone cannot tell: some old paths happen to look like
+ * the hub's own. So every file the hub stores is marked with its bucket, and an entry without the mark is an old one.
+ */
+export const isLegacyFile = (f: { path: unknown; bucket?: unknown }): boolean => f.bucket !== L10_BUCKET || isLegacyPath(f.path);
+
+/**
+ * The file name a download is saved under: the name shown on the issue (what the person attached), never the stored name with its
+ * random prefix. Characters that are unsafe in a file name or a header are replaced; the extension always matches the stored file.
+ */
+export function downloadName(displayName: unknown, path: string): string {
+  const stored = path.split("/").pop() ?? "file";
+  const fallback = stored.replace(/^[A-Za-z0-9]{6,40}-/, "");
+  const ext = /\.([A-Za-z0-9]+)$/.exec(stored)?.[1]?.toLowerCase() ?? "";
+  let name = typeof displayName === "string" ? displayName : "";
+  name = name.replace(/[\u0000-\u001f\u007f\\/:*?"<>|;]+/g, "_").replace(/\s+/g, " ").trim().replace(/^[. _]+/, "").slice(0, 120);
+  if (!name) return fallback;
+  if (ext && !new RegExp(`\\.${ext === "jpg" ? "(jpg|jpeg)" : ext}$`, "i").test(name)) name = `${name}.${ext}`;
+  return name;
+}

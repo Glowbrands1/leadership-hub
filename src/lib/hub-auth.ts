@@ -68,6 +68,29 @@ export function sameSiteRequest(headers: Headers): boolean {
 const OPEN_PATHS = ["/login", "/logout", "/no-access"];
 const isOpen = (path: string) => OPEN_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
 
+/** Where a meetings-only person lives. */
+export const MANAGER_HOME = "/meetings";
+
+/**
+ * A "meetings-only" person: signed in with at least one role and every role is a meeting role
+ * (meeting_*). Anyone with hub_admin, a salon_* role or any other role is not, so admins and
+ * existing roles behave exactly as before.
+ */
+export function isManagerOnly(roles: readonly string[] | null | "error"): boolean {
+  return Array.isArray(roles) && roles.length > 0 && roles.every((r) => r.startsWith("meeting_"));
+}
+
+/** The only pages a meetings-only person may reach (besides the sign-in, sign-out and no-access pages). */
+export const isManagerPath = (path: string) => (path === MANAGER_HOME || path.startsWith(`${MANAGER_HOME}/`)) && !/\/\.\.?(\/|$)/.test(path);
+
+/** Where to go after signing in. Meetings-only people never land anywhere but /meetings/**. */
+export function afterLoginPath(next: unknown, roles: readonly string[]): string {
+  if (roles.length === 0) return "/no-access";
+  const target = safeNextPath(next);
+  if (!isManagerOnly(roles)) return target;
+  return isManagerPath(new URL(target, "http://hub.invalid").pathname) ? target : MANAGER_HOME;
+}
+
 export type AuthDecision = { action: "next" } | { action: "redirect"; to: string } | { action: "unavailable" };
 
 /**
@@ -83,7 +106,9 @@ export function authDecision(path: string, search: string, roles: string[] | nul
     return { action: "redirect", to: `/login${back}` };
   }
   if (roles === "error") return isOpen(path) ? { action: "next" } : { action: "unavailable" };
-  if (path === "/login") return { action: "redirect", to: roles.length ? "/salon" : "/no-access" };
+  if (path === "/login") return { action: "redirect", to: roles.length ? (isManagerOnly(roles) ? MANAGER_HOME : "/salon") : "/no-access" };
   if (roles.length === 0 && !isOpen(path)) return { action: "redirect", to: "/no-access" };
+  // Meetings-only people reach /meetings/** and the open pages; everything else goes to /meetings.
+  if (isManagerOnly(roles) && !isOpen(path) && !isManagerPath(path)) return { action: "redirect", to: MANAGER_HOME };
   return { action: "next" };
 }

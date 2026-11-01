@@ -6,6 +6,7 @@ import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { MEMBERS, isMeetingKey } from "@/lib/meetings/config";
 import { displayName } from "@/lib/meetings/doc";
 import { listMyMeetings } from "@/lib/meetings/data.server";
+import { canViewOrgChart } from "@/lib/meetings/orgAccess.server";
 
 export const metadata: Metadata = { title: "L10 Meetings" };
 
@@ -16,14 +17,25 @@ export default function MeetingsPage() {
         <Link href="/meetings/recaps" className="text-[13px] font-semibold text-bronze hover:underline">
           Meeting recaps &amp; to-dos →
         </Link>
-        <Link href="/meetings/org-chart" className="text-[13px] font-semibold text-bronze hover:underline">
-          Company org chart →
-        </Link>
+        <Suspense fallback={null}>
+          <OrgChartLink />
+        </Suspense>
       </PageHeader>
       <Suspense fallback={<p className="m-0 text-sm text-muted">Loading your meetings…</p>}>
         <MeetingList />
       </Suspense>
     </>
+  );
+}
+
+/** Only people the database lets see the org chart (Leadership role, admins) get the link. */
+async function OrgChartLink() {
+  await connection();
+  if (!(await canViewOrgChart())) return null;
+  return (
+    <Link href="/meetings/org-chart" className="text-[13px] font-semibold text-bronze hover:underline">
+      Company org chart →
+    </Link>
   );
 }
 

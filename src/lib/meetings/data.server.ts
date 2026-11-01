@@ -2,6 +2,7 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
+import { orderMeetings } from "./config";
 import { fixtureStore, FIXTURE_MEETINGS } from "./fixture";
 import type { LoadedMeeting, MeetingInfo, RecapInput, RecapRow } from "./types";
 
@@ -18,13 +19,17 @@ export function fixtureMode(env: Record<string, string | undefined> = process.en
 }
 
 export async function listMyMeetings(): Promise<{ ok: true; meetings: MeetingInfo[] } | Unavailable> {
-  if (fixtureMode()) return { ok: true, meetings: FIXTURE_MEETINGS };
+  if (fixtureMode()) {
+    // The synthetic "manager" viewer is a member of one meeting only (the database does this for real people).
+    const manager = (await cookies()).get("fixture-viewer")?.value === "manager";
+    return { ok: true, meetings: orderMeetings(manager ? FIXTURE_MEETINGS.filter((m) => m.key === "stc-dm") : FIXTURE_MEETINGS) };
+  }
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, reason: "not-configured" };
   const supabase = await createRequestClient(config);
   const { data, error } = await supabase.rpc("l10_my_meetings");
   if (error || !Array.isArray(data)) return { ok: false, reason: "unavailable" };
-  return { ok: true, meetings: data as MeetingInfo[] };
+  return { ok: true, meetings: orderMeetings(data as MeetingInfo[]) };
 }
 
 /** Nothing saved yet comes back as version 0 with an empty document. */
@@ -117,7 +122,11 @@ export async function endMeeting(key: string, input: RecapInput): Promise<EndOut
 }
 
 export async function listRecaps(key: string | null): Promise<{ ok: true; recaps: RecapRow[] } | Unavailable> {
-  if (fixtureMode()) return { ok: true, recaps: fixtureStore().recaps.filter((r) => !key || r.meeting_key === key) };
+  if (fixtureMode()) {
+    const mine = await listMyMeetings();
+    const allowed = new Set(mine.ok ? mine.meetings.map((m) => m.key) : []);
+    return { ok: true, recaps: fixtureStore().recaps.filter((r) => allowed.has(r.meeting_key) && (!key || r.meeting_key === key)) };
+  }
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, reason: "not-configured" };
   const supabase = await createRequestClient(config);
