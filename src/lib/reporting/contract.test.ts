@@ -5,6 +5,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { KNOWN_METRICS_BY_CODE } from "./vendor/sunny@9879bcd/comp-sales/metric-catalogue";
 import { SALES_TOTALS_MEASURES, SALES_TOTALS_WINDOWS } from "./vendor/sunny@9879bcd/sales-totals/metric-map";
+import { COMP_PARSERS } from "./parsers";
+import { SALES_TOTALS_PARSER_KEY } from "./vendor/sunny@9879bcd/sales-totals/parser";
+import { SPA_ENGAGEMENT_PARSER_KEY } from "./vendor/sunny@9879bcd/spa-engagement/parser";
 import { SPA_ENGAGEMENT_MEASURES, SPA_ENGAGEMENT_RANK_METRICS } from "./vendor/sunny@9879bcd/spa-engagement/metric-map";
 
 const MIGRATIONS = join(process.cwd(), "supabase/migrations");
@@ -66,5 +69,14 @@ describe("metric vocabulary contract", () => {
   it("D7: the descriptor allow-list holds no manager-name field (the source's district and region)", () => {
     const list = ingestSql.match(/v_allowed_desc constant text\[\] := array\[([^\]]*)\]/)![1];
     for (const banned of ["district", "region", "manager", "dm", "rm"]) expect(list).not.toContain(`'${banned}'`);
+  });
+
+  it("every parser key and version the vendored parsers use is accepted by the ingest function's format rules", () => {
+    const keyRule = ingestSql.match(/v_pkey !~ '([^']+)'/)![1];
+    const tableRule = schemaSql.match(/parser_key\s+text not null check \(parser_key ~ '([^']+)'\)/)![1];
+    expect(keyRule).toBe(tableRule);
+    const re = new RegExp(keyRule);
+    for (const key of [...COMP_PARSERS.map((p) => p.key), SALES_TOTALS_PARSER_KEY, SPA_ENGAGEMENT_PARSER_KEY]) expect(re.test(key), key).toBe(true);
+    expect(/^[0-9A-Za-z._-]{1,20}$/.test(String(COMP_PARSERS[0].version))).toBe(true);
   });
 });

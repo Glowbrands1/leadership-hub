@@ -83,7 +83,7 @@ begin
        or jsonb_typeof(v_rows) <> 'array' or jsonb_array_length(v_rows) > 50000
        or jsonb_typeof(v_desc) <> 'array' or jsonb_array_length(v_desc) > 5000
        or cardinality(v_warn) > 50
-       or v_sha !~ '^[0-9a-f]{64}$' or v_pkey !~ '^[a-z_]{1,40}$' or v_pver !~ '^[0-9A-Za-z._-]{1,20}$'
+       or v_sha !~ '^[0-9a-f]{64}$' or v_pkey !~ '^[a-z0-9_]{1,40}$' or v_pver !~ '^[0-9A-Za-z._-]{1,20}$'
        or v_size not between 1 and 104857600
        or (v_msg is not null and length(v_msg) > 998) or (v_sender is not null and length(v_sender) > 320)
        or (v_delivery is not null and length(v_delivery) > 128) or (v_fp is not null and length(v_fp) > 128)

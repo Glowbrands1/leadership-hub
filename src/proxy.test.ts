@@ -41,3 +41,34 @@ describe("proxy decision for a meetings-only person (every role is meeting_*)", 
     for (const r of [["hub_admin"], ["salon_viewer"], ["meeting_bcs_dm", "salon_viewer"]]) expect(authDecision("/salon", "", r)).toEqual({ action: "next" });
   });
 });
+
+describe("proxy matcher: the reporting webhook exemption", () => {
+  it("exempts exactly /api/reporting/inbound-email (Resend has no session; the route checks its signature first)", () => {
+    expect(gated("/api/reporting/inbound-email")).toBe(false);
+  });
+
+  it.each([
+    "/api/reporting", "/api/reporting/", "/api/reporting/other", "/api/reporting/inbound-email/", "/api/reporting/inbound-email/x",
+    "/api/reporting/inbound-email2", "/api/reporting/inbound-emai", "/api/reporting/inbound-email.json", "/api/reporting/../salon",
+    "/api/reporting/inbound-email/../other", "/reporting", "/reporting/inbound-email", "/api/inbound-email", "/api/reporting/x/inbound-email",
+    "/%61pi/reporting/inbound-email", "/api/reporting/inbound%2Demail",
+  ])("still gates %s", (url) => {
+    expect(gated(url)).toBe(true);
+  });
+
+  it("every Route Handler under src/app/api is either gated or on the reviewed exemption list", async () => {
+    const { readdirSync, statSync } = await import("node:fs");
+    const { join, relative } = await import("node:path");
+    const found: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const full = join(dir, name);
+        if (statSync(full).isDirectory()) walk(full);
+        else if (/^route\.(ts|js|tsx|jsx)$/.test(name)) found.push("/" + relative(join(process.cwd(), "src/app"), dir).replace(/\\/g, "/"));
+      }
+    };
+    walk(join(process.cwd(), "src/app/api"));
+    const open = found.filter((url) => !gated(url));
+    expect(open).toEqual(["/api/reporting/inbound-email"]);
+  });
+});

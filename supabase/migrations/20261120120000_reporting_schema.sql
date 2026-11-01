@@ -54,7 +54,7 @@ create table reporting.ingestions (
   id             uuid primary key default gen_random_uuid(),
   file_id        uuid not null references reporting.files (id),
   family         text not null references reporting.sources (family),
-  parser_key     text not null check (parser_key ~ '^[a-z_]{1,40}$'),
+  parser_key     text not null check (parser_key ~ '^[a-z0-9_]{1,40}$'),
   parser_version text not null check (parser_version ~ '^[0-9A-Za-z._-]{1,20}$'),
   status         text not null check (status in ('running', 'succeeded', 'succeeded_with_rejections', 'failed')),
   as_of          date not null,

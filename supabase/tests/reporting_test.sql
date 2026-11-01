@@ -250,6 +250,8 @@ select pg_temp.eq('comp', pg_temp.ingest(pg_temp.payload('comp_report', 30, 'm30
   '[{"salon_number":"0468","values":{"dma":"Synthetic Metro","comp_flag":true}}]'))->>'status', 'ingested_with_rejections');
 select pg_temp.eq('comp rows', (select count(*)::text from reporting.comp_facts), '5');
 select pg_temp.eq('comp descriptor', (select descriptors->>'dma' from reporting.comp_descriptors), 'Synthetic Metro');
+select pg_temp.eq('parser keys carry digits (comp_sales_mtd_vs_2024)', pg_temp.ingest(pg_temp.payload('comp_report', 37, 'm37', '2026-12-31', '[
+  {"salon_number":"0468","metric":"total_tans","window":"mtd","basis_year":2026,"value":1}]', '[]', 'comp_sales_mtd_vs_2024'))->>'status', 'ingested');
 select pg_temp.eq('comp salon needs a number', pg_temp.ingest(pg_temp.payload('comp_report', 31, 'm31', '2026-11-30', '[
   {"store_name":"Alpha Salon","metric":"total_tans","window":"mtd","basis_year":2026,"value":1}]'))->>'reason', 'bad_rows');
 select pg_temp.eq('manager key refused (D7)', pg_temp.ingest(pg_temp.payload('comp_report', 32, 'm32', '2026-11-30', '[
