@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Card, cx } from "@/components/ui";
 import { agendaFor, MEMBERS, SECTION_HINTS, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
 import { displayName, effectiveAttendees, newItemId } from "@/lib/meetings/doc";
-import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, plannedSeconds, readTimer, resumedTimer, startMeeting, type View } from "@/lib/meetings/timer";
+import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, plannedSeconds, isReferenceView, readTimer, resumedTimer, startMeeting, type View } from "@/lib/meetings/timer";
 import type { LoadedMeeting, MeetingInfo } from "@/lib/meetings/types";
+import { AccountabilityChart } from "./_components/AccountabilityChart";
 import { BusinessBest } from "./_components/BusinessBest";
 import { Conclude, type EndFn } from "./_components/Conclude";
 import { Headlines } from "./_components/Headlines";
@@ -91,7 +92,7 @@ export function MeetingView({
   const [followed, setFollowed] = useState<View | null>(null);
   if (!isLeader && live && timer.leaderView && followed !== timer.leaderView) {
     setFollowed(timer.leaderView);
-    if (timer.leaderView === "business-plan" || agenda.some((a) => a.key === timer.leaderView)) setViewLocal(timer.leaderView);
+    if (isReferenceView(timer.leaderView) || agenda.some((a) => a.key === timer.leaderView)) setViewLocal(timer.leaderView);
   }
 
   const index = agenda.findIndex((a) => a.key === view);
@@ -113,7 +114,7 @@ export function MeetingView({
     latest.current = { isLeader, extras, sectionElapsed, section, index, agenda, go };
   });
   useEffect(() => {
-    if (!timer.running || view === "business-plan") return;
+    if (!timer.running || isReferenceView(view)) return;
     const id = setInterval(() => {
       const L = latest.current;
       const elapsedHere = (L.sectionElapsed[view] ?? 0) + 1;
@@ -175,8 +176,8 @@ export function MeetingView({
   }, []);
 
   const leaderName = isLeader ? "You're leading" : timer.leaderLabel ? `${timer.leaderLabel} is leading` : "";
-  const planned = plannedSeconds(section?.minutes ?? 0, view === "business-plan" ? 0 : (extras[view] ?? 0));
-  const inSection = view === "business-plan" ? 0 : (sectionElapsed[view] ?? 0);
+  const planned = plannedSeconds(section?.minutes ?? 0, isReferenceView(view) ? 0 : (extras[view] ?? 0));
+  const inSection = isReferenceView(view) ? 0 : (sectionElapsed[view] ?? 0);
 
   return (
     <>
@@ -292,13 +293,16 @@ export function MeetingView({
             <button type="button" aria-current={view === "business-plan" ? "step" : undefined} onClick={() => selectView("business-plan")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze", view === "business-plan" && "font-bold text-bronze")}>
               Business Plan
             </button>
+            <button type="button" aria-current={view === "accountability" ? "step" : undefined} onClick={() => selectView("accountability")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze", view === "accountability" && "font-bold text-bronze")}>
+              Accountability Chart
+            </button>
           </Card>
 
           <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-4" inert={conflict ? true : undefined} aria-busy={conflict ? true : undefined}>
             <div>
-              <h2 className="m-0 text-xl font-bold">{view === "business-plan" ? "Business Plan" : section?.title}</h2>
-              <p className="m-0 mt-0.5 text-sm text-muted">{view === "business-plan" ? "Vision, core values and the 1- and 3-year picture for this meeting." : SECTION_HINTS[view]}</p>
-              {live && view !== "business-plan" && (
+              <h2 className="m-0 text-xl font-bold">{view === "business-plan" ? "Business Plan" : view === "accountability" ? "Accountability Chart" : section?.title}</h2>
+              <p className="m-0 mt-0.5 text-sm text-muted">{view === "business-plan" ? "Vision, core values and the 1- and 3-year picture for this meeting." : view === "accountability" ? "One name per seat. Changes save for the whole team." : SECTION_HINTS[view]}</p>
+              {live && !isReferenceView(view) && (
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted">
                   <span data-testid="section-clock" className={cx("font-mono", inSection > planned && "font-bold text-[#8a1c1c]")}>
                     {formatClock(inSection)} / {formatClock(planned)}
@@ -342,8 +346,9 @@ export function MeetingView({
               />
             )}
             {view === "business-plan" && <PlanReference vto={doc.vto} />}
+            {view === "accountability" && <AccountabilityChart seats={doc.seats} onChange={(seats) => edit((d) => ({ ...d, seats }))} />}
 
-            {view !== "business-plan" && (
+            {!isReferenceView(view) && (
               <div className="flex items-center justify-between gap-2 border-t border-rule pt-3">
                 <Button disabled={index <= 0} onClick={() => go(index - 1)}>
                   ← {index > 0 ? agenda[index - 1].title.split("·").pop()?.trim() : "Back"}
