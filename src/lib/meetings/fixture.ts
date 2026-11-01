@@ -3,15 +3,10 @@
  * Only used when MEETINGS_DATA_SOURCE=fixture and the deployment is not production,
  * so a browser check can edit and save without touching the real database.
  */
+import { MEETING_CATALOG, MEETING_KEYS } from "./config";
 import type { LoadedMeeting, MeetingInfo, RecapRow } from "./types";
 
-export const FIXTURE_MEETINGS: MeetingInfo[] = [
-  { key: "leadership", name: "Leadership L10", team: "Executive Team", cadence: "Mondays · 90 min", description: "Vision, scorecard, rocks, and top-priority issues for the leadership team." },
-  { key: "stc-dm", name: "STC DM L10", team: "STC District Managers", cadence: "Tuesdays · 90 min", description: "STC district operations, staffing, and regional priorities." },
-  { key: "bcs-dm", name: "BCS DM L10", team: "BCS District Managers", cadence: "Tuesdays · 90 min", description: "BCS district operations, staffing, and regional priorities." },
-  { key: "bcs-gm", name: "BCS GM L10", team: "BCS General Managers", cadence: "Wednesdays · 60 min", description: "BCS GM-level performance, escalations, and store priorities." },
-  { key: "maintenance", name: "Maintenance L10", team: "Maintenance Crew", cadence: "Thursdays · 60 min", description: "Preventive maintenance, work orders, and equipment health." },
-];
+export const FIXTURE_MEETINGS: MeetingInfo[] = MEETING_KEYS.map((key) => ({ key, ...MEETING_CATALOG[key] }));
 
 const weeks = (n: number, from: number) => Array.from({ length: n }, (_, i) => Math.round((from + i * 0.7) * 100) / 100);
 
