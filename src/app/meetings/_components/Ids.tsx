@@ -14,6 +14,8 @@ export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit:
   const [query, setQuery] = useState("");
   const [showSolved, setShowSolved] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
+  /** The row whose Delete was pressed and awaits a second, deliberate press. */
+  const [confirmId, setConfirmId] = useState<string | null>(null);
 
   const setIssues = (fn: (xs: Issue[]) => Issue[]) => edit((d) => ({ ...d, issues: fn(d.issues) }));
   const filtered = searchIssues(sortIssues(doc.issues), query);
@@ -27,6 +29,12 @@ export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit:
     if (!t) return;
     setIssues((xs) => [...xs, { id: newItemId(), title: t, notes: "", resolved: false }]);
     setText("");
+  };
+
+  const remove = (id: string) => {
+    setIssues((xs) => xs.filter((i) => i.id !== id));
+    if (activeId === id) setActiveId(null);
+    setConfirmId(null);
   };
 
   const row = (i: Issue) => (
@@ -51,9 +59,26 @@ export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit:
           {initials(i.addedBy)}
         </span>
       )}
-      <Button variant="outline" aria-label={`${i.resolved ? "Reopen" : "Solve"} ${i.title}`} onClick={() => setIssues((xs) => toggleSolved(xs, i.id, session))}>
-        {i.resolved ? "Reopen" : "Solve"}
-      </Button>
+      {confirmId === i.id ? (
+        <span role="group" aria-label={`Confirm delete ${i.title}`} className="flex flex-none items-center gap-1.5" onKeyDown={(e) => e.key === "Escape" && setConfirmId(null)}>
+          <span className="text-xs font-semibold text-red-700">Delete this issue?</span>
+          <Button variant="outline" autoFocus className="text-red-700" aria-label={`Yes, delete ${i.title}`} onClick={() => remove(i.id)}>
+            Yes, delete
+          </Button>
+          <Button variant="outline" aria-label={`Keep ${i.title}`} onClick={() => setConfirmId(null)}>
+            Keep
+          </Button>
+        </span>
+      ) : (
+        <>
+          <Button variant="outline" aria-label={`${i.resolved ? "Reopen" : "Solve"} ${i.title}`} onClick={() => setIssues((xs) => toggleSolved(xs, i.id, session))}>
+            {i.resolved ? "Reopen" : "Solve"}
+          </Button>
+          <Button variant="outline" className="text-red-700" aria-label={`Delete ${i.title}`} onClick={() => setConfirmId(i.id)}>
+            Delete
+          </Button>
+        </>
+      )}
     </li>
   );
 
