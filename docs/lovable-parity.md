@@ -45,7 +45,7 @@ Extra: F attachments · G MCP server · H PDF export / Culture Index (from the m
 | 20 | Goal text per metric ("≥ 7%", "> $14") plus goalValue / higherIsBetter / format; extra `admin` field | partly: text and direction kept; `admin` not kept | A | none |
 | 21 | Add week (appends an empty column dated +7 days) | done | A | none |
 | 22 | Add metric form and remove metric (hover trash) | missing | A | none |
-| 23 | Scorecard header says "Any metric off track from goal for two weeks becomes an issue." This is **only text**; no code creates an issue | n/a (do not invent logic unless Paulyne asks) | A | none |
+| 23 | (re-checked in code and accepted by QA on the live app) Scorecard header says "Any metric off track from goal for two weeks becomes an issue." This is **only text**; no code creates an issue | n/a (do not invent logic unless Paulyne asks) | A | none |
 | 24 | **Rock review**: sections per owner ("Company Rocks", "<Name>'s Rocks"), owner picker from attendees | partly: flat list | A | none |
 | 25 | Rock card: title, owner, due date, status On track / Off track / Done, lead (company rocks), notes | partly: title, owner, status; Done added; due/lead/notes not shown | A | none |
 | 26 | Milestones per rock: add, tick, edit text, due date, delete; "n/m done"; overdue highlight | missing | A | none |
@@ -60,7 +60,7 @@ Extra: F attachments · G MCP server · H PDF export / Culture Index (from the m
 | 35 | Solved issues stamped with the meeting session so a recap lists only what was solved in that meeting | missing | C | none |
 | 36 | Attach files to an issue (25 MB limit, signed link for 1 hour, remove) in bucket `ids-files` per meeting | missing | F | Storage (new bucket and policies) |
 | 37 | **Park It**: floating "Add to IDS" button, key `I`, toast "Added to IDS" | missing | A | none |
-| 38 | "Convert to To-Do / Rock / Headline" on an issue: **not in the Lovable code** (checked `Ids.tsx`, `Todos.tsx`, `RockReview.tsx`) | n/a | – | none |
+| 38 | **Convert to: To-Do / Rock / Headline** in the open issue's detail panel (`Ids.tsx`, below "Shared files"). To-Do adds a to-do with the issue title, owner "—", due "Next wk". Rock adds a company rock (On track, no milestones). Headline adds a customer headline authored "IDS". The issue is **not** solved or removed by converting (my first pass missed this; QA found it on the live app) | missing | A | none |
 | 39 | **Conclude**: outstanding to-dos list, cascading message, ratings 1–10 per attendee with average | missing | C | none |
 | 40 | End meeting and save recap: one recap per `(meeting, session)`, ends the meeting for everyone, toast on failure | missing | C | DB (`l10_end_meeting`) |
 | 41 | "Meeting over" page: start a fresh meeting (clears ratings) or reopen; verifies the write landed | missing | C | DB |
