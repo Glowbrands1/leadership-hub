@@ -39,6 +39,16 @@ describe("attendees", () => {
   });
 });
 
+describe("attendee roles", () => {
+  it("shows the roles Lovable showed, from the saved attendee or the known list", () => {
+    const roles = Object.fromEntries(effectiveAttendees("leadership", []).map((a) => [a.name, a.role]));
+    expect(roles).toEqual({ "Curt Bowen": "Visionary", "Marissa Lempka": "Integrator", "Madeline Patterson": "Operations" });
+    const saved = [{ id: "x", name: "Curt Bowen", role: "Chief", shared: true, rating: null }];
+    expect(effectiveAttendees("leadership", saved)[0]).toMatchObject({ role: "Chief", shared: true }); // a saved role wins
+    expect(effectiveAttendees("stc-dm", []).find((a) => a.name === "DJ Wade")?.role).toBe(""); // unknown stays blank
+  });
+});
+
 describe("agenda", () => {
   it("leadership has no headlines or to-dos; the others have all seven", () => {
     expect(agendaFor("leadership").map((a) => a.key)).toEqual(["business-best", "scorecard", "rocks", "ids", "conclude"]);
@@ -82,6 +92,16 @@ describe("scorecard", () => {
     const d = setCell(readDoc({ scorecard: [row(), row({ id: "r2" })], weekEndings: ["a", "b", "c"] }), "r1", 2, 9);
     expect(d.scorecard[0].weeks).toEqual([1, 6, 9]);
     expect(d.scorecard[1].weeks).toEqual([1, 6, null]);
+  });
+});
+
+describe("a metric with nothing entered for the newest week", () => {
+  it("is not flagged, like Lovable: the empty cell shows a dash and earlier misses keep their own colour", () => {
+    const r = row({ weeks: [3, 6, null] });
+    expect(cellTone(r, r.weeks[2])).toBe("empty");
+    expect(formatValue(r.weeks[2], r.format)).toBe("—");
+    expect(cellTone(r, r.weeks[0])).toBe("miss");
+    expect(cellTone(r, r.weeks[1])).toBe("good");
   });
 });
 

@@ -80,3 +80,10 @@ export const SECTION_HINTS: Record<AgendaKey, string> = {
   ids: "Identify, Discuss, Solve. Rank your top three, then work them in order.",
   conclude: "Recap, cascade the message and rate the meeting.",
 };
+
+/** Roles Lovable showed on the segue page, used when a meeting's saved attendees do not carry one. */
+export const KNOWN_ROLES: Record<string, string> = {
+  "Curt Bowen": "Visionary",
+  "Marissa Lempka": "Integrator",
+  "Madeline Patterson": "Operations",
+};

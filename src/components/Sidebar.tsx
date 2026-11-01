@@ -8,7 +8,7 @@ import { cx } from "./ui";
 export const NAV_ITEMS = [
   { href: "/", label: "Home" },
   { href: "/l10", label: "L10 Meeting" },
-  { href: "/meetings", label: "L10 Meetings" },
+  { href: "/meetings", label: "Meetings" },
   { href: "/business-plan", label: "Business Plan" },
   { href: "/org-chart", label: "Org Chart" },
   { href: "/salon", label: "Salon Details" },

@@ -1,4 +1,4 @@
-import { FULL_NAMES, MEMBERS, type MeetingKey } from "./config";
+import { FULL_NAMES, KNOWN_ROLES, MEMBERS, type MeetingKey } from "./config";
 import type { Attendee, Issue, MeetingDoc, MetricFormat, Milestone, RecapInput, Rock, RockStatus, ScorecardRow } from "./types";
 
 /* ── Reading a saved document ─────────────────────────────────────────────
@@ -40,7 +40,8 @@ export function effectiveAttendees(key: MeetingKey, saved: Attendee[]): Attendee
   return MEMBERS[key].map((first) => {
     const name = displayName(first);
     const was = byName.get(name);
-    return was ?? { id: `att-${first.toLowerCase()}`, name, role: "", shared: false, rating: null };
+    const role = was?.role || KNOWN_ROLES[name] || "";
+    return was ? { ...was, role } : { id: `att-${first.toLowerCase()}`, name, role, shared: false, rating: null };
   });
 }
 

@@ -151,6 +151,8 @@ export function MeetingView({ info, initial, save, end, today, debounceMs }: { i
         </div>
       </div>
 
+      {/* Room at the bottom so the floating Add to IDS button never covers the last rows. */}
+      <div aria-hidden className="h-20" />
       <ParkIt onPark={(title) => edit((d) => ({ ...d, issues: [...d.issues, { id: newItemId(), title, notes: "", resolved: false }] }))} />
     </>
   );
