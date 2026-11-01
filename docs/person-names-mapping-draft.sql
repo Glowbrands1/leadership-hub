@@ -1,0 +1,18 @@
+-- DRAFT for Paulyne's approval. NOT a migration, NOT applied, contains NO real names or ids.
+-- Maps a name as written in meeting text (to-do owner, rock owner) to the person's account, so that
+-- "to-do assigned to me" and "rock added for me" notes reach the right person. Many names may map to one account
+-- ("Maddie" and "Madeline Patterson"). Names without a row notify nobody (decision 5; no back-fill).
+-- Mentions made with the @-picker do not use this table: they carry the account id.
+--
+-- Step 1 (read-only): who exists, to pick the account ids.
+--   select u.id, u.email, p.display_name
+--   from auth.users u left join app.profiles p on p.user_id = u.id order by p.display_name;
+--
+-- Step 2: after you approve the list, an administrator runs one row per name (service role / SQL editor):
+--   insert into app.person_names (user_id, name, note) values
+--     ('<account uuid>', '<name as written in the meeting>', 'approved by Paulyne <date>'),
+--     ('<account uuid>', '<another spelling of the same person>', 'approved by Paulyne <date>');
+--
+-- Names to review (from the app's own member lists, src/lib/meetings/config.ts) are listed there.
+-- Prerequisite data fix (not approved yet): Paulyne's account is stored as 'Pauline' in app.profiles.display_name
+-- and in the sign-in full_name; notes show the profile name, so it should be corrected first.
