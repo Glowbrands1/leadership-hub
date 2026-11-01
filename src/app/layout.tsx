@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Sidebar } from "@/components/Sidebar";
+import { NotificationBell } from "@/components/NotificationBell";
 import { ChangePasswordLink } from "@/components/ChangePasswordLink";
 import { SignOutForm } from "@/components/SignOutForm";
 import { viewerIsManagerOnly } from "@/lib/access.server";
@@ -39,7 +40,15 @@ async function Navigation() {
   const managers = await viewerIsManagerOnly();
   // REPORTING_SHOW off (the default): the navigation is exactly as before.
   const showReporting = !managers && reporting && (await viewerMayReadReporting());
-  return <Sidebar footer={footer} mode={managers ? "managers" : "full"} passwordLink={account} showReporting={showReporting} />;
+  return (
+    <Sidebar
+      footer={footer}
+      mode={managers ? "managers" : "full"}
+      passwordLink={account}
+      bell={account ? <NotificationBell /> : undefined}
+      showReporting={showReporting}
+    />
+  );
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

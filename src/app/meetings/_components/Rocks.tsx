@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button, cx, inputClass } from "@/components/ui";
+import { MentionField } from "@/components/Mentions";
 import { duplicateRock, newItemId, ROCK_STATUS_LABEL, ROCK_STATUS_ORDER, rockSections } from "@/lib/meetings/doc";
 import type { Milestone, Rock, RockStatus } from "@/lib/meetings/types";
 
@@ -94,7 +95,7 @@ function RockCard({ rock, owners, today, onChange, onDuplicate, onDelete }: { ro
           </div>
           <label className="flex flex-col gap-1 text-xs font-bold text-muted">
             Notes
-            <textarea aria-label={`Notes for ${rock.title}`} value={rock.notes ?? ""} onChange={(e) => patch({ notes: e.target.value })} placeholder="Context, blockers, updates…" className={cx(inputClass, "min-h-20 py-2")} />
+            <MentionField multiline aria-label={`Notes for ${rock.title}`} value={rock.notes ?? ""} onChange={(v) => patch({ notes: v })} placeholder="Context, blockers, updates…" className="min-h-20 py-2" />
           </label>
           <div className="flex flex-wrap items-center gap-2">
             <select aria-label={`Duplicate ${rock.title} to`} value="" onChange={(e) => e.target.value && onDuplicate(e.target.value)} className={cx(inputClass, "w-56")}>
