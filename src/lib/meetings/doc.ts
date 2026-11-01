@@ -75,12 +75,27 @@ export function isMiss(row: ScorecardRow, v: number | null | undefined): boolean
   return row.higherIsBetter ? v < row.goalValue : v > row.goalValue;
 }
 
-/** Lovable's colouring: negative = red text, missed goal = plain text, met goal = green. */
-export type CellTone = "empty" | "negative" | "miss" | "good";
+/** How far below the goal still counts as "close": this share of the goal value (percent). A row may carry its own `tolerance`. */
+export const DEFAULT_TOLERANCE_PCT = 10;
+
+function tolerancePct(row: ScorecardRow): number {
+  const t = row.tolerance;
+  return typeof t === "number" && Number.isFinite(t) && t >= 0 ? t : DEFAULT_TOLERANCE_PCT;
+}
+
+/**
+ * Cell text colour. Green: meets or beats the goal. Black: short of it by no more than the tolerance
+ * (default 10% of the goal value, or the row's own `tolerance`). Red: worse than that, and any negative
+ * value (as in Lovable). Bidirectional goals count as met, as before.
+ */
+export type CellTone = "empty" | "negative" | "bad" | "near" | "good";
 export function cellTone(row: ScorecardRow, v: number | null | undefined): CellTone {
   if (v == null) return "empty";
   if (v < 0) return "negative";
-  return isMiss(row, v) ? "miss" : "good";
+  if (!isMiss(row, v)) return "good";
+  const band = (Math.abs(row.goalValue) * tolerancePct(row)) / 100;
+  const shortBy = row.higherIsBetter ? row.goalValue - v : v - row.goalValue;
+  return shortBy <= band + 1e-9 ? "near" : "bad";
 }
 
 /** What a person typed into a cell: "$1,200", "5.87%", "" (clears). Anything else is not a number. */

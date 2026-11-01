@@ -17,6 +17,22 @@ export type SyncStatus =
   | { kind: "failed"; message: string }
   | { kind: "conflict" };
 
+/** The save-status line, in plain words (shared by every page that edits a meeting document). */
+export function statusText(s: SyncStatus): string {
+  switch (s.kind) {
+    case "empty":
+      return "Nothing saved yet. Changes save as you go.";
+    case "saved":
+      return "All changes saved";
+    case "saving":
+      return "Saving…";
+    case "failed":
+      return `Not saved: ${s.message}`;
+    case "conflict":
+      return "Someone else changed this: choose below";
+  }
+}
+
 export interface Conflict {
   /** Places where both people changed the same thing, in plain words. */
   places: string[];

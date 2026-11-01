@@ -7,9 +7,10 @@ import type { MeetingDoc, MetricFormat, ScorecardRow } from "@/lib/meetings/type
 
 const TONE: Record<CellTone, string> = {
   empty: "text-muted",
-  negative: "font-semibold text-[#8a1c1c]",
-  miss: "text-ink",
-  good: "bg-ok font-semibold text-ink",
+  negative: "font-semibold text-red-700",
+  bad: "font-semibold text-red-700",
+  near: "text-ink",
+  good: "font-semibold text-green-700",
 };
 
 function Cell({ row, week, label, onCommit }: { row: ScorecardRow; week: number; label: string; onCommit: (v: number | null) => void }) {

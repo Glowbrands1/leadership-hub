@@ -68,13 +68,34 @@ describe("scorecard", () => {
     expect(formatValue(null, "percent")).toBe("—");
     expect(shortDate("04/26/2026")).toBe("4/26");
   });
-  it("colours: negative red, miss plain, met green, bidirectional never a miss", () => {
+  it("colours: negative red, far below red, close below black, met green, bidirectional never a miss", () => {
     expect(cellTone(row(), -1)).toBe("negative");
-    expect(cellTone(row(), 3)).toBe("miss");
+    expect(cellTone(row(), 3)).toBe("bad");
     expect(cellTone(row(), 6)).toBe("good");
     expect(cellTone(row(), null)).toBe("empty");
     expect(cellTone(row({ bidirectional: true, higherIsBetter: false, goalValue: 18 }), 25)).toBe("good");
-    expect(cellTone(row({ higherIsBetter: false, goalValue: 18 }), 25)).toBe("miss");
+    expect(cellTone(row({ higherIsBetter: false, goalValue: 18 }), 25)).toBe("bad");
+  });
+  it("black band: within 10% of the goal below it (above it when lower is better), edges included", () => {
+    const hi = row({ goalValue: 100, goal: "≥ 100" });
+    expect(cellTone(hi, 100)).toBe("good");
+    expect(cellTone(hi, 150)).toBe("good");
+    expect(cellTone(hi, 99)).toBe("near");
+    expect(cellTone(hi, 90)).toBe("near");
+    expect(cellTone(hi, 89.9)).toBe("bad");
+    const lo = row({ goalValue: 20, higherIsBetter: false });
+    expect(cellTone(lo, 20)).toBe("good");
+    expect(cellTone(lo, 22)).toBe("near");
+    expect(cellTone(lo, 22.1)).toBe("bad");
+    expect(cellTone(row({ goalValue: 0, higherIsBetter: false }), 0)).toBe("good");
+    expect(cellTone(row({ goalValue: 0, higherIsBetter: false }), 1)).toBe("bad");
+  });
+  it("a row's own tolerance (percent of the goal) replaces the default, and bad values still win", () => {
+    expect(cellTone(row({ goalValue: 100, tolerance: 25 }), 80)).toBe("near");
+    expect(cellTone(row({ goalValue: 100, tolerance: 0 }), 99)).toBe("bad");
+    expect(cellTone(row({ goalValue: 100, tolerance: -5 }), 95)).toBe("near");
+    expect(cellTone(row({ goalValue: 100, tolerance: 25 }), -1)).toBe("negative");
+    expect(cellTone(row({ goalValue: 100, tolerance: 25, bidirectional: true }), 10)).toBe("good");
   });
   it("parses typed cells", () => {
     expect(parseCell("$1,200")).toEqual({ ok: true, value: 1200 });
@@ -100,7 +121,7 @@ describe("a metric with nothing entered for the newest week", () => {
     const r = row({ weeks: [3, 6, null] });
     expect(cellTone(r, r.weeks[2])).toBe("empty");
     expect(formatValue(r.weeks[2], r.format)).toBe("—");
-    expect(cellTone(r, r.weeks[0])).toBe("miss");
+    expect(cellTone(r, r.weeks[0])).toBe("bad");
     expect(cellTone(r, r.weeks[1])).toBe("good");
   });
 });

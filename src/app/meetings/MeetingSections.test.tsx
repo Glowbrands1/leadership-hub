@@ -145,6 +145,35 @@ describe("issues (IDS)", () => {
     await user.click(detail.getByRole("button", { name: "Delete issue" }));
     await waitFor(async () => expect((await lastDoc()).issues.map((i: { id: string }) => i.id)).not.toContain("i1"));
   });
+  it("shows Solve and Delete on every row; Delete needs a second press and can be cancelled", async () => {
+    const { user, open, lastDoc } = setup();
+    await open(/IDS · Issues/);
+    expect(screen.getByRole("button", { name: "Solve Existing issue" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete Existing issue" }));
+    // Nothing is removed by the first press.
+    expect(screen.getByText("Delete this issue?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Solve Existing issue" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Keep Existing issue" }));
+    expect(screen.getByRole("button", { name: "Delete Existing issue" })).toBeInTheDocument();
+    expect(screen.queryByText("Delete this issue?")).toBeNull();
+    // Escape also backs out.
+    await user.click(screen.getByRole("button", { name: "Delete Existing issue" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByText("Delete this issue?")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Delete Existing issue" }));
+    await user.click(screen.getByRole("button", { name: "Yes, delete Existing issue" }));
+    await waitFor(async () => expect((await lastDoc()).issues.map((i: { id: string }) => i.id)).not.toContain("i1"));
+    expect(screen.queryByRole("button", { name: "Delete Existing issue" })).toBeNull();
+  });
+  it("deleting the open issue from its row closes the detail", async () => {
+    const { user, open } = setup();
+    await open(/IDS · Issues/);
+    await user.click(screen.getByRole("button", { name: "Existing issue" }));
+    expect(screen.getByRole("region", { name: "Issue detail" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete Existing issue" }));
+    await user.click(screen.getByRole("button", { name: "Yes, delete Existing issue" }));
+    expect(screen.queryByRole("region", { name: "Issue detail" })).toBeNull();
+  });
   it("converts an issue to a rock or a headline without solving it", async () => {
     const { user, open, lastDoc } = setup();
     await open(/IDS · Issues/);
