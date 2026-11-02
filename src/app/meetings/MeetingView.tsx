@@ -91,11 +91,17 @@ export function MeetingView({
   const timer = readOnly ? emptyTimer() : readTimer(doc);
   const isLeader = !!timer.leader && timer.leader === viewer.id;
   const live = timer.started && !timer.ended;
-  const [now, setNow] = useState(() => serverNow());
+  // The first render uses the server's render time (the same number on the server and in the browser), so the clock
+  // text the server sent matches what the browser renders first (no hydration mismatch); it catches up right after.
+  const [now, setNow] = useState(() => serverTime ?? serverNow());
   useEffect(() => {
     if (!timer.running) return;
+    const first = setTimeout(() => setNow(serverNow()), 0);
     const id = setInterval(() => setNow(serverNow()), 1000);
-    return () => clearInterval(id);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
   }, [timer.running, timer.startedAt, serverNow]);
   const elapsed = elapsedSeconds(timer, now);
 
