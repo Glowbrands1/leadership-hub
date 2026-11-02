@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { Button, cx, inputClass } from "@/components/ui";
-import { MentionField, MentionText, useMentionPlain } from "@/components/Mentions";
+import { MentionField, MentionText, useMentionPlain, useMentionRoster } from "@/components/Mentions";
 import { SharedFiles } from "./SharedFiles";
-import { RANKS, canVote, groupRanks, myRank, newItemId, previousOrder, searchIssues, sortIssues, tallyVotes, toggleSolved, toggleVote, type Voter } from "@/lib/meetings/doc";
+import { RANKS, canVote, groupRanks, myRank, newItemId, previousOrder, searchIssues, sortIssues, tallyVotes, toggleSolved, toggleVote, voterIds, type Voter } from "@/lib/meetings/doc";
 import type { Attendee, Headline, Issue, MeetingDoc, Rock, Todo } from "@/lib/meetings/types";
 
 const initials = (name?: string) => (name ?? "").split(" ").map((n) => n[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
@@ -12,22 +12,36 @@ const initials = (name?: string) => (name ?? "").split(" ").map((n) => n[0]).fil
 const firstName = (name: string) => name.trim().split(/[\s@]+/)[0]?.toLowerCase() ?? "";
 
 /**
- * Who has ranked and who has not. Attendees come from the meeting's member list and voters are stored with their
- * sign-in first name, so the two are matched by first name (case-insensitive).
+ * Who has ranked and who has not.
+ *
+ * Matching rule: votes are keyed by the voter's sign-in id. An attendee is matched to a person on the meeting's
+ * member list (l10_meeting_people, the @-mention roster) by full name, case-insensitive, and counts as voted when
+ * that person's id has a vote. Only when the attendee is not on the list, or two people on it share that full name,
+ * does it fall back to the first name (the voter's stored sign-in first name), which cannot tell apart two people
+ * with the same first name.
  */
-export function votingStatus(issues: Issue[], attendees: Pick<Attendee, "name">[]): { voted: string[]; waiting: string[] } {
+export function votingStatus(issues: Issue[], attendees: Pick<Attendee, "name">[], people: readonly { id: string; name: string }[] = []): { voted: string[]; waiting: string[] } {
   const voted = [...new Set(tallyVotes(issues).flatMap((row) => RANKS.flatMap((n) => row.names[n])))].sort((a, b) => a.localeCompare(b));
   const votedFirst = new Set(voted.map(firstName));
-  const waiting = attendees.map((a) => a.name).filter((n) => n && !votedFirst.has(firstName(n)));
+  const ids = voterIds(issues);
+  const norm = (n: string) => n.trim().replace(/\s+/g, " ").toLowerCase();
+  const byName = new Map<string, string | null>();
+  for (const p of people) byName.set(norm(p.name), byName.has(norm(p.name)) ? null : p.id);
+  const hasVoted = (name: string) => {
+    const id = byName.get(norm(name));
+    return id ? ids.has(id) : votedFirst.has(firstName(name));
+  };
+  const waiting = attendees.map((a) => a.name).filter((n) => n && !hasVoted(n));
   return { voted, waiting };
 }
 
 /** The room's view of the ranking: for every issue someone ranked, who gave it 1, 2 and 3, and who has not voted yet. */
 export function RankOverview({ issues, attendees }: { issues: Issue[]; attendees: Pick<Attendee, "name">[] }) {
   const plain = useMentionPlain();
+  const roster = useMentionRoster();
   const tally = tallyVotes(issues);
   const previous = previousOrder(issues);
-  const { voted, waiting } = votingStatus(issues, attendees);
+  const { voted, waiting } = votingStatus(issues, attendees, roster);
   const previousLine = previous.map((i) => `${i.rank} ${plain(i.title)}`).join(" · ");
   return (
     <section aria-label="Ranking overview" className="flex flex-col gap-3 rounded-[10px] border border-line bg-white p-4 shadow-card">

@@ -488,5 +488,34 @@ set role anon;
 select pg_temp.expect_error($$select * from public.l10_meeting_people('leadership')$$, '42501');
 reset role;
 
+-- 14. Per-person issue ranking (issue.votes, keyed by sign-in id) never notifies anyone: adding, changing and clearing
+-- votes, and dropping the old shared issue.rank, leave the issue's title, notes and resolved flag unchanged, which is
+-- all the recorder reads for issues. A mention already in the notes is not repeated by a vote save.
+reset role;
+insert into app.user_roles (user_id, role) values
+  ('00000000-0000-0000-0000-0000000000b1', 'meeting_bcs_gm'),
+  ('00000000-0000-0000-0000-0000000000b2', 'meeting_bcs_gm');
+set role authenticated;
+select pg_temp.as_user(:'U1');
+select public.l10_save_meeting('bcs-gm', 0, '{"issues":[{"id":"v1","title":"Vote test","notes":"see @[Test Two|00000000-0000-0000-0000-0000000000b2]","resolved":false,"rank":1}]}');
+reset role;
+select pg_temp.clear();
+set role authenticated;
+select pg_temp.as_user(:'U1');
+select public.l10_save_meeting('bcs-gm', 1, '{"issues":[{"id":"v1","title":"Vote test","notes":"see @[Test Two|00000000-0000-0000-0000-0000000000b2]","resolved":false,"rank":1,"votes":{"00000000-0000-0000-0000-0000000000b1":{"rank":1,"name":"Test"}}}]}');
+select pg_temp.as_user(:'U2');
+select public.l10_save_meeting('bcs-gm', 2, '{"issues":[{"id":"v1","title":"Vote test","notes":"see @[Test Two|00000000-0000-0000-0000-0000000000b2]","resolved":false,"rank":1,"votes":{"00000000-0000-0000-0000-0000000000b1":{"rank":1,"name":"Test"},"00000000-0000-0000-0000-0000000000b2":{"rank":2,"name":"Test"}}}]}');
+select public.l10_save_meeting('bcs-gm', 3, '{"issues":[{"id":"v1","title":"Vote test","notes":"see @[Test Two|00000000-0000-0000-0000-0000000000b2]","resolved":false,"votes":{"00000000-0000-0000-0000-0000000000b1":{"rank":1,"name":"Test"}}}]}');
+select pg_temp.as_user(:'U1');
+select public.l10_save_meeting('bcs-gm', 4, '{"issues":[{"id":"v1","title":"Vote test","notes":"see @[Test Two|00000000-0000-0000-0000-0000000000b2]","resolved":false,"votes":{}}]}');
+reset role;
+do $$ begin
+  if (select count(*) from app.notifications) <> 0 then
+    raise exception 'ranking votes created notifications: %', (select string_agg(recipient || ':' || kind || '|' || item_id, ';') from app.notifications);
+  end if;
+  -- The votes are stored as sent (the recorder does not rewrite the issue).
+  if (select data #> '{issues,0,votes}' from l10.meeting_state where meeting_key = 'bcs-gm') <> '{}'::jsonb then raise exception 'votes not stored as sent'; end if;
+end $$;
+
 \o
 select 'notifications tests passed';
