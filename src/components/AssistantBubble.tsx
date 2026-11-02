@@ -39,7 +39,7 @@ export function AssistantBubble() {
         aria-expanded={open}
         onClick={openPanel}
         data-testid="assistant-launcher"
-        className="fixed right-5 bottom-5 z-50 inline-flex size-14 items-center justify-center rounded-full bg-ink text-gold-head shadow-float transition-[translate,box-shadow] hover:shadow-float-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze motion-safe:hover:-translate-y-0.5 max-sm:right-4 max-sm:bottom-4 [&[aria-expanded=true]]:max-sm:hidden"
+        className="fixed right-(--fab-right) bottom-(--assistant-bottom) z-50 inline-flex size-14 items-center justify-center rounded-full bg-ink text-gold-head shadow-float transition-[translate,box-shadow] hover:shadow-float-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze motion-safe:hover:-translate-y-0.5 [&[aria-expanded=true]]:max-sm:hidden"
       >
         <SparkleIcon width={26} height={26} />
       </button>

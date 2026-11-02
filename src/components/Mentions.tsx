@@ -172,6 +172,7 @@ export function MentionField({ value, onChange, multiline = false, people, class
         <ul
           id={listId}
           role="listbox"
+          data-bottom-sheet
           aria-label="People you can mention"
           style={{ bottom: lift ? `${lift}px` : undefined }}
           className="absolute left-0 z-30 m-0 mt-1 max-h-56 w-full min-w-[220px] list-none overflow-auto rounded-[10px] border border-line bg-white p-1 shadow-lg max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:mt-0 max-sm:max-h-[50vh] max-sm:rounded-b-none max-sm:rounded-t-xl max-sm:p-2"

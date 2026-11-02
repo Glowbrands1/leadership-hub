@@ -43,7 +43,7 @@ export function RestoreButton({ meetingKey, meetingName, version, savedAtLabel, 
         </span>
       )}
       {open && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4" onKeyDown={(e) => e.key === "Escape" && close()}>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onKeyDown={(e) => e.key === "Escape" && close()}>
           <div role="dialog" aria-modal="true" aria-labelledby={`restore-title-${version}`} className="flex w-full max-w-md flex-col gap-4 rounded-2xl bg-white p-6 shadow-xl">
             <h2 id={`restore-title-${version}`} className="m-0 text-lg font-bold">
               Restore version {version}?
