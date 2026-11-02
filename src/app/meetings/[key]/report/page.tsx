@@ -1,24 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { Card, PageHeader } from "@/components/ui";
 
 /** Joins class names. (ui.tsx's cx is a client function, which a server component cannot call.) */
 const cx = (...classes: (string | false | null | undefined)[]) => classes.filter(Boolean).join(" ");
-import { PrintButton } from "../_components/PrintButton";
+import { PrintButton } from "../../_components/PrintButton";
 import { readDoc } from "@/lib/meetings/doc";
 import type { CellTone } from "@/lib/meetings/doc";
+import { isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
 import { listMyMeetings, listRecaps, loadMeeting } from "@/lib/meetings/data.server";
 import {
   NOT_TRACKED,
   NO_DATA,
   contents,
   goalsSection,
+  hasCompanyPages,
   issuesSection,
   metricsSection,
   planSection,
   quarterLabel,
+  recapsSection,
   reportDate,
   seatTree,
   type RockLine,
@@ -27,15 +31,20 @@ import {
 } from "@/lib/meetings/report";
 import "./report.css";
 
-export const metadata: Metadata = { title: "Quarterly report" };
+export const metadata: Metadata = { title: "Meeting report" };
 
-const REPORT_MEETING = "leadership";
 const COMPANY = "JB & Associates";
 
-export default function ReportPage() {
+/** The five meetings are a fixed list, so the page shell can be prepared ahead; the report itself loads per request. */
+export function generateStaticParams() {
+  return MEETING_KEYS.map((key) => ({ key }));
+}
+
+/** One meeting's report (Export PDF): only that meeting's data, for people who may open that meeting. */
+export default function ReportPage({ params }: { params: Promise<{ key: string }> }) {
   return (
     <Suspense fallback={<p className="m-0 text-sm text-muted">Loading the report…</p>}>
-      <Report />
+      <Report params={params} />
     </Suspense>
   );
 }
@@ -130,25 +139,29 @@ function SeatBox({ seat }: { seat: SeatNode }) {
   );
 }
 
-async function Report() {
+async function Report({ params }: { params: Promise<{ key: string }> }) {
   await connection();
+  const { key } = await params;
+  if (!isMeetingKey(key)) notFound();
   const mine = await listMyMeetings();
-  const meeting = mine.ok ? mine.meetings.find((m) => m.key === REPORT_MEETING) : undefined;
-  if (!mine.ok || !meeting) {
+  if (!mine.ok) {
     return (
       <>
         <PageHeader eyebrow="L10 MEETINGS" title="Quarterly report" />
         <Card>
           <p className="m-0 text-sm">
-            {!mine.ok && mine.reason === "not-configured"
-              ? "Sign in to see the report. It loads from the Leadership Hub database, which is not connected in this environment."
-              : "The quarterly report is built from the Leadership L10, which you do not have access to."}
+            {mine.reason === "not-configured" ? "Sign in to see the report. It loads from the Leadership Hub database, which is not connected in this environment." : "The report could not be loaded just now. Please try again in a minute."}
           </p>
         </Card>
       </>
     );
   }
-  const [loaded, recaps] = await Promise.all([loadMeeting(REPORT_MEETING), listRecaps(REPORT_MEETING)]);
+  // Same rule as the meeting page: the database only lists meetings this person may open; anything else is not found.
+  const meeting = mine.meetings.find((m) => m.key === key);
+  if (!meeting) notFound();
+  // Only this meeting's recaps (listRecaps filters by key; the extra filter keeps it so if that ever changes).
+  const [loaded, recapsResult] = await Promise.all([loadMeeting(key), listRecaps(key)]);
+  const recaps = recapsResult.ok ? recapsResult.recaps.filter((r) => r.meeting_key === key) : [];
   if (!loaded.ok) {
     return (
       <Card>
@@ -159,12 +172,13 @@ async function Report() {
   const doc = readDoc(loaded.loaded.doc);
   const now = new Date();
   const date = reportDate(now);
-  const subtitle = `${COMPANY}, Leadership Team L10 · ${date}`;
+  const subtitle = `${COMPANY}, ${meeting.name} · ${date}`;
   const goals = goalsSection(doc.rocks);
   const plan = planSection(doc.vto, doc.rocks);
   const seats = seatTree(doc.seats);
-  const issues = issuesSection(doc.issues, recaps.ok ? recaps.recaps : []);
+  const issues = issuesSection(doc.issues, recaps);
   const metrics = metricsSection(doc);
+  const recapLines = recapsSection(recaps);
   const pct = goals.total ? Math.round((goals.done / goals.total) * 100) : 0;
 
   return (
@@ -173,12 +187,12 @@ async function Report() {
         <div>
           <div className="text-xs font-bold tracking-[0.12em] text-bronze-deep">L10 MEETINGS</div>
           <h1 className="m-0 mt-1 text-[28px] leading-tight font-bold tracking-tight">Quarterly report</h1>
-          <p className="m-0 text-sm text-muted">Built from the Leadership L10 as it is saved now. Export PDF prints it landscape, one section per page.</p>
+          <p className="m-0 text-sm text-muted">{`Built from the ${meeting.name} as it is saved now, and nothing else. Export PDF prints it landscape, one section per page.`}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <PrintButton />
-          <Link href="/meetings/leadership" className="text-[13px] font-semibold text-bronze-deep hover:underline">
-            ← Leadership L10
+          <Link href={`/meetings/${key}`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
+            {`← ${meeting.name}`}
           </Link>
         </div>
       </header>
@@ -191,7 +205,7 @@ async function Report() {
             <h2 id="cover-title" className="m-0 mt-1 text-[44px] leading-none font-bold tracking-tight">
               Quarterly Report
             </h2>
-            <p className="m-0 mt-2 text-lg">{`${quarterLabel(now)} Review · ${COMPANY} Leadership Team L10 · ${date}`}</p>
+            <p className="m-0 mt-2 text-lg">{`${quarterLabel(now)} Review · ${COMPANY} ${meeting.name} · ${date}`}</p>
           </div>
           <span aria-hidden className="inline-flex size-20 items-center justify-center rounded-full border-4 border-gold text-2xl font-extrabold tracking-tight">
             JBA
@@ -200,7 +214,7 @@ async function Report() {
         <nav aria-label="Contents" className="self-end">
           <h3 className="m-0 mb-1 text-sm font-bold">Contents</h3>
           <ol className="m-0 grid list-decimal grid-cols-1 gap-x-8 gap-y-0.5 pl-5 text-sm sm:grid-cols-2">
-            {contents().map((c) => (
+            {contents(key).map((c) => (
               <li key={c.id}>
                 <a href={`#${c.id}`} className="hover:underline">
                   {c.title}
@@ -350,7 +364,43 @@ async function Report() {
         )}
       </Sheet>
 
-      {NOT_TRACKED.map((t) => (
+      <Sheet id="recaps" title="Meeting Recaps" subtitle={subtitle}>
+        {recapLines.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] border-separate border-spacing-0 text-sm" aria-label={`${meeting.name} recaps`}>
+              <thead>
+                <tr className="bg-ink/90 text-gold-head">
+                  <th scope="col" className="px-2 py-2 text-left font-semibold">Held</th>
+                  <th scope="col" className="px-2 py-2 text-right font-semibold">Length</th>
+                  <th scope="col" className="px-2 py-2 text-right font-semibold">Rating</th>
+                  <th scope="col" className="px-2 py-2 text-right font-semibold">Issues solved</th>
+                  <th scope="col" className="px-2 py-2 text-right font-semibold">Open to-dos</th>
+                  <th scope="col" className="px-2 py-2 text-left font-semibold">Cascading message</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recapLines.map((r) => (
+                  <tr key={r.id} className="odd:bg-white/50" data-testid="report-recap">
+                    <th scope="row" className="border-t border-line/50 px-2 py-1.5 text-left font-semibold whitespace-nowrap">
+                      {r.held}
+                      {r.autoSaved && <span className="ml-1.5 rounded-full bg-warn px-2 py-0.5 text-[11px] font-bold text-warn-ink">Auto-saved</span>}
+                    </th>
+                    <td className="border-t border-line/50 px-2 py-1.5 text-right font-mono tabular-nums">{r.duration}</td>
+                    <td className="border-t border-line/50 px-2 py-1.5 text-right font-mono tabular-nums">{r.rating}</td>
+                    <td className="border-t border-line/50 px-2 py-1.5 text-right font-mono tabular-nums">{r.solved}</td>
+                    <td className="border-t border-line/50 px-2 py-1.5 text-right font-mono tabular-nums">{r.openTodos}</td>
+                    <td className="border-t border-line/50 px-2 py-1.5">{r.cascade || <span className="text-muted">—</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty />
+        )}
+      </Sheet>
+
+      {hasCompanyPages(key) && NOT_TRACKED.map((t) => (
         <Sheet key={t.id} id={t.id} title={t.title} subtitle={subtitle}>
           <div className="report-placeholder rounded-2xl border-2 border-dashed border-line px-5 py-6" data-testid="report-placeholder">
             <p className="m-0 text-base font-bold">{NO_DATA}</p>
