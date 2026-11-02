@@ -80,3 +80,24 @@ test("IDS rows: no number circle beside Rank; every row's Rank button lines up, 
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   }
 });
+
+test("org chart page: the Leadership Team diagram from the Leadership L10 above the company tree; its edit link opens the Accountability Chart", async ({ page }) => {
+  await page.goto("/meetings/org-chart");
+  const team = page.getByTestId("leadership-team");
+  await expect(team).toBeVisible();
+  await expect(team.getByTestId("leadership-seat")).toHaveCount(3);
+  await expect(team).toContainText("Example Visionary");
+  await expect(team).toContainText("Open");
+  // The company tree is still on the page, below it.
+  await expect(page.getByText(/43 seats · 25 open/)).toBeVisible();
+  const teamBox = (await team.boundingBox())!;
+  const treeBox = (await page.getByText(/43 seats · 25 open/).boundingBox())!;
+  expect(teamBox.y).toBeLessThan(treeBox.y);
+  // Phone: no sideways scroll.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await team.getByRole("link", { name: "Edit in the Leadership Accountability Chart" }).click();
+  await expect(page).toHaveURL(/\/meetings\/leadership\?view=accountability$/);
+  await expect(page.getByRole("heading", { level: 2, name: "Accountability Chart" })).toBeVisible();
+});

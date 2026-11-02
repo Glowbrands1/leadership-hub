@@ -36,7 +36,11 @@ export function fixtureDoc(key: string): Record<string, unknown> | null {
     attendees: [{ id: "a1", name: "Curt Bowen", role: "Visionary", shared: false, rating: null }],
     cascade: "",
     vto: { purpose: "Sample purpose", coreValues: [{ id: "c1", name: "Sample value", desc: "What it means" }], threeYear: [{ id: "t1", text: "Sample three-year goal" }] },
-    seats: [],
+    seats: [
+      { id: "s-root", title: "Example Visionary", name: "Pat Example", responsibilities: ["Example duty one", "Example duty two"], parentId: null },
+      { id: "s-a", title: "Example Integrator", name: "Sam Sample", responsibilities: ["Example duty three"], parentId: "s-root" },
+      { id: "s-b", title: "Example Open Seat", name: "", responsibilities: ["Example duty four"], parentId: "s-root" },
+    ],
   };
 }
 
