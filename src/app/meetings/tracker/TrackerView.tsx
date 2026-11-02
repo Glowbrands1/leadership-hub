@@ -11,6 +11,8 @@ import {
   QUARTERS,
   UNITS,
   formatMeasure,
+  glideLabel,
+  glidePath,
   newMeasurable,
   pace,
   pctOfGoal,
@@ -24,10 +26,11 @@ import {
 
 export type SaveTrackerFn = (expectedVersion: number, doc: Record<string, unknown>) => Promise<TrackerSave>;
 
-type Tab = "measurables" | "rocks";
+type Tab = "measurables" | "rocks" | "glide";
 const TABS = [
   { id: "measurables", label: "Measurables" },
   { id: "rocks", label: "Rocks by quarter" },
+  { id: "glide", label: "3-Year Glide Path" },
 ] as const;
 
 const PACE_TONE: Record<PaceStatus, "ok" | "warn" | "bad"> = { ahead: "ok", on: "ok", behind: "bad" };
@@ -145,6 +148,11 @@ export function TrackerView({
           ) : (
             <MeasurablesTable doc={shown} canEdit={canEdit && !readOnly} />
           )}
+        </div>
+      )}
+      {tab === "glide" && (
+        <div id="tracker-panel-glide" role="tabpanel" aria-labelledby="tracker-tab-glide">
+          <GlidePathTable doc={shown} />
         </div>
       )}
       {tab === "rocks" && (
@@ -386,3 +394,69 @@ function RocksByQuarter({ rocks, standard }: { rocks: Rock[] | null; standard: n
     </Card>
   );
 }
+
+/** The straight line from each measurable's baseline to its long-term target, and where the latest actual sits. */
+function GlidePathTable({ doc }: { doc: TrackerDoc }) {
+  const rows = doc.measurables.filter((m) => !m.archived).map((m) => ({ m, g: glidePath(m) }));
+  const withPath = rows.filter((r) => r.g !== null);
+  if (!withPath.length) {
+    return (
+      <EmptyState>
+        <b className="text-ink">No glide path yet.</b> A measurable gets one when it has a baseline (with its year) and a long-term target (with a later year). Nothing else is typed: the path is a straight line between the two.
+      </EmptyState>
+    );
+  }
+  const years = [...new Set(withPath.flatMap((r) => r.g!.waypoints.map((w) => w.year)))].sort((a, b) => a - b);
+  return (
+    <Card className="overflow-x-auto p-0">
+      <table className={cx(tableClass, "min-w-[860px]")} aria-label="3-year glide path">
+        <thead>
+          <tr>
+            <th scope="col">Measurable</th>
+            <th scope="col">Status</th>
+            <th scope="col" className={numClass}>Baseline</th>
+            {years.map((y) => (
+              <th key={y} scope="col" className={numClass}>
+                {`Path ${y}`}
+              </th>
+            ))}
+            <th scope="col" className={numClass}>Latest</th>
+            <th scope="col" className={numClass}>Path then</th>
+          </tr>
+        </thead>
+        <tbody>
+          {withPath.map(({ m, g }) => (
+            <tr key={m.id} data-testid="glide-row">
+              <th scope="row" className="min-w-[200px] max-w-[280px] text-left font-semibold">
+                {m.name || "Untitled measurable"}
+              </th>
+              <td>{g!.check ? <Badge tone={g!.check.onPath ? "ok" : "bad"}>{glideLabel(g!.check, m.unit)}</Badge> : <span className="text-xs text-muted">No actual yet</span>}</td>
+              <td className={numClass}>
+                {formatMeasure(m.baseline, m.unit)}
+                <span className="block text-[11px] text-muted">{m.baselineYear}</span>
+              </td>
+              {years.map((y) => {
+                const w = g!.waypoints.find((x) => x.year === y);
+                return (
+                  <td key={y} className={numClass}>
+                    {w ? formatMeasure(Math.round(w.value * 100) / 100, m.unit) : <span className="text-muted">—</span>}
+                  </td>
+                );
+              })}
+              <td className={numClass}>
+                {g!.check ? formatMeasure(g!.check.actual, m.unit) : <span className="text-muted">—</span>}
+                {g!.check?.asOf && <span className="block text-[11px] whitespace-nowrap text-muted">as of {g!.check.asOf}</span>}
+              </td>
+              <td className={numClass}>{g!.check ? formatMeasure(Math.round(g!.check.expected * 100) / 100, m.unit) : <span className="text-muted">—</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="m-0 px-4 pb-3 text-xs text-muted">
+        Each path is a straight line from the baseline to the long-term target, taken from the Measurables tab. &ldquo;Path then&rdquo; is where the line is on the latest actual&apos;s as-of date (for year-to-date measurables, that share of the year&apos;s waypoint).
+        {rows.length > withPath.length && ` ${rows.length - withPath.length} measurable(s) have no baseline or long-term target yet, so no path.`}
+      </p>
+    </Card>
+  );
+}
+

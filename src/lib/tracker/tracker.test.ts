@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Rock } from "@/lib/meetings/types";
-import { formatMeasure, latestActual, newMeasurable, pace, pctOfGoal, readTracker, rocksByQuarter, yearShare, type Measurable } from "./tracker";
+import { formatMeasure, glideLabel, glidePath, latestActual, newMeasurable, pace, pctOfGoal, readTracker, rocksByQuarter, yearShare, type Measurable } from "./tracker";
 
 // Synthetic values only ("Example measurable A"); no company figures.
 const m = (over: Partial<Measurable>): Measurable => ({ ...newMeasurable("m1", 2026), name: "Example measurable A", ...over });
@@ -102,5 +102,46 @@ describe("rocks by quarter", () => {
       ["No due date", 0, 1, 0, 0, 0, false],
     ]);
     expect(rocksByQuarter([], 80)).toEqual([]);
+  });
+});
+
+describe("3-year glide path", () => {
+  const base = { baselineYear: 2025, baseline: 100, year: 2026, longTargetYear: 2028, longTarget: 400 };
+  it("waypoints are a straight line from the baseline to the long-term target", () => {
+    const g = glidePath(m(base))!;
+    expect(g.waypoints).toEqual([
+      { year: 2026, value: 200 },
+      { year: 2027, value: 300 },
+      { year: 2028, value: 400 },
+    ]);
+    expect(g.check).toBeNull(); // no actual yet
+  });
+
+  it("level: compares the latest actual with the line at its as-of date", () => {
+    // End of 2026: the line is at 200.
+    const on = glidePath(m({ ...base, kind: "level", actuals: { Q4: { value: 210, asOf: "2026-12-31" } } }))!.check!;
+    expect(on).toMatchObject({ expected: 200, gap: 10, onPath: true });
+    expect(glideLabel(on, "number")).toBe("On the path");
+    const behind = glidePath(m({ ...base, kind: "level", unit: "currency", actuals: { Q4: { value: 150, asOf: "2026-12-31" } } }))!.check!;
+    expect(behind.onPath).toBe(false);
+    expect(glideLabel(behind, "currency")).toBe("Behind by $50");
+  });
+
+  it("ytd: expects the year's share of this year's waypoint by the as-of date", () => {
+    const c = glidePath(m({ ...base, kind: "ytd", actuals: { Q4: { value: 190, asOf: "2026-12-31" } } }))!.check!;
+    expect(c).toMatchObject({ expected: 200, gap: -10, onPath: false });
+  });
+
+  it("lower is better: being under the line is on the path", () => {
+    const c = glidePath(m({ ...base, baseline: 400, longTarget: 100, higherIsBetter: false, kind: "level", actuals: { Q4: { value: 250, asOf: "2026-12-31" } } }))!.check!;
+    expect(c).toMatchObject({ expected: 300, onPath: true });
+  });
+
+  it("no path without a baseline, a long-term target, or a later long-term year", () => {
+    expect(glidePath(m({ ...base, baseline: null }))).toBeNull();
+    expect(glidePath(m({ ...base, longTarget: null }))).toBeNull();
+    expect(glidePath(m({ ...base, longTargetYear: 2025 }))).toBeNull();
+    // An actual outside the path's years is not checked.
+    expect(glidePath(m({ ...base, year: 2030, actuals: { Q1: { value: 1, asOf: "2030-03-31" } } }))!.check).toBeNull();
   });
 });

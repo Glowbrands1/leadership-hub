@@ -59,3 +59,14 @@ test("tracker: no sideways scroll on a phone", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Quarterly Tracker" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
+
+test("tracker: the 3-year glide path is worked out from each measurable's baseline and long-term target", async ({ page }) => {
+  await page.goto("/meetings/tracker");
+  await page.getByRole("tab", { name: "3-Year Glide Path" }).click();
+  const b = page.getByTestId("glide-row").filter({ hasText: "Example measurable B" });
+  // 10 (2025) to 40 (2028): 20, 30, 40.
+  await expect(b).toContainText("20");
+  await expect(b).toContainText("30");
+  await expect(b).toContainText("40");
+  await expect(b.getByText(/^(On the path|Behind by .+)$/)).toBeVisible();
+});
