@@ -324,8 +324,18 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
 
       <Sheet id="metrics" title="Metrics" subtitle={subtitle}>
         {metrics.owners.length ? (
-          metrics.owners.map((o) => (
+          metrics.owners.map((o, i) => (
             <div key={o.owner} className="report-metrics flex flex-col gap-2">
+              {/* Each owner after the first prints on its own page: repeat the section's header band there (print only). */}
+              {i > 0 && (
+                <div aria-hidden data-testid="report-continued" className="report-band report-continued mb-2 hidden flex-wrap items-end justify-between gap-2 border-b border-line/60 pb-3 print:flex">
+                  <div>
+                    <div className="text-[26px] leading-tight font-bold tracking-tight">Metrics (continued)</div>
+                    <p className="m-0 text-sm text-muted">{subtitle}</p>
+                  </div>
+                  <span className="text-sm font-semibold text-bronze-deep">{COMPANY}</span>
+                </div>
+              )}
               <h3 className="m-0 text-base font-bold">{o.owner}</h3>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[720px] border-separate border-spacing-0 text-xs" aria-label={`Scorecard: ${o.owner}`}>

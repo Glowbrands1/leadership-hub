@@ -219,11 +219,12 @@ export function Ids({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
-        <MentionField aria-label="Identify a new issue" value={text} onChange={setText} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Identify a new issue…" className="min-w-[220px] flex-1" />
+        {/* On a phone the field takes its own line and the button and search wrap below it; from sm up they share a row. */}
+        <MentionField aria-label="Identify a new issue" value={text} onChange={setText} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Identify a new issue…" wrapperClassName="basis-full sm:basis-0 sm:min-w-[220px]" />
         <Button variant="primary" disabled={!text.trim()} onClick={add}>
           Add issue
         </Button>
-        <input aria-label="Search issues" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search issues…" className={cx(inputClass, "w-48")} />
+        <input aria-label="Search issues" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search issues…" className={cx(inputClass, "w-48 max-sm:w-auto max-sm:flex-1")} />
       </div>
       <RankOverview issues={doc.issues} attendees={attendees} />
       <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Open issues">
