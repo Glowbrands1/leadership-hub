@@ -1032,7 +1032,7 @@ function LeasePanel({ s }: { s: Salon }) {
           <div className="d">{(L.share || "").split("/").slice(1).join("/").trim() || "share not stated"}</div>
         </div>
       </div>
-      <div className="card" style={{ marginBottom: 14, borderLeft: `4px solid ${/ACTION/.test(L.status) ? "var(--l4)" : "var(--accent)"}` }}>
+      <div className="card edge" style={{ marginBottom: 14, ...cssVar("--edge", /ACTION/.test(L.status) ? "var(--l4)" : "var(--accent)") }}>
         <h3>What needs doing</h3>
         <p>{L.requiredAction}</p>
         <dl className="kv" style={{ marginTop: 6 }}>
