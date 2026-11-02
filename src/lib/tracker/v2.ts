@@ -3,7 +3,7 @@ import { COMPETENCIES, DEFAULT_ROCK_STANDARD } from "./tracker";
 
 /**
  * The Quarterly Tracker document, version 2: the same shape as the JB & Associates Quarterly Tracker app's export,
- * so that an export can be imported as it is. Figures are kept AS TYPED ("$10.7M", "19,685", "$8,192,303 YTD") and
+ * so that an export can be imported as it is. Figures are kept AS TYPED ("$1.2M", "1,234", "$987,654 YTD") and
  * read with num() only for the math, the way that app does. Stored in l10.tracker_state (one versioned document).
  *
  * The business-plan fields of the export (plan.core: vision, mission, niche, values, marketing per brand) are not
@@ -173,7 +173,7 @@ export interface TrackerV2 {
 type O = Record<string, unknown>;
 const obj = (v: unknown): O => (v && typeof v === "object" && !Array.isArray(v) ? (v as O) : {});
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-/** Text as typed. Numbers become their text (an export may hold 19685 instead of "19,685"). */
+/** Text as typed. Numbers become their text (an export may hold 1234 instead of "1,234"). */
 export const text = (v: unknown, max = 2000): string => (typeof v === "string" ? v.slice(0, max) : typeof v === "number" && Number.isFinite(v) ? String(v) : "");
 const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
 const yearOf = (v: unknown): number | null => {
@@ -336,7 +336,7 @@ export const isEmptyTracker = (d: TrackerV2) =>
 
 /* ── The tracker app's own math, ported as it is ───────────────────────── */
 
-/** The first number in a typed figure, with k / m suffixes: "$10.7M" → 10700000, "19,685" → 19685, "$8,192,303 YTD" → 8192303. */
+/** The first number in a typed figure, with k / m suffixes: "$1.2M" → 1200000, "1,234" → 1234, "$987,654 YTD" → 987654. */
 export function num(s: unknown): number | null {
   const t = text(s).replace(/,/g, "");
   const m = /(-?\d+(?:\.\d+)?)([kKmM]\b)?/.exec(t);
