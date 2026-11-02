@@ -214,7 +214,7 @@ describe("business plan tab (editable)", () => {
   it("edits the core focus fields and saves them in the meeting document, keeping fields it does not show", async () => {
     const { user, open, lastDoc } = setup(plan);
     await openPlan(open);
-    const purpose = screen.getByLabelText("Purpose / Cause / Passion");
+    const purpose = screen.getByLabelText("Mission (purpose)");
     await user.clear(purpose);
     await user.type(purpose, "A new purpose");
     await user.type(screen.getByLabelText("10-Year Target"), "25 salons");
@@ -257,7 +257,7 @@ describe("business plan tab (editable)", () => {
   it("opens empty for a meeting with no plan, and the first edit creates the plan", async () => {
     const { user, open, lastDoc } = setup({ vto: undefined });
     await openPlan(open);
-    expect(screen.getByLabelText("Purpose / Cause / Passion")).toHaveValue("");
+    expect(screen.getByLabelText("Mission (purpose)")).toHaveValue("");
     await user.type(screen.getByLabelText("Niche"), "First entry");
     await waitFor(async () => expect((await lastDoc()).vto).toEqual({ niche: "First entry" }));
   });
