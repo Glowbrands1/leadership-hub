@@ -27,7 +27,7 @@ function Node({ node, depth, expanded, toggle }: { node: OrgNode; depth: number;
           aria-hidden
           className={cx(
             "mt-1.5 flex size-8 flex-none items-center justify-center rounded-full text-[11px] font-bold",
-            openSeat ? "border border-dashed border-field text-muted" : depth === 0 ? "bg-ink text-gold-head" : "bg-cream text-bronze",
+            openSeat ? "border border-dashed border-field text-muted" : depth === 0 ? "bg-ink text-gold-head" : "bg-cream text-bronze-deep",
           )}
         >
           {initials(node.name)}
@@ -40,7 +40,7 @@ function Node({ node, depth, expanded, toggle }: { node: OrgNode; depth: number;
           {open && node.responsibilities.length > 0 && (
             <ul aria-label={`Responsibilities of ${node.title}`} className="m-0 mt-1 grid list-none grid-cols-1 gap-x-4 p-0 text-xs text-muted sm:grid-cols-2">
               {node.responsibilities.map((r, i) => (
-                <li key={i} className="before:mr-1.5 before:text-bronze before:content-['•']">
+                <li key={i} className="before:mr-1.5 before:text-bronze-deep before:content-['•']">
                   {r}
                 </li>
               ))}

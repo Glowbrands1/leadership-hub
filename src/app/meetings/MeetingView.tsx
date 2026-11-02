@@ -206,7 +206,7 @@ export function MeetingView({
     <MentionRoster value={mentionPeople}>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Link href="/meetings" className="text-[13px] font-semibold text-bronze hover:underline print:hidden">
+          <Link href="/meetings" className="text-[13px] font-semibold text-bronze-deep hover:underline print:hidden">
             ← All meetings
           </Link>
           <h1 className="m-0 mt-0.5 text-[26px] font-bold">{info.name}</h1>
@@ -219,14 +219,14 @@ export function MeetingView({
         {readOnly ? (
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <PrintButton />
-            <Link href={readOnly.historyHref} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze hover:underline">
+            <Link href={readOnly.historyHref} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
               Back to version history
             </Link>
           </div>
         ) : (
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <PrintButton />
-          <Link href={`/meetings/${info.key}/history`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze hover:underline">
+          <Link href={`/meetings/${info.key}/history`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
             History
           </Link>
           {live ? (
@@ -315,7 +315,7 @@ export function MeetingView({
               Start a new meeting
             </Button>
             <Button onClick={() => setTimer(() => emptyTimer())}>Reopen this meeting</Button>
-            <Link href="/meetings/recaps" className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze hover:underline">
+            <Link href="/meetings/recaps" className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
               See recaps
             </Link>
           </div>
@@ -347,7 +347,7 @@ export function MeetingView({
                     type="button"
                     aria-current={a.key === view ? "step" : undefined}
                     onClick={() => selectView(a.key)}
-                    className={cx("flex min-h-11 w-full items-center justify-between gap-2 border-t border-rule py-2 text-left text-sm hover:text-bronze", a.key === view && "font-bold text-bronze")}
+                    className={cx("flex min-h-11 w-full items-center justify-between gap-2 border-t border-rule py-2 text-left text-sm hover:text-bronze-deep", a.key === view && "font-bold text-bronze-deep")}
                   >
                     <span>
                       {i + 1} · {a.title}
@@ -358,10 +358,10 @@ export function MeetingView({
               ))}
             </ol>
             <div className="mt-3 text-xs font-bold tracking-[0.06em] text-muted">REFERENCE</div>
-            <button type="button" aria-current={view === "business-plan" ? "step" : undefined} onClick={() => selectView("business-plan")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze", view === "business-plan" && "font-bold text-bronze")}>
+            <button type="button" aria-current={view === "business-plan" ? "step" : undefined} onClick={() => selectView("business-plan")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze-deep", view === "business-plan" && "font-bold text-bronze-deep")}>
               Business Plan
             </button>
-            <button type="button" aria-current={view === "accountability" ? "step" : undefined} onClick={() => selectView("accountability")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze", view === "accountability" && "font-bold text-bronze")}>
+            <button type="button" aria-current={view === "accountability" ? "step" : undefined} onClick={() => selectView("accountability")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze-deep", view === "accountability" && "font-bold text-bronze-deep")}>
               Accountability Chart
             </button>
               </>

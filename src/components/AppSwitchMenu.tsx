@@ -85,10 +85,10 @@ export function AppSwitchMenu({ links = APP_LINKS }: { links?: AppLink[] }) {
             close(false);
           }
         }}
-        className="flex min-h-[46px] w-full items-center justify-between gap-2 rounded-lg border border-nav-border px-3.5 text-left text-sm transition hover:border-gold-hover hover:text-gold-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+        className="flex min-h-[46px] w-full items-center justify-between gap-2 rounded-xl border border-white/70 bg-white/60 ring-1 ring-white/60 shadow-[inset_0_1px_0_rgb(255_255_255/0.9)] hover:bg-white/85 px-3.5 text-left text-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
       >
         <span className="flex flex-col leading-tight">
-          <span className="text-[11px] font-medium text-paper/70">Switch app</span>
+          <span className="text-[11px] font-medium text-muted">Switch app</span>
           <span className="font-semibold">{current.label}</span>
         </span>
         <svg aria-hidden viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={cx("flex-none transition-transform", open && "rotate-180")}>
@@ -101,16 +101,16 @@ export function AppSwitchMenu({ links = APP_LINKS }: { links?: AppLink[] }) {
           role="menu"
           aria-label="Switch app"
           onKeyDown={onMenuKey}
-          className="absolute right-0 bottom-full left-0 z-30 mb-2 flex flex-col gap-0.5 rounded-lg border border-nav-border bg-ink p-1 text-sm shadow-lg max-[847px]:top-full max-[847px]:bottom-auto max-[847px]:mt-2 max-[847px]:mb-0"
+          className="glass absolute right-0 bottom-full left-0 z-30 mb-2 flex flex-col gap-0.5 rounded-2xl p-1.5 text-sm supports-[backdrop-filter]:bg-white/90 max-[847px]:top-full max-[847px]:bottom-auto max-[847px]:mt-2 max-[847px]:mb-0"
         >
           {links.map((app) =>
             app.current ? (
-              <span key={app.id} role="menuitem" aria-disabled="true" aria-current="page" className="flex min-h-11 cursor-default items-center justify-between rounded-md bg-nav-active px-3 font-bold text-white">
+              <span key={app.id} role="menuitem" aria-disabled="true" aria-current="page" className="flex min-h-11 cursor-default items-center justify-between rounded-xl bg-ink/90 px-3 font-bold text-gold-head">
                 {app.label}
-                <span className="text-[11px] font-medium text-paper/70">current</span>
+                <span className="text-[11px] font-medium text-white/75">current</span>
               </span>
             ) : (
-              <a key={app.id} role="menuitem" href={app.href} onClick={() => setOpen(false)} className="flex min-h-11 items-center rounded-md px-3 font-medium hover:text-gold-hover focus-visible:text-gold-hover focus-visible:outline-2 focus-visible:outline-gold">
+              <a key={app.id} role="menuitem" href={app.href} onClick={() => setOpen(false)} className="flex min-h-11 items-center rounded-xl px-3 font-medium text-ink transition-colors hover:bg-white/70 focus-visible:outline-2 focus-visible:outline-bronze">
                 {app.label}
               </a>
             ),

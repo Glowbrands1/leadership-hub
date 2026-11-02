@@ -102,7 +102,7 @@ export function Conclude({
               <p className="m-0 text-xs text-muted">1 = poor, 10 = great</p>
             </div>
             <div className="text-right">
-              <div className="text-4xl font-bold tabular-nums text-bronze" data-testid="rating-average">
+              <div className="text-4xl font-bold tabular-nums text-bronze-deep" data-testid="rating-average">
                 {avg ?? "—"}
               </div>
               <div className="text-xs text-muted">
@@ -140,7 +140,7 @@ export function Conclude({
         {done && (
           <p role="status" className="m-0 text-sm font-semibold">
             {done.created ? "Meeting concluded. The recap is saved for the whole team." : "A recap for this meeting was already saved."}{" "}
-            <Link href="/meetings/recaps" className="text-bronze underline">
+            <Link href="/meetings/recaps" className="text-bronze-deep underline">
               See recaps
             </Link>
           </p>

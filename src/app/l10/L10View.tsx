@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, Card, CardTitle, Field, Modal, StatusToggle, cx, inputClass, tableHeadClass } from "@/components/ui";
+import { Button, Card, CardTitle, EmptyState, Eyebrow, Field, Modal, StatusToggle, cx, inputClass, numClass, tableClass, tableHeadClass } from "@/components/ui";
 import { addDays, formatLongDate, parseIsoDate } from "@/lib/format";
 import { AGENDA, AGENDA_TOTAL_MIN } from "@/lib/data/l10";
 import { LOCATIONS, getLocation } from "@/lib/data/locations";
@@ -14,7 +14,6 @@ import { formatGoal, formatMeasurable, parseMeasurableInput, shortName, weekLabe
 
 const ROCK_STATUSES: readonly RockStatus[] = ["On track", "At risk", "Off track", "Done"];
 const SHOWN_WEEKS = 8;
-const scoreCols = (n: number) => ({ gridTemplateColumns: `minmax(180px,2fr) minmax(90px,1fr) minmax(70px,1fr) repeat(${n},minmax(64px,1fr))` });
 
 function formatClock(totalSeconds: number) {
   const m = Math.floor(totalSeconds / 60);
@@ -77,15 +76,15 @@ export function L10View() {
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="text-[13px] font-semibold text-bronze">L10 MEETINGS</div>
-          <h1 className="m-0 mt-0.5 text-[26px] font-bold">
+          <Eyebrow>L10 MEETINGS</Eyebrow>
+          <h1 className="m-0 mt-1 text-[28px] leading-tight font-bold tracking-tight">
             Leadership L10 · {dayName}, {shortDate}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {meeting && (
             <span
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-ink px-4 font-mono text-sm text-white"
+              className="glass-tile inline-flex min-h-11 items-center gap-2 px-4 font-mono text-sm tabular-nums"
               aria-live="off"
               data-testid="meeting-timer"
             >
@@ -117,19 +116,19 @@ export function L10View() {
                   <span>
                     {i + 1} · {item.label}
                   </span>
-                  <span className={cx("font-mono", !current && "text-muted")}>{item.minutes}m</span>
+                  <span className={cx("font-mono tabular-nums", !current && "text-muted")}>{item.minutes}m</span>
                 </>
               );
               const rowClass = cx(
-                "flex w-full justify-between border-t border-rule py-2.5 text-left text-sm",
-                current && "font-bold text-bronze",
+                "flex min-h-11 w-full items-center justify-between border-t border-line/50 py-2 text-left text-sm",
+                current && "font-bold text-bronze-deep",
               );
               return (
                 <li key={item.id} aria-current={current && meeting ? "step" : undefined}>
                   {meeting ? (
                     <button
                       type="button"
-                      className={cx(rowClass, "hover:text-bronze")}
+                      className={cx(rowClass, "hover:text-bronze-deep")}
                       onClick={() => setMeeting({ ...meeting, step: i })}
                     >
                       {content}
@@ -155,7 +154,7 @@ export function L10View() {
             <Card aria-label="To-dos" className="flex flex-col gap-1">
               <CardTitle className="mb-2">To-do list</CardTitle>
               {todos.map((todo) => (
-                <label key={todo.id} className="flex min-h-11 cursor-pointer items-center gap-2.5 border-t border-rule text-sm">
+                <label key={todo.id} className="flex min-h-11 cursor-pointer items-center gap-2.5 border-t border-line/50 text-sm">
                   <input
                     type="checkbox"
                     className="size-[18px] accent-bronze"
@@ -167,7 +166,7 @@ export function L10View() {
                   </span>
                 </label>
               ))}
-              {todos.length === 0 && <p className="m-0 border-t border-rule py-3 text-sm text-muted">No open to-dos.</p>}
+              {todos.length === 0 && <EmptyState>No open to-dos.</EmptyState>}
             </Card>
           </div>
           <IssuesList onSolved={() => meeting && setMeeting({ ...meeting, issuesSolved: meeting.issuesSolved + 1 })} />
@@ -175,12 +174,13 @@ export function L10View() {
       </div>
 
       <Modal open={showPast} title="Past meetings" onClose={() => setShowPast(false)}>
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
-            <thead>
-              <tr className={tableHeadClass}>
-                {["DATE", "LENGTH", "RATING", "ISSUES SOLVED", "TO-DOS DONE"].map((h) => (
-                  <th key={h} className="px-3 py-2 text-left font-bold">
+        <div className="glass-tile overflow-x-auto p-0">
+          <table className={tableClass}>
+            <thead className={tableHeadClass}>
+              <tr>
+                <th scope="col">DATE</th>
+                {["LENGTH", "RATING", "ISSUES SOLVED", "TO-DOS DONE"].map((h) => (
+                  <th key={h} scope="col" className={numClass}>
                     {h}
                   </th>
                 ))}
@@ -188,17 +188,20 @@ export function L10View() {
             </thead>
             <tbody>
               {pastMeetings.map((m) => (
-                <tr key={m.id} className="border-t border-rule">
-                  <td className="px-3 py-2.5 font-semibold">{formatLongDate(m.date)}</td>
-                  <td className="px-3 py-2.5 font-mono">{m.durationMin}m</td>
-                  <td className="px-3 py-2.5 font-mono">{m.rating}/10</td>
-                  <td className="px-3 py-2.5 font-mono">{m.issuesSolved}</td>
-                  <td className="px-3 py-2.5 font-mono">{m.todosCompleted}</td>
+                <tr key={m.id}>
+                  <th scope="row" className="whitespace-nowrap">
+                    {formatLongDate(m.date)}
+                  </th>
+                  <td className={numClass}>{m.durationMin}m</td>
+                  <td className={numClass}>{m.rating}/10</td>
+                  <td className={numClass}>{m.issuesSolved}</td>
+                  <td className={numClass}>{m.todosCompleted}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        {pastMeetings.length === 0 && <EmptyState>No past meetings yet.</EmptyState>}
         <p className="m-0 text-[13px] text-muted">
           Average rating{" "}
           <span className="font-mono">
@@ -276,70 +279,85 @@ function Scorecard() {
   }
 
   return (
-    <Card aria-label="Scorecard" className="overflow-x-auto p-0">
-      <div className="min-w-[900px]">
-        <div className="flex items-baseline justify-between gap-3 px-5 py-4">
-          <CardTitle>Scorecard</CardTitle>
-          <span className="flex items-center gap-3 text-xs text-muted">
-            Most recent week first. Click a value to update it.
-            <Button variant="outline" onClick={addWeek}>
-              Add week
-            </Button>
-          </span>
-        </div>
-        <div style={scoreCols(shownWeeks.length)} className={cx("grid gap-3", tableHeadClass, "px-5 py-2.5")}>
-          <span>MEASURABLE</span>
-          <span>OWNER</span>
-          <span>GOAL</span>
-          {shownWeeks.map((w) => (
-            <span key={w.iso} title={`Week ending ${w.iso}`}>
-              {weekLabel(w.iso)}
-            </span>
-          ))}
-        </div>
-        {measurables.map((m) => (
-          <div key={m.id} style={scoreCols(shownWeeks.length)} className="grid items-center gap-3 border-t border-rule px-5 py-3 text-sm">
-            <span className="font-semibold">{m.name}</span>
-            <span title={m.owner}>{shortName(m.owner)}</span>
-            <span className="font-mono whitespace-nowrap">{formatGoal(m)}</span>
-            {shownWeeks.map((w) => {
-              const v = m.weeks[w.index] ?? null;
-              const label = weekLabel(w.iso);
-              const onTrack = v === null ? null : measurableOnTrack(m, v);
-              if (editing?.id === m.id && editing.week === w.index) {
-                return (
-                  <input
-                    key={w.iso}
-                    autoFocus
-                    aria-label={`${m.name} week ${label}`}
-                    defaultValue={v === null ? "" : String(v)}
-                    className="w-full min-w-0 rounded-md border border-bronze px-2 py-1 font-mono text-sm"
-                    onBlur={(e) => save(m, w.index, e.currentTarget.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") save(m, w.index, e.currentTarget.value);
-                      if (e.key === "Escape") setEditing(null);
-                    }}
-                  />
-                );
-              }
-              return (
-                <button
-                  key={w.iso}
-                  type="button"
-                  onClick={() => setEditing({ id: m.id, week: w.index })}
-                  aria-label={`${m.name} week ${label}: ${formatMeasurable(m.unit, v)}${onTrack === null ? ", empty" : onTrack ? ", on track" : ", off track"}`}
-                  data-on-track={onTrack === null ? undefined : onTrack}
-                  className={cx(
-                    "justify-self-start rounded-md px-2 py-1 font-mono hover:ring-2 hover:ring-gold/60",
-                    onTrack === null ? "text-muted" : onTrack ? "bg-ok" : "bg-bad",
-                  )}
-                >
-                  {formatMeasurable(m.unit, v)}
-                </button>
-              );
-            })}
-          </div>
-        ))}
+    <Card aria-label="Scorecard" className="overflow-hidden p-0">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <CardTitle>Scorecard</CardTitle>
+        <span className="flex flex-wrap items-center gap-3 text-xs text-muted">
+          Most recent week first. Click a value to update it.
+          <Button variant="outline" onClick={addWeek}>
+            Add week
+          </Button>
+        </span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className={cx(tableClass, "min-w-[900px] [&_:is(th,td)]:px-2.5 [&_td]:py-2")} aria-label="Scorecard measurables">
+          <thead className={tableHeadClass}>
+            <tr>
+              <th scope="col">MEASURABLE</th>
+              <th scope="col">OWNER</th>
+              <th scope="col" className={numClass}>
+                GOAL
+              </th>
+              {shownWeeks.map((w) => (
+                <th key={w.iso} scope="col" title={`Week ending ${w.iso}`} className={numClass}>
+                  {weekLabel(w.iso)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {measurables.map((m) => (
+              <tr key={m.id}>
+                <th scope="row">{m.name}</th>
+                <td title={m.owner} className="whitespace-nowrap">
+                  {shortName(m.owner)}
+                </td>
+                <td className={cx(numClass, "whitespace-nowrap")}>{formatGoal(m)}</td>
+                {shownWeeks.map((w) => {
+                  const v = m.weeks[w.index] ?? null;
+                  const label = weekLabel(w.iso);
+                  const onTrack = v === null ? null : measurableOnTrack(m, v);
+                  if (editing?.id === m.id && editing.week === w.index) {
+                    return (
+                      <td key={w.iso} className={numClass}>
+                        <input
+                          autoFocus
+                          name="measurable-value"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          aria-label={`${m.name} week ${label}`}
+                          defaultValue={v === null ? "" : String(v)}
+                          className="w-full min-w-0 rounded-lg border border-bronze bg-white px-2 py-1 text-right font-mono text-sm tabular-nums"
+                          onBlur={(e) => save(m, w.index, e.currentTarget.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") save(m, w.index, e.currentTarget.value);
+                            if (e.key === "Escape") setEditing(null);
+                          }}
+                        />
+                      </td>
+                    );
+                  }
+                  return (
+                    <td key={w.iso} className={numClass}>
+                      <button
+                        type="button"
+                        onClick={() => setEditing({ id: m.id, week: w.index })}
+                        aria-label={`${m.name} week ${label}: ${formatMeasurable(m.unit, v)}${onTrack === null ? ", empty" : onTrack ? ", on track" : ", off track"}`}
+                        data-on-track={onTrack === null ? undefined : onTrack}
+                        className={cx(
+                          "relative min-h-8 min-w-10 rounded-full px-2.5 py-1 font-mono tabular-nums after:absolute after:-inset-1.5 after:content-[''] hover:ring-2 hover:ring-gold/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
+                          onTrack === null ? "text-muted ring-1 ring-line/60" : onTrack ? "bg-ok ring-1 ring-ink/10" : "bg-bad ring-1 ring-ink/10",
+                        )}
+                      >
+                        {formatMeasurable(m.unit, v)}
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </Card>
   );
@@ -351,7 +369,7 @@ function Rocks() {
     <Card aria-label="Rocks" className="flex flex-col gap-1">
       <CardTitle className="mb-2">Rocks</CardTitle>
       {rocks.map((rock) => (
-        <div key={rock.id} className="flex items-center justify-between gap-3 border-t border-rule py-2.5 text-sm">
+        <div key={rock.id} className="flex items-center justify-between gap-3 border-t border-line/50 py-2.5 text-sm">
           <span>
             {rock.title} <span className="text-muted">· {rock.owner}</span>
           </span>
@@ -393,8 +411,8 @@ function IssuesList({ onSolved }: { onSolved: () => void }) {
   }
 
   return (
-    <Card aria-label="Issues" className="flex flex-col gap-1">
-      <div className="mb-2 flex items-center justify-between">
+    <Card aria-label="Issues" className="flex flex-col gap-2">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <CardTitle>Issues list (IDS)</CardTitle>
         <Button variant="outline" onClick={() => setAdding(true)}>
           Add issue
@@ -405,14 +423,14 @@ function IssuesList({ onSolved }: { onSolved: () => void }) {
           key={issue.id}
           type="button"
           onClick={() => setSelected(issue)}
-          className="flex items-center gap-3.5 border-t border-rule py-3 text-left text-sm hover:bg-cream/60"
+          className="glass-tile glass-hover flex min-h-11 items-center gap-3.5 px-3.5 py-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
         >
-          <span className="rounded-md bg-ink px-2 py-0.5 font-mono text-white">{i + 1}</span>
+          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-ink/90 font-mono text-xs text-gold-head">{i + 1}</span>
           <span className="flex-1 font-semibold">{issue.title}</span>
           <span className="text-muted">{issue.owner}</span>
         </button>
       ))}
-      {issues.length === 0 && <p className="m-0 border-t border-rule py-3 text-sm text-muted">No open issues. Nice work.</p>}
+      {issues.length === 0 && <EmptyState>No open issues. Nice work.</EmptyState>}
 
       <AddIssueModal
         open={adding}
@@ -497,7 +515,14 @@ function AddIssueModal({ open, onClose, onAdd }: { open: boolean; onClose: () =>
       }
     >
       <Field label="Issue">
-        <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What's the issue?" />
+        <input
+          name="issue"
+          autoComplete="off"
+          className={inputClass}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g. Lobby TV won’t turn on…"
+        />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Owner">

@@ -23,7 +23,7 @@ export function HistoryList({ meetingKey, meetingName, entries, admin, currentVe
   return (
     <>
       <PageHeader eyebrow="L10 MEETINGS" title={`${meetingName}: version history`}>
-        <Link href={`/meetings/${meetingKey}`} className="text-[13px] font-semibold text-bronze hover:underline">
+        <Link href={`/meetings/${meetingKey}`} className="text-[13px] font-semibold text-bronze-deep hover:underline">
           ← Back to the meeting
         </Link>
       </PageHeader>
@@ -62,7 +62,7 @@ export function HistoryList({ meetingKey, meetingName, entries, admin, currentVe
         ))}
       </ol>
       {olderBefore !== null && (
-        <Link href={`/meetings/${meetingKey}/history?before=${olderBefore}`} className="self-start text-sm font-semibold text-bronze hover:underline">
+        <Link href={`/meetings/${meetingKey}/history?before=${olderBefore}`} className="self-start text-sm font-semibold text-bronze-deep hover:underline">
           Older versions →
         </Link>
       )}
