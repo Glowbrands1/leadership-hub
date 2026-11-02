@@ -5,9 +5,9 @@ import { defaultQuarter, defaultYear, fmtDate, fmtLike, glideRow, glideYears, la
 
 describe("the tracker app's number rules", () => {
   it("num reads the first number with k / m", () => {
-    expect(num("$10.7M")).toBe(10_700_000);
-    expect(num("19,685")).toBe(19685);
-    expect(num("$8,192,303 YTD")).toBe(8_192_303);
+    expect(num("$1.2M")).toBe(1_200_000);
+    expect(num("1,234")).toBe(1234);
+    expect(num("$987,654 YTD")).toBe(987_654);
     expect(num("12k")).toBe(12000);
     expect(num("77%")).toBe(77);
     expect(num("12 months")).toBe(12);
