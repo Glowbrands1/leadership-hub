@@ -104,6 +104,8 @@ test("recap delete: hidden from a meeting member who is not an admin; an admin d
   const page = await admin.newPage();
   await page.goto("/meetings/recaps?meeting=leadership");
   const cards = page.getByRole("region", { name: /recap/ });
+  // Count only once the list has loaded (counting right away can see no cards yet).
+  await expect(cards.first()).toBeVisible();
   const before = await cards.count();
   const first = page.getByRole("button", { name: /^Delete the .* recap from / }).first();
   const name = (await first.getAttribute("aria-label"))!;
