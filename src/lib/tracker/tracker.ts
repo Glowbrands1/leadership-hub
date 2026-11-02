@@ -42,8 +42,33 @@ export interface Measurable {
   actuals: Partial<Record<Quarter, Actual>>;
 }
 
+export const COMPETENCIES = ["trust", "conflict", "commitment", "accountability", "results"] as const;
+export type Competency = (typeof COMPETENCIES)[number];
+export const COMPETENCY_LABEL: Record<Competency, string> = { trust: "Trust", conflict: "Conflict", commitment: "Commitment", accountability: "Accountability", results: "Results" };
+/** Pulse scores are on a 1 to 5 scale. */
+export const PULSE_MAX = 5;
+
+export interface Behavior {
+  id: string;
+  text: string;
+  score: number | null;
+  owner: string;
+  note: string;
+}
+
+/** One Team Health pulse: the five competencies' scores on one date, the lowest-scoring behaviors, and notes. */
+export interface Pulse {
+  id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  scores: Record<Competency, number | null>;
+  behaviors: Behavior[];
+  facilitatorNotes: string;
+}
+
 export interface TrackerDoc {
   measurables: Measurable[];
+  pulses: Pulse[];
   /** The share of rocks that should be done each quarter, in percent. */
   rockStandardPct: number;
   [extra: string]: unknown;
@@ -89,14 +114,39 @@ function readMeasurable(raw: unknown, i: number): Measurable | null {
   };
 }
 
+const score = (v: unknown): number | null => {
+  const n = num(v);
+  return n !== null && n >= 1 && n <= PULSE_MAX ? n : null;
+};
+
+function readPulse(raw: unknown, i: number): Pulse | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const sc = o.scores && typeof o.scores === "object" ? (o.scores as Record<string, unknown>) : {};
+  const list = Array.isArray(o.behaviors) ? o.behaviors : [];
+  return {
+    id: str(o.id, 64) || `p${i + 1}`,
+    date: isDate(o.date) ? o.date : "",
+    scores: Object.fromEntries(COMPETENCIES.map((c) => [c, score(sc[c])])) as Record<Competency, number | null>,
+    behaviors: list.flatMap((b, j) => {
+      if (!b || typeof b !== "object") return [];
+      const x = b as Record<string, unknown>;
+      return [{ id: str(x.id, 64) || `b${j + 1}`, text: str(x.text, 300), score: score(x.score), owner: str(x.owner, 120), note: str(x.note, 1000) }];
+    }),
+    facilitatorNotes: str(o.facilitatorNotes, 4000),
+  };
+}
+
 /** A tracker document from whatever the database holds; unknown fields are kept, bad ones are dropped. */
 export function readTracker(raw: unknown): TrackerDoc {
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const list = Array.isArray(o.measurables) ? o.measurables : [];
+  const pulses = Array.isArray(o.pulses) ? o.pulses : [];
   const pct = num(o.rockStandardPct);
   return {
     ...o,
     measurables: list.map(readMeasurable).filter((m): m is Measurable => m !== null),
+    pulses: pulses.map(readPulse).filter((p): p is Pulse => p !== null),
     rockStandardPct: pct !== null && pct > 0 && pct <= 100 ? pct : DEFAULT_ROCK_STANDARD,
   };
 }
@@ -262,3 +312,51 @@ export function glidePath(m: Measurable): GlidePath | null {
 export function glideLabel(g: NonNullable<GlidePath["check"]>, unit: Unit): string {
   return g.onPath ? "On the path" : `Behind by ${formatMeasure(Math.abs(g.gap), unit)}`;
 }
+
+/* ── Team Health ──────────────────────────────────────────────────────── */
+
+export function newPulse(id: string, date: string): Pulse {
+  return { id, date, scores: { trust: null, conflict: null, commitment: null, accountability: null, results: null }, behaviors: [], facilitatorNotes: "" };
+}
+
+/** Overall health in percent: the mean of the scored competencies over the 1-5 scale's top. Null with no scores. */
+export function overallPct(p: Pulse): number | null {
+  const v = COMPETENCIES.map((c) => p.scores[c]).filter((x): x is number => x !== null);
+  return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length / PULSE_MAX) * 100) : null;
+}
+
+/** Pulses newest first (undated last). */
+export const pulsesByDate = (pulses: Pulse[]) => [...pulses].sort((a, b) => (!a.date ? 1 : !b.date ? -1 : b.date.localeCompare(a.date)));
+
+export interface PulseSummary {
+  pulse: Pulse;
+  overall: number | null;
+  /** Change in overall percentage points vs the previous pulse (null when either is missing). */
+  overallChange: number | null;
+  /** Change per competency vs the previous pulse, in score points. */
+  changes: Record<Competency, number | null>;
+  /** Behaviors with a score, lowest first. */
+  lowest: Behavior[];
+  previousDate: string | null;
+}
+
+/** The latest pulse with its change vs the one before, or null when there is none. */
+export function latestPulse(pulses: Pulse[]): PulseSummary | null {
+  const [cur, prev] = pulsesByDate(pulses);
+  if (!cur) return null;
+  const overall = overallPct(cur);
+  const prevOverall = prev ? overallPct(prev) : null;
+  const round1 = (n: number) => Math.round(n * 10) / 10;
+  return {
+    pulse: cur,
+    overall,
+    overallChange: overall !== null && prevOverall !== null ? overall - prevOverall : null,
+    changes: Object.fromEntries(COMPETENCIES.map((c) => [c, prev && cur.scores[c] !== null && prev.scores[c] !== null ? round1(cur.scores[c]! - prev.scores[c]!) : null])) as Record<Competency, number | null>,
+    lowest: cur.behaviors.filter((b) => b.score !== null && b.text.trim()).sort((a, b) => a.score! - b.score!),
+    previousDate: prev?.date || null,
+  };
+}
+
+/** "+0.3", "−0.2", "±0". */
+export const signed = (n: number, suffix = "") => (n > 0 ? `+${n}${suffix}` : n < 0 ? `−${Math.abs(n)}${suffix}` : `±0${suffix}`);
+

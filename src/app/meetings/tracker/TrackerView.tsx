@@ -6,7 +6,16 @@ import { Badge, Button, Card, Eyebrow, EmptyState, Field, PillTabs, cx, inputCla
 import type { Rock } from "@/lib/meetings/types";
 import type { TrackerSave } from "@/lib/tracker/data.server";
 import {
+  COMPETENCIES,
+  COMPETENCY_LABEL,
   KINDS,
+  PULSE_MAX,
+  latestPulse,
+  newPulse,
+  overallPct,
+  pulsesByDate,
+  signed,
+  type Pulse,
   PACE_LABEL,
   QUARTERS,
   UNITS,
@@ -26,11 +35,12 @@ import {
 
 export type SaveTrackerFn = (expectedVersion: number, doc: Record<string, unknown>) => Promise<TrackerSave>;
 
-type Tab = "measurables" | "rocks" | "glide";
+type Tab = "measurables" | "rocks" | "glide" | "health";
 const TABS = [
   { id: "measurables", label: "Measurables" },
   { id: "rocks", label: "Rocks by quarter" },
   { id: "glide", label: "3-Year Glide Path" },
+  { id: "health", label: "Team Health" },
 ] as const;
 
 const PACE_TONE: Record<PaceStatus, "ok" | "warn" | "bad"> = { ahead: "ok", on: "ok", behind: "bad" };
@@ -102,7 +112,7 @@ export function TrackerView({
         <div>
           <Eyebrow>TRACKER</Eyebrow>
           <h1 className="m-0 mt-0.5 text-[26px] font-bold">Quarterly Tracker</h1>
-          <p className="m-0 mt-1 max-w-[70ch] text-sm text-muted">Quarterly measurables against the year&apos;s targets, and how many rocks got done each quarter. % of goal and pace are worked out from the numbers; nothing is typed twice.</p>
+          <p className="m-0 mt-1 max-w-[70ch] text-sm text-muted">Quarterly measurables against the year&apos;s targets, rocks done each quarter, the 3-year glide path and Team Health. % of goal, pace and the glide path are worked out from the numbers; nothing is typed twice.</p>
         </div>
         {!readOnly && (
           <div className="flex flex-wrap items-center gap-2">
@@ -110,7 +120,7 @@ export function TrackerView({
               History
             </Link>
             {canEdit && !editing && (
-              <Button variant="primary" onClick={() => (setDraft(structuredClone(doc)), setStatus({ kind: "idle" }), setTab("measurables"))}>
+              <Button variant="primary" onClick={() => (setDraft(structuredClone(doc)), setStatus({ kind: "idle" }), setTab(tab === "health" ? "health" : "measurables"))}>
                 Edit
               </Button>
             )}
@@ -148,6 +158,11 @@ export function TrackerView({
           ) : (
             <MeasurablesTable doc={shown} canEdit={canEdit && !readOnly} />
           )}
+        </div>
+      )}
+      {tab === "health" && (
+        <div id="tracker-panel-health" role="tabpanel" aria-labelledby="tracker-tab-health" className="flex flex-col gap-4">
+          {editing ? <EditPulses draft={draft} today={today} setDraft={setDraft} /> : <TeamHealth pulses={shown.pulses} canEdit={canEdit && !readOnly} />}
         </div>
       )}
       {tab === "glide" && (
@@ -457,6 +472,206 @@ function GlidePathTable({ doc }: { doc: TrackerDoc }) {
         {rows.length > withPath.length && ` ${rows.length - withPath.length} measurable(s) have no baseline or long-term target yet, so no path.`}
       </p>
     </Card>
+  );
+}
+
+const scoreText = (v: number | null) => (v === null ? "—" : `${v} / ${PULSE_MAX}`);
+
+/** The latest pulse (overall %, the five competencies, the lowest-scoring behaviors, notes) and every pulse before it. */
+function TeamHealth({ pulses, canEdit }: { pulses: Pulse[]; canEdit: boolean }) {
+  const latest = latestPulse(pulses);
+  if (!latest) {
+    return (
+      <EmptyState>
+        <b className="text-ink">No Team Health pulse yet.</b> {canEdit ? "Press Edit to add one: the date, the five competency scores (1 to 5), the lowest-scoring behaviors and facilitator notes." : "A Leadership Hub admin adds each pulse. Until then the quarterly report shows “No data tracked in the Hub yet”."}
+      </EmptyState>
+    );
+  }
+  const { pulse, overall, overallChange, changes, lowest, previousDate } = latest;
+  return (
+    <>
+      <Card className="flex flex-col gap-4" aria-label="Latest pulse">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="m-0 text-lg font-bold">{`Pulse ${pulse.date || "(no date)"}`}</h2>
+            <p className="m-0 text-xs text-muted">{previousDate ? `Changes are against the pulse of ${previousDate}.` : "The first pulse: nothing to compare with yet."}</p>
+          </div>
+          <div className="text-right" data-testid="health-overall">
+            <div className="text-[11px] font-bold tracking-wide text-muted uppercase">Overall</div>
+            <div className="text-3xl font-bold">{overall === null ? "—" : `${overall}%`}</div>
+            {overallChange !== null && <div className="text-xs font-semibold text-muted">{signed(overallChange, " pts")}</div>}
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className={cx(tableClass, "min-w-[420px]")} aria-label="Competencies">
+            <thead>
+              <tr>
+                <th scope="col">Competency</th>
+                <th scope="col" className={numClass}>Score</th>
+                <th scope="col" className={numClass}>Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              {COMPETENCIES.map((c) => (
+                <tr key={c} data-testid="competency-row">
+                  <th scope="row" className="text-left font-semibold">
+                    {COMPETENCY_LABEL[c]}
+                  </th>
+                  <td className={numClass}>{scoreText(pulse.scores[c])}</td>
+                  <td className={numClass}>{changes[c] === null ? <span className="text-muted">—</span> : signed(changes[c]!)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <h3 className="m-0 mb-1 text-sm font-bold">Lowest-scoring behaviors</h3>
+          {lowest.length ? (
+            <div className="overflow-x-auto">
+              <table className={cx(tableClass, "min-w-[560px]")} aria-label="Lowest-scoring behaviors">
+                <thead>
+                  <tr>
+                    <th scope="col">Behavior</th>
+                    <th scope="col" className={numClass}>Score</th>
+                    <th scope="col">Owner</th>
+                    <th scope="col">Note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lowest.map((b) => (
+                    <tr key={b.id} data-testid="behavior-row">
+                      <th scope="row" className="text-left font-semibold">
+                        {b.text}
+                      </th>
+                      <td className={numClass}>{scoreText(b.score)}</td>
+                      <td>{b.owner || <span className="text-muted">—</span>}</td>
+                      <td>{b.note || <span className="text-muted">—</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="m-0 text-sm text-muted">None recorded for this pulse.</p>
+          )}
+        </div>
+        <div>
+          <h3 className="m-0 mb-1 text-sm font-bold">Notes for the facilitator</h3>
+          <p className="m-0 text-sm whitespace-pre-line">{pulse.facilitatorNotes || <span className="text-muted">None.</span>}</p>
+        </div>
+      </Card>
+      <Card className="overflow-x-auto p-0">
+        <table className={cx(tableClass, "min-w-[720px]")} aria-label="Pulse history">
+          <thead>
+            <tr>
+              <th scope="col">Pulse</th>
+              <th scope="col" className={numClass}>Overall</th>
+              {COMPETENCIES.map((c) => (
+                <th key={c} scope="col" className={numClass}>
+                  {COMPETENCY_LABEL[c]}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {pulsesByDate(pulses).map((p) => {
+              const o = overallPct(p);
+              return (
+                <tr key={p.id} data-testid="pulse-row">
+                  <th scope="row" className="text-left font-semibold whitespace-nowrap">
+                    {p.date || "(no date)"}
+                  </th>
+                  <td className={numClass}>{o === null ? "—" : `${o}%`}</td>
+                  {COMPETENCIES.map((c) => (
+                    <td key={c} className={numClass}>
+                      {p.scores[c] ?? "—"}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p className="m-0 px-4 pb-3 text-xs text-muted">{`Scores are 1 to ${PULSE_MAX}. Overall is the average of the scored competencies as a share of ${PULSE_MAX}.`}</p>
+      </Card>
+    </>
+  );
+}
+
+const scoreOf = (s: string): number | null => {
+  const n = toNum(s);
+  return n === null ? null : Math.min(PULSE_MAX, Math.max(1, n));
+};
+
+/** Admin entry: one pulse per date, newest first. Kept on the page until Save, like the measurables. */
+function EditPulses({ draft, today, setDraft }: { draft: TrackerDoc; today: string; setDraft: (f: (d: TrackerDoc | null) => TrackerDoc | null) => void }) {
+  const editP = (id: string, f: (p: Pulse) => Pulse) => setDraft((d) => d && { ...d, pulses: d.pulses.map((p) => (p.id === id ? f(p) : p)) });
+  return (
+    <>
+      <div>
+        <Button onClick={() => setDraft((d) => d && { ...d, pulses: [newPulse(newId().replace("m-", "p-"), today), ...d.pulses] })}>Add a pulse</Button>
+      </div>
+      {draft.pulses.length === 0 && <p className="m-0 text-sm text-muted">No pulses yet. Add one, fill it in, then Save.</p>}
+      {pulsesByDate(draft.pulses).map((p) => {
+        const label = `Pulse ${p.date || "(no date)"}`;
+        return (
+          <Card key={p.id} className="flex flex-col gap-3" aria-label={`Edit ${label}`} data-testid="pulse-edit">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-48">
+                <Field label="Pulse date">
+                  <input className={inputClass} type="date" value={p.date} onChange={(e) => editP(p.id, (x) => ({ ...x, date: e.target.value }))} />
+                </Field>
+              </div>
+              <span className="text-sm text-muted">{`Overall: ${overallPct(p) ?? "—"}${overallPct(p) === null ? "" : "%"}`}</span>
+              <span className="flex-1" />
+              <Button variant="outline" onClick={() => setDraft((d) => d && { ...d, pulses: d.pulses.filter((x) => x.id !== p.id) })} aria-label={`Remove ${label}`}>
+                Remove pulse
+              </Button>
+            </div>
+            <fieldset className="m-0 grid grid-cols-2 gap-3 border-0 p-0 sm:grid-cols-3 lg:grid-cols-5">
+              <legend className="mb-1 text-[13px] font-semibold text-muted">{`Scores (1 to ${PULSE_MAX})`}</legend>
+              {COMPETENCIES.map((c) => (
+                <Field key={c} label={COMPETENCY_LABEL[c]}>
+                  <input className={inputClass} type="number" min={1} max={PULSE_MAX} step="0.1" value={p.scores[c] ?? ""} onChange={(e) => editP(p.id, (x) => ({ ...x, scores: { ...x.scores, [c]: scoreOf(e.target.value) } }))} />
+                </Field>
+              ))}
+            </fieldset>
+            <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+              <legend className="mb-1 text-[13px] font-semibold text-muted">Lowest-scoring behaviors</legend>
+              {p.behaviors.map((b, i) => {
+                const setB = (patch: Partial<typeof b>) => editP(p.id, (x) => ({ ...x, behaviors: x.behaviors.map((y) => (y.id === b.id ? { ...y, ...patch } : y)) }));
+                const n = `Behavior ${i + 1}`;
+                return (
+                  <div key={b.id} className="grid grid-cols-1 gap-2 rounded-xl bg-white/40 p-2 ring-1 ring-line/40 sm:grid-cols-[2fr_90px_1fr_2fr_auto] sm:items-end">
+                    <Field label={n}>
+                      <input className={inputClass} value={b.text} maxLength={300} onChange={(e) => setB({ text: e.target.value })} />
+                    </Field>
+                    <Field label="Score">
+                      <input className={inputClass} type="number" min={1} max={PULSE_MAX} step="0.1" aria-label={`${n} score`} value={b.score ?? ""} onChange={(e) => setB({ score: scoreOf(e.target.value) })} />
+                    </Field>
+                    <Field label="Owner">
+                      <input className={inputClass} aria-label={`${n} owner`} value={b.owner} maxLength={120} onChange={(e) => setB({ owner: e.target.value })} />
+                    </Field>
+                    <Field label="Note">
+                      <input className={inputClass} aria-label={`${n} note`} value={b.note} maxLength={1000} onChange={(e) => setB({ note: e.target.value })} />
+                    </Field>
+                    <Button variant="outline" aria-label={`Remove ${n}`} onClick={() => editP(p.id, (x) => ({ ...x, behaviors: x.behaviors.filter((y) => y.id !== b.id) }))}>
+                      Remove
+                    </Button>
+                  </div>
+                );
+              })}
+              <div>
+                <Button onClick={() => editP(p.id, (x) => ({ ...x, behaviors: [...x.behaviors, { id: newId().replace("m-", "b-"), text: "", score: null, owner: "", note: "" }] }))}>Add a behavior</Button>
+              </div>
+            </fieldset>
+            <Field label="Notes for the facilitator">
+              <textarea className={cx(inputClass, "min-h-24 py-2")} maxLength={4000} value={p.facilitatorNotes} onChange={(e) => editP(p.id, (x) => ({ ...x, facilitatorNotes: e.target.value }))} />
+            </Field>
+          </Card>
+        );
+      })}
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Rock } from "@/lib/meetings/types";
-import { formatMeasure, glideLabel, glidePath, latestActual, newMeasurable, pace, pctOfGoal, readTracker, rocksByQuarter, yearShare, type Measurable } from "./tracker";
+import { formatMeasure, latestPulse, newPulse, overallPct, signed, type Pulse, glideLabel, glidePath, latestActual, newMeasurable, pace, pctOfGoal, readTracker, rocksByQuarter, yearShare, type Measurable } from "./tracker";
 
 // Synthetic values only ("Example measurable A"); no company figures.
 const m = (over: Partial<Measurable>): Measurable => ({ ...newMeasurable("m1", 2026), name: "Example measurable A", ...over });
@@ -22,7 +22,7 @@ describe("readTracker", () => {
     expect(d.measurables[0]).toMatchObject({ id: "a", unit: "currency", kind: "ytd", higherIsBetter: false, baseline: 5, annualTarget: null, actuals: { Q1: { value: 3, asOf: "2026-03-31" } } });
     expect(d.measurables[0].actuals.Q2).toBeUndefined();
     expect(d.measurables[1]).toMatchObject({ id: "m3", unit: "number", kind: "level", higherIsBetter: true });
-    expect(readTracker(null)).toEqual({ measurables: [], rockStandardPct: 80 });
+    expect(readTracker(null)).toEqual({ measurables: [], pulses: [], rockStandardPct: 80 });
     expect(readTracker({ rockStandardPct: 75 }).rockStandardPct).toBe(75);
   });
 });
@@ -143,5 +143,45 @@ describe("3-year glide path", () => {
     expect(glidePath(m({ ...base, longTargetYear: 2025 }))).toBeNull();
     // An actual outside the path's years is not checked.
     expect(glidePath(m({ ...base, year: 2030, actuals: { Q1: { value: 1, asOf: "2030-03-31" } } }))!.check).toBeNull();
+  });
+});
+
+describe("Team Health", () => {
+  const pulse = (id: string, date: string, scores: Partial<Pulse["scores"]>, behaviors: Pulse["behaviors"] = []): Pulse => ({ ...newPulse(id, date), scores: { ...newPulse(id, date).scores, ...scores }, behaviors });
+
+  it("reads pulses: scores outside 1-5 and bad dates are dropped", () => {
+    const d = readTracker({ pulses: [{ id: "p", date: "2026-10-01", scores: { trust: 4.2, conflict: 9, results: "3" }, behaviors: [{ text: "Example behavior", score: 2.1, owner: "Pat Example", note: "n" }, 7], facilitatorNotes: "x" }, { date: "nope" }] });
+    expect(d.pulses[0].scores).toEqual({ trust: 4.2, conflict: null, commitment: null, accountability: null, results: null });
+    expect(d.pulses[0].behaviors).toEqual([{ id: "b1", text: "Example behavior", score: 2.1, owner: "Pat Example", note: "n" }]);
+    expect(d.pulses[1]).toMatchObject({ id: "p2", date: "" });
+  });
+
+  it("overall % is the mean of the scored competencies over 5", () => {
+    expect(overallPct(pulse("a", "2026-10-01", { trust: 4, conflict: 3, commitment: 4, accountability: 3, results: 4 }))).toBe(72);
+    expect(overallPct(pulse("a", "2026-10-01", { trust: 5 }))).toBe(100);
+    expect(overallPct(pulse("a", "2026-10-01", {}))).toBeNull();
+  });
+
+  it("the latest pulse with its change vs the previous one, and the lowest-scoring behaviors first", () => {
+    const s = latestPulse([
+      pulse("old", "2026-07-01", { trust: 3, conflict: 3, commitment: 3, accountability: 3, results: 3 }),
+      pulse("new", "2026-10-01", { trust: 3.5, conflict: 2.8, commitment: 3, accountability: null, results: 3 }, [
+        { id: "x", text: "Example behavior high", score: 4, owner: "", note: "" },
+        { id: "y", text: "Example behavior low", score: 2, owner: "Pat Example", note: "Work on it" },
+        { id: "z", text: "Unscored", score: null, owner: "", note: "" },
+      ]),
+    ])!;
+    expect(s.pulse.id).toBe("new");
+    expect(s.previousDate).toBe("2026-07-01");
+    expect(s.changes).toEqual({ trust: 0.5, conflict: -0.2, commitment: 0, accountability: null, results: 0 });
+    expect(s.overall).toBe(62); // (3.5 + 2.8 + 3 + 3) / 4 / 5
+    expect(s.overallChange).toBe(2);
+    expect(s.lowest.map((b) => b.text)).toEqual(["Example behavior low", "Example behavior high"]);
+    expect(latestPulse([])).toBeNull();
+    expect(latestPulse([pulse("only", "2026-10-01", { trust: 4 })])!.overallChange).toBeNull();
+  });
+
+  it("signed changes", () => {
+    expect([signed(0.5), signed(-0.2), signed(0), signed(3, " pts")]).toEqual(["+0.5", "−0.2", "±0", "+3 pts"]);
   });
 });
