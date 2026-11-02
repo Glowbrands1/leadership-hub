@@ -105,3 +105,24 @@ describe("TrackerView", () => {
     expect(screen.queryByRole("link", { name: "History" })).toBeNull();
   });
 });
+
+describe("TrackerView: 3-year glide path", () => {
+  it("shows the straight-line waypoints and where the latest actual sits, from the measurables (nothing typed twice)", async () => {
+    const level = { ...doc.measurables[0], kind: "level", unit: "number", baseline: 100, longTarget: 400, actuals: { Q4: { value: 150, asOf: "2026-12-31" } } };
+    render(<TrackerView initial={{ version: 1, updatedAt: null, doc: { measurables: [level, { id: "n", name: "No path yet", unit: "number" }] } }} rocks={[]} canEdit={false} today="2026-11-02" />);
+    await userEvent.setup().click(screen.getByRole("tab", { name: "3-Year Glide Path" }));
+    const row = within(screen.getByTestId("glide-row"));
+    expect(row.getByText("Example measurable A")).toBeInTheDocument();
+    expect(row.getAllByText("200").length).toBeGreaterThan(0); // the 2026 waypoint (and the path then)
+    expect(row.getByText("300")).toBeInTheDocument();
+    expect(row.getByText("400")).toBeInTheDocument();
+    expect(row.getByText("Behind by 50")).toBeInTheDocument();
+    expect(screen.getByText(/1 measurable\(s\) have no baseline or long-term target yet/)).toBeInTheDocument();
+  });
+
+  it("says how a path appears when no measurable has one", async () => {
+    render(<TrackerView initial={{ version: 0, updatedAt: null, doc: {} }} rocks={[]} canEdit={false} today="2026-11-02" />);
+    await userEvent.setup().click(screen.getByRole("tab", { name: "3-Year Glide Path" }));
+    expect(screen.getByText(/No glide path yet/)).toBeInTheDocument();
+  });
+});

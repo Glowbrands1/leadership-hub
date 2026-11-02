@@ -221,3 +221,44 @@ export function rocksByQuarter(rocks: Rock[], standardPct: number): RockQuarterR
 
 /** True when the tracker has anything worth printing in the report. */
 export const hasMeasurables = (doc: TrackerDoc) => doc.measurables.some((m) => !m.archived && m.name.trim());
+
+/* ── 3-year glide path (computed from the baseline and the long-term target; nothing typed twice) ── */
+
+export interface GlidePath {
+  /** One waypoint per year after the baseline year, up to the long-term year: a straight line. */
+  waypoints: { year: number; value: number }[];
+  /** The latest actual and where the line says it should be on that as-of date. Null without a usable actual. */
+  check: {
+    quarter: Quarter;
+    asOf: string;
+    actual: number;
+    expected: number;
+    /** How far ahead (positive) or behind (negative) of the line, in the measurable's unit. */
+    gap: number;
+    onPath: boolean;
+  } | null;
+}
+
+/**
+ * The straight line from the baseline (baselineYear) to the long-term target (longTargetYear).
+ *  - level: the line's value at the as-of date (between last year's and this year's waypoints).
+ *  - ytd: this year's waypoint is a full-year total, so the line expects that share of it by the as-of date.
+ * "On the path" when the actual is at or past the line (in the better direction).
+ */
+export function glidePath(m: Measurable): GlidePath | null {
+  const { baselineYear: y0, baseline: b, longTargetYear: y1, longTarget: t } = m;
+  if (y0 === null || b === null || y1 === null || t === null || y1 <= y0 || y1 - y0 > 20) return null;
+  const at = (year: number) => b + ((t - b) * (year - y0)) / (y1 - y0);
+  const waypoints = Array.from({ length: y1 - y0 }, (_, i) => ({ year: y0 + i + 1, value: at(y0 + i + 1) }));
+  const a = latestActual(m);
+  const share = a && m.year !== null ? yearShare(a.asOf, m.year) : null;
+  if (!a || share === null || m.year === null || m.year <= y0 || m.year > y1) return { waypoints, check: null };
+  const expected = m.kind === "ytd" ? at(m.year) * share : at(m.year - 1) + (at(m.year) - at(m.year - 1)) * share;
+  const gap = m.higherIsBetter ? a.value - expected : expected - a.value;
+  return { waypoints, check: { quarter: a.quarter, asOf: a.asOf, actual: a.value, expected, gap, onPath: gap >= 0 } };
+}
+
+/** "On the path", or "Behind by $120". */
+export function glideLabel(g: NonNullable<GlidePath["check"]>, unit: Unit): string {
+  return g.onPath ? "On the path" : `Behind by ${formatMeasure(Math.abs(g.gap), unit)}`;
+}
