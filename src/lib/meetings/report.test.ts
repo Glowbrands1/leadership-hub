@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { NOT_TRACKED, contents, recapsSection, reportSections, goalsSection, issuesSection, metricsSection, planSection, quarterLabel, reportDate, seatTree } from "./report";
+import { companyPageHasData, NOT_TRACKED, contents, recapsSection, reportSections, goalsSection, issuesSection, metricsSection, planSection, quarterLabel, reportDate, seatTree } from "./report";
 import type { Issue, Rock, ScorecardRow } from "./types";
+import { readTracker } from "@/lib/tracker/tracker";
 
 const rock = (over: Partial<Rock>): Rock => ({ id: "k", title: "Rock", owner: "Company", status: "on-track", milestones: [], ...over });
 
@@ -106,5 +107,26 @@ describe("quarterly report sections", () => {
     expect(NOT_TRACKED.every((t) => t.what.length > 10)).toBe(true);
     expect(contents("leadership").map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     expect(contents("maintenance").map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+});
+
+describe("company pages from the Quarterly Tracker", () => {
+  const empty = readTracker(null);
+  const tracker = readTracker({
+    measurables: [{ id: "a", name: "Example measurable A", baselineYear: 2025, baseline: 1, year: 2026, annualTarget: 2, longTargetYear: 2028, longTarget: 4 }],
+    pulses: [{ id: "p", date: "2026-10-01", scores: { trust: 3 } }],
+  });
+  it("each page has data only when the tracker (or, for rocks, the meeting) gives it; Marketing by Brand never", () => {
+    for (const id of ["quarterly-tracker", "three-year-glide", "team-health", "annual-goals"] as const) expect(companyPageHasData(id, tracker, [])).toBe(true);
+    expect(companyPageHasData("marketing-by-brand", tracker, [])).toBe(false);
+    for (const t of NOT_TRACKED) expect(companyPageHasData(t.id, empty, [])).toBe(false);
+    // Rock completion alone fills the Quarterly Tracker page.
+    expect(companyPageHasData("quarterly-tracker", empty, [rock({ dueDate: "2026-12-31" })])).toBe(true);
+    // A measurable without a baseline and long-term target has no glide path; without a target, no annual goal.
+    const bare = readTracker({ measurables: [{ id: "b", name: "Example measurable B" }] });
+    expect(companyPageHasData("three-year-glide", bare, [])).toBe(false);
+    expect(companyPageHasData("annual-goals", bare, [])).toBe(false);
+    // Archived or unnamed measurables do not count.
+    expect(companyPageHasData("annual-goals", readTracker({ measurables: [{ id: "c", name: "Old", annualTarget: 1, archived: true }, { id: "d", name: " ", annualTarget: 1 }] }), [])).toBe(false);
   });
 });

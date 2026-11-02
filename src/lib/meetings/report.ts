@@ -1,13 +1,15 @@
 import { cellTone, displayName, formatDuration, formatHeld, formatValue, rockSections, shortDate, type CellTone } from "./doc";
 import { childrenOf, readSeats, type Seat } from "./seats";
 import type { Issue, MeetingDoc, RecapRow, Rock, ScorecardRow, Vto } from "./types";
+import { glidePath, rocksByQuarter, type TrackerDoc } from "@/lib/tracker/tracker";
 
 /**
  * The meeting report (Export PDF), one per meeting, built only from what the Hub already stores for THAT meeting: its
  * document (rocks, business plan, accountability chart, issues, scorecard) and its recaps. Nothing is invented and no
  * other meeting's data is mixed in. The company-level pages of the sample (Team Health, the quarterly tracker, the
- * 3-year glide path, annual goals, marketing by brand) belong to the Leadership report only; the Hub does not track
- * them yet, so they print a "No data tracked in the Hub yet" placeholder (NOT_TRACKED).
+ * 3-year glide path, annual goals, marketing by brand) belong to the Leadership report only. All but Marketing by
+ * Brand come from the Quarterly Tracker once it has data (companyPageHasData); until then, and always for Marketing
+ * by Brand, they print a "No data tracked in the Hub yet" placeholder (NOT_TRACKED).
  */
 
 export const NO_DATA = "No data tracked in the Hub yet";
@@ -245,6 +247,26 @@ export const MEETING_SECTIONS = [
 
 /** The company-level placeholders print only in the Leadership report. */
 export const hasCompanyPages = (key: string) => key === "leadership";
+
+/**
+ * Whether a company page has anything to print from the Quarterly Tracker (and, for rock completion, the Leadership
+ * meeting's rocks). Without data the page keeps its "No data tracked in the Hub yet" placeholder.
+ */
+export function companyPageHasData(id: (typeof NOT_TRACKED)[number]["id"], tracker: TrackerDoc, rocks: Rock[]): boolean {
+  const live = tracker.measurables.filter((m) => !m.archived && m.name.trim());
+  switch (id) {
+    case "quarterly-tracker":
+      return live.length > 0 || rocksByQuarter(rocks, tracker.rockStandardPct).length > 0;
+    case "three-year-glide":
+      return live.some((m) => glidePath(m) !== null);
+    case "team-health":
+      return tracker.pulses.length > 0;
+    case "annual-goals":
+      return live.some((m) => m.annualTarget !== null);
+    default:
+      return false;
+  }
+}
 
 /** The report's sections in order for one meeting. */
 export function reportSections(key: string): { id: string; title: string }[] {
