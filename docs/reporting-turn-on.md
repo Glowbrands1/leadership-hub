@@ -43,7 +43,7 @@ Also still to come from you: approval of the three database changes (the Reviewe
 | Name | Where the value comes from |
 |---|---|
 | `REPORTING_RESEND_WEBHOOK_SECRET` | The signing secret Resend showed in step 1 (a different one for Preview and Production). |
-| `REPORTING_RESEND_API_KEY` | A new Resend API key you create just for the Hub (so it can be switched off alone). |
+| `REPORTING_RESEND_API_KEY` | A new Resend API key you create just for the Hub (so it can be switched off alone). **It must be a "Full access" key.** The route makes exactly one call with it: list the attachments of a received email (`GET /emails/receiving/<email id>/attachments`); the file itself is then downloaded from the signed address that call returns, without the key. Resend documents only two key types, "Full access" and "Sending access" ("can only send emails"), and does not state which one may read received mail; by its definitions only Full access can, so plan on Full access (not verified by a live call). Full access can also change things in Resend, so: make it only for the Hub, never reuse Ask Sunny's key, keep it Sensitive in Vercel, and revoke it if the Hub is ever switched off for good. |
 | `REPORTING_INGEST_DB_URL` | The `reporting_ingest` connection string from step 5. |
 | `REPORTING_FAMILIES_ENABLED` | Type `comp_report,sales_totals,spa_engagement`. |
 | `REPORTING_APPROVED_SENDERS` | The Comp Report sender addresses: copy them from **Ask Sunny's** Vercel project, variable `REPORTING_APPROVED_SENDERS`. |
@@ -66,3 +66,11 @@ off the Hub's webhook in Resend. Nothing is deleted either way, and Ask Sunny is
 - **"Salons not shown: N (not in mapping)"** lists salons in a report that are not in the salon list yet. Add them and re-send; nothing is guessed.
 - If a report's layout changes, the tab says the latest report was refused and keeps showing the previous one.
 - The full "what can go wrong and what you will see" table is at the end of `docs/reporting-go-live.md` (the technical checklist behind this page).
+
+## Trying it on a Preview deployment: what must exist, and what differs
+
+- **Variables needed in Vercel's Preview scope** (each with its own Preview value): `REPORTING_RESEND_WEBHOOK_SECRET`, `REPORTING_RESEND_API_KEY`, `REPORTING_INGEST_DB_URL`, `REPORTING_FAMILIES_ENABLED` and the three `REPORTING_*_SENDERS` lists. The Hub's own existing variables (Supabase address and publishable key, `SALON_DATA_SOURCE`, and so on) are needed for the page and the sign-in as for any Preview. Leave `REPORTING_SHOW` unset on Production until step 10; set it to `on` only on the Preview you want to look at.
+- **Code that behaves differently on Preview or Production:** only one thing, and only if you ask for it. The synthetic example data mode (`REPORTING_DATA_SOURCE=fixture`, used for layout checks) is refused when `VERCEL_ENV` is `production`. Nothing else in the route or the pages looks at `VERCEL_ENV`; the settings alone decide.
+- **Watch out: there is one database.** The database changes were applied to the real project, so a Preview that uses the real `reporting_ingest` connection string writes into the real database. For the made-up test (step 8) the files carry invented dates in August and September 2026 and invented salons, so they cannot replace real figures; the made-up rows must still be removed afterwards by reviewed SQL (find them by the test sender address and those dates). If you would rather keep the real database untouched, test on a Supabase branch instead and give the Preview that branch's connection string.
+- **Vercel's login screen on Previews:** a Preview may sit behind Vercel's own sign-in, which would block Resend's webhook. Use Vercel's "Protection Bypass for Automation" for the test (Resend cannot add a header; Vercel documents the bypass as also accepted in the address's query string: check that on the day), or switch protection off for that one deployment.
+

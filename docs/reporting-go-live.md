@@ -23,7 +23,7 @@ is released until steps 1 and 3 are done and you have approved the salon map. No
    by reviewed SQL into `reporting.salon_map` and `reporting.salon_aliases`. Until a salon is in it, its figures are "not shown" (never guessed).
    Today the hub knows only the 15 JB and Associates salons; other companies need rows too.
 4. **Vercel variables** (Preview and Production get DIFFERENT values; mark Sensitive): `REPORTING_RESEND_WEBHOOK_SECRET`,
-   `REPORTING_RESEND_API_KEY`, `REPORTING_INGEST_DB_URL` (the `reporting_ingest` connection string, must carry `sslmode=require`),
+   `REPORTING_RESEND_API_KEY` (must be a Full access Resend key: the route calls `GET /emails/receiving/<id>/attachments`; Resend documents Sending access as "can only send emails"), `REPORTING_INGEST_DB_URL` (the `reporting_ingest` connection string, must carry `sslmode=require`),
    `REPORTING_FAMILIES_ENABLED` (`comp_report,sales_totals,spa_engagement`), `REPORTING_APPROVED_SENDERS`, `REPORTING_SALES_TOTALS_SENDERS`,
    `REPORTING_SPA_ENGAGEMENT_SENDERS` (the exact sender addresses; read them from Sunny's project settings and enter them yourself),
    optional `REPORTING_EXPECTED_RECIPIENT`, optional `REPORTING_ATTACHMENT_HOSTS` (a strict allow-list of the download host, once you have seen it in a real delivery),
@@ -31,7 +31,7 @@ is released until steps 1 and 3 are done and you have approved the salon map. No
    pooler's certificate is not publicly trusted the first test fails until this is set). Leave `REPORTING_SHOW` unset (off).
 5. **Test on Preview with synthetic data only.**
    a. Smoke test of the route (no file, no data): `REPORTING_SMOKE_SECRET='<the preview webhook secret>' node tools/reporting-smoke.mjs https://<preview>/api/reporting/inbound-email --sender <approved test address> --subject "Comp Report smoke test"` (add `REPORTING_SMOKE_BYPASS` if the Preview is behind Vercel's login). Every line must say PASS.
-   b. Real path with synthetic files: `SYNTHETIC_OUT=<new folder> npx vitest run src/lib/reporting/make-synthetic.test.ts` writes five invented report files. Email them, one per mail, from an approved test address with the report's subject words, through the same Outlook-to-Resend forward. Expect the route to answer `processed` (the Resend dashboard shows the delivery). The synthetic salons show as "not in mapping" unless you map them; the Reporting tab stays hidden. Remove the synthetic rows afterwards (they are in the Preview database only).
+   b. Real path with synthetic files: `SYNTHETIC_OUT=<new folder> npx vitest run src/lib/reporting/make-synthetic.test.ts` writes five invented report files. Email them, one per mail, from an approved test address with the report's subject words, through the same Outlook-to-Resend forward. Expect the route to answer `processed` (the Resend dashboard shows the delivery). The synthetic salons show as "not in mapping" unless you map them; the Reporting tab stays hidden. Remove the synthetic rows afterwards by reviewed SQL (find them by the test sender address and the invented dates). NOTE: the database changes are applied to the real project, so unless the Preview is given a Supabase branch's connection string, these rows land in the real database.
 6. **Shadow mode** (2 to 4 weeks): production webhook live, `REPORTING_SHOW` still off. Compare with Ask Sunny weekly using counts and
    checksums only, never figures in chat.
 7. **Turn it on:** set `REPORTING_SHOW=on` in Production and redeploy. Only `hub_admin` sees Reporting at first (`reporting_viewer` is defined
