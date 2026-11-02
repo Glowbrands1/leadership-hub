@@ -36,7 +36,8 @@ begin
       connection limit 5;
   end if;
 end $$;
-alter role reporting_ingest nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls connection limit 5;
+-- (No `alter role ... nosuperuser ... connection limit 5` here: Supabase refuses it for a non-superuser (42501), and CREATE ROLE above already sets
+-- every one of those attributes and the connection limit. Found when this was applied to production on 2026-11-02.)
 alter role reporting_ingest set statement_timeout = '60s';
 alter role reporting_ingest set lock_timeout = '5s';
 alter role reporting_ingest set idle_in_transaction_session_timeout = '30s';

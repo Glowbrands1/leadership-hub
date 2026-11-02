@@ -5,6 +5,12 @@ is released until steps 1 and 3 are done and you have approved the salon map. No
 
 > Scope for now: Ask Sunny's emails only (the 15 Sun Tan City salons). Buff City Soap / Bubbles is not mapped (no schema change); the design stays open for a later source (one more sender list and a location key; see `docs/reporting-salon-map-seed.sql`). The plain-language version of this page is `docs/reporting-turn-on.md`.
 
+## Status (2026-11-02)
+
+**Done on production:** the three database drafts were approved by Paulyne and applied (the role and the ingest function went in as two migrations, `reporting_ingest_role` and `reporting_ingest_function`; one line of migration 2, an `alter role ... nosuperuser ... connection limit 5`, was dropped because Supabase refuses it for a non-superuser and `create role` already sets those attributes), the 15 approved salon-map rows were loaded, and a rolled-back synthetic ingest test behaved as designed. Checked afterwards: the role is not a superuser, has no bypassrls, replication, createdb or createrole, does not inherit, can log in, has a connection limit of 5, and has no password yet.
+
+**Still to do, in this order:** (1) set the `reporting_ingest` password in the Supabase dashboard (Paulyne); (2) the Vercel values (Paulyne, names below); (3) merge and release of the code (the QA session; the tab stays hidden while `REPORTING_SHOW` is off); (4) the Resend webhook and its test (Paulyne). Steps 2 and 3 of the Order below are therefore done.
+
 ## Order
 
 1. **Resend step 0 (10 minutes).** In the Resend dashboard add a second webhook for `email.received` (the hub's preview address, or a
