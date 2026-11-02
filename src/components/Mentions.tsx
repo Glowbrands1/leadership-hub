@@ -43,6 +43,8 @@ type FieldProps = Omit<ComponentProps<"input">, "value" | "onChange" | "ref"> & 
   multiline?: boolean;
   /** Overrides the meeting's roster (tests). */
   people?: readonly Person[];
+  /** Classes for the wrapper, which is the flex item in a row (size it here; `className` styles the field itself). */
+  wrapperClassName?: string;
 };
 
 /**
@@ -52,7 +54,7 @@ type FieldProps = Omit<ComponentProps<"input">, "value" | "onChange" | "ref"> & 
  * Enter only picks when a person has been highlighted with the arrow keys, so an ordinary Enter (for example
  * "add this to-do") behaves exactly as before.
  */
-export function MentionField({ value, onChange, multiline = false, people, className, onKeyDown, onBlur, ...rest }: FieldProps) {
+export function MentionField({ value, onChange, multiline = false, people, className, wrapperClassName, onKeyDown, onBlur, ...rest }: FieldProps) {
   const fromContext = useMentionRoster();
   const roster = people ?? fromContext;
   const listId = useId();
@@ -156,7 +158,7 @@ export function MentionField({ value, onChange, multiline = false, people, class
   };
 
   return (
-    <span className="relative block min-w-0 flex-1">
+    <span className={cx("relative block min-w-0 flex-1", wrapperClassName)}>
       {multiline ? (
         <textarea
           {...(rest as ComponentProps<"textarea">)}
