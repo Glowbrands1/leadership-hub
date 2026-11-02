@@ -6,7 +6,7 @@ import { artifactFilename } from "@/lib/assistant/citations";
 import { cx } from "@/components/ui";
 import type { ArtifactDoc } from "./artifact-context";
 import { CheckIcon, ChevronIcon, CloseIcon, CopyIcon, DownloadIcon } from "./icons";
-import { proseClass, remarkGfm } from "./Markdown";
+import { noImages, proseClass, remarkGfm } from "./Markdown";
 
 const btn =
   "inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold hover:bg-white/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze";
@@ -58,7 +58,7 @@ export function ArtifactPane({ doc, onClose }: { doc: ArtifactDoc; onClose: () =
       </header>
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-4">
         <div className={proseClass}>
-          <Markdown remarkPlugins={[remarkGfm]}>{doc.markdown}</Markdown>
+          <Markdown remarkPlugins={[remarkGfm]} components={noImages}>{doc.markdown}</Markdown>
         </div>
       </div>
     </section>

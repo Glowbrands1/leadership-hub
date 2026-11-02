@@ -38,7 +38,9 @@ function attachmentProblem(messages: UIMessage[]): string | undefined {
     for (const f of files) {
       if (f.type !== "file") continue;
       if (!/^(image\/(png|jpe?g|gif|webp)|application\/pdf)$/.test(f.mediaType)) return "Only images and PDFs can be attached.";
-      if (f.url.startsWith("data:") && (f.url.length * 3) / 4 > MAX_FILE_BYTES * 1.02) return "Each file must be 10 MB or smaller.";
+      // Only inline data URLs: a remote URL would make the server or model provider fetch an address the client chose.
+      if (!f.url.startsWith("data:")) return "Attachments must be uploaded from your device.";
+      if ((f.url.length * 3) / 4 > MAX_FILE_BYTES * 1.02) return "Each file must be 10 MB or smaller.";
     }
   }
 }
@@ -62,8 +64,8 @@ export async function POST(req: Request) {
   if (problem) return json(413, { error: "attachment", message: problem });
 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  const session = typeof body.sessionId === "string" ? body.sessionId.slice(0, 64) : "anon";
-  const limit = rateLimit(`${ip}:${session}`, RATE_LIMIT);
+  // Keyed on the caller's address only: a client-chosen session id would let anyone reset their own limit.
+  const limit = rateLimit(ip, RATE_LIMIT);
   if (!limit.ok) {
     return json(429, { error: "rate_limited", message: `Too many messages. Try again in ${limit.retryAfterSec}s.` }, { "Retry-After": String(limit.retryAfterSec) });
   }

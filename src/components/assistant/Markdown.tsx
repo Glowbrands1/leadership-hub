@@ -74,12 +74,19 @@ export const proseClass = [
   "[&_td]:min-w-[7.5rem] [&_td]:border-t [&_td]:border-line/50 [&_td]:bg-white/40 [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_td]:tabular-nums",
 ].join(" ");
 
+/**
+ * Model output is untrusted (web pages can carry prompt injection). A markdown image would make the
+ * browser request an attacker-chosen URL, which can leak report data in the query string, so images
+ * are never rendered: they show as their alt text only.
+ */
+export const noImages = { img: ({ alt }: { alt?: string }) => (alt ? <span>{alt}</span> : null) };
+
 function MarkdownImpl() {
   return (
     <MarkdownTextPrimitive
       remarkPlugins={[remarkGfm]}
       className={proseClass}
-      components={{ SyntaxHighlighter: Highlighter, CodeHeader }}
+      components={{ SyntaxHighlighter: Highlighter, CodeHeader, ...noImages }}
     />
   );
 }
