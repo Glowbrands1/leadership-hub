@@ -37,7 +37,7 @@ export function ArtifactPane({ doc, onClose }: { doc: ArtifactDoc; onClose: () =
   }
 
   return (
-    <section aria-label={`Document: ${doc.title}`} data-testid="artifact-pane" className="flex min-h-0 min-w-0 flex-1 flex-col bg-white/45 max-sm:absolute max-sm:inset-0 max-sm:z-10 max-sm:bg-glass-solid sm:border-l sm:border-white/70">
+    <section aria-label={`Document: ${doc.title}`} data-testid="artifact-pane" className="flex min-h-0 min-w-0 flex-1 flex-col bg-white/45 max-sm:absolute max-sm:inset-0 max-sm:z-10 max-sm:bg-cream sm:border-l sm:border-white/70">
       <header className="flex items-center gap-1 border-b border-line/40 px-2 py-1.5">
         <button type="button" onClick={onClose} className={cx(btn, "sm:hidden")} aria-label="Back to chat">
           <ChevronIcon width={16} height={16} className="rotate-180" />
@@ -56,7 +56,7 @@ export function ArtifactPane({ doc, onClose }: { doc: ArtifactDoc; onClose: () =
           <CloseIcon width={16} height={16} />
         </button>
       </header>
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 py-4">
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-4">
         <div className={proseClass}>
           <Markdown remarkPlugins={[remarkGfm]}>{doc.markdown}</Markdown>
         </div>

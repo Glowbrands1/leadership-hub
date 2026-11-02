@@ -2,7 +2,7 @@
 
 import { ActionBarPrimitive, AuiIf, ComposerPrimitive, MessagePrimitive, groupPartByType, useAuiState } from "@assistant-ui/react";
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { artifactTitle, collectCitations, formatDuration, isArtifactWorthy, toolLabel } from "@/lib/assistant/citations";
 import { cx } from "@/components/ui";
 import { useArtifacts } from "./artifact-context";
@@ -14,14 +14,21 @@ const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-
 
 /* ── Thinking ─────────────────────────────────────────────── */
 
-function useNow(active: boolean) {
-  const [now, setNow] = useState(() => Date.now());
+/** Wall-clock thinking time. The runtime may supply timing; when it doesn't we measure it here. */
+function useThinkingClock(running: boolean) {
+  const clock = useRef<{ start?: number; end?: number }>({});
+  const [now, setNow] = useState(0);
   useEffect(() => {
-    if (!active) return;
+    if (!running) return;
+    clock.current = { start: Date.now() };
     const id = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(id);
-  }, [active]);
-  return now;
+    return () => {
+      clearInterval(id);
+      clock.current.end = Date.now();
+      setNow(Date.now()); // re-render once so the final duration shows
+    };
+  }, [running]);
+  return { clock, now };
 }
 
 interface GroupPartLike {
@@ -34,8 +41,13 @@ function ThinkingBlock({ part, children }: { part: GroupPartLike; children: Reac
   const running = part.status.type === "running";
   const [override, setOverride] = useState<boolean | null>(null);
   const open = override ?? running;
-  const now = useNow(running);
-  const seconds = part.timing ? ((part.timing.completedAt ?? now) - part.timing.startedAt) / 1000 : undefined;
+  const { clock, now } = useThinkingClock(running);
+  const { start, end } = clock.current;
+  const seconds = part.timing
+    ? ((part.timing.completedAt ?? now) - part.timing.startedAt) / 1000
+    : start
+      ? ((end ?? now ?? start) - start) / 1000
+      : undefined;
   return (
     <div className="my-1 rounded-2xl bg-white/35 ring-1 ring-white/60" data-testid="thinking-block" data-open={open}>
       <button
@@ -252,8 +264,8 @@ export function UserMessage() {
 
 function EditComposer() {
   return (
-    <ComposerPrimitive.Root className="w-full rounded-2xl bg-white/80 p-2 ring-1 ring-white">
-      <ComposerPrimitive.Input aria-label="Edit your message" className="max-h-40 min-h-16 w-full resize-none bg-transparent px-2 py-1.5 text-[15px] outline-none" />
+    <ComposerPrimitive.Root className="w-full rounded-2xl bg-white/80 p-2 ring-1 ring-white focus-within:ring-2 focus-within:ring-bronze">
+      <ComposerPrimitive.Input name="edit-message" autoComplete="off" aria-label="Edit your message" className="max-h-40 min-h-16 w-full resize-none bg-transparent px-2 py-1.5 text-[15px] outline-none" />
       <div className="flex justify-end gap-2 pt-1">
         <ComposerPrimitive.Cancel className={cx("min-h-11 rounded-xl px-3.5 text-sm font-semibold hover:bg-white/70", focusRing)}>Cancel</ComposerPrimitive.Cancel>
         <ComposerPrimitive.Send className={cx("min-h-11 rounded-xl bg-ink px-3.5 text-sm font-semibold text-gold-head", focusRing)}>Resend</ComposerPrimitive.Send>

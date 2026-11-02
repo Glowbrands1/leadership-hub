@@ -71,7 +71,7 @@ export const proseClass = [
   // Tables scroll inside their own wrapper so the panel never overflows horizontally.
   "[&_table]:my-3 [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-separate [&_table]:border-spacing-0 [&_table]:text-sm",
   "[&_th]:whitespace-nowrap [&_th]:bg-ink [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-[11px] [&_th]:font-semibold [&_th]:tracking-wider [&_th]:text-gold-head [&_th]:uppercase",
-  "[&_td]:border-t [&_td]:border-line/50 [&_td]:bg-white/40 [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_td]:tabular-nums",
+  "[&_td]:min-w-[7.5rem] [&_td]:border-t [&_td]:border-line/50 [&_td]:bg-white/40 [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_td]:tabular-nums",
 ].join(" ");
 
 function MarkdownImpl() {

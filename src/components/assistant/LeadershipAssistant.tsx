@@ -31,7 +31,7 @@ function readDeep() {
 
 /* ── Online chat (assistant-ui runtime → /api/assistant) ───── */
 
-function OnlineChat({ context, deep, artifact, onNewChat }: { context: AssistantContext; deep: boolean; artifact: ReturnType<typeof useArtifactState>; onNewChat: (fn: () => void) => void }) {
+function OnlineChat({ context, deep, onDeepChange, artifact, onNewChat }: { context: AssistantContext; deep: boolean; onDeepChange: (v: boolean) => void; artifact: ReturnType<typeof useArtifactState>; onNewChat: (fn: () => void) => void }) {
   const ref = useRef({ context, deep });
   useEffect(() => {
     ref.current = { context, deep };
@@ -59,7 +59,7 @@ function OnlineChat({ context, deep, artifact, onNewChat }: { context: Assistant
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <NewChatBinder onNewChat={onNewChat} onReset={artifact.close} />
-      <Thread pathname={context.pathname} hasLocation={Boolean(context.location)} />
+      <Thread pathname={context.pathname} hasLocation={Boolean(context.location)} deep={deep} onDeepChange={onDeepChange} />
     </AssistantRuntimeProvider>
   );
 }
@@ -90,7 +90,7 @@ function OfflineChat() {
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="assistant-offline">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:px-5">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5">
         <p role="status" className="glass-tile m-0 px-3.5 py-3 text-sm text-pretty">
           <strong>Assistant not configured.</strong> This deployment has no Anthropic API key, so thought-partner answers and report lookups are off. Ask Sunny and Ask Bubbles still work.
         </p>
@@ -106,7 +106,7 @@ function OfflineChat() {
         <label htmlFor="assistant-offline-input" className="sr-only">
           Message
         </label>
-        <input id="assistant-offline-input" value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="off" placeholder="Ask a question" className={cx(inputClass, "flex-1")} />
+        <input id="assistant-offline-input" value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="off" name="message" placeholder="Ask a question…" className={cx(inputClass, "flex-1")} />
         <button type="submit" aria-label="Send message" className={cx("inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-ink text-gold-head", focusRing)}>
           <SendIcon />
         </button>
@@ -193,7 +193,7 @@ export function LeadershipAssistant({ open, onClose, context }: { open: boolean;
       data-testid="assistant-panel"
       data-wide={wide}
       className={cx(
-        "glass fixed z-50 flex flex-col overflow-hidden bg-linear-to-b from-white/42 to-white/30 backdrop-blur-3xl backdrop-saturate-180 [&[hidden]]:hidden",
+        "glass fixed z-50 flex flex-col overflow-hidden overscroll-contain bg-linear-to-b from-white/42 to-white/30 backdrop-blur-3xl backdrop-saturate-180 [&[hidden]]:hidden",
         "max-sm:inset-0 max-sm:h-dvh max-sm:w-full max-sm:rounded-none",
         wide
           ? "sm:bottom-5 sm:left-1/2 sm:h-[min(760px,calc(100dvh-2.5rem))] sm:w-[min(860px,calc(100vw-2.5rem))] sm:-translate-x-1/2"
@@ -207,19 +207,6 @@ export function LeadershipAssistant({ open, onClose, context }: { open: boolean;
         <h2 id="assistant-title" className="m-0 min-w-0 flex-1 truncate text-[15px] font-bold tracking-tight">
           Leadership Assistant
         </h2>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={deep}
-          onClick={() => setDeep((d) => !d)}
-          title="Deep think uses the larger model and higher effort: slower and about twice the cost"
-          className={cx("inline-flex min-h-11 items-center gap-2 rounded-xl px-2.5 text-xs font-semibold hover:bg-white/70", focusRing)}
-        >
-          <span aria-hidden className={cx("relative h-5 w-9 rounded-full transition-colors", deep ? "bg-ink" : "bg-field")}>
-            <span className={cx("absolute top-0.5 left-0.5 size-4 rounded-full bg-white transition-transform", deep && "translate-x-4 bg-gold-head")} />
-          </span>
-          Deep think
-        </button>
         <button type="button" onClick={() => newChat.current()} aria-label="New chat" title="New chat" className={headerButton}>
           <PlusIcon />
         </button>
@@ -244,6 +231,7 @@ export function LeadershipAssistant({ open, onClose, context }: { open: boolean;
                 key={chatKey}
                 context={context}
                 deep={deep}
+                onDeepChange={setDeep}
                 artifact={artifact}
                 onNewChat={(fn) => {
                   newChat.current = () => {

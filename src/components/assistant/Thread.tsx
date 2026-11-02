@@ -22,7 +22,7 @@ function EmptyState({ pathname, hasLocation }: { pathname: string; hasLocation: 
         <span aria-hidden className="inline-flex size-11 items-center justify-center rounded-2xl bg-ink text-gold-head">
           <SparkleIcon width={22} height={22} />
         </span>
-        <h2 className="m-0 text-xl font-bold tracking-tight text-balance">What are we thinking through?</h2>
+        <h3 className="m-0 text-xl font-bold tracking-tight text-balance">What are we thinking through?</h3>
         <p className="m-0 max-w-[40ch] text-sm text-pretty text-muted">
           Ask about our reports, or bring a messy problem and think out loud.{hasLocation ? " I can see which salon you're viewing." : ""}
         </p>
@@ -58,7 +58,7 @@ function AttachmentChip() {
   );
 }
 
-function Composer() {
+function Composer({ deep, onDeepChange }: { deep: boolean; onDeepChange: (v: boolean) => void }) {
   const count = useAuiState((s) => s.composer.attachments.length);
   const full = count >= MAX_FILES_PER_MESSAGE;
   return (
@@ -69,7 +69,9 @@ function Composer() {
         </div>
         <ComposerPrimitive.Input
           aria-label="Message the Leadership Assistant"
-          placeholder="Ask anything, or drop a PDF or image"
+          name="message"
+          autoComplete="off"
+          placeholder="Ask anything, or drop a PDF or image…"
           rows={1}
           maxRows={8}
           className="max-h-48 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-[15px] outline-none placeholder:text-muted"
@@ -82,6 +84,19 @@ function Composer() {
           >
             <PaperclipIcon />
           </ComposerPrimitive.AddAttachment>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={deep}
+            onClick={() => onDeepChange(!deep)}
+            title="Deep think uses the larger model at higher effort: slower and about twice the cost"
+            className={cx("mr-auto ml-1 inline-flex min-h-11 items-center gap-2 rounded-xl px-2.5 text-xs font-semibold hover:bg-white/70", focusRing)}
+          >
+            <span aria-hidden className={cx("relative h-5 w-9 rounded-full transition-colors", deep ? "bg-ink" : "bg-field")}>
+              <span className={cx("absolute top-0.5 left-0.5 size-4 rounded-full bg-white transition-transform", deep && "translate-x-4 bg-gold-head")} />
+            </span>
+            Deep think
+          </button>
           <AuiIf condition={(s) => !s.thread.isRunning}>
             <ComposerPrimitive.Send aria-label="Send message" className={cx("inline-flex size-11 items-center justify-center rounded-xl bg-ink text-gold-head hover:bg-nav-active disabled:cursor-not-allowed disabled:opacity-40", focusRing)}>
               <SendIcon />
@@ -98,10 +113,10 @@ function Composer() {
   );
 }
 
-export function Thread({ pathname, hasLocation }: { pathname: string; hasLocation: boolean }) {
+export function Thread({ pathname, hasLocation, deep, onDeepChange }: { pathname: string; hasLocation: boolean; deep: boolean; onDeepChange: (v: boolean) => void }) {
   return (
     <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
-      <ThreadPrimitive.Viewport className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 sm:px-5" aria-label="Conversation">
+      <ThreadPrimitive.Viewport className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 sm:px-5" aria-label="Conversation">
         <ThreadPrimitive.Empty>
           <EmptyState pathname={pathname} hasLocation={hasLocation} />
         </ThreadPrimitive.Empty>
@@ -109,8 +124,8 @@ export function Thread({ pathname, hasLocation }: { pathname: string; hasLocatio
           <ThreadPrimitive.Messages>{() => <Message />}</ThreadPrimitive.Messages>
         </div>
       </ThreadPrimitive.Viewport>
-      <div className="flex flex-col gap-1.5 px-3 pt-2 pb-3 sm:px-4">
-        <Composer />
+      <div className="flex flex-col gap-1.5 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-3">
+        <Composer deep={deep} onDeepChange={onDeepChange} />
         <p className="m-0 px-1 text-center text-[11px] text-muted">Read-only: can&apos;t change data or send anything. Preview uses mock data. Check important answers.</p>
       </div>
     </ThreadPrimitive.Root>

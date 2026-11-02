@@ -7,7 +7,7 @@ import { rateLimit } from "@/lib/assistant/ratelimit";
 import { buildSystemPrompt } from "@/lib/assistant/system";
 import { reportTools } from "@/lib/assistant/tools";
 
-export const runtime = "nodejs";
+// Node.js is the default runtime (the `runtime` segment option is not allowed with Cache Components).
 export const maxDuration = 60;
 
 interface RequestBody {

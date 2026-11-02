@@ -32,6 +32,29 @@ Edits made in the UI are saved to the viewer's own browser (`localStorage`) only
 | `NEXT_PUBLIC_ASK_SUNNY_URL` | If set, the sidebar **Ask Sunny** button links out to this URL. Otherwise it opens the Home assistant panel. |
 | `NEXT_PUBLIC_ASK_BUBBLES_URL` | Same for **Ask Bubbles**. |
 
+## Leadership Assistant (floating bubble)
+
+A "traditional Claude" thought partner on every route (bottom-right launcher).
+It reasons broadly and searches the web by default, calls **read-only report
+tools** when a question is about our data, and cites every report and web
+source. It can never write data, send email or notify anyone.
+
+- UI: `src/components/AssistantBubble.tsx` + `src/components/assistant/*` (assistant-ui primitives, Tailwind).
+- Server: `src/app/api/assistant/route.ts` (Vercel AI SDK `streamText`, adaptive thinking, Anthropic web search/fetch, prompt caching, ~8 steps, per-session rate limit, token counts logged without content).
+- Tools: `src/lib/assistant/tools.ts` — `getFinancials`, `getLeases`, `getL10`, `getHvac`, `getBusinessPlan`, `getLocations`, `getOrgChart`. Mock data only. `tools.test.ts` asserts none can mutate.
+- Memory (phase 1): the current conversation lives in this browser's `localStorage`; **New chat** clears it. Nothing is stored server-side.
+- Without a key the panel says "Assistant not configured" and falls back to the offline `routeQuestion`.
+
+| Name | Purpose |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | Required. Put it only in `.env.local` (gitignored) and Vercel env vars. |
+| `AI_GATEWAY_API_KEY` | Optional. Routes through Vercel AI Gateway as `anthropic/<model>`. |
+| `ASSISTANT_MODEL` | Optional, default `claude-sonnet-5-5`. **Deep think** in the panel uses `claude-opus-5-5` at high effort. |
+
+**Web search must be enabled** in the Anthropic Console organization settings
+(web search and web fetch are server tools; requests fail without it). See
+`.env.example` for names only.
+
 ## Deployment
 
 Vercel project `leadership-hub` (team Glo Brands), connected to this repo.
