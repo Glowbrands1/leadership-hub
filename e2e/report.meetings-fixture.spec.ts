@@ -19,21 +19,17 @@ test("meeting report: Export PDF opens that meeting's own report, every section 
     "Issues",
     "Metrics",
     "Meeting Recaps",
-    "Team Health",
     "Quarterly Tracker",
-    "3-Year Glide Path",
     "Annual Goals & Measurables",
+    "3-Year Glide Path",
+    "Team Health",
+    "Long-term Issues",
+    "People & Seats",
     "Marketing by Brand",
   ]);
   await expect(page.locator(".report").getByText("JB & Associates, Leadership L10 ·").first()).toBeVisible();
-  // The company pages come from the Quarterly Tracker (synthetic fixture data); only Marketing by Brand is not tracked.
-  // (The 3-year glide path page is filled from the new tracker shape in a later update; until then a placeholder.)
-  await expect(page.getByTestId("report-placeholder")).toHaveCount(2);
-  await expect(page.locator("#marketing-by-brand").getByTestId("report-placeholder")).toBeVisible();
-  await expect(page.locator("#three-year-glide").getByTestId("report-placeholder")).toBeVisible();
-  await expect(page.getByTestId("report-quarterly-tracker")).toContainText("Example measurable A");
-  await expect(page.getByTestId("report-team-health")).toContainText("Pulse 2026-10-15");
-  await expect(page.getByTestId("report-annual-goals")).toContainText("Example measurable B");
+  // The company pages' content is checked in the tracker spec (its serial story changes the tracker; this file runs
+  // beside it).
   await expect(page.getByRole("table", { name: /^Scorecard: / }).first()).toBeVisible();
   await expect(page.getByTestId("issues-note")).toContainText("Open on the IDS list as of");
   // Only Leadership recaps (the fixture seeds one).
@@ -48,7 +44,7 @@ test("meeting report: Export PDF opens that meeting's own report, every section 
   expect(await page.locator(".print\\:hidden").first().isVisible()).toBe(false);
   const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1");
   const pages = pdf.match(/\/Type\s*\/Page[^s]/g)?.length ?? 0;
-  expect(pages).toBeGreaterThanOrEqual(12);
+  expect(pages).toBeGreaterThanOrEqual(14);
   const box = /\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]/.exec(pdf);
   expect(Number(box?.[1])).toBeGreaterThan(Number(box?.[2]));
 

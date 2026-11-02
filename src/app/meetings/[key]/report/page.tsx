@@ -13,33 +13,33 @@ import type { CellTone } from "@/lib/meetings/doc";
 import { isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
 import { listMyMeetings, listRecaps, loadMeeting } from "@/lib/meetings/data.server";
 import { loadTracker } from "@/lib/tracker/data.server";
-import { legacyView, readTrackerV2 } from "@/lib/tracker/v2";
-import { businessDate as businessDateForReport } from "@/lib/meetings/dueStatus";
 import {
-  COMPETENCIES,
-  COMPETENCY_LABEL,
-  PACE_LABEL,
-  PULSE_MAX,
-  QUARTERS,
-  formatMeasure,
-  glideLabel,
-  glidePath,
-  latestPulse,
-  overallPct,
-  pace,
-  pctOfGoal,
-  pulsesByDate,
-  rocksByQuarter,
-  signed,
-  type Measurable,
-  type TrackerDoc,
-} from "@/lib/tracker/tracker";
-import type { Rock } from "@/lib/meetings/types";
+  LOOK_LABEL,
+  QKEYS,
+  STATUS_LABEL,
+  defaultQuarter,
+  defaultYear,
+  fmtDate,
+  fmtLike,
+  glideRow,
+  glideYears,
+  latestQ,
+  paceOf,
+  pctOf,
+  readTrackerV2,
+  rockTrend,
+  type Status as TStatus,
+  type TrackerV2,
+} from "@/lib/tracker/v2";
+import { businessDate as businessDateForReport } from "@/lib/meetings/dueStatus";
+import { COMPETENCIES, COMPETENCY_LABEL, type Competency } from "@/lib/tracker/tracker";
+import type { Vto } from "@/lib/meetings/types";
 import {
   NOT_TRACKED,
   NO_DATA,
   companyPageHasData,
   contents,
+  trackerGoals,
   goalsSection,
   hasCompanyPages,
   issuesSection,
@@ -77,6 +77,7 @@ const STATUS: Record<StatusWord, string> = {
   Done: "border border-[#1b5e2a] bg-[#e1f1e4] text-[#154a21]",
   "On track": "bg-ok text-ink",
   "Off track": "bg-warn text-warn-ink",
+  "Not started": "bg-cream text-muted ring-1 ring-line",
 };
 const TONE: Record<CellTone, string> = {
   empty: "text-muted",
@@ -197,17 +198,19 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
   const now = new Date();
   const date = reportDate(now);
   const subtitle = `${COMPANY}, ${meeting.name} · ${date}`;
-  const goals = goalsSection(doc.rocks);
+  // The company pages (Leadership only) come from the Quarterly Tracker; anything it cannot give stays a placeholder.
+  const trackerLoad = hasCompanyPages(key) ? await loadTracker() : null;
+  const tracker = readTrackerV2(trackerLoad?.ok ? trackerLoad.loaded.doc : null);
+  const today = businessDateForReport();
+  const trackerQuarter = defaultQuarter(tracker, today);
+  // Leadership: the Goals page shows the tracker's rocks for the current quarter when there are any.
+  const fromTracker = hasCompanyPages(key) ? trackerGoals(tracker, trackerQuarter) : null;
+  const goals = fromTracker ?? goalsSection(doc.rocks);
   const plan = planSection(doc.vto, doc.rocks);
   const seats = seatTree(doc.seats);
   const issues = issuesSection(doc.issues, recaps);
   const metrics = metricsSection(doc);
   const recapLines = recapsSection(recaps);
-  // The company pages (Leadership only) come from the Quarterly Tracker; anything it cannot give stays a placeholder.
-  const trackerLoad = hasCompanyPages(key) ? await loadTracker() : null;
-  // The tracker now keeps the Quarterly Tracker app's shape; these pages read it through the first shape for now
-  // (the report's own pages for the new tracker come in a later update).
-  const tracker = legacyView(readTrackerV2(trackerLoad?.ok ? trackerLoad.loaded.doc : null), businessDateForReport());
   const pct = goals.total ? Math.round((goals.done / goals.total) * 100) : 0;
 
   return (
@@ -256,7 +259,9 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
 
       <Sheet id="goals" title="Goals" subtitle={subtitle}>
         <p className="m-0 text-sm font-semibold" data-testid="rocks-done">
-          Quarterly Rocks: {goals.total ? `${goals.done} of ${goals.total} individual rocks done (${pct}%)` : "no individual rocks yet"}
+          {fromTracker
+            ? `Quarterly Rocks, ${tracker.quarters.find((q) => q.id === trackerQuarter)?.label || trackerQuarter}: ${fromTracker.done} of ${fromTracker.total} done (${fromTracker.pct}%)`
+            : `Quarterly Rocks: ${goals.total ? `${goals.done} of ${goals.total} individual rocks done (${pct}%)` : "no individual rocks yet"}`}
         </p>
         <Box title="Company Rocks">{goals.company.length ? <ul className="m-0 list-none p-0">{goals.company.map((r) => <RockRow key={r.id} r={r} />)}</ul> : <Empty />}</Box>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -441,8 +446,8 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
 
       {hasCompanyPages(key) && NOT_TRACKED.map((t) => (
         <Sheet key={t.id} id={t.id} title={t.title} subtitle={subtitle}>
-          {companyPageHasData(t.id, tracker, doc.rocks) ? (
-            <CompanyPage id={t.id} tracker={tracker} rocks={doc.rocks} />
+          {companyPageHasData(t.id, tracker, doc.vto) ? (
+            <CompanyPage id={t.id} tracker={tracker} vto={doc.vto} today={today} />
           ) : (
             <div className="report-placeholder rounded-2xl border-2 border-dashed border-line px-5 py-6" data-testid="report-placeholder">
               <p className="m-0 text-base font-bold">{NO_DATA}</p>
@@ -460,108 +465,174 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
 const TH = "px-2 py-2 font-semibold";
 const TD = "border-t border-line/50 px-2 py-1.5";
 const NUM = "text-right font-mono whitespace-nowrap tabular-nums";
-const pctText = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
-const PACE_CHIP: Record<string, string> = { ahead: "bg-ok text-ink", on: "bg-ok text-ink", behind: "bg-warn text-warn-ink" };
+const T_STATUS: Record<TStatus, StatusWord> = { done: "Done", on: "On track", off: "Off track", hold: "Not started" };
+const CHIP_TONE = { ok: "bg-ok text-ink", warn: "bg-warn text-warn-ink", muted: "bg-cream text-muted ring-1 ring-line", done: STATUS.Done } as const;
 
-function Chiplet({ className, children }: { className: string; children: ReactNode }) {
-  return <span className={cx("inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap", className)}>{children}</span>;
+function Chiplet({ tone, children }: { tone: keyof typeof CHIP_TONE; children: ReactNode }) {
+  return <span className={cx("inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap", CHIP_TONE[tone])}>{children}</span>;
 }
 
-const liveMeasurables = (t: TrackerDoc) => t.measurables.filter((m) => !m.archived && m.name.trim());
-
-function CompanyPage({ id, tracker, rocks }: { id: string; tracker: TrackerDoc; rocks: Rock[] }) {
-  if (id === "quarterly-tracker") return <QuarterlyTrackerPage tracker={tracker} rocks={rocks} />;
-  if (id === "three-year-glide") return <GlidePage tracker={tracker} />;
-  if (id === "team-health") return <TeamHealthPage tracker={tracker} />;
-  if (id === "annual-goals") return <AnnualGoalsPage tracker={tracker} />;
-  return null;
+function PctBar({ pct }: { pct: number | null }) {
+  if (pct === null) return null;
+  return (
+    <span aria-hidden className="mt-1 block h-1.5 w-full max-w-36 overflow-hidden rounded-full bg-line/60">
+      <span className={cx("block h-full rounded-full", pct >= 100 ? "bg-[#1b5e2a]" : "bg-gold")} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+    </span>
+  );
 }
 
-function QuarterlyTrackerPage({ tracker, rocks }: { tracker: TrackerDoc; rocks: Rock[] }) {
-  const list = liveMeasurables(tracker);
-  const rows = rocksByQuarter(rocks, tracker.rockStandardPct).filter((r) => r.key !== "none");
+function CompanyPage({ id, tracker, vto, today }: { id: string; tracker: TrackerV2; vto: Vto; today: string }) {
+  switch (id) {
+    case "quarterly-tracker":
+      return <QuarterlyTrackerPage t={tracker} today={today} />;
+    case "annual-goals":
+      return <AnnualGoalsPage t={tracker} today={today} />;
+    case "three-year-glide":
+      return <GlidePage t={tracker} today={today} />;
+    case "team-health":
+      return <TeamHealthPage t={tracker} />;
+    case "long-term-issues":
+      return <LongTermIssuesPage t={tracker} />;
+    case "people-seats":
+      return <PeoplePage t={tracker} />;
+    case "marketing-by-brand":
+      return <MarketingPage vto={vto} />;
+    default:
+      return null;
+  }
+}
+
+/** Rock completion by quarter (stat tiles) and the current quarter's rocks by owner. */
+function QuarterlyTrackerPage({ t, today }: { t: TrackerV2; today: string }) {
+  const trend = rockTrend(t).slice(0, 6).reverse();
+  const q = defaultQuarter(t, today);
+  const rows = t.rocks.filter((r) => r.quarter === q);
+  const owners = [...new Set(rows.map((r) => (r.company ? "Company" : r.owner || "Not assigned")))];
   return (
     <div className="flex flex-col gap-4" data-testid="report-quarterly-tracker">
       <div className="report-box">
-        <h3 className="m-0 mb-2 text-base font-bold">Measurables by quarter</h3>
-        {list.length ? (
+        <h3 className="m-0 mb-2 text-base font-bold">Rock completion by quarter</h3>
+        <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 lg:grid-cols-6">
+          {trend.map((x) => (
+            <li key={x.quarter.id} className={cx("rounded-2xl bg-white/70 px-3 py-2 ring-1 ring-line/60", x.quarter.id === q && "ring-2 ring-gold")} data-testid="report-trend-tile">
+              <div className="text-xs font-semibold text-muted">{x.quarter.label}</div>
+              <div className="text-2xl font-bold tabular-nums">{x.n ? `${x.pct}%` : "—"}</div>
+              <div className="text-xs text-muted">{`${x.d} of ${x.n} done`}</div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="report-box">
+        <h3 className="m-0 mb-2 text-base font-bold">{`${t.quarters.find((x) => x.id === q)?.label || q}: rocks by owner`}</h3>
+        <div className="grid grid-cols-1 gap-x-6 gap-y-2 md:grid-cols-2">
+          {owners.map((o) => (
+            <div key={o}>
+              <div className="text-xs font-bold tracking-wide text-muted uppercase">{o}</div>
+              <ul className="m-0 list-none p-0">
+                {rows
+                  .filter((r) => (r.company ? "Company" : r.owner || "Not assigned") === o)
+                  .map((r) => (
+                    <li key={r.id} className="flex items-center justify-between gap-2 border-t border-line/40 py-1 text-xs first:border-t-0">
+                      <span>{r.title}</span>
+                      <Chip status={T_STATUS[r.status]} />
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The year's measurables by quarter (% of goal and computed pace) and the annual goals with their check-ins. */
+function AnnualGoalsPage({ t, today }: { t: TrackerV2; today: string }) {
+  const year = defaultYear(t, today);
+  const y = t.years.find((x) => x.year === year);
+  const goals = t.goals.filter((g) => g.year === year).sort((a, b) => (a.num ?? 99) - (b.num ?? 99));
+  const curN = t.settings.currentQuarter.startsWith(`${year}-Q`) ? t.settings.currentQuarter.slice(6) : "";
+  return (
+    <div className="flex flex-col gap-4" data-testid="report-annual-goals">
+      <div className="report-box">
+        <h3 className="m-0 mb-2 text-base font-bold">{`${year} measurables by quarter`}</h3>
+        {y?.measurables.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] border-separate border-spacing-0 text-xs" aria-label="Measurables by quarter">
+            <table className="w-full min-w-[720px] border-separate border-spacing-0 text-xs" aria-label={`${year} measurables by quarter`}>
               <thead>
                 <tr className="bg-ink/90 text-gold-head">
                   <th scope="col" className={cx(TH, "text-left")}>Measurable</th>
                   <th scope="col" className={cx(TH, "text-right")}>Baseline</th>
-                  {QUARTERS.map((q) => (
-                    <th key={q} scope="col" className={cx(TH, "text-right")}>
-                      {q}
+                  {QKEYS.map((k) => (
+                    <th key={k} scope="col" className={cx(TH, "text-right", k === curN && "underline decoration-2 underline-offset-4")}>
+                      {`Q${k}`}
                     </th>
                   ))}
-                  <th scope="col" className={cx(TH, "text-right")}>Target</th>
+                  <th scope="col" className={cx(TH, "text-right")}>Goal</th>
                   <th scope="col" className={cx(TH, "text-right")}>% of goal</th>
                   <th scope="col" className={cx(TH, "text-left")}>Pace</th>
                 </tr>
               </thead>
               <tbody>
-                {list.map((m) => {
-                  const p = pace(m);
+                {y.measurables.map((m) => {
+                  const l = latestQ(m);
+                  const p = l ? pctOf(l.v, m.target) : null;
+                  const pace = paceOf(m);
                   return (
                     <tr key={m.id} className="odd:bg-white/50">
                       <th scope="row" className={cx(TD, "text-left font-semibold")}>
-                        {m.name}
-                        {m.footnote && <span className="block text-[11px] font-normal text-muted">{m.footnote}</span>}
+                        {m.label}
+                        {m.goal !== null && <span className="ml-1 text-[10px] font-bold text-bronze-deep">{`Goal ${m.goal}`}</span>}
+                        <PctBar pct={p} />
                       </th>
-                      <td className={cx(TD, NUM)}>{formatMeasure(m.baseline, m.unit) || "—"}</td>
-                      {QUARTERS.map((q) => {
-                        const a = m.actuals[q];
-                        return (
-                          <td key={q} className={cx(TD, NUM)}>
-                            {a?.value != null ? formatMeasure(a.value, m.unit) : "—"}
-                            {a?.asOf && <span className="block text-[10px] text-muted">{a.asOf}</span>}
-                          </td>
-                        );
-                      })}
-                      <td className={cx(TD, NUM)}>{formatMeasure(m.annualTarget, m.unit) || "—"}</td>
-                      <td className={cx(TD, NUM)}>{pctText(pctOfGoal(m))}</td>
-                      <td className={TD}>{p ? <Chiplet className={PACE_CHIP[p.status]}>{PACE_LABEL[p.status]}</Chiplet> : "—"}</td>
+                      <td className={cx(TD, NUM)}>{m.baseline || "—"}</td>
+                      {QKEYS.map((k) => (
+                        <td key={k} className={cx(TD, NUM)}>
+                          {m.q[k] || "—"}
+                        </td>
+                      ))}
+                      <td className={cx(TD, NUM, "font-bold")}>{m.target || "—"}</td>
+                      <td className={cx(TD, NUM, p !== null && p >= 100 && "font-bold text-[#1b5e2a]")}>{p === null ? "—" : `${p}%`}</td>
+                      <td className={TD}>{pace ? <Chiplet tone={pace.status === "behind" ? "warn" : "ok"}>{pace.label}</Chiplet> : "—"}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+            <p className="m-0 mt-1 text-[10px] text-muted">Pace is worked out by the Hub: progress to the goal against the share of the year passed at the latest quarter.</p>
           </div>
         ) : (
           <Empty />
         )}
       </div>
       <div className="report-box">
-        <h3 className="m-0 mb-2 text-base font-bold">{`Rock completion by quarter (standard ${tracker.rockStandardPct}%)`}</h3>
-        {rows.length ? (
-          <div className="overflow-x-auto">
-          <table className="w-full border-separate border-spacing-0 text-xs" aria-label="Rock completion by quarter">
-            <thead>
-              <tr className="bg-ink/90 text-gold-head">
-                <th scope="col" className={cx(TH, "text-left")}>Quarter</th>
-                <th scope="col" className={cx(TH, "text-right")}>Rocks done</th>
-                <th scope="col" className={cx(TH, "text-right")}>Company rocks done</th>
-                <th scope="col" className={cx(TH, "text-left")}>Standard</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.key} className="odd:bg-white/50">
-                  <th scope="row" className={cx(TD, "text-left font-semibold")}>
-                    {r.label}
-                  </th>
-                  <td className={cx(TD, NUM)}>{`${r.done} of ${r.total} (${r.pct}%)`}</td>
-                  <td className={cx(TD, NUM)}>{r.companyTotal ? `${r.companyDone} of ${r.companyTotal}` : "—"}</td>
-                  <td className={TD}>
-                    <Chiplet className={r.meetsStandard ? "bg-ok text-ink" : "bg-warn text-warn-ink"}>{r.meetsStandard ? "Meets standard" : "Below standard"}</Chiplet>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          </div>
+        <h3 className="m-0 mb-2 text-base font-bold">{`Goals for ${year}`}</h3>
+        {goals.length ? (
+          <ol className="m-0 flex list-none flex-col gap-2 p-0">
+            {goals.map((g) => (
+              <li key={g.id} className="border-t border-line/40 pt-2 first:border-t-0 first:pt-0">
+                <div className="flex items-start justify-between gap-2 text-sm">
+                  <span>
+                    <b className="mr-1.5 text-bronze-deep">{g.num ?? "•"}.</b>
+                    <b>{g.text}</b>
+                    {g.owner && <span className="text-muted">{` · ${g.owner}`}</span>}
+                  </span>
+                  <Chip status={T_STATUS[g.status]} />
+                </div>
+                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                  {QKEYS.map((k) => {
+                    const c = g.checkins[`${year}-Q${k}`];
+                    return c ? (
+                      <span key={k}>
+                        <b>{`Q${k}`}</b> {STATUS_LABEL[c.status]}
+                        {c.note && <span className="text-muted">{` · ${c.note}`}</span>}
+                      </span>
+                    ) : null;
+                  })}
+                </div>
+              </li>
+            ))}
+          </ol>
         ) : (
           <Empty />
         )}
@@ -570,188 +641,260 @@ function QuarterlyTrackerPage({ tracker, rocks }: { tracker: TrackerDoc; rocks: 
   );
 }
 
-function GlidePage({ tracker }: { tracker: TrackerDoc }) {
-  const rows = liveMeasurables(tracker)
-    .map((m) => ({ m, g: glidePath(m) }))
-    .filter((r): r is { m: Measurable; g: NonNullable<ReturnType<typeof glidePath>> } => r.g !== null);
-  const years = [...new Set(rows.flatMap((r) => r.g.waypoints.map((w) => w.year)))].sort((a, b) => a - b);
-  const round = (n: number) => Math.round(n * 100) / 100;
+/** The 3-year glide path (the tracker app's rule) and "What does it look like?". */
+function GlidePage({ t, today }: { t: TrackerV2; today: string }) {
+  const ty = t.plan.threeyear;
+  const currentYear = t.settings.year ?? Number(today.slice(0, 4));
+  const { years } = glideYears(ty.futureDate, currentYear);
+  const LOOK_TONE = { hold: "muted", on: "ok", done: "done" } as const;
   return (
-    <div className="overflow-x-auto" data-testid="report-glide">
-      <table className="w-full min-w-[640px] border-separate border-spacing-0 text-xs" aria-label="3-year glide path">
+    <div className="flex flex-col gap-4" data-testid="report-glide">
+      {(ty.revenue || ty.futureDate) && (
+        <p className="m-0 text-base">
+          {ty.revenue && <b>{ty.revenue}</b>}
+          {ty.futureDate && <span className="text-muted">{` by ${ty.futureDate}`}</span>}
+        </p>
+      )}
+      {ty.measurables.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] border-separate border-spacing-0 text-xs" aria-label="3-year glide path">
+            <thead>
+              <tr className="bg-ink/90 text-gold-head">
+                <th scope="col" className={cx(TH, "text-left")}>Measurable</th>
+                <th scope="col" className={cx(TH, "text-right")}>Baseline</th>
+                {years.map((y) => (
+                  <th key={y} scope="col" className={cx(TH, "text-right")}>
+                    {y}
+                  </th>
+                ))}
+                <th scope="col" className={cx(TH, "text-right")}>Latest</th>
+                <th scope="col" className={cx(TH, "text-left")}>Where we are</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ty.measurables.map((m) => {
+                const g = glideRow(m, ty.futureDate, currentYear);
+                return (
+                  <tr key={m.id} className="odd:bg-white/50">
+                    <th scope="row" className={cx(TD, "text-left font-semibold")}>
+                      {m.label}
+                    </th>
+                    <td className={cx(TD, NUM)}>{m.baseline || "—"}</td>
+                    {years.map((y) => {
+                      const w = g.waypoints.find((x) => x.year === y);
+                      return (
+                        <td key={y} className={cx(TD, NUM, y === currentYear && "font-bold")}>
+                          {w ? fmtLike(w.value, m.target) : "—"}
+                        </td>
+                      );
+                    })}
+                    <td className={cx(TD, NUM)}>
+                      {m.actual || "—"}
+                      {m.asOf && <span className="block text-[10px] text-muted">{fmtDate(m.asOf)}</span>}
+                    </td>
+                    <td className={TD}>{g.verdict ? <Chiplet tone={g.kind === "behind" ? "warn" : g.kind === "ytd" ? "muted" : "ok"}>{g.verdict}</Chiplet> : "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {ty.looksLike.length > 0 && (
+        <div className="report-box">
+          <h3 className="m-0 mb-2 text-base font-bold">What does it look like?</h3>
+          <ul className="m-0 grid list-none grid-cols-1 gap-x-6 gap-y-1 p-0 md:grid-cols-2">
+            {ty.looksLike.map((l) => (
+              <li key={l.id} className="flex items-start justify-between gap-2 border-t border-line/40 py-1 text-xs">
+                <span>{l.text}</span>
+                <Chiplet tone={LOOK_TONE[l.status]}>{LOOK_LABEL[l.status]}</Chiplet>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The latest pulse: overall, the five competencies, every behaviour (lowest first), and the trend. */
+function TeamHealthPage({ t }: { t: TrackerV2 }) {
+  const pulses = [...t.teamhealth].sort((a, b) => b.date.localeCompare(a.date));
+  const p = pulses[0];
+  const behaviours = [...p.behaviors].sort((a, b) => (a.n ?? 99) - (b.n ?? 99));
+  return (
+    <div className="flex flex-col gap-3" data-testid="report-team-health">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h3 className="m-0 text-base font-bold">{`Pulse ${p.date ? fmtDate(p.date) : ""}`}</h3>
+        <div className="text-right">
+          <div className="text-[11px] font-bold tracking-wide text-muted uppercase">Overall</div>
+          <div className="text-3xl font-bold" data-testid="report-health-overall">{p.overall === null ? "—" : `${p.overall}%`}</div>
+        </div>
+      </div>
+      <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-5">
+        {COMPETENCIES.map((c) => (
+          <li key={c} className="rounded-xl bg-white/70 px-2 py-1.5 text-center ring-1 ring-line/60">
+            <div className="text-[11px] font-semibold text-muted">{COMPETENCY_LABEL[c]}</div>
+            <div className="font-mono text-lg font-bold">{p.pcts[c] !== null ? `${p.pcts[c]}%` : (p.scores[c] ?? "—")}</div>
+          </li>
+        ))}
+      </ul>
+      {behaviours.length > 0 && (
+        <div className="overflow-x-auto">
+        <table className="w-full border-separate border-spacing-0 text-[11px]" aria-label="Behaviours">
+          <thead>
+            <tr className="bg-ink/90 text-gold-head">
+              <th scope="col" className={cx(TH, "text-right")}>No.</th>
+              <th scope="col" className={cx(TH, "text-left")}>Behaviour</th>
+              <th scope="col" className={cx(TH, "text-left")}>Competency</th>
+              <th scope="col" className={cx(TH, "text-left")}>Owners</th>
+              <th scope="col" className={cx(TH, "text-right")}>Score</th>
+            </tr>
+          </thead>
+          <tbody>
+            {behaviours.map((b) => (
+              <tr key={b.id} className="odd:bg-white/50">
+                <td className={cx(TD, NUM, "py-1")}>{b.n ?? ""}</td>
+                <th scope="row" className={cx(TD, "py-1 text-left font-semibold")}>
+                  {b.text}
+                </th>
+                <td className={cx(TD, "py-1")}>{COMPETENCY_LABEL[b.comp as Competency] ?? b.comp}</td>
+                <td className={cx(TD, "py-1")}>{b.owners}</td>
+                <td className={cx(TD, NUM, "py-1 font-bold")}>{b.score ?? "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        </div>
+      )}
+      {pulses.length > 1 && (
+        <div className="overflow-x-auto">
+        <table className="w-full border-separate border-spacing-0 text-xs" aria-label="Trend across pulses">
+          <thead>
+            <tr className="bg-ink/90 text-gold-head">
+              <th scope="col" className={cx(TH, "text-left")}>Pulse</th>
+              <th scope="col" className={cx(TH, "text-right")}>Overall</th>
+              {COMPETENCIES.map((c) => (
+                <th key={c} scope="col" className={cx(TH, "text-right")}>
+                  {COMPETENCY_LABEL[c]}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {[...pulses].reverse().map((x) => (
+              <tr key={x.id} className="odd:bg-white/50">
+                <th scope="row" className={cx(TD, "text-left font-semibold")}>
+                  {x.date ? fmtDate(x.date) : "—"}
+                </th>
+                <td className={cx(TD, NUM, "font-bold")}>{x.overall === null ? "—" : `${x.overall}%`}</td>
+                {COMPETENCIES.map((c) => (
+                  <td key={c} className={cx(TD, NUM)}>
+                    {x.pcts[c] !== null ? `${x.pcts[c]}%` : (x.scores[c] ?? "—")}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        </div>
+      )}
+      {p.notes && <p className="m-0 text-xs whitespace-pre-line">{p.notes}</p>}
+    </div>
+  );
+}
+
+function LongTermIssuesPage({ t }: { t: TrackerV2 }) {
+  const open = t.issues.filter((i) => i.status === "open");
+  const closed = t.issues.filter((i) => i.status === "closed");
+  const list = (items: typeof t.issues) => (
+    <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+      {items.map((x) => (
+        <li key={x.id} className="border-t border-line/40 pt-1.5 text-sm first:border-t-0 first:pt-0">
+          <b>{x.text}</b>
+          <span className="block text-xs text-muted">{[x.owner, x.quarter, x.added && `added ${fmtDate(x.added)}`].filter(Boolean).join(" · ")}</span>
+          {x.notes && <span className="block text-xs">{x.notes}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2" data-testid="report-long-term-issues">
+      <Box title={`Open (${open.length})`}>{open.length ? list(open) : <p className="m-0 text-muted">None.</p>}</Box>
+      <Box title={`Closed (${closed.length})`}>{closed.length ? list(closed) : <p className="m-0 text-muted">None.</p>}</Box>
+    </div>
+  );
+}
+
+function PeoplePage({ t }: { t: TrackerV2 }) {
+  const ref = t.plan.reference;
+  return (
+    <div className="flex flex-col gap-2" data-testid="report-people">
+      {(ref.peopleDate || ref.peopleNote) && <p className="m-0 text-xs text-muted">{[ref.peopleDate && `Assessed ${fmtDate(ref.peopleDate)}`, ref.peopleNote].filter(Boolean).join(" · ")}</p>}
+      <div className="overflow-x-auto">
+      <table className="w-full border-separate border-spacing-0 text-xs" aria-label="Key people">
         <thead>
           <tr className="bg-ink/90 text-gold-head">
-            <th scope="col" className={cx(TH, "text-left")}>Measurable</th>
-            <th scope="col" className={cx(TH, "text-left")}>Status</th>
-            <th scope="col" className={cx(TH, "text-right")}>Baseline</th>
-            {years.map((y) => (
-              <th key={y} scope="col" className={cx(TH, "text-right")}>
-                {`Path ${y}`}
-              </th>
-            ))}
-            <th scope="col" className={cx(TH, "text-right")}>Latest</th>
-            <th scope="col" className={cx(TH, "text-right")}>Path then</th>
+            <th scope="col" className={cx(TH, "text-left")}>Person</th>
+            <th scope="col" className={cx(TH, "text-right")}>Core values</th>
+            <th scope="col" className={cx(TH, "text-right")}>Performance</th>
+            <th scope="col" className={cx(TH, "text-right")}>Potential</th>
+            <th scope="col" className={cx(TH, "text-right")}>Role alignment</th>
+            <th scope="col" className={cx(TH, "text-left")}>Note</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ m, g }) => (
-            <tr key={m.id} className="odd:bg-white/50">
+          {ref.people.map((p) => (
+            <tr key={p.id} className="odd:bg-white/50">
               <th scope="row" className={cx(TD, "text-left font-semibold")}>
-                {m.name}
+                {p.name}
               </th>
-              <td className={TD}>{g.check ? <Chiplet className={g.check.onPath ? "bg-ok text-ink" : "bg-warn text-warn-ink"}>{glideLabel(g.check, m.unit)}</Chiplet> : "No actual yet"}</td>
-              <td className={cx(TD, NUM)}>
-                {formatMeasure(m.baseline, m.unit)}
-                <span className="block text-[10px] text-muted">{m.baselineYear}</span>
-              </td>
-              {years.map((y) => {
-                const w = g.waypoints.find((x) => x.year === y);
-                return (
-                  <td key={y} className={cx(TD, NUM)}>
-                    {w ? formatMeasure(round(w.value), m.unit) : "—"}
-                  </td>
-                );
-              })}
-              <td className={cx(TD, NUM)}>
-                {g.check ? formatMeasure(g.check.actual, m.unit) : "—"}
-                {g.check?.asOf && <span className="block text-[10px] text-muted">{g.check.asOf}</span>}
-              </td>
-              <td className={cx(TD, NUM)}>{g.check ? formatMeasure(round(g.check.expected), m.unit) : "—"}</td>
+              <td className={cx(TD, NUM)}>{p.cv ?? "—"}</td>
+              <td className={cx(TD, NUM)}>{p.perf ?? "—"}</td>
+              <td className={cx(TD, NUM)}>{p.pot ?? "—"}</td>
+              <td className={cx(TD, NUM)}>{p.ra ?? "—"}</td>
+              <td className={TD}>{p.note}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="m-0 mt-2 text-xs text-muted">Each path is a straight line from the baseline to the long-term target, from the Quarterly Tracker. &ldquo;Path then&rdquo; is where the line is on the latest actual&apos;s date.</p>
-    </div>
-  );
-}
-
-function TeamHealthPage({ tracker }: { tracker: TrackerDoc }) {
-  const latest = latestPulse(tracker.pulses)!;
-  const { pulse, overall, overallChange, changes, lowest, previousDate } = latest;
-  return (
-    <div className="flex flex-col gap-4" data-testid="report-team-health">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h3 className="m-0 text-base font-bold">{`Pulse ${pulse.date || "(no date)"}`}</h3>
-          <p className="m-0 text-xs text-muted">{previousDate ? `Changes are against the pulse of ${previousDate}.` : "The first pulse: nothing to compare with yet."}</p>
-        </div>
-        <div className="text-right">
-          <div className="text-[11px] font-bold tracking-wide text-muted uppercase">Overall</div>
-          <div className="text-3xl font-bold" data-testid="report-health-overall">{overall === null ? "—" : `${overall}%`}</div>
-          {overallChange !== null && <div className="text-xs font-semibold text-muted">{signed(overallChange, " pts")}</div>}
-        </div>
-      </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Box title={`Competencies (1 to ${PULSE_MAX})`}>
-          <table className="w-full border-separate border-spacing-0 text-xs" aria-label="Competencies">
-            <tbody>
-              {COMPETENCIES.map((c) => (
-                <tr key={c}>
-                  <th scope="row" className={cx(TD, "text-left font-semibold")}>
-                    {COMPETENCY_LABEL[c]}
-                  </th>
-                  <td className={cx(TD, NUM)}>{pulse.scores[c] ?? "—"}</td>
-                  <td className={cx(TD, NUM, "text-muted")}>{changes[c] === null ? "" : signed(changes[c]!)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Box>
-        <Box title="Lowest-scoring behaviors">
-          {lowest.length ? (
-            <ol className="m-0 flex list-decimal flex-col gap-1.5 pl-5">
-              {lowest.map((b) => (
-                <li key={b.id}>
-                  <b>{b.text}</b> <span className="font-mono">({b.score})</span>
-                  {b.owner && <span className="text-muted">{` · ${b.owner}`}</span>}
-                  {b.note && <span className="block text-xs text-muted">{b.note}</span>}
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="m-0 text-muted">None recorded for this pulse.</p>
-          )}
-        </Box>
-        <Box title="Notes for the facilitator" className="md:col-span-2">
-          <p className="m-0 whitespace-pre-line">{pulse.facilitatorNotes || "None."}</p>
-        </Box>
-      </div>
-      <div className="overflow-x-auto">
-      <table className="w-full border-separate border-spacing-0 text-xs" aria-label="Pulse history">
-        <thead>
-          <tr className="bg-ink/90 text-gold-head">
-            <th scope="col" className={cx(TH, "text-left")}>Pulse</th>
-            <th scope="col" className={cx(TH, "text-right")}>Overall</th>
-            {COMPETENCIES.map((c) => (
-              <th key={c} scope="col" className={cx(TH, "text-right")}>
-                {COMPETENCY_LABEL[c]}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {pulsesByDate(tracker.pulses).map((p) => {
-            const o = overallPct(p);
-            return (
-              <tr key={p.id} className="odd:bg-white/50">
-                <th scope="row" className={cx(TD, "text-left font-semibold whitespace-nowrap")}>
-                  {p.date || "(no date)"}
-                </th>
-                <td className={cx(TD, NUM)}>{o === null ? "—" : `${o}%`}</td>
-                {COMPETENCIES.map((c) => (
-                  <td key={c} className={cx(TD, NUM)}>
-                    {p.scores[c] ?? "—"}
-                  </td>
-                ))}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
       </div>
     </div>
   );
 }
 
-function AnnualGoalsPage({ tracker }: { tracker: TrackerDoc }) {
-  const list = liveMeasurables(tracker).filter((m) => m.annualTarget !== null);
+function MarketingPage({ vto }: { vto: Vto }) {
+  const brands = (vto.brands ?? []).filter((b) => b.brand.trim());
   return (
-    <div className="overflow-x-auto" data-testid="report-annual-goals">
-      <table className="w-full min-w-[600px] border-separate border-spacing-0 text-xs" aria-label="Annual measurables">
-        <thead>
-          <tr className="bg-ink/90 text-gold-head">
-            <th scope="col" className={cx(TH, "text-left")}>Measurable</th>
-            <th scope="col" className={cx(TH, "text-right")}>Year</th>
-            <th scope="col" className={cx(TH, "text-right")}>Target</th>
-            <th scope="col" className={cx(TH, "text-right")}>Latest actual</th>
-            <th scope="col" className={cx(TH, "text-right")}>% of goal</th>
-            <th scope="col" className={cx(TH, "text-left")}>Pace</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((m) => {
-            const latest = QUARTERS.map((q) => ({ q, a: m.actuals[q] })).filter((x) => x.a?.value != null).at(-1);
-            const p = pace(m);
-            return (
-              <tr key={m.id} className="odd:bg-white/50">
-                <th scope="row" className={cx(TD, "text-left font-semibold")}>
-                  {m.name}
-                </th>
-                <td className={cx(TD, NUM)}>{m.year ?? "—"}</td>
-                <td className={cx(TD, NUM)}>{formatMeasure(m.annualTarget, m.unit)}</td>
-                <td className={cx(TD, NUM)}>
-                  {latest ? formatMeasure(latest.a!.value, m.unit) : "—"}
-                  {latest && <span className="block text-[10px] text-muted">{`${latest.q}${latest.a!.asOf ? ` · ${latest.a!.asOf}` : ""}`}</span>}
-                </td>
-                <td className={cx(TD, NUM)}>{pctText(pctOfGoal(m))}</td>
-                <td className={TD}>{p ? <Chiplet className={PACE_CHIP[p.status]}>{PACE_LABEL[p.status]}</Chiplet> : "—"}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <p className="m-0 mt-2 text-xs text-muted">The year&apos;s targets from the Quarterly Tracker. Annual goal notes are not tracked in the Hub yet.</p>
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2" data-testid="report-marketing">
+      {brands.map((b) => (
+        <Box key={b.id} title={b.brand}>
+          <dl className="m-0 flex flex-col gap-2 text-sm">
+            <div>
+              <dt className="text-[11px] font-bold tracking-wide text-muted uppercase">Who we&apos;re for</dt>
+              <dd className="m-0 whitespace-pre-line">{b.target || "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold tracking-wide text-muted uppercase">Why us</dt>
+              <dd className="m-0">
+                <ol className="m-0 list-decimal pl-5">
+                  {b.differentiators.filter(Boolean).map((d) => (
+                    <li key={d}>{d}</li>
+                  ))}
+                </ol>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold tracking-wide text-muted uppercase">Proven process</dt>
+              <dd className="m-0 whitespace-pre-line">{b.process || "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-bold tracking-wide text-muted uppercase">Our guarantee</dt>
+              <dd className="m-0 whitespace-pre-line">{b.guarantee || "—"}</dd>
+            </div>
+          </dl>
+        </Box>
+      ))}
     </div>
   );
 }

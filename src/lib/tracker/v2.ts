@@ -1,5 +1,5 @@
-import type { Behavior as LegacyBehavior, Competency, Measurable as LegacyMeasurable, Pulse as LegacyPulse, TrackerDoc as LegacyDoc, Unit } from "./tracker";
-import { COMPETENCIES, DEFAULT_ROCK_STANDARD } from "./tracker";
+import type { Competency } from "./tracker";
+import { COMPETENCIES } from "./tracker";
 
 /**
  * The Quarterly Tracker document, version 2: the same shape as the JB & Associates Quarterly Tracker app's export,
@@ -492,42 +492,4 @@ export function glideRow(m: PlanMeasurable, futureDate: string, currentYear: num
   const tol = Math.abs(need) * 0.02;
   if (Math.abs(d) <= tol) return { m, waypoints, need, verdict: "on the path", kind: "on" };
   return d >= 0 ? { m, waypoints, need, verdict: `ahead by ${fmtLike(d, m.target)}`, kind: "ahead" } : { m, waypoints, need, verdict: `behind by ${fmtLike(-d, m.target)}`, kind: "behind" };
-}
-
-/* ── Bridge to the views that still read the first tracker shape (Team Health tab, report pages) ── */
-
-const unitOf = (s: string): Unit => (/\$/.test(s) ? "currency" : /%/.test(s) ? "percent" : "number");
-const QUARTER_END: Record<QKey, string> = { "1": "03-31", "2": "06-30", "3": "09-30", "4": "12-31" };
-
-/** The first tracker shape, read from v2: this year's measurables and the Team Health pulses. Read-only use. */
-export function legacyView(d: TrackerV2, today: string): LegacyDoc {
-  const year = defaultYear(d, today);
-  const y = d.years.find((x) => x.year === year);
-  const measurables: LegacyMeasurable[] = (y?.measurables ?? []).map((m) => {
-    const l = latestQ(m);
-    return {
-      id: m.id,
-      name: m.label,
-      unit: unitOf(m.target || m.baseline),
-      kind: l && /\bytd\b|year to date/i.test(l.v) ? "ytd" : "level",
-      higherIsBetter: true,
-      baselineYear: year - 1,
-      baseline: num(m.baseline),
-      year,
-      annualTarget: num(m.target),
-      longTargetYear: null,
-      longTarget: null,
-      footnote: m.note,
-      archived: false,
-      actuals: Object.fromEntries(QKEYS.filter((k) => m.q[k].trim()).map((k) => [`Q${k}`, { value: num(m.q[k]), asOf: `${year}-${QUARTER_END[k]}` }])),
-    };
-  });
-  const pulses: LegacyPulse[] = d.teamhealth.map((p) => ({
-    id: p.id,
-    date: /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : "",
-    scores: Object.fromEntries(COMPETENCIES.map((c) => [c, p.scores[c] !== null && p.scores[c]! >= 1 && p.scores[c]! <= 5 ? p.scores[c] : null])) as Record<Competency, number | null>,
-    behaviors: p.behaviors.map((b): LegacyBehavior => ({ id: b.id, text: b.text, score: b.score, owner: b.owners, note: "" })),
-    facilitatorNotes: p.notes,
-  }));
-  return { measurables, pulses, rockStandardPct: DEFAULT_ROCK_STANDARD };
 }

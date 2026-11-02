@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseExport } from "./importer";
 import { EXAMPLE_EXPORT } from "./example.test-data";
-import { defaultQuarter, defaultYear, fmtDate, fmtLike, glideRow, glideYears, latestQ, legacyView, num, paceOf, pctOf, readTrackerV2, rockGroups, rockScore, rockTrend, type TRock } from "./v2";
+import { defaultQuarter, defaultYear, fmtDate, fmtLike, glideRow, glideYears, latestQ, num, paceOf, pctOf, readTrackerV2, rockGroups, rockScore, rockTrend, type TRock } from "./v2";
 
 describe("the tracker app's number rules", () => {
   it("num reads the first number with k / m", () => {
@@ -105,14 +105,5 @@ describe("views", () => {
     expect(glideRow({ ...m, baseline: "$1M", target: "$4M", actual: "$1.5M" }, "2028", 2026)).toMatchObject({ verdict: "behind by $500k".replace("$500k", "$0.5M") });
     expect(glideRow({ ...m, actual: "$5M YTD" }, "2028", 2026)).toMatchObject({ kind: "ytd", verdict: "year-to-date, judge at year end" });
     expect(glideRow(m, "2028", 2030)).toMatchObject({ need: null, kind: "none" });
-  });
-  it("bridges to the first tracker shape for the views not yet rebuilt", () => {
-    const l = legacyView(d, "2026-11-02");
-    expect(l.measurables.map((m) => [m.name, m.kind, m.unit, m.annualTarget, m.actuals.Q2?.value])).toEqual([
-      ["Example revenue", "ytd", "currency", 1_200_000, 600_000],
-      ["Example count", "level", "number", 200, undefined],
-    ]);
-    expect(l.pulses[0]).toMatchObject({ date: "2026-10-15", facilitatorNotes: "Example note", scores: { trust: 3.8 } });
-    expect(l.pulses[0].behaviors[0]).toMatchObject({ text: "Example behaviour", owner: "Pat Example", score: 2 });
   });
 });

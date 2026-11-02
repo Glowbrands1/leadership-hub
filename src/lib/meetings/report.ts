@@ -1,7 +1,7 @@
 import { cellTone, displayName, formatDuration, formatHeld, formatValue, rockSections, shortDate, type CellTone } from "./doc";
 import { childrenOf, readSeats, type Seat } from "./seats";
 import type { Issue, MeetingDoc, RecapRow, Rock, ScorecardRow, Vto } from "./types";
-import { glidePath, rocksByQuarter, type TrackerDoc } from "@/lib/tracker/tracker";
+import { rockGroups, rockScore, type Status as TStatus, type TRock, type TrackerV2 } from "@/lib/tracker/v2";
 
 /**
  * The meeting report (Export PDF), one per meeting, built only from what the Hub already stores for THAT meeting: its
@@ -36,7 +36,7 @@ export const initialsOf = (name: string) =>
 
 /* ── Goals ────────────────────────────────────────────────────────────── */
 
-export type StatusWord = "Done" | "On track" | "Off track";
+export type StatusWord = "Done" | "On track" | "Off track" | "Not started";
 export const statusWord = (s: Rock["status"]): StatusWord => (s === "done" ? "Done" : s === "off-track" ? "Off track" : "On track");
 
 export interface RockLine {
@@ -226,14 +226,20 @@ export function recapsSection(recaps: RecapRow[], count = 13): RecapLine[] {
 
 /* ── Sections and contents ────────────────────────────────────────────── */
 
-/** Parts of the sample report the Hub does not track, each printed as a placeholder. */
+/**
+ * The Leadership report's company pages, filled from the Quarterly Tracker (and Marketing by Brand from the Business
+ * Plan). A page without data prints a "No data tracked in the Hub yet" placeholder that says what it needs.
+ */
 export const NOT_TRACKED = [
-  { id: "team-health", title: "Team Health", what: "pulse scores, competencies, pulse history, lowest-scoring behaviours, notes for the facilitator" },
-  { id: "quarterly-tracker", title: "Quarterly Tracker", what: "rock completion by quarter, measurables by quarter (targets, actuals, pace)" },
-  { id: "three-year-glide", title: "3-Year Glide Path", what: "waypoints vs latest, “what does it look like?” status ratings, people and seats tied to each goal" },
-  { id: "annual-goals", title: "Annual Goals & Measurables", what: "annual goal statuses and notes, 1-year measurables (target, quarter actual, % of goal)" },
-  { id: "marketing-by-brand", title: "Marketing by Brand", what: "target market, differentiators, proven process and guarantee per brand" },
+  { id: "quarterly-tracker", title: "Quarterly Tracker", what: "rocks by quarter (the quarter's rocks and their status), from the Quarterly Tracker" },
+  { id: "annual-goals", title: "Annual Goals & Measurables", what: "the year's measurables by quarter and the annual goals with their check-ins" },
+  { id: "three-year-glide", title: "3-Year Glide Path", what: "3-year measurables (baseline, target, actual) and “what does it look like?” statements" },
+  { id: "team-health", title: "Team Health", what: "a Team Health pulse: competency scores and behaviours" },
+  { id: "long-term-issues", title: "Long-term Issues", what: "long-term issues from the Quarterly Tracker" },
+  { id: "people-seats", title: "People & Seats", what: "the key people assessment (core values, performance, potential, role alignment)" },
+  { id: "marketing-by-brand", title: "Marketing by Brand", what: "brand cards on the Business Plan page (who we're for, why us, proven process, guarantee)" },
 ] as const;
+export type CompanyPageId = (typeof NOT_TRACKED)[number]["id"];
 
 /** Sections every meeting's report has: all of these are stored per meeting. */
 export const MEETING_SECTIONS = [
@@ -248,24 +254,46 @@ export const MEETING_SECTIONS = [
 /** The company-level placeholders print only in the Leadership report. */
 export const hasCompanyPages = (key: string) => key === "leadership";
 
-/**
- * Whether a company page has anything to print from the Quarterly Tracker (and, for rock completion, the Leadership
- * meeting's rocks). Without data the page keeps its "No data tracked in the Hub yet" placeholder.
- */
-export function companyPageHasData(id: (typeof NOT_TRACKED)[number]["id"], tracker: TrackerDoc, rocks: Rock[]): boolean {
-  const live = tracker.measurables.filter((m) => !m.archived && m.name.trim());
+/** Whether a company page has anything to print (otherwise it keeps its placeholder). */
+export function companyPageHasData(id: CompanyPageId, t: TrackerV2, vto: Vto | undefined): boolean {
   switch (id) {
     case "quarterly-tracker":
-      return live.length > 0 || rocksByQuarter(rocks, tracker.rockStandardPct).length > 0;
-    case "three-year-glide":
-      return live.some((m) => glidePath(m) !== null);
-    case "team-health":
-      return tracker.pulses.length > 0;
+      return t.rocks.length > 0;
     case "annual-goals":
-      return live.some((m) => m.annualTarget !== null);
-    default:
-      return false;
+      return t.years.some((y) => y.measurables.length > 0) || t.goals.length > 0;
+    case "three-year-glide":
+      return t.plan.threeyear.measurables.length > 0 || t.plan.threeyear.looksLike.length > 0;
+    case "team-health":
+      return t.teamhealth.length > 0;
+    case "long-term-issues":
+      return t.issues.length > 0;
+    case "people-seats":
+      return t.plan.reference.people.length > 0;
+    case "marketing-by-brand":
+      return (vto?.brands ?? []).some((b) => b.brand.trim());
   }
+}
+
+const TRACKER_STATUS: Record<TStatus, StatusWord> = { done: "Done", on: "On track", off: "Off track", hold: "Not started" };
+
+/**
+ * The Leadership report's Goals page from the Quarterly Tracker's rocks for a quarter (company rocks, then each
+ * owner's), with the quarter's score. Null when the tracker has no rocks for that quarter (the meeting's rocks are
+ * used then).
+ */
+export function trackerGoals(t: TrackerV2, quarter: string): (GoalsSection & { pct: number }) | null {
+  const groups = rockGroups(t.rocks, quarter);
+  if (!groups.length) return null;
+  const line = (r: TRock): RockLine => ({ id: r.id, title: r.title, owner: r.company ? "Company" : r.owner, due: "", milestones: r.notes, status: TRACKER_STATUS[r.status] });
+  const all = t.rocks.filter((r) => r.quarter === quarter);
+  const score = rockScore(all);
+  return {
+    company: groups.filter((g) => g.company).flatMap((g) => g.rocks.map(line)),
+    people: groups.filter((g) => !g.company).map((g) => ({ name: g.title, initials: initialsOf(g.title), rocks: g.rocks.map(line) })),
+    done: score.d,
+    total: score.n,
+    pct: score.pct,
+  };
 }
 
 /** The report's sections in order for one meeting. */

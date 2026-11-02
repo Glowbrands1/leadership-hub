@@ -18,6 +18,25 @@ const EXPORT = {
   plan: { threeyear: { measurables: [], looksLike: [] }, reference: {}, core: { vision: "Example vision" } },
 };
 
+test("Leadership report: the company pages are filled from the tracker and the Business Plan", async ({ page }) => {
+  // First in this serial file, so the tracker is still the fixture's.
+  await page.goto("/meetings/leadership/report");
+  // The company pages come from the Quarterly Tracker and the Business Plan (synthetic fixture data): all filled.
+  await expect(page.getByTestId("report-placeholder")).toHaveCount(0);
+  // Goals from the tracker's current quarter.
+  await expect(page.getByTestId("rocks-done")).toHaveText("Quarterly Rocks, Q3 2026: 1 of 3 done (33%)");
+  await expect(page.getByTestId("report-trend-tile")).toHaveCount(2);
+  await expect(page.getByTestId("report-quarterly-tracker")).toContainText("Example rock one");
+  await expect(page.getByTestId("report-annual-goals")).toContainText("Example measurable A");
+  await expect(page.getByTestId("report-annual-goals")).toContainText("Example annual goal one");
+  await expect(page.getByTestId("report-glide")).toContainText("ahead by 1");
+  await expect(page.getByTestId("report-glide")).toContainText("In motion");
+  await expect(page.getByTestId("report-health-overall")).toHaveText("68%");
+  await expect(page.getByTestId("report-long-term-issues")).toContainText("Example long-term issue");
+  await expect(page.getByTestId("report-people")).toContainText("Pat Example");
+  await expect(page.getByTestId("report-marketing")).toContainText("Sample people we serve");
+});
+
 test("tracker: overview, rocks and annual goals; an admin edits and saves; import replaces it; restore brings it back", async ({ page }) => {
   await page.goto("/meetings");
   await page.getByRole("link", { name: "Open the Quarterly Tracker" }).click();
