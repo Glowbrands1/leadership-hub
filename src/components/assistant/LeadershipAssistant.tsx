@@ -197,7 +197,7 @@ export function LeadershipAssistant({ open, onClose, context }: { open: boolean;
         "max-sm:inset-0 max-sm:h-dvh max-sm:w-full max-sm:rounded-none",
         wide
           ? "sm:bottom-5 sm:left-1/2 sm:h-[min(760px,calc(100dvh-2.5rem))] sm:w-[min(860px,calc(100vw-2.5rem))] sm:-translate-x-1/2"
-          : "sm:right-5 sm:bottom-24 sm:h-[min(640px,calc(100dvh-7.5rem))] sm:w-[420px]",
+          : "sm:right-(--fab-right) sm:bottom-[calc(var(--assistant-bottom)+var(--assistant-size)+1rem)] sm:h-[min(640px,calc(100dvh-var(--assistant-bottom)-var(--assistant-size)-2.25rem))] sm:w-[420px]",
       )}
     >
       <header className="flex items-center gap-1 border-b border-line/40 py-1.5 pr-1.5 pl-4">
