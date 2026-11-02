@@ -35,7 +35,13 @@ export function fixtureDoc(key: string): Record<string, unknown> | null {
     ],
     attendees: [{ id: "a1", name: "Curt Bowen", role: "Visionary", shared: false, rating: null }],
     cascade: "",
-    vto: { purpose: "Sample purpose", coreValues: [{ id: "c1", name: "Sample value", desc: "What it means" }], threeYear: [{ id: "t1", text: "Sample three-year goal" }] },
+    vto: {
+      vision: "Sample vision",
+      purpose: "Sample purpose",
+      coreValues: [{ id: "c1", name: "Sample value", desc: "What it means" }],
+      threeYear: [{ id: "t1", text: "Sample three-year goal" }],
+      brands: [{ id: "b1", brand: "Sample Brand", target: "Sample people we serve", differentiators: ["Sample reason one", "Sample reason two", "Sample reason three", "Sample reason four"], process: "Sample process", guarantee: "Sample guarantee" }],
+    },
     seats: [],
   };
 }

@@ -219,3 +219,86 @@ describe("TrackerView: long-term issues", () => {
     expect(await screen.findByTestId("issue-closed")).toHaveTextContent("Example long-term issue");
   });
 });
+
+describe("TrackerView: Reference", () => {
+  const plan = {
+    vision: "Example vision",
+    purpose: "Example mission",
+    niche: "Example niche",
+    revised: "2026-01-15",
+    coreValues: [{ id: "v1", name: "Example value", desc: "What it means" }],
+    brands: [{ id: "b1", brand: "Example Brand", target: "Example people", differentiators: ["One", "Two", "", ""], process: "Example process", guarantee: "Example guarantee" }],
+  };
+
+  it("vision, mission, niche and values from the Business Plan; brands; flywheels, S.W.O.T.T. and key people from the tracker", async () => {
+    const { user } = show({ plan });
+    await user.click(screen.getByRole("tab", { name: "Reference" }));
+    expect(screen.getByText(/revised 1\/15\/26/)).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Vision" })).toHaveTextContent("Example vision");
+    expect(screen.getByRole("region", { name: "Mission" })).toHaveTextContent("Example mission");
+    expect(screen.getByTestId("core-value")).toHaveTextContent("1Example valueWhat it means");
+    const brand = within(screen.getByTestId("brand"));
+    expect(brand.getByText("Example people")).toBeInTheDocument();
+    expect(brand.getAllByRole("listitem").map((l) => l.textContent)).toEqual(["One", "Two"]);
+    expect(screen.getByTestId("flywheel")).toHaveTextContent("Attract");
+    expect(screen.getAllByTestId("swott")[0]).toHaveTextContent("Example strength");
+    expect(within(screen.getByTestId("person")).getByText("Pat Example")).toBeInTheDocument();
+    // Admins are sent to the Business Plan page to edit those fields.
+    expect(screen.getByRole("link", { name: "Edit on the Business Plan page" })).toHaveAttribute("href", "/business-plan");
+    // The cascade cards switch tabs.
+    await user.click(screen.getByRole("button", { name: /3-year plan/ }));
+    expect(screen.getByRole("tab", { name: "3-year plan" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("an admin edits a flywheel stage, the S.W.O.T.T. and a person's score, then saves", async () => {
+    const { save, user } = show({ plan });
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("tab", { name: "Reference" }));
+    await user.clear(screen.getByRole("textbox", { name: "Stage 1 of Example Brand" }));
+    await user.type(screen.getByRole("textbox", { name: "Stage 1 of Example Brand" }), "Example stage");
+    await user.type(screen.getByRole("textbox", { name: "Threats, one per line" }), "Example threat");
+    await user.clear(screen.getByRole("textbox", { name: "Performance of Pat Example" }));
+    await user.type(screen.getByRole("textbox", { name: "Performance of Pat Example" }), "3");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const saved = save.mock.calls[0][1] as unknown as TrackerV2;
+    expect(saved.plan.reference.flywheels[0].stages[0].name).toBe("Example stage");
+    expect(saved.plan.reference.swott.threats).toEqual(["Example threat"]);
+    expect(saved.plan.reference.people[0].perf).toBe(3);
+  });
+
+  it("without access to the Leadership L10, the business-plan fields say so", async () => {
+    const { user } = show({ plan: null, canEdit: false });
+    await user.click(screen.getByRole("tab", { name: "Reference" }));
+    expect(screen.getByText(/The Business Plan is not available to you/)).toBeInTheDocument();
+  });
+});
+
+describe("TrackerView: import, Business Plan step", () => {
+  it("after the tracker import, the business-plan part is offered separately and saved only when the admin says so", async () => {
+    const save = vi.fn<SaveTrackerFn>(async () => ({ ok: true, version: 4, updatedAt: "" }));
+    const importCore = vi.fn(async () => ({ ok: true as const, changed: ["Vision"] }));
+    const { user } = show({ save, importCore });
+    await user.click(screen.getByRole("button", { name: "Import from Quarterly Tracker export" }));
+    fireEvent.change(screen.getByLabelText("The export file (.json)"), { target: { files: [new File([JSON.stringify(EXAMPLE_EXPORT)], "export.json")] } });
+    await screen.findByTestId("import-preview");
+    await user.click(screen.getByRole("button", { name: "Replace the tracker with this file" }));
+    const step = await screen.findByTestId("core-step");
+    expect(step).toHaveTextContent("The tracker was imported.");
+    expect(step).toHaveTextContent("Vision");
+    expect(importCore).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Update the Business Plan" }));
+    expect(importCore).toHaveBeenCalledWith({ vision: "Example vision" });
+    expect(await screen.findByText(/Updated on the Business Plan: Vision/)).toBeInTheDocument();
+  });
+
+  it("Skip leaves the Business Plan alone", async () => {
+    const importCore = vi.fn();
+    const { user } = show({ importCore });
+    await user.click(screen.getByRole("button", { name: "Import from Quarterly Tracker export" }));
+    fireEvent.change(screen.getByLabelText("The export file (.json)"), { target: { files: [new File([JSON.stringify(EXAMPLE_EXPORT)], "export.json")] } });
+    await screen.findByTestId("import-preview");
+    await user.click(screen.getByRole("button", { name: "Replace the tracker with this file" }));
+    await user.click(await screen.findByRole("button", { name: "Skip" }));
+    expect(importCore).not.toHaveBeenCalled();
+  });
+});

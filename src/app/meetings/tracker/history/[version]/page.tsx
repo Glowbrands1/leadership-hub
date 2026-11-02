@@ -9,6 +9,7 @@ import { getTrackerVersion, loadTracker, viewerCanEditTracker } from "@/lib/trac
 import { restoreTrackerAction } from "../../actions";
 import { TrackerView } from "../../TrackerView";
 import { RestoreTrackerButton } from "./RestoreTrackerButton";
+import { leadershipPlan } from "../../plan.server";
 
 export const metadata: Metadata = { title: "Tracker version" };
 
@@ -41,7 +42,7 @@ async function Version({ params }: { params: Promise<{ version: string }> }) {
     );
   }
   if (!old.doc) notFound();
-  const canEdit = await viewerCanEditTracker();
+  const [canEdit, plan] = await Promise.all([viewerCanEditTracker(), leadershipPlan()]);
   const isCurrent = version === current.loaded.version;
   return (
     <div className="flex flex-col gap-4">
@@ -54,7 +55,7 @@ async function Version({ params }: { params: Promise<{ version: string }> }) {
         </Link>
         {canEdit && !isCurrent && <RestoreTrackerButton version={version} currentVersion={current.loaded.version} restore={restoreTrackerAction} />}
       </div>
-      <TrackerView initial={{ version, updatedAt: null, doc: old.doc }} canEdit={false} today={businessDate()} readOnly />
+      <TrackerView initial={{ version, updatedAt: null, doc: old.doc }} canEdit={false} plan={plan} today={businessDate()} readOnly />
     </div>
   );
 }

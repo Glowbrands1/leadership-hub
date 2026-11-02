@@ -3,7 +3,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { businessDate } from "@/lib/meetings/dueStatus";
 import { loadTracker, viewerCanEditTracker } from "@/lib/tracker/data.server";
-import { saveTrackerAction } from "./actions";
+import { importBusinessPlanAction, saveTrackerAction } from "./actions";
+import { leadershipPlan } from "./plan.server";
 import { TrackerNotice } from "./TrackerNotice";
 import { TrackerView } from "./TrackerView";
 
@@ -35,7 +36,7 @@ async function Tracker() {
       </TrackerNotice>
     );
   }
-  const canEdit = await viewerCanEditTracker();
+  const [canEdit, plan] = await Promise.all([viewerCanEditTracker(), leadershipPlan()]);
   // Keyed by version: when newer data arrives from the server (a restore, a refresh), the screen starts from it.
-  return <TrackerView key={loaded.loaded.version} initial={loaded.loaded} canEdit={canEdit} save={saveTrackerAction} today={businessDate()} />;
+  return <TrackerView key={loaded.loaded.version} initial={loaded.loaded} canEdit={canEdit} plan={plan} importCore={importBusinessPlanAction} save={saveTrackerAction} today={businessDate()} />;
 }

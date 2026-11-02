@@ -45,6 +45,10 @@ test("tracker: overview, rocks and annual goals; an admin edits and saves; impor
   await page.getByLabel("The export file (.json)").setInputFiles({ name: "export.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(EXPORT)) });
   await expect(page.getByTestId("import-preview")).toContainText("Rocks");
   await page.getByRole("button", { name: "Replace the tracker with this file" }).click();
+  // The file's business-plan part is offered as a separate step; skipped here (the Leadership document is shared
+  // with the meetings tests running beside this one).
+  await expect(page.getByTestId("core-step")).toContainText("Vision");
+  await page.getByRole("button", { name: "Skip" }).click();
   await expect(page.getByTestId("tracker-status")).toContainText("Imported");
   await page.getByRole("tab", { name: "Overview" }).click();
   await expect(page.getByTestId("overview-quarter")).toHaveText("Q4 2026");
@@ -77,7 +81,7 @@ test("tracker: a meetings-only person who is not in the Leadership meeting gets 
 test("tracker: every tab fits a phone (no sideways page scroll), and the measurables table shows a scroll cue there", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/meetings/tracker");
-  for (const tab of ["Overview", "Rocks", "Annual goals", "3-year plan", "Long-term issues", "Team health"]) {
+  for (const tab of ["Overview", "Rocks", "Annual goals", "3-year plan", "Long-term issues", "Reference", "Team health"]) {
     await page.getByRole("tab", { name: tab }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   }
@@ -95,4 +99,24 @@ test("tracker: the 3-year plan's glide path and what it looks like; long-term is
   await expect(page.getByTestId("looks-like")).toContainText("In motion");
   await page.getByRole("tab", { name: "Long-term issues" }).click();
   await expect(page.getByTestId("issue-open")).toContainText("Example long-term issue");
+});
+
+test("tracker: Reference shows the Business Plan's vision, values and brands, and the tracker's flywheels, S.W.O.T.T. and key people", async ({ page }) => {
+  await page.goto("/meetings/tracker");
+  await page.getByRole("tab", { name: "Reference" }).click();
+  await expect(page.getByRole("region", { name: "Vision" })).toContainText("Sample vision");
+  await expect(page.getByTestId("core-value")).toContainText("Sample value");
+  await expect(page.getByTestId("brand")).toContainText("Sample people we serve");
+  await expect(page.getByTestId("flywheel")).toContainText("Attract");
+  await expect(page.getByTestId("swott").first()).toContainText("Example strength");
+  await expect(page.getByTestId("person")).toHaveCount(2);
+  await expect(page.getByRole("cell", { name: /Potential Mid, performance High: Pat Example/ })).toBeVisible();
+});
+
+test("Business Plan page: Vision, Mission (purpose) and the brand cards are editable there", async ({ page }) => {
+  await page.goto("/business-plan");
+  await expect(page.getByLabel("Vision")).toHaveValue("Sample vision");
+  await expect(page.getByLabel("Mission (purpose)")).toHaveValue("Sample purpose");
+  await expect(page.getByTestId("brand-card")).toHaveCount(1);
+  await expect(page.getByLabel("Why us 1 for Sample Brand")).toHaveValue("Sample reason one");
 });

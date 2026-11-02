@@ -56,7 +56,16 @@ const FIXTURE_DOC = {
   issues: [{ id: "fx-i1", text: "Example long-term issue", owner: "Sam Sample", quarter: "2026-Q3", added: "2026-08-01", status: "open", notes: "" }],
   plan: {
     threeyear: { futureDate: "Dec 31, 2028", revenue: "$3M", notes: "", measurables: [{ label: "Example locations", baseline: "10", target: "40", actual: "21", asOf: "2026-09-30" }], looksLike: [{ text: "Example picture of success", status: "on" }] },
-    reference: { flywheels: [], swott: {}, people: [], peopleDate: "", peopleNote: "" },
+    reference: {
+      flywheels: [{ brand: "Example Brand", title: "Example flywheel", stages: [{ name: "Attract", drivers: ["Example driver one"] }, { name: "Delight", drivers: ["Example driver two"] }] }],
+      swott: { date: "2026-01-15", subtitle: "Example session", strengths: ["Example strength"], weaknesses: ["Example weakness"], opportunities: [], threats: [], trends: ["Example trend"] },
+      people: [
+        { name: "Pat Example", cv: 3, perf: 3, pot: 2, ra: 3, note: "Synthetic note." },
+        { name: "Sam Sample", cv: 2, perf: 2, pot: 1, ra: 2, note: "" },
+      ],
+      peopleDate: "2026-09-01",
+      peopleNote: "",
+    },
   },
 };
 
