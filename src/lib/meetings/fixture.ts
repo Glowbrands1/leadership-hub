@@ -4,7 +4,8 @@
  * so a browser check can edit and save without touching the real database.
  */
 import { MEETING_CATALOG, MEETING_KEYS } from "./config";
-import type { LoadedMeeting, MeetingInfo, RecapRow } from "./types";
+import { autoEndedDoc, autoRecapDecision, mergeEnd } from "./autosave";
+import type { LoadedMeeting, MeetingInfo, RecapInput, RecapRow } from "./types";
 
 export const FIXTURE_MEETINGS: MeetingInfo[] = MEETING_KEYS.map((key) => ({ key, ...MEETING_CATALOG[key] }));
 
@@ -41,7 +42,7 @@ export function fixtureDoc(key: string): Record<string, unknown> | null {
 
 /** One replaced version, as the database's history table keeps it. */
 export type FixtureHistoryRow = { version: number; savedAt: string; savedByName: string | null; doc: Record<string, unknown> };
-type Store = { meetings: Map<string, LoadedMeeting>; recaps: RecapRow[]; history: Map<string, FixtureHistoryRow[]>; /** Who saved each meeting's current version (null = nobody signed in, as the import was). */ currentBy: Map<string, string | null> };
+export type Store = { meetings: Map<string, LoadedMeeting>; recaps: RecapRow[]; history: Map<string, FixtureHistoryRow[]>; /** Who saved each meeting's current version (null = nobody signed in, as the import was). */ currentBy: Map<string, string | null> };
 const g = globalThis as unknown as { __meetingsFixtureStore?: Store };
 
 export function fixtureStore(): Store {
@@ -63,4 +64,50 @@ export function fixtureStore(): Store {
     g.__meetingsFixtureStore = { meetings, recaps, history, currentBy: new Map(doc ? [["leadership", "Pat Example"]] : []) };
   }
   return g.__meetingsFixtureStore;
+}
+
+/** Saves one recap in the fixture store, by the same rules as l10_end_meeting (see autosave.ts mergeEnd). */
+export function fixtureEnd(store: Pick<Store, "recaps">, key: string, input: RecapInput, opts: { auto?: boolean; heldAt?: string } = {}): { ok: true; created: boolean; replaced?: boolean } {
+  const auto = opts.auto ?? false;
+  const row: RecapRow = {
+    id: `r${store.recaps.length + 1}`,
+    meeting_key: key,
+    session_id: input.sessionId,
+    held_at: opts.heldAt ?? new Date().toISOString(),
+    rating_avg: input.ratingAvg,
+    attendee_count: input.attendees.length,
+    duration_seconds: input.durationSeconds,
+    cascade: input.cascade,
+    attendees: input.attendees,
+    open_todos: input.openTodos as RecapRow["open_todos"],
+    resolved_issues: input.resolvedIssues,
+    auto_saved: auto,
+  };
+  const merge = mergeEnd(store.recaps, key, input.sessionId, auto);
+  if (merge.kind === "exists") return { ok: true, created: false };
+  if (merge.kind === "replaced") {
+    const old = store.recaps[merge.index];
+    store.recaps[merge.index] = { ...row, id: old.id, held_at: old.held_at };
+    return { ok: true, created: true, replaced: true };
+  }
+  store.recaps.unshift(row);
+  return { ok: true, created: true };
+}
+
+/** The scheduled auto-save, for the fixture store: what l10.auto_save_unended_meetings does in the database. */
+export function fixtureAutoSave(store: Pick<Store, "meetings" | "recaps" | "history" | "currentBy">, now: number): string[] {
+  const saved: string[] = [];
+  for (const [key, loaded] of store.meetings) {
+    const lastSavedAt = loaded.updatedAt ? Date.parse(loaded.updatedAt) : now;
+    const cadence = MEETING_CATALOG[key as keyof typeof MEETING_CATALOG]?.cadence;
+    const decision = autoRecapDecision(loaded.doc, lastSavedAt, now, cadence);
+    if (!decision.save) continue;
+    fixtureEnd(store, key, decision.recap, { auto: true, heldAt: decision.heldAt });
+    const updatedAt = new Date(now).toISOString();
+    store.history.set(key, [...(store.history.get(key) ?? []), { version: loaded.version, savedAt: loaded.updatedAt ?? updatedAt, savedByName: store.currentBy.get(key) ?? null, doc: loaded.doc }]);
+    store.currentBy.set(key, null);
+    store.meetings.set(key, { version: loaded.version + 1, updatedAt, doc: autoEndedDoc(loaded.doc, decision.recap.durationSeconds) });
+    saved.push(key);
+  }
+  return saved;
 }

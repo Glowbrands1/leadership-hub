@@ -158,6 +158,8 @@ export interface RecapRow {
   attendees: { name: string; rating: number | null }[];
   open_todos: { text?: string; owner?: string; due?: string; dueDate?: string }[];
   resolved_issues: string[];
+  /** Saved by the scheduled auto-save because nobody pressed End (database column l10.meeting_recaps.auto_saved). */
+  auto_saved?: boolean;
 }
 
 /** What the page sends when a meeting ends. */
