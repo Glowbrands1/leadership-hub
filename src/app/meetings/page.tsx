@@ -31,6 +31,9 @@ async function MeetingList() {
   const [result, orgChart, managerOnly] = await Promise.all([listMyMeetings(), canViewOrgChart(), viewerIsManagerOnly()]);
   // Business Plan is the Leadership meeting's own plan (and /business-plan is not open to meetings-only people).
   const businessPlan = result.ok && !managerOnly && result.meetings.some((m) => m.key === "leadership");
+  // The tracker is for the Leadership meeting's members (the database also lets hub admins in); it lives under
+  // /meetings so meetings-only Leadership members can open it too.
+  const tracker = result.ok && result.meetings.some((m) => m.key === "leadership");
   // A reminder for meetings-only people who are still on the password an administrator set for them.
   const remind = managerOnly && (await passwordNeverChanged());
   return (
@@ -58,7 +61,7 @@ async function MeetingList() {
       ) : (
         <MeetingCards meetings={result.meetings} />
       )}
-      {result.ok && (businessPlan || orgChart) && (
+      {result.ok && (businessPlan || orgChart || tracker) && (
         <section aria-label="Reference" className="flex flex-col gap-3">
           <h2 className="m-0 text-sm font-bold tracking-[0.06em] text-muted">REFERENCE</h2>
           <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-4 p-0">
@@ -68,6 +71,17 @@ async function MeetingList() {
                   <h3 className="m-0 text-lg font-bold">Business Plan</h3>
                   <p className="m-0 text-sm">Core values, 10-year target, 3-year picture, and 1-year plan. Also a reference tab inside every meeting.</p>
                   <ButtonLink variant="primary" href="/business-plan" className="mt-auto self-start" aria-label="Open the Business Plan">
+                    Open
+                  </ButtonLink>
+                </Card>
+              </li>
+            )}
+            {tracker && (
+              <li>
+                <Card aria-label="Quarterly Tracker" className="flex h-full flex-col gap-3">
+                  <h3 className="m-0 text-lg font-bold">Quarterly Tracker</h3>
+                  <p className="m-0 text-sm">Quarterly measurables against the year&apos;s targets, with pace, and rock completion by quarter.</p>
+                  <ButtonLink variant="primary" href="/meetings/tracker" className="mt-auto self-start" aria-label="Open the Quarterly Tracker">
                     Open
                   </ButtonLink>
                 </Card>
