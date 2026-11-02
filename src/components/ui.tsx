@@ -380,6 +380,9 @@ export function Modal({
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
+    // Lock the page behind the dialog; restore whatever it had on close.
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const panel = panelRef.current;
     const focusable = panel?.querySelector<HTMLElement>("input, select, textarea, button:not([data-close])");
     (focusable ?? panel)?.focus();
@@ -405,6 +408,7 @@ export function Modal({
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
       previous?.focus?.();
     };
   }, [open]);

@@ -161,3 +161,23 @@
 .hub-shell:has(> .meeting-bar) {
   align-content: flex-start;
 }
+
+/* Print: plain white paper, no glass effects. (The sidebar already hides itself in print.) */
+@media print {
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  .glass,
+  .glass-tile {
+    background: #fff !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    border-color: var(--color-line) !important;
+  }
+
+  a[href="#main"] {
+    display: none !important;
+  }
+}
