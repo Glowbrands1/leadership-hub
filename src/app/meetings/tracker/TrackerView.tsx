@@ -7,7 +7,7 @@ import type { TrackerSave } from "@/lib/tracker/data.server";
 import type { LoadedTracker } from "@/lib/tracker/tracker";
 import type { Vto } from "@/lib/meetings/types";
 import type { CoreImport } from "./actions";
-import { defaultQuarter, defaultYear, legacyView, readTrackerV2, type TrackerV2 } from "@/lib/tracker/v2";
+import { defaultQuarter, defaultYear, readTrackerV2, type TrackerV2 } from "@/lib/tracker/v2";
 import { ImportDialog } from "./ImportDialog";
 import { useRemembered, type EditFn } from "./parts";
 import { AnnualGoals } from "./tabs/AnnualGoals";
@@ -16,7 +16,7 @@ import { Reference } from "./tabs/Reference";
 import { ThreeYear } from "./tabs/ThreeYear";
 import { Overview } from "./tabs/Overview";
 import { Rocks } from "./tabs/Rocks";
-import { TeamHealth } from "./tabs/TeamHealthLegacy";
+import { TeamHealth } from "./tabs/TeamHealth";
 
 export type SaveTrackerFn = (expectedVersion: number, doc: Record<string, unknown>) => Promise<TrackerSave>;
 
@@ -145,7 +145,7 @@ export function TrackerView({
         {tab === "plan" && <ThreeYear doc={shown} edit={edit} today={today} />}
         {tab === "issues" && <Issues doc={shown} edit={edit} today={today} />}
         {tab === "reference" && <Reference doc={shown} edit={edit} vto={plan} canEditPlan={canEdit && !readOnly} goTo={setTab} />}
-        {tab === "health" && <TeamHealth pulses={legacyView(shown, today).pulses} canEdit={canEdit && !readOnly} />}
+        {tab === "health" && <TeamHealth doc={shown} edit={edit} today={today} />}
       </div>
     </div>
   );

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Button, Card, EmptyState, Field, cx, numClass, tableClass } from "@/components/ui";
 import type { Vto } from "@/lib/meetings/types";
 import { fmtDate, newId, type Flywheel, type KeyPerson, type Swott, type TrackerV2 } from "@/lib/tracker/v2";
-import { ItemTools, ScrollCard, TIGHT, smallInput, type EditFn } from "../parts";
+import { ItemTools, NumInput, ScrollCard, TIGHT, smallInput, type EditFn } from "../parts";
 
 type Tab = "overview" | "rocks" | "goals" | "plan" | "issues" | "health" | "reference";
 
@@ -290,7 +290,6 @@ const BAND = ["Low", "Mid", "High"];
 function People({ people, date, note, set }: { people: KeyPerson[]; date: string; note: string; set?: (p: Partial<TrackerV2["plan"]["reference"]>) => void }) {
   if (!people.length && !set) return null;
   const upd = (id: string, patch: Partial<KeyPerson>) => set?.({ people: people.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
-  const toN = (s: string) => (s.trim() === "" || !Number.isFinite(Number(s)) ? null : Number(s));
   return (
     <section aria-label="Key people" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -338,7 +337,7 @@ function People({ people, date, note, set }: { people: KeyPerson[]; date: string
                 </th>
                 {SCORE_COLS.map((c) => (
                   <td key={c.key} className={numClass}>
-                    {set ? <input className={cx(smallInput, "w-16 text-right")} inputMode="numeric" aria-label={`${c.title} of ${p.name || "this person"}`} value={p[c.key] ?? ""} onChange={(e) => upd(p.id, { [c.key]: toN(e.target.value) })} /> : (p[c.key] ?? "—")}
+                    {set ? <NumInput className={cx(smallInput, "w-16 text-right")} aria-label={`${c.title} of ${p.name || "this person"}`} value={p[c.key]} onChange={(v) => upd(p.id, { [c.key]: v })} /> : (p[c.key] ?? "—")}
                   </td>
                 ))}
                 <td className="min-w-[160px] text-sm">{set ? <input className={smallInput} aria-label={`Note on ${p.name || "this person"}`} value={p.note} onChange={(e) => upd(p.id, { note: e.target.value })} /> : p.note}</td>

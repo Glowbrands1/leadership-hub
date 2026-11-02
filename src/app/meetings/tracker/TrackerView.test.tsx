@@ -150,11 +150,32 @@ describe("TrackerView: import", () => {
 });
 
 describe("TrackerView: Team health and old versions", () => {
-  it("Team health shows the latest pulse from the tracker", async () => {
+  it("Team health: the five competencies with what they mean, the pulse's score and %, all its behaviours, where to focus, the trend", async () => {
     const { user } = show();
     await user.click(screen.getByRole("tab", { name: "Team health" }));
-    expect(screen.getByRole("heading", { name: "Pulse 2026-10-15" })).toBeInTheDocument();
-    expect(screen.getByTestId("behavior-row")).toHaveTextContent("Example behaviour");
+    const trust = within(screen.getByRole("region", { name: "Trust" }));
+    expect(trust.getByText(/admitting mistakes, asking for help/)).toBeInTheDocument();
+    expect(trust.getByText("76%")).toBeInTheDocument();
+    expect(screen.getByTestId("pulse-overall")).toHaveTextContent("72%");
+    expect(screen.getByTestId("behavior")).toHaveTextContent("Example behaviour");
+    expect(screen.getByTestId("focus")).toHaveTextContent("Example behaviour · Trust · Pat Example");
+    expect(screen.getAllByTestId("trend-row")).toHaveLength(1);
+  });
+
+  it("an admin adds a pulse with a score and a behaviour, then saves", async () => {
+    const { save, user } = show();
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("tab", { name: "Team health" }));
+    await user.click(screen.getByRole("button", { name: "Add a pulse" }));
+    await user.type(screen.getByRole("textbox", { name: "Trust score" }), "4.1");
+    await user.click(screen.getByRole("button", { name: "Add a behaviour" }));
+    await user.type(screen.getByLabelText("Behaviour"), "Example new behaviour");
+    await user.type(screen.getByRole("textbox", { name: "Score of Example new behaviour" }), "3");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const saved = save.mock.calls[0][1] as unknown as TrackerV2;
+    const added = saved.teamhealth.find((p) => p.date === "2026-11-02")!;
+    expect(added.scores.trust).toBe(4.1);
+    expect(added.behaviors[0]).toMatchObject({ text: "Example new behaviour", score: 3, comp: "trust", n: 1 });
   });
 
   it("a read-only old version has no Edit, Import or History", () => {

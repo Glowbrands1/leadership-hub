@@ -120,3 +120,15 @@ test("Business Plan page: Vision, Mission (purpose) and the brand cards are edit
   await expect(page.getByTestId("brand-card")).toHaveCount(1);
   await expect(page.getByLabel("Why us 1 for Sample Brand")).toHaveValue("Sample reason one");
 });
+
+test("tracker: Team health shows each pulse's competencies, behaviours, where to focus and the trend", async ({ page }) => {
+  await page.goto("/meetings/tracker");
+  await page.getByRole("tab", { name: "Team health" }).click();
+  await expect(page.getByRole("region", { name: "Trust" })).toContainText("admitting mistakes");
+  await expect(page.getByTestId("pulse-overall")).toHaveText(/68%/);
+  await expect(page.getByTestId("behavior")).toHaveCount(2);
+  await expect(page.getByTestId("focus").first()).toContainText("Example behavior one");
+  await expect(page.getByTestId("trend-row")).toHaveCount(2);
+  await page.getByRole("combobox", { name: "Pulse" }).selectOption({ label: "7/15/26" });
+  await expect(page.getByTestId("pulse-overall")).toHaveText(/66%/);
+});
