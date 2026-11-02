@@ -30,7 +30,9 @@ describe("TrackerView", () => {
     expect(row.getByText("Example measurable A")).toBeInTheDocument();
     expect(row.getByText("A synthetic footnote")).toBeInTheDocument();
     expect(row.getByText("$20")).toBeInTheDocument();
-    expect(row.getByText("as of 2026-03-31")).toBeInTheDocument();
+    expect(row.getByText("as of 03/31")).toHaveAttribute("title", "as of 2026-03-31");
+    // The long-term target sits under the year's target (no separate column).
+    expect(row.getByTestId("long-target")).toHaveTextContent("2028: $400");
     expect(row.getByText("10%")).toBeInTheDocument(); // 20 of 200
     // 10% of the year's target when about a quarter of the year had passed.
     expect(row.getByText("Behind pace")).toBeInTheDocument();
