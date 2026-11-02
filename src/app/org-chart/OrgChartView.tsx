@@ -156,10 +156,17 @@ function RoleModal({
       }
     >
       <Field label="Seat title">
-        <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Salon Director · Topeka" />
+        <input
+          name="seat-title"
+          autoComplete="off"
+          className={inputClass}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g. Salon Director · Topeka…"
+        />
       </Field>
       <Field label="Person (leave blank for an open seat)">
-        <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="[Open role]" />
+        <input name="person" autoComplete="off" className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="[Open role]" />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Reports at level">

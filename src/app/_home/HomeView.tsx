@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AssistantPanel } from "./AssistantPanel";
-import { Badge, Card, CardTitle, ChipSelect, Eyebrow, KpiCard, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
+import { Badge, Card, CardTitle, ChipSelect, KpiCard, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
 import { MEETING_TIME } from "@/lib/clock";
 import { kpiTrend, kpis, locationCogsVsTarget, locationIdsForRegion, PERIOD_LABELS, summarize, type Period } from "@/lib/data/financials";
 import { NEXT_L10_PREVIEW } from "@/lib/data/l10";
@@ -35,10 +35,7 @@ export function HomeView() {
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Eyebrow>HOME</Eyebrow>
-          <h1 className="m-0 mt-1 text-[28px] leading-tight font-bold tracking-tight">Leadership overview</h1>
-        </div>
+        <h1 className="m-0 text-[28px] leading-tight font-bold tracking-tight">Leadership overview</h1>
         <div className="flex flex-wrap gap-2">
           <ChipSelect label="Period" size="sm" value={period} options={PERIOD_OPTIONS} onChange={setPeriod} />
           <ChipSelect label="Region" size="sm" value={region} options={REGION_OPTIONS} onChange={setRegion} />
@@ -112,7 +109,7 @@ export function HomeView() {
                       <Link
                         href={`/salon?location=${loc.id}&tab=hvac`}
                         title="View HVAC records"
-                        className="inline-flex rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
+                        className="inline-flex rounded-full transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
                       >
                         <Badge>{worstHvacStatus(hvac[loc.id] ?? loc.hvac)}</Badge>
                       </Link>

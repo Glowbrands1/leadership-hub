@@ -81,6 +81,7 @@ export function SalonView() {
           <label className="flex items-center gap-2.5 text-sm font-semibold max-[480px]:w-full">
             Salon
             <select
+              name="salon"
               value={location.id}
               onChange={(e) => navigate({ location: e.target.value })}
               className={cx(inputClass, "w-auto min-w-[200px] font-normal max-[480px]:flex-1")}
@@ -440,7 +441,14 @@ function AddHvacRecordModal({
         </Field>
       </div>
       <Field label="Notes (optional)">
-        <input className={inputClass} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Filters replaced, belts checked…" />
+        <input
+          name="hvac-notes"
+          autoComplete="off"
+          className={inputClass}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Filters replaced, belts checked…"
+        />
       </Field>
     </Modal>
   );

@@ -79,6 +79,8 @@ export function AssistantPanel() {
         </label>
         <input
           id="assistant-input"
+          name="message"
+          autoComplete="off"
           type="text"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}

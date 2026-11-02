@@ -76,6 +76,31 @@
   select {
     cursor: pointer;
   }
+
+  /* Browser surfaces carry the palette too. */
+  html {
+    accent-color: var(--color-bronze);
+    caret-color: var(--color-bronze);
+    scrollbar-color: rgb(90 86 72 / 0.45) transparent;
+    -webkit-tap-highlight-color: rgb(201 162 39 / 0.18);
+  }
+
+  ::selection {
+    background: rgb(201 162 39 / 0.35);
+    color: var(--color-ink);
+  }
+
+  a,
+  button,
+  select,
+  label,
+  input[type="checkbox"] {
+    touch-action: manipulation;
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
 }
 
 /* ── Glass utilities ───────────────────────────────────────────
@@ -114,13 +139,13 @@
   @apply ring-1 ring-white/70 inset-shadow-[0_1px_0_rgb(255_255_255/0.9)];
 }
 
+/* Reduced motion: stop loops and movement, keep instant colour/state feedback. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
     scroll-behavior: auto !important;
+    transition-property: color, background-color, border-color, outline-color, opacity !important;
   }
 }

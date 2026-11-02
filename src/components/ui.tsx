@@ -21,7 +21,7 @@ export function Card({ className, hover, ...props }: ComponentProps<"section"> &
 }
 
 export function CardTitle({ className, ...props }: ComponentProps<"h2">) {
-  return <h2 className={cx("m-0 text-base font-bold tracking-tight", className)} {...props} />;
+  return <h2 className={cx("m-0 text-base font-bold tracking-tight text-balance", className)} {...props} />;
 }
 
 /** Ink header row used by every data table. Solid ink, frosted where backdrop-filter is supported. */
@@ -316,7 +316,7 @@ export function ChipSelect<T extends string>({
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
         className={cx(
-          "appearance-none rounded-xl border border-white/70 bg-white/70 pr-8 pl-3.5 text-sm font-medium ring-1 ring-line/60 transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
+          "appearance-none rounded-xl border border-white/70 bg-white/70 pr-8 pl-3.5 text-sm font-medium text-ink ring-1 ring-line/60 transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
           size === "sm" ? "min-h-11" : "min-h-11 pl-4",
         )}
       >
@@ -406,7 +406,7 @@ export function Modal({
   // Portal to <body>: glass cards use backdrop-filter, which would otherwise trap a fixed overlay inside the card.
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 pt-[10vh] backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-ink/40 p-4 pt-[10vh] backdrop-blur-sm"
       onMouseDown={onClose}
     >
       <div

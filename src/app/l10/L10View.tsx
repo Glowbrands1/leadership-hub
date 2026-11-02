@@ -300,6 +300,9 @@ function Scorecard() {
                       <td key={week} className={numClass}>
                         <input
                           autoFocus
+                          name="measurable-value"
+                          inputMode="decimal"
+                          autoComplete="off"
                           aria-label={`${m.name} week ${week + 1}`}
                           defaultValue={String(v)}
                           className="w-full min-w-0 rounded-lg border border-bronze bg-white px-2 py-1 text-right font-mono text-sm tabular-nums"
@@ -490,7 +493,14 @@ function AddIssueModal({ open, onClose, onAdd }: { open: boolean; onClose: () =>
       }
     >
       <Field label="Issue">
-        <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What's the issue?" />
+        <input
+          name="issue"
+          autoComplete="off"
+          className={inputClass}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g. Lobby TV won’t turn on…"
+        />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Owner">

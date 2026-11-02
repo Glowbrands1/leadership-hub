@@ -85,7 +85,7 @@ export function LeasesView() {
                     }}
                     className={cx(
                       "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bronze",
-                      isSelected && "bg-sunny! shadow-[inset_3px_0_0_var(--color-gold)]",
+                      isSelected && "bg-sunny! [&>th]:text-bronze-deep",
                     )}
                   >
                     <th scope="row">{getLocation(lease.locationId)?.name ?? lease.locationId}</th>
@@ -233,7 +233,7 @@ function AddLeaseModal({ open, onClose, onAdd }: { open: boolean; onClose: () =>
           </select>
         </Field>
         <Field label="Landlord">
-          <input className={inputClass} value={form.landlord} onChange={set("landlord")} />
+          <input name="landlord" autoComplete="off" className={inputClass} value={form.landlord} onChange={set("landlord")} />
         </Field>
         <Field label="Start">
           <input type="date" className={inputClass} value={form.start} onChange={set("start")} />
