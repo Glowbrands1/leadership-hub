@@ -146,16 +146,12 @@ export function Ids({
 
   const row = (i: Issue) => (
     <li key={i.id} className={cx("flex flex-wrap items-center gap-2 rounded-[10px] border p-2.5 shadow-card", i.id === activeId ? "border-bronze bg-sunny" : "border-line bg-white")}>
-      {(() => {
-        const room = roomRanks.get(i.id);
-        return room ? (
-          <span title={`Room's rank ${room}`} aria-label={`Room's rank ${room}`} className="flex size-11 flex-none items-center justify-center rounded-full border-2 border-ink bg-gold text-xl font-extrabold text-ink">
-            {room}
-          </span>
-        ) : (
-          <span aria-hidden className="size-11 flex-none max-[520px]:hidden" />
-        );
-      })()}
+      {/* The room's top three are read out, not shown: the row order and the Ranking overview show them on screen. */}
+      {roomRanks.get(i.id) && (
+        <span className="sr-only" data-testid="room-rank">
+          {`Room rank ${roomRanks.get(i.id)}`}
+        </span>
+      )}
       {(() => {
         const mine = myRank(i, voter.id);
         const can = canVote(doc.issues, i.id, voter.id);
@@ -175,7 +171,7 @@ export function Ids({
             aria-disabled={!can || undefined}
             onClick={() => can && setIssues((xs) => toggleVote(xs, i.id, voter))}
             className={cx(
-              "flex h-11 min-w-16 flex-none items-center justify-center rounded-full border-2 px-3 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black",
+              "flex h-11 w-[5.25rem] flex-none items-center justify-center rounded-full border-2 px-2 text-sm font-bold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black",
               mine ? "border-bronze bg-sunny text-ink" : "border-line bg-cream text-muted hover:bg-white",
               !can && !mine && "cursor-not-allowed opacity-50",
             )}

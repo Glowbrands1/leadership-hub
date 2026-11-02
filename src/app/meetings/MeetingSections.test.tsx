@@ -264,7 +264,7 @@ describe("business plan tab (editable)", () => {
 });
 
 describe("issue rank control", () => {
-  it("one press gives your number, the room badge and the overview show it, and a second press clears it (no 1 -> 2 -> 3 cycling)", async () => {
+  it("one press gives your number, the overview shows it (the room rank is read out, not drawn), and a second press clears it (no 1 -> 2 -> 3 cycling)", async () => {
     const { user, open } = setup();
     await open(/IDS · Issues/);
     const mine = (n: string) => screen.getByRole("button", { name: `Rank by you: ${n}: Existing issue` });
@@ -275,8 +275,10 @@ describe("issue rank control", () => {
     expect(mine("1")).toHaveTextContent("You: 1");
     expect(mine("1")).toHaveAttribute("aria-pressed", "true");
     expect(mine("1")).toHaveAttribute("title", "Your #1. Click again to clear it.");
-    // The room's badge and the overview: "#1 · 1 (u)".
-    expect(screen.getByLabelText("Room's rank 1")).toHaveTextContent("1");
+    // No visible number circle beside Rank; the room's rank is only for screen readers. The overview: "#1 · 1 (u)".
+    expect(screen.getByTestId("room-rank")).toHaveTextContent("Room rank 1");
+    expect(screen.getByTestId("room-rank")).toHaveClass("sr-only");
+    expect(screen.queryByLabelText(/Room's rank/)).not.toBeInTheDocument();
     const overview = within(screen.getByRole("region", { name: "Ranking overview" }));
     expect(overview.getByTestId("rank-row")).toHaveTextContent("Existing issue");
     expect(overview.getByTestId("rank-row")).toHaveTextContent("#1 · 1 (u)");
@@ -285,13 +287,14 @@ describe("issue rank control", () => {
     // Second press clears, it does not move to 2.
     await user.click(mine("1"));
     expect(mine("none")).toHaveTextContent("Rank");
-    expect(screen.queryByLabelText(/Room's rank/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("room-rank")).not.toBeInTheDocument();
     expect(screen.getByTestId("rank-empty")).toBeInTheDocument();
   });
   it("keeps the old shared ranks visible until someone ranks", async () => {
     const { open } = setup({ issues: [{ id: "x1", title: "Old first", notes: "", resolved: false, rank: 1 }, { id: "x2", title: "Unranked", notes: "", resolved: false }] });
     await open(/IDS · Issues/);
-    expect(screen.getByLabelText("Room's rank 1")).toBeInTheDocument();
+    // Read out for screen readers (not drawn); on screen the order and the overview line show it.
+    expect(screen.getByTestId("room-rank")).toHaveTextContent("Room rank 1");
     expect(screen.getByTestId("rank-previous")).toHaveTextContent("Until someone ranks, the previous shared order is used: 1 Old first");
   });
   it("Solve and Delete on the row are unchanged", async () => {

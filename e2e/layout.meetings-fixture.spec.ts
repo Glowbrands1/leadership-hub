@@ -53,3 +53,30 @@ test("printed report: every Metrics page after the first repeats the section hea
     await expect(band).toContainText("JB & Associates, Leadership L10 ·");
   }
 });
+
+test("IDS rows: no number circle beside Rank; every row's Rank button lines up, also at 390 and 360", async ({ page }) => {
+  await page.goto("/meetings/bcs-gm");
+  await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: /IDS · Issues/ }).click();
+  const field = page.getByRole("textbox", { name: "Identify a new issue" }).or(page.getByRole("combobox", { name: "Identify a new issue" }));
+  for (const t of ["Example issue one", "Example issue two", "Example issue three"]) {
+    await field.fill(t);
+    await page.getByRole("button", { name: "Add issue" }).click();
+  }
+  await page.getByRole("button", { name: "Rank by you: none: Example issue two" }).click();
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
+  const list = page.getByRole("list", { name: "Open issues" });
+  // The ranked issue is first (the room's order), its rank is read out but nothing is drawn beside Rank.
+  await expect(list.getByRole("listitem").first()).toContainText("Example issue two");
+  await expect(list.getByTestId("room-rank").first()).toHaveText("Room rank 1");
+  await expect(list.getByLabel(/Room's rank/)).toHaveCount(0);
+  for (const width of [1280, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    const xs = await list.getByRole("button", { name: /^Rank by you/ }).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
+    expect(xs).toHaveLength(3);
+    expect(new Set(xs).size).toBe(1);
+    // Titles line up too (the Rank control has one width whether it says "Rank" or "You: 1").
+    const titles = await list.getByRole("listitem").evaluateAll((lis) => lis.map((li) => Math.round(li.querySelectorAll("button")[1].getBoundingClientRect().x)));
+    expect(new Set(titles).size).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  }
+});
