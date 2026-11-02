@@ -60,8 +60,9 @@ const FIXTURE_DOC = {
       flywheels: [{ brand: "Example Brand", title: "Example flywheel", stages: [{ name: "Attract", drivers: ["Example driver one"] }, { name: "Delight", drivers: ["Example driver two"] }] }],
       swott: { date: "2026-01-15", subtitle: "Example session", strengths: ["Example strength"], weaknesses: ["Example weakness"], opportunities: [], threats: [], trends: ["Example trend"] },
       people: [
-        { name: "Pat Example", cv: 3, perf: 3, pot: 2, ra: 3, note: "Synthetic note." },
-        { name: "Sam Sample", cv: 2, perf: 2, pot: 1, ra: 2, note: "" },
+        { name: "Pat Example", cv: 8.5, perf: 8, pot: 6.5, ra: 8, note: "Synthetic note." },
+        { name: "Sam Sample", cv: 6, perf: 5.5, pot: 3, ra: 5, note: "" },
+        { name: "Alex Example", cv: 6, perf: 7.5, pot: 8, ra: 5, note: "" },
       ],
       peopleDate: "2026-09-01",
       peopleNote: "",

@@ -264,6 +264,12 @@ describe("TrackerView: Reference", () => {
     expect(screen.getByTestId("flywheel")).toHaveTextContent("Attract");
     expect(screen.getAllByTestId("swott")[0]).toHaveTextContent("Example strength");
     expect(within(screen.getByTestId("person")).getByText("Pat Example")).toBeInTheDocument();
+    // The supporting pieces: jump chips, the flywheel donut, the two people charts, S.W.O.T.T. quadrants.
+    expect(screen.getByRole("navigation", { name: "Jump to" })).toHaveTextContent("FlywheelsSWOTTKey people");
+    expect(screen.getByTestId("flywheel-donut")).toBeInTheDocument();
+    expect(screen.getByTestId("team-assessment-chart")).toBeInTheDocument();
+    expect(screen.getByTestId("nine-box-chart")).toBeInTheDocument();
+    expect(screen.getAllByTestId("swott").map((q) => q.getAttribute("aria-label"))).toEqual(["Strengths", "Weaknesses", "Opportunities", "Threats"]);
     // Admins are sent to the Business Plan page to edit those fields.
     expect(screen.getByRole("link", { name: "Edit on the Business Plan page" })).toHaveAttribute("href", "/business-plan");
     // The cascade cards switch tabs.
@@ -278,8 +284,8 @@ describe("TrackerView: Reference", () => {
     await user.clear(screen.getByRole("textbox", { name: "Stage 1 of Example Brand" }));
     await user.type(screen.getByRole("textbox", { name: "Stage 1 of Example Brand" }), "Example stage");
     await user.type(screen.getByRole("textbox", { name: "Threats, one per line" }), "Example threat");
-    await user.clear(screen.getByRole("textbox", { name: "Performance of Pat Example" }));
-    await user.type(screen.getByRole("textbox", { name: "Performance of Pat Example" }), "3");
+    await user.clear(screen.getByRole("textbox", { name: "Performance / fit of Pat Example" }));
+    await user.type(screen.getByRole("textbox", { name: "Performance / fit of Pat Example" }), "3");
     await user.click(screen.getByRole("button", { name: "Save" }));
     const saved = save.mock.calls[0][1] as unknown as TrackerV2;
     expect(saved.plan.reference.flywheels[0].stages[0].name).toBe("Example stage");
