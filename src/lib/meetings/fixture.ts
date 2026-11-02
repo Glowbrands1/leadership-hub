@@ -87,7 +87,8 @@ export function fixtureEnd(store: Pick<Store, "recaps">, key: string, input: Rec
   if (merge.kind === "exists") return { ok: true, created: false };
   if (merge.kind === "replaced") {
     const old = store.recaps[merge.index];
-    store.recaps[merge.index] = { ...row, id: old.id, held_at: old.held_at };
+    // As in the database: replacing an auto-saved recap never undoes a delete.
+    store.recaps[merge.index] = { ...row, id: old.id, held_at: old.held_at, ...(old.deleted_at ? { deleted_at: old.deleted_at } : {}) };
     return { ok: true, created: true, replaced: true };
   }
   store.recaps.unshift(row);
@@ -110,4 +111,13 @@ export function fixtureAutoSave(store: Pick<Store, "meetings" | "recaps" | "hist
     saved.push(key);
   }
   return saved;
+}
+
+/** Soft-deletes a recap in the fixture store, as l10_delete_recap does (the admin check is done by the caller). */
+export function fixtureDeleteRecap(store: Pick<Store, "recaps">, id: string, now = new Date()): { ok: true; already: boolean } | { ok: false } {
+  const row = store.recaps.find((r) => r.id === id);
+  if (!row) return { ok: false };
+  if (row.deleted_at) return { ok: true, already: true };
+  row.deleted_at = now.toISOString();
+  return { ok: true, already: false };
 }

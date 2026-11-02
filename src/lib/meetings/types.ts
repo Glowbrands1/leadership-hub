@@ -171,6 +171,8 @@ export interface RecapRow {
   resolved_issues: string[];
   /** Saved by the scheduled auto-save because nobody pressed End (database column l10.meeting_recaps.auto_saved). */
   auto_saved?: boolean;
+  /** Set when a hub admin deleted the recap (soft delete: hidden everywhere, restorable). */
+  deleted_at?: string | null;
 }
 
 /** What the page sends when a meeting ends. */

@@ -1,7 +1,7 @@
 "use server";
 
 import { isMeetingKey } from "@/lib/meetings/config";
-import { endMeeting, listMyMeetings, loadMeeting, saveMeeting, type EndOutcome, type SaveOutcome } from "@/lib/meetings/data.server";
+import { deleteRecap, endMeeting, listMyMeetings, loadMeeting, saveMeeting, viewerIsHubAdmin, type DeleteOutcome, type EndOutcome, type SaveOutcome } from "@/lib/meetings/data.server";
 
 /** Every save and refresh also says what time the server thinks it is, so screens can correct for a wrong laptop clock. */
 export type Timed<T> = T & { serverTime?: number };
@@ -51,4 +51,11 @@ async function loadChecked(key: string): Promise<{ ok: true; loaded: LoadedMeeti
   if (!mine.ok || !mine.meetings.some((m) => m.key === key)) return { ok: false };
   const res = await loadMeeting(key);
   return res.ok ? { ok: true, loaded: res.loaded } : { ok: false };
+}
+
+/** Deletes a recap (soft delete, hub admins only). Checked here and again in the database. */
+export async function deleteRecapAction(id: string): Promise<DeleteOutcome> {
+  if (typeof id !== "string" || !id || id.length > 64) return { ok: false, kind: "invalid", message: "Unknown recap." };
+  if (!(await viewerIsHubAdmin())) return { ok: false, kind: "forbidden", message: "Only hub admins can delete recaps." };
+  return deleteRecap(id);
 }

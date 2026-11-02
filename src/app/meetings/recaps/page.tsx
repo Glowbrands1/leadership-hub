@@ -7,7 +7,8 @@ import { PrintButton } from "../_components/PrintButton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { AUTO_SAVED_LABEL } from "@/lib/meetings/autosave";
 import { formatDuration, formatHeld } from "@/lib/meetings/doc";
-import { listMeetingPeople, listMyMeetings, listRecaps } from "@/lib/meetings/data.server";
+import { listMeetingPeople, listMyMeetings, listRecaps, viewerIsHubAdmin } from "@/lib/meetings/data.server";
+import { DeleteRecapButton } from "./DeleteRecapButton";
 import { MentionText } from "@/components/Mentions";
 import { businessDate, todoState } from "@/lib/meetings/dueStatus";
 
@@ -36,10 +37,17 @@ const chip = (on: boolean) => cx("inline-flex min-h-11 items-center rounded-full
  * Every concluded meeting the person may open: open to-dos, solved issues, cascading message, rating.
  * Export PDF is per meeting: it shows once one meeting is picked (?meeting=<key>) and prints only that meeting's recaps.
  */
-async function RecapList({ searchParams }: { searchParams: Promise<{ meeting?: string | string[] }> }) {
+async function RecapList({ searchParams }: { searchParams: Promise<{ meeting?: string | string[]; deleted?: string | string[] }> }) {
   await connection();
-  const asked = (await searchParams).meeting;
-  const [mine, all] = await Promise.all([listMyMeetings(), listRecaps(null)]);
+  const sp = await searchParams;
+  const asked = sp.meeting;
+  const [mine, all, isAdmin] = await Promise.all([listMyMeetings(), listRecaps(null), viewerIsHubAdmin()]);
+  const deletedNote =
+    sp.deleted === "1" ? (
+      <p role="status" data-testid="recap-deleted" className="m-0 rounded-lg bg-sunny px-4 py-2 text-sm print:hidden">
+        Recap deleted. An admin can restore it.
+      </p>
+    ) : null;
   if (!mine.ok || !all.ok) {
     const missing = (!mine.ok && mine.reason === "not-configured") || (!all.ok && all.reason === "not-configured");
     return (
@@ -83,6 +91,7 @@ async function RecapList({ searchParams }: { searchParams: Promise<{ meeting?: s
     return (
       <>
         {picker}
+        {deletedNote}
         <Card>
           <p className="m-0 text-sm">{selected ? `No ${names.get(selected)} recaps yet.` : "No recaps yet."} A recap is saved when a meeting ends.</p>
         </Card>
@@ -92,6 +101,7 @@ async function RecapList({ searchParams }: { searchParams: Promise<{ meeting?: s
   return (
     <>
       {picker}
+      {deletedNote}
       {selected && <p className="m-0 hidden text-lg font-bold print:block">{`${names.get(selected)} recaps`}</p>}
       <ul className="m-0 flex list-none flex-col gap-4 p-0">
       {recaps.map((r) => (
@@ -99,8 +109,9 @@ async function RecapList({ searchParams }: { searchParams: Promise<{ meeting?: s
           <Card aria-label={`${names.get(r.meeting_key) ?? r.meeting_key} recap ${formatHeld(r.held_at)}`} className="flex flex-col gap-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="m-0 text-lg font-bold">{names.get(r.meeting_key) ?? r.meeting_key}</h2>
-              <span className="text-sm text-muted">
+              <span className="flex flex-wrap items-center gap-3 text-sm text-muted">
                 {formatHeld(r.held_at)} · {formatDuration(r.duration_seconds)}
+                {isAdmin && <DeleteRecapButton id={r.id} label={`${names.get(r.meeting_key) ?? r.meeting_key} recap from ${formatHeld(r.held_at)}`} />}
               </span>
             </div>
             {r.auto_saved && (

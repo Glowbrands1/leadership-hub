@@ -88,6 +88,36 @@ test("per-person ranking: two people rank, everyone sees who ranked what; the ol
   await marissa.context.close();
 });
 
+test("recap delete: hidden from a meeting member who is not an admin; an admin deletes after confirming", async ({ browser, baseURL }) => {
+  // A member (fixture-viewer cookie) who is not a hub admin: no Delete buttons.
+  const member = await browser.newContext();
+  await member.addCookies([{ name: "fixture-viewer", value: "Marissa", url: baseURL! }]);
+  const mp = await member.newPage();
+  await mp.goto("/meetings/recaps");
+  await expect(mp.getByRole("region", { name: /recap/ }).first()).toBeVisible();
+  await expect(mp.getByRole("button", { name: /^Delete the / })).toHaveCount(0);
+  await member.close();
+
+  // The default fixture viewer is an admin.
+  // On the per-meeting recaps view (the meeting picker), the button is there too, and the filter is kept after deleting.
+  const admin = await browser.newContext();
+  const page = await admin.newPage();
+  await page.goto("/meetings/recaps?meeting=leadership");
+  const cards = page.getByRole("region", { name: /recap/ });
+  const before = await cards.count();
+  const first = page.getByRole("button", { name: /^Delete the .* recap from / }).first();
+  const name = (await first.getAttribute("aria-label"))!;
+  await first.click();
+  const dialog = page.getByRole("dialog", { name: `${name}?` });
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Delete recap" }).click();
+  await expect(page.getByTestId("recap-deleted")).toHaveText("Recap deleted. An admin can restore it.");
+  await expect(page).toHaveURL(/meeting=leadership/);
+  await expect(page.getByRole("button", { name: "Export PDF: Leadership L10 recaps" })).toBeVisible();
+  await expect(cards).toHaveCount(before - 1);
+  await admin.close();
+});
+
 test("no hydration errors on the meeting page (with the clock running) and on recaps", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(String(e).slice(0, 200)));
