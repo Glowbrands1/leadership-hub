@@ -11,7 +11,7 @@ describe("Sidebar", () => {
   it("shows the whole navigation by default (admins and existing roles), without the old big Ask Sunny / Ask Bubbles buttons", () => {
     render(<Sidebar />);
     expect(screen.getAllByRole("navigation", { name: "Primary" })[0]).toBeTruthy();
-    expect(links()).toEqual(expect.arrayContaining(["Home", "Meetings", "Business Plan", "Org Chart", "Salon Details", "Leases", "Financials"]));
+    expect(links()).toEqual(expect.arrayContaining(["Home", "Meetings", "Business Plan", "Tracker", "Org Chart", "Salon Details", "Leases", "Financials"]));
     expect(links()).not.toContain("Ask Sunny");
     expect(links()).not.toContain("Ask Bubbles");
   });
@@ -130,5 +130,16 @@ describe("the old L10 Meeting tab", () => {
     const { unmount } = render(<Sidebar />);
     expect(screen.getByRole("link", { name: "Meetings" })).toHaveAttribute("href", "/meetings");
     unmount();
+  });
+});
+
+describe("activeHref", () => {
+  it("picks the most specific nav item, so the tracker is not also Meetings", async () => {
+    const { activeHref } = await import("./Sidebar");
+    expect(activeHref("/meetings/tracker")).toBe("/meetings/tracker");
+    expect(activeHref("/meetings/tracker/history/3")).toBe("/meetings/tracker");
+    expect(activeHref("/meetings/leadership")).toBe("/meetings");
+    expect(activeHref("/")).toBe("/");
+    expect(activeHref("/meetingsx")).toBeNull();
   });
 });

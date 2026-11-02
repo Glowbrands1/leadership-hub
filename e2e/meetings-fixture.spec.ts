@@ -49,7 +49,9 @@ test("per-person ranking: two people rank, everyone sees who ranked what; the ol
     const page = await context.newPage();
     await page.goto("/meetings/leadership");
     // The earlier test ended this meeting: reopen it (no clock is started) to get the agenda back.
+    // Wait until the page shows one or the other first, so the check is not made before it has loaded.
     const reopen = page.getByRole("button", { name: "Reopen this meeting" });
+    await expect(page.getByRole("region", { name: "Agenda" }).or(reopen)).toBeVisible();
     if (await reopen.isVisible()) {
       await reopen.click();
       await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
