@@ -1,11 +1,13 @@
-import { cellTone, displayName, formatValue, rockSections, shortDate, type CellTone } from "./doc";
+import { cellTone, displayName, formatDuration, formatHeld, formatValue, rockSections, shortDate, type CellTone } from "./doc";
 import { childrenOf, readSeats, type Seat } from "./seats";
 import type { Issue, MeetingDoc, RecapRow, Rock, ScorecardRow, Vto } from "./types";
 
 /**
- * The quarterly report (Export PDF), built only from what the Hub already stores: the Leadership meeting's document
- * (rocks, business plan, accountability chart, issues, scorecard) and its recaps. Nothing is invented: a section the
- * Hub has no data for is listed in NOT_TRACKED and prints a "No data tracked in the Hub yet" placeholder.
+ * The meeting report (Export PDF), one per meeting, built only from what the Hub already stores for THAT meeting: its
+ * document (rocks, business plan, accountability chart, issues, scorecard) and its recaps. Nothing is invented and no
+ * other meeting's data is mixed in. The company-level pages of the sample (Team Health, the quarterly tracker, the
+ * 3-year glide path, annual goals, marketing by brand) belong to the Leadership report only; the Hub does not track
+ * them yet, so they print a "No data tracked in the Hub yet" placeholder (NOT_TRACKED).
  */
 
 export const NO_DATA = "No data tracked in the Hub yet";
@@ -190,6 +192,36 @@ export function metricsSection(doc: Pick<MeetingDoc, "scorecard" | "weekEndings"
   return { weeks, owners: [...byOwner].map(([owner, rs]) => ({ owner, rows: rs })) };
 }
 
+/* ── Recaps ───────────────────────────────────────────────────────────── */
+
+export interface RecapLine {
+  id: string;
+  held: string;
+  duration: string;
+  rating: string;
+  solved: number;
+  openTodos: number;
+  cascade: string;
+  autoSaved: boolean;
+}
+
+/** This meeting's recaps, newest first (at most `count`). */
+export function recapsSection(recaps: RecapRow[], count = 13): RecapLine[] {
+  return [...(recaps ?? [])]
+    .sort((a, b) => b.held_at.localeCompare(a.held_at))
+    .slice(0, count)
+    .map((r) => ({
+      id: r.id,
+      held: formatHeld(r.held_at),
+      duration: formatDuration(r.duration_seconds),
+      rating: r.rating_avg != null ? Number(r.rating_avg).toFixed(1) : "—",
+      solved: r.resolved_issues?.length ?? 0,
+      openTodos: r.open_todos?.length ?? 0,
+      cascade: text(r.cascade),
+      autoSaved: !!r.auto_saved,
+    }));
+}
+
 /* ── Sections and contents ────────────────────────────────────────────── */
 
 /** Parts of the sample report the Hub does not track, each printed as a placeholder. */
@@ -201,18 +233,27 @@ export const NOT_TRACKED = [
   { id: "marketing-by-brand", title: "Marketing by Brand", what: "target market, differentiators, proven process and guarantee per brand" },
 ] as const;
 
-export const REPORT_SECTIONS = [
+/** Sections every meeting's report has: all of these are stored per meeting. */
+export const MEETING_SECTIONS = [
   { id: "goals", title: "Goals" },
   { id: "business-plan", title: "Business Plan" },
   { id: "org-chart", title: "Organizational Chart" },
   { id: "issues", title: "Issues" },
   { id: "metrics", title: "Metrics" },
-  ...NOT_TRACKED.map((t) => ({ id: t.id, title: t.title })),
+  { id: "recaps", title: "Meeting Recaps" },
 ] as const;
+
+/** The company-level placeholders print only in the Leadership report. */
+export const hasCompanyPages = (key: string) => key === "leadership";
+
+/** The report's sections in order for one meeting. */
+export function reportSections(key: string): { id: string; title: string }[] {
+  return [...MEETING_SECTIONS, ...(hasCompanyPages(key) ? NOT_TRACKED.map((t) => ({ id: t.id, title: t.title })) : [])];
+}
 
 /**
  * Table of contents in section order. No page numbers: a section can run over several printed pages (one per
  * scorecard owner, long rock lists), and the browser's print cannot look up which page a section lands on, so a
  * printed number would be a guess. Every printed page shows its own number at the bottom right.
  */
-export const contents = () => REPORT_SECTIONS.map((s, i) => ({ ...s, n: i + 1 }));
+export const contents = (key: string) => reportSections(key).map((s, i) => ({ ...s, n: i + 1 }));

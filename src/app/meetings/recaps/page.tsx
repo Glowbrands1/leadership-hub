@@ -13,31 +13,35 @@ import { businessDate, todoState } from "@/lib/meetings/dueStatus";
 
 export const metadata: Metadata = { title: "Meeting recaps" };
 
-export default function RecapsPage() {
+export default function RecapsPage({ searchParams }: { searchParams: Promise<{ meeting?: string | string[] }> }) {
   return (
     <>
       <PageHeader eyebrow="L10 MEETINGS" title="Meeting recaps">
-        <PrintButton />
-        <Link href="/meetings/report" className="inline-flex min-h-11 items-center text-[13px] font-semibold text-bronze-deep hover:underline print:hidden">
-          Quarterly report
-        </Link>
         <Link href="/meetings" className="text-[13px] font-semibold text-bronze-deep hover:underline print:hidden">
           ← All meetings
         </Link>
       </PageHeader>
       <Suspense fallback={<p className="m-0 text-sm text-muted">Loading recaps…</p>}>
-        <RecapList />
+        <RecapList searchParams={searchParams} />
       </Suspense>
     </>
   );
 }
 
-/** Every concluded meeting the person may open: open to-dos, solved issues, cascading message, rating. */
-async function RecapList() {
+/** Joins class names (ui.tsx's cx is a client function, which a server component cannot call). */
+const cx = (...classes: (string | false | null | undefined)[]) => classes.filter(Boolean).join(" ");
+const chip = (on: boolean) => cx("inline-flex min-h-11 items-center rounded-full px-3.5 text-[13px] font-semibold ring-1 hover:ring-bronze-deep", on ? "bg-ink text-gold-head ring-ink" : "bg-white/70 text-ink ring-line/70");
+
+/**
+ * Every concluded meeting the person may open: open to-dos, solved issues, cascading message, rating.
+ * Export PDF is per meeting: it shows once one meeting is picked (?meeting=<key>) and prints only that meeting's recaps.
+ */
+async function RecapList({ searchParams }: { searchParams: Promise<{ meeting?: string | string[] }> }) {
   await connection();
-  const [mine, result] = await Promise.all([listMyMeetings(), listRecaps(null)]);
-  if (!mine.ok || !result.ok) {
-    const missing = (!mine.ok && mine.reason === "not-configured") || (!result.ok && result.reason === "not-configured");
+  const asked = (await searchParams).meeting;
+  const [mine, all] = await Promise.all([listMyMeetings(), listRecaps(null)]);
+  if (!mine.ok || !all.ok) {
+    const missing = (!mine.ok && mine.reason === "not-configured") || (!all.ok && all.reason === "not-configured");
     return (
       <Card>
         <p className="m-0 text-sm">{missing ? "Sign in to see recaps. Recaps load from the Leadership Hub database, which is not connected in this environment." : "The recaps could not be loaded just now. Please try again in a minute."}</p>
@@ -45,19 +49,52 @@ async function RecapList() {
     );
   }
   const names = new Map(mine.meetings.map((m) => [m.key, m.name]));
+  // Only a meeting this person may open can be picked; anything else shows every meeting.
+  const selected = typeof asked === "string" && names.has(asked) ? asked : null;
+  const recaps = all.recaps.filter((r) => !selected || r.meeting_key === selected);
+  const picker = (
+    <div className="flex flex-col gap-3 print:hidden">
+      <nav aria-label="Recaps by meeting" className="flex flex-wrap gap-2">
+        <Link href="/meetings/recaps" aria-current={selected ? undefined : "page"} className={chip(!selected)}>
+          All meetings
+        </Link>
+        {mine.meetings.map((m) => (
+          <Link key={m.key} href={`/meetings/recaps?meeting=${m.key}`} aria-current={selected === m.key ? "page" : undefined} className={chip(selected === m.key)}>
+            {m.name}
+          </Link>
+        ))}
+      </nav>
+      {selected ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <PrintButton label={`Export PDF: ${names.get(selected)} recaps`} />
+          <Link href={`/meetings/${selected}/report`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
+            {`${names.get(selected)} report`}
+          </Link>
+        </div>
+      ) : (
+        <p className="m-0 text-sm text-muted">Pick a meeting to export its recaps as a PDF.</p>
+      )}
+    </div>
+  );
   // The roster of each meeting turns @-mentions into name chips (an id that is not on it stays plain text).
   const people = new Map(await Promise.all(mine.meetings.map(async (m) => [m.key, await listMeetingPeople(m.key)] as const)));
   const today = businessDate();
-  if (result.recaps.length === 0) {
+  if (recaps.length === 0) {
     return (
-      <Card>
-        <p className="m-0 text-sm">No recaps yet. A recap is saved when a meeting ends.</p>
-      </Card>
+      <>
+        {picker}
+        <Card>
+          <p className="m-0 text-sm">{selected ? `No ${names.get(selected)} recaps yet.` : "No recaps yet."} A recap is saved when a meeting ends.</p>
+        </Card>
+      </>
     );
   }
   return (
-    <ul className="m-0 flex list-none flex-col gap-4 p-0">
-      {result.recaps.map((r) => (
+    <>
+      {picker}
+      {selected && <p className="m-0 hidden text-lg font-bold print:block">{`${names.get(selected)} recaps`}</p>}
+      <ul className="m-0 flex list-none flex-col gap-4 p-0">
+      {recaps.map((r) => (
         <li key={r.id}>
           <Card aria-label={`${names.get(r.meeting_key) ?? r.meeting_key} recap ${formatHeld(r.held_at)}`} className="flex flex-col gap-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -128,6 +165,7 @@ async function RecapList() {
           </Card>
         </li>
       ))}
-    </ul>
+      </ul>
+    </>
   );
 }

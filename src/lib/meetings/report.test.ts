@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NOT_TRACKED, REPORT_SECTIONS, contents, goalsSection, issuesSection, metricsSection, planSection, quarterLabel, reportDate, seatTree } from "./report";
+import { NOT_TRACKED, contents, recapsSection, reportSections, goalsSection, issuesSection, metricsSection, planSection, quarterLabel, reportDate, seatTree } from "./report";
 import type { Issue, Rock, ScorecardRow } from "./types";
 
 const rock = (over: Partial<Rock>): Rock => ({ id: "k", title: "Rock", owner: "Company", status: "on-track", milestones: [], ...over });
@@ -87,20 +87,24 @@ describe("quarterly report sections", () => {
     expect(metricsSection({ weekEndings: [], scorecard: [] })).toEqual({ weeks: [], owners: [] });
   });
 
-  it("lists every section in order, with the untracked ones as placeholders", () => {
-    expect(REPORT_SECTIONS.map((s) => s.title)).toEqual([
-      "Goals",
-      "Business Plan",
-      "Organizational Chart",
-      "Issues",
-      "Metrics",
-      "Team Health",
-      "Quarterly Tracker",
-      "3-Year Glide Path",
-      "Annual Goals & Measurables",
-      "Marketing by Brand",
+  it("recaps: this meeting's, newest first, with rating, solved, open to-dos and the auto-saved mark", () => {
+    const base = { meeting_key: "stc-dm", session_id: "s", attendee_count: 2, attendees: [], cascade: null, open_todos: [], resolved_issues: [] };
+    const lines = recapsSection([
+      { ...base, id: "a", held_at: "2026-10-19T14:00:00Z", rating_avg: 8.25, duration_seconds: 5400, resolved_issues: ["x"] },
+      { ...base, id: "b", held_at: "2026-10-26T14:00:00Z", rating_avg: null, duration_seconds: 600, cascade: " Tell the stores ", open_todos: [{ text: "t" }], auto_saved: true },
     ]);
+    expect(lines.map((l) => l.id)).toEqual(["b", "a"]);
+    expect(lines[0]).toMatchObject({ rating: "—", solved: 0, openTodos: 1, cascade: "Tell the stores", autoSaved: true });
+    expect(lines[1]).toMatchObject({ rating: "8.3", solved: 1, autoSaved: false });
+    expect(recapsSection([])).toEqual([]);
+  });
+
+  it("every meeting gets its own sections; the company placeholders are in the Leadership report only", () => {
+    const own = ["Goals", "Business Plan", "Organizational Chart", "Issues", "Metrics", "Meeting Recaps"];
+    expect(reportSections("leadership").map((s) => s.title)).toEqual([...own, "Team Health", "Quarterly Tracker", "3-Year Glide Path", "Annual Goals & Measurables", "Marketing by Brand"]);
+    for (const key of ["stc-dm", "bcs-dm", "bcs-gm", "maintenance"]) expect(reportSections(key).map((s) => s.title)).toEqual(own);
     expect(NOT_TRACKED.every((t) => t.what.length > 10)).toBe(true);
-    expect(contents().map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(contents("leadership").map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(contents("maintenance").map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });
