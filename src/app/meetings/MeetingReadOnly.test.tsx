@@ -86,3 +86,21 @@ describe("MeetingView, read-only, as the history page renders it", () => {
     expect(screen.getByTestId("history-banner")).toBeInTheDocument();
   });
 });
+
+describe("MeetingView, read-only: due-status colours", () => {
+  it("shows Overdue / Due soon / Done badges (words, not just colour) in an old version, judged as of the day it was saved", async () => {
+    const doc = initial().doc;
+    doc.todos = [
+      { id: "t1", text: "Late to-do", owner: "Pat", done: false, dueDate: "2026-10-20" },
+      { id: "t2", text: "Soon to-do", owner: "Pat", done: false, dueDate: "2026-10-28" },
+      { id: "t3", text: "Finished to-do", owner: "Pat", done: true, dueDate: "2026-10-01" },
+    ];
+    const user = userEvent.setup();
+    render(<MeetingView info={{ ...info, key: "stc-dm" }} initial={{ version: 2, updatedAt: null, doc }} viewer={viewer} pollMs={0} today="2026-10-26" readOnly={{ version: 2, savedAtLabel: "x", historyHref: "/h" }} />);
+    await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /To-Do List/ }));
+    const row = (t: string) => within(screen.getByText(t).closest("li")!);
+    expect(row("Late to-do").getByText("Overdue")).toBeInTheDocument();
+    expect(row("Soon to-do").getByText("Due soon")).toBeInTheDocument();
+    expect(row("Finished to-do").getByText("Done")).toBeInTheDocument();
+  });
+});

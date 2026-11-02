@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
+import { businessDate } from "@/lib/meetings/dueStatus";
 import { isMeetingKey } from "@/lib/meetings/config";
 import { getVersion, getViewer, listHistory, listMeetingPeople, listMyMeetings } from "@/lib/meetings/data.server";
 import { formatCentral } from "@/lib/meetings/when";
@@ -56,7 +57,8 @@ async function Version({ params }: { params: Promise<{ key: string; version: str
       initial={{ version, updatedAt: savedAt ?? null, doc: old.doc }}
       viewer={viewer}
       pollMs={0}
-      today={new Date().toISOString().slice(0, 10)}
+      // Overdue / due soon are judged as of the day that version was saved, so an old version reads as it did then.
+      today={businessDate(savedAt ? new Date(savedAt) : new Date())}
       readOnly={{ version, savedAtLabel: formatCentral(savedAt), historyHref: `/meetings/${key}/history` }}
     />
   );
