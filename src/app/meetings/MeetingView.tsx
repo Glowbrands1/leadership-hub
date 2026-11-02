@@ -272,6 +272,11 @@ export function MeetingView({
         ) : (
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <PrintButton />
+          {info.key === "leadership" && (
+            <Link href="/meetings/report" className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
+              Quarterly report
+            </Link>
+          )}
           <Link href={`/meetings/${info.key}/history`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
             History
           </Link>
