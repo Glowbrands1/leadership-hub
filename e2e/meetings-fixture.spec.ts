@@ -99,9 +99,10 @@ test("recap delete: hidden from a meeting member who is not an admin; an admin d
   await member.close();
 
   // The default fixture viewer is an admin.
+  // On the per-meeting recaps view (the meeting picker), the button is there too, and the filter is kept after deleting.
   const admin = await browser.newContext();
   const page = await admin.newPage();
-  await page.goto("/meetings/recaps");
+  await page.goto("/meetings/recaps?meeting=leadership");
   const cards = page.getByRole("region", { name: /recap/ });
   const before = await cards.count();
   const first = page.getByRole("button", { name: /^Delete the .* recap from / }).first();
@@ -111,6 +112,38 @@ test("recap delete: hidden from a meeting member who is not an admin; an admin d
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await dialog.getByRole("button", { name: "Delete recap" }).click();
   await expect(page.getByTestId("recap-deleted")).toHaveText("Recap deleted. An admin can restore it.");
+  await expect(page).toHaveURL(/meeting=leadership/);
+  await expect(page.getByRole("button", { name: "Export PDF: Leadership L10 recaps" })).toBeVisible();
   await expect(cards).toHaveCount(before - 1);
   await admin.close();
+});
+
+test("no hydration errors on the meeting page (with the clock running) and on recaps", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(String(e).slice(0, 200)));
+  page.on("console", (m) => m.type() === "error" && /hydrat|#418|#423|#425/i.test(m.text()) && problems.push(m.text().slice(0, 200)));
+  await page.goto("/meetings/leadership");
+  // A running clock is what used to differ between the server and the browser.
+  // Wait for the page to show one of its states first, so the checks are not made before it has loaded.
+  const reopen = page.getByRole("button", { name: "Reopen this meeting" });
+  const start = page.getByRole("button", { name: "Start meeting" });
+  await expect(reopen.or(start).or(page.getByTestId("clock"))).toBeVisible();
+  if (await reopen.isVisible()) {
+    await reopen.click();
+    await expect(start).toBeVisible();
+  }
+  if (await start.isVisible()) await start.click();
+  await expect(page.getByTestId("clock")).toBeVisible();
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
+  // Several loads, so a second boundary falls between server render and hydration at least once.
+  for (let i = 0; i < 4; i++) {
+    await page.reload();
+    await expect(page.getByTestId("clock")).toBeVisible();
+    await page.waitForTimeout(1100);
+  }
+  await page.goto("/meetings/recaps");
+  await expect(page.getByRole("heading", { level: 1, name: "Meeting recaps" })).toBeVisible();
+  await page.reload();
+  await page.waitForTimeout(500);
+  expect(problems).toEqual([]);
 });

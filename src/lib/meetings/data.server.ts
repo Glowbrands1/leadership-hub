@@ -172,6 +172,8 @@ export async function getViewer(): Promise<Viewer> {
   if (fixtureMode()) {
     // Browser checks can be a second person by setting the fixture-viewer cookie (fixture mode only).
     const who = (await cookies()).get("fixture-viewer")?.value;
+    // A member's first name signs in as that member's id from listMeetingPeople, so votes and the member list agree.
+    if (who && who in FULL_NAMES) return { id: fixturePersonId(who), label: `${who}@example.com`, name: who };
     return who ? { id: `fixture-${who}`, label: `${who}@example.com`, name: who } : { id: "fixture-user", label: "fixture@example.com", name: "fixture" };
   }
   const config = supabaseConfig(process.env);
@@ -184,6 +186,9 @@ export async function getViewer(): Promise<Viewer> {
   return { id: user.id, label: user.email ?? "A teammate", name: full.split(/\s+/)[0] || user.email || "A teammate" };
 }
 
+/** Fixture mode only: a made-up id per member, the same in every meeting (like a real sign-in id). */
+const fixturePersonId = (first: string) => `00000000-0000-4000-8000-${String(Object.keys(FULL_NAMES).indexOf(first) + 1).padStart(12, "0")}`;
+
 /**
  * The people who can open a meeting, for the @-picker and for showing mentions as names (public.l10_meeting_people:
  * only someone who can open the meeting may ask). Returns an empty list when it cannot be read: the fields then
@@ -193,7 +198,7 @@ export async function getViewer(): Promise<Viewer> {
 export async function listMeetingPeople(key: string): Promise<{ id: string; name: string }[]> {
   if (fixtureMode()) {
     if (!isMeetingKey(key)) return [];
-    return MEMBERS[key].map((first, i) => ({ id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`, name: FULL_NAMES[first] ?? first }));
+    return MEMBERS[key].map((first) => ({ id: fixturePersonId(first), name: FULL_NAMES[first] ?? first }));
   }
   const config = supabaseConfig(process.env);
   if (!config) return [];

@@ -29,7 +29,10 @@ export function DeleteRecapButton({ id, label, remove = deleteRecapAction }: { i
         return;
       }
       setOpen(false);
-      router.replace("/meetings/recaps?deleted=1", { scroll: false });
+      // Stay on the meeting the list was filtered to (?meeting=…), and say it was deleted.
+      const params = new URLSearchParams(window.location.search);
+      params.set("deleted", "1");
+      router.replace(`/meetings/recaps?${params}`, { scroll: false });
       router.refresh();
     } catch {
       setError("The recap was not deleted. Nothing changed: try again.");

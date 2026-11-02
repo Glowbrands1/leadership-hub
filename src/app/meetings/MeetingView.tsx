@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Button, Card, Modal, cx } from "@/components/ui";
+import { Button, ButtonLink, Card, Modal, cx } from "@/components/ui";
 import { agendaFor, MEETING_LEADER, MEMBERS, SECTION_HINTS, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
 import { buildRecap, displayName, effectiveAttendees, markRecapped, newItemId } from "@/lib/meetings/doc";
 import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, plannedSeconds, isReferenceView, readTimer, resumedTimer, startMeeting, type View } from "@/lib/meetings/timer";
@@ -271,7 +271,10 @@ export function MeetingView({
           </div>
         ) : (
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <PrintButton />
+          {/* Export PDF is per meeting: it opens this meeting's report (only its data), which prints from there. */}
+          <ButtonLink href={`/meetings/${info.key}/report`} variant="outline" title="Opens this meeting's report, ready to print or save as PDF">
+            Export PDF
+          </ButtonLink>
           <Link href={`/meetings/${info.key}/history`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
             History
           </Link>
@@ -425,7 +428,7 @@ export function MeetingView({
               Start a new meeting
             </Button>
             <Button onClick={() => setTimer(() => emptyTimer())}>Reopen this meeting</Button>
-            <Link href="/meetings/recaps" className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
+            <Link href={`/meetings/recaps?meeting=${info.key}`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
               See recaps
             </Link>
           </div>

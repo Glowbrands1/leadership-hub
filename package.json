@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "build:salon-v2": "NEXT_DIST_DIR=.next-salon-v2 SALON_V2=on next build",
+    "build:meetings-fixture": "NEXT_DIST_DIR=.next-meetings MEETINGS_DATA_SOURCE=fixture next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
