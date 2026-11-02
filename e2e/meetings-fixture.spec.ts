@@ -49,7 +49,9 @@ test("per-person ranking: two people rank, everyone sees who ranked what; the ol
     const page = await context.newPage();
     await page.goto("/meetings/leadership");
     // The earlier test ended this meeting: reopen it (no clock is started) to get the agenda back.
+    // Wait until the page shows one or the other first, so the check is not made before it has loaded.
     const reopen = page.getByRole("button", { name: "Reopen this meeting" });
+    await expect(page.getByRole("region", { name: "Agenda" }).or(reopen)).toBeVisible();
     if (await reopen.isVisible()) {
       await reopen.click();
       await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
@@ -84,4 +86,27 @@ test("per-person ranking: two people rank, everyone sees who ranked what; the ol
   await expect(overview(curt.page).getByTestId("rank-row").first()).toContainText("#1 · 1 (Marissa)");
   await curt.context.close();
   await marissa.context.close();
+});
+
+test("no hydration errors on the meeting page (with the clock running) and on recaps", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(String(e).slice(0, 200)));
+  page.on("console", (m) => m.type() === "error" && /hydrat|#418|#423|#425/i.test(m.text()) && problems.push(m.text().slice(0, 200)));
+  await page.goto("/meetings/leadership");
+  // A running clock is what used to differ between the server and the browser.
+  const reopen = page.getByRole("button", { name: "Reopen this meeting" });
+  if (await reopen.isVisible()) await reopen.click();
+  if (await page.getByRole("button", { name: "Start meeting" }).isVisible()) await page.getByRole("button", { name: "Start meeting" }).click();
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
+  // Several loads, so a second boundary falls between server render and hydration at least once.
+  for (let i = 0; i < 4; i++) {
+    await page.reload();
+    await expect(page.getByTestId("clock")).toBeVisible();
+    await page.waitForTimeout(1100);
+  }
+  await page.goto("/meetings/recaps");
+  await expect(page.getByRole("heading", { level: 1, name: "Meeting recaps" })).toBeVisible();
+  await page.reload();
+  await page.waitForTimeout(500);
+  expect(problems).toEqual([]);
 });
