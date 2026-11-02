@@ -79,3 +79,25 @@ test("tracker: Team Health shows the latest pulse, its change and the pulse hist
   await expect(page.getByTestId("behavior-row").first()).toContainText("Example behavior one");
   await expect(page.getByTestId("pulse-row")).toHaveCount(2);
 });
+
+test("tracker: the measurables table fits a 1360px screen (no sideways scroll, pace visible) and shows a scroll cue on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await page.goto("/meetings/tracker");
+  const table = page.getByRole("table", { name: "Quarterly measurables" });
+  await expect(table).toBeVisible();
+  const scroller = page.getByRole("region", { name: "Quarterly measurables, scrollable" });
+  expect(await scroller.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(page.getByTestId("scroll-cue")).toHaveCount(0);
+  // Every pace chip is fully inside the card.
+  const card = (await scroller.boundingBox())!;
+  for (const chip of await table.getByText(/pace$/).all()) {
+    const b = (await chip.boundingBox())!;
+    expect(b.x + b.width).toBeLessThanOrEqual(card.x + card.width);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId("scroll-cue")).toBeVisible();
+  // Scrolled to the end, the cue goes away.
+  await scroller.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
+  await expect(page.getByTestId("scroll-cue")).toHaveCount(0);
+});

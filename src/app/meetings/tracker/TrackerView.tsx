@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge, Button, Card, Eyebrow, EmptyState, Field, PillTabs, cx, inputClass, numClass, tableClass } from "@/components/ui";
 import type { Rock } from "@/lib/meetings/types";
 import type { TrackerSave } from "@/lib/tracker/data.server";
@@ -189,8 +189,8 @@ function MeasurablesTable({ doc, canEdit }: { doc: TrackerDoc; canEdit: boolean 
     );
   }
   return (
-    <Card className="overflow-x-auto p-0">
-      <table className={cx(tableClass, "min-w-[1040px]")} aria-label="Quarterly measurables">
+    <ScrollCard label="Quarterly measurables">
+      <table className={cx(tableClass, TIGHT, "min-w-[820px]")} aria-label="Quarterly measurables">
         <thead>
           <tr>
             <th scope="col">Measurable</th>
@@ -203,7 +203,6 @@ function MeasurablesTable({ doc, canEdit }: { doc: TrackerDoc; canEdit: boolean 
             <th scope="col" className={numClass}>Target</th>
             <th scope="col" className={numClass}>% of goal</th>
             <th scope="col">Pace</th>
-            <th scope="col" className={numClass}>Long-term target</th>
           </tr>
         </thead>
         <tbody>
@@ -211,7 +210,7 @@ function MeasurablesTable({ doc, canEdit }: { doc: TrackerDoc; canEdit: boolean 
             const p = pace(m);
             return (
               <tr key={m.id} data-testid="measurable-row">
-                <th scope="row" className="min-w-[200px] max-w-[280px] text-left font-semibold">
+                <th scope="row" className="min-w-[170px] max-w-[240px] text-left font-semibold">
                   {m.name || "Untitled measurable"}
                   {m.year !== null && <span className="ml-1.5 text-xs font-normal text-muted">{m.year}</span>}
                   {m.footnote && <span className="mt-0.5 block text-xs font-normal text-muted">{m.footnote}</span>}
@@ -225,11 +224,22 @@ function MeasurablesTable({ doc, canEdit }: { doc: TrackerDoc; canEdit: boolean 
                   return (
                     <td key={q} className={numClass}>
                       {a?.value != null ? formatMeasure(a.value, m.unit) : <span className="text-muted">—</span>}
-                      {a?.asOf && <span className="block text-[11px] whitespace-nowrap text-muted">as of {a.asOf}</span>}
+                      {a?.asOf && (
+                        <span className="block text-[11px] whitespace-nowrap text-muted" title={`as of ${a.asOf}`}>
+                          as of {shortDay(a.asOf)}
+                        </span>
+                      )}
                     </td>
                   );
                 })}
-                <td className={numClass}>{formatMeasure(m.annualTarget, m.unit)}</td>
+                <td className={numClass}>
+                  {formatMeasure(m.annualTarget, m.unit) || <span className="text-muted">—</span>}
+                  {m.longTarget !== null && (
+                    <span className="block text-[11px] whitespace-nowrap text-muted" data-testid="long-target">
+                      {`${m.longTargetYear ?? "Long-term"}: ${formatMeasure(m.longTarget, m.unit)}`}
+                    </span>
+                  )}
+                </td>
                 <td className={numClass}>{pct(pctOfGoal(m)) || <span className="text-muted">—</span>}</td>
                 <td>
                   {p ? (
@@ -240,19 +250,15 @@ function MeasurablesTable({ doc, canEdit }: { doc: TrackerDoc; canEdit: boolean 
                     <span className="text-xs text-muted">—</span>
                   )}
                 </td>
-                <td className={numClass}>
-                  {formatMeasure(m.longTarget, m.unit)}
-                  {m.longTargetYear !== null && m.longTarget !== null && <span className="block text-[11px] text-muted">{m.longTargetYear}</span>}
-                </td>
               </tr>
             );
           })}
         </tbody>
       </table>
       <p className="m-0 px-4 pb-3 text-xs text-muted">
-        Pace compares how far along the year&apos;s target the latest quarter is with how much of the year had passed on its as-of date (within 5 points is on pace). Year-to-date measurables count from zero; point-in-time ones from the baseline.
+        Under each target is the long-term (3-year) target and its year. Pace compares how far along the year&apos;s target the latest quarter is with how much of the year had passed on its as-of date (within 5 points is on pace). Year-to-date measurables count from zero; point-in-time ones from the baseline.
       </p>
-    </Card>
+    </ScrollCard>
   );
 }
 
@@ -423,8 +429,8 @@ function GlidePathTable({ doc }: { doc: TrackerDoc }) {
   }
   const years = [...new Set(withPath.flatMap((r) => r.g!.waypoints.map((w) => w.year)))].sort((a, b) => a - b);
   return (
-    <Card className="overflow-x-auto p-0">
-      <table className={cx(tableClass, "min-w-[860px]")} aria-label="3-year glide path">
+    <ScrollCard label="3-year glide path">
+      <table className={cx(tableClass, TIGHT, "min-w-[760px]")} aria-label="3-year glide path">
         <thead>
           <tr>
             <th scope="col">Measurable</th>
@@ -471,7 +477,7 @@ function GlidePathTable({ doc }: { doc: TrackerDoc }) {
         Each path is a straight line from the baseline to the long-term target, taken from the Measurables tab. &ldquo;Path then&rdquo; is where the line is on the latest actual&apos;s as-of date (for year-to-date measurables, that share of the year&apos;s waypoint).
         {rows.length > withPath.length && ` ${rows.length - withPath.length} measurable(s) have no baseline or long-term target yet, so no path.`}
       </p>
-    </Card>
+    </ScrollCard>
   );
 }
 
@@ -672,6 +678,47 @@ function EditPulses({ draft, today, setDraft }: { draft: TrackerDoc; today: stri
         );
       })}
     </>
+  );
+}
+
+/** Tighter cells for the wide tracker tables (the shared table style pads 16px a side). */
+const TIGHT = "[&_:is(th,td)]:px-3! [&_:is(th,td)]:first:pl-4! [&_:is(th,td)]:last:pr-4!";
+
+/** "2026-03-31" → "03/31" (the year is the measurable's, shown next to its name; the full date is in the tooltip). */
+const shortDay = (d: string) => d.slice(5).replace("-", "/");
+
+/**
+ * A card that scrolls its table sideways when the screen is too narrow, and says so: a "Scroll sideways" cue and a
+ * fade on the right edge appear only while there is more to the right.
+ */
+function ScrollCard({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", check);
+      ro?.disconnect();
+    };
+  }, []);
+  return (
+    <Card className="relative p-0">
+      {more && (
+        <p className="m-0 px-4 pt-3 text-xs font-semibold text-bronze-deep" data-testid="scroll-cue">
+          Scroll sideways to see every column →
+        </p>
+      )}
+      <div ref={ref} className="overflow-x-auto" role="region" aria-label={`${label}, scrollable`} tabIndex={more ? 0 : undefined}>
+        {children}
+      </div>
+      {more && <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-10 rounded-r-[inherit] bg-gradient-to-l from-white/80 to-transparent" />}
+    </Card>
   );
 }
 
