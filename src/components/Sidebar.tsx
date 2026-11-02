@@ -11,6 +11,7 @@ export const NAV_ITEMS = [
   { href: "/", label: "Home" },
   { href: "/meetings", label: "Meetings" },
   { href: "/business-plan", label: "Business Plan" },
+  { href: "/meetings/tracker", label: "Tracker" },
   { href: "/org-chart", label: "Org Chart" },
   { href: "/salon", label: "Salon Details" },
   { href: "/leases", label: "Leases" },
@@ -26,7 +27,7 @@ const navItems = (mode: "full" | "managers" | "pending") =>
 
 /** /meetings/<one of the five meetings>, not the picker, recaps or org chart. */
 const NAV_GROUPS = [
-  { label: "Overview", hrefs: ["/", "/meetings", "/business-plan"] },
+  { label: "Overview", hrefs: ["/", "/meetings", "/business-plan", "/meetings/tracker"] },
   { label: "Operations", hrefs: ["/org-chart", "/salon", "/leases", "/financials"] },
 ];
 
@@ -34,6 +35,12 @@ const NAV_GROUPS = [
 function groupItems(items: readonly (typeof NAV_ITEMS)[number][]) {
   const groups = NAV_GROUPS.map((g) => ({ label: g.label, items: items.filter((i) => g.hrefs.includes(i.href)) })).filter((g) => g.items.length > 0);
   return groups.length > 1 ? groups : groups.map((g) => ({ ...g, label: null }));
+}
+
+/** The nav item for this page: the longest href the path is under (so /meetings/tracker is Tracker, not Meetings). */
+export function activeHref(pathname: string): string | null {
+  const under = NAV_ITEMS.filter((i) => (i.href === "/" ? pathname === "/" : pathname === i.href || pathname.startsWith(`${i.href}/`)));
+  return under.sort((a, b) => b.href.length - a.href.length)[0]?.href ?? null;
 }
 
 export const isMeetingPage = (pathname: string) => /^\/meetings\/(leadership|stc-dm|bcs-dm|bcs-gm|maintenance)\/?$/.test(pathname);
@@ -87,7 +94,7 @@ export function Sidebar({ footer, mode = "full", passwordLink = false, bell }: {
               </div>
             )}
             {group.items.map((item) => {
-              const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+              const active = item.href === activeHref(pathname);
               return (
                 <Link
                   key={item.href}

@@ -25,7 +25,7 @@ describe("Sidebar", () => {
     const { Sidebar } = await import("./Sidebar");
     render(<Sidebar />);
     const nav = within(screen.getByRole("navigation", { name: "Primary" }));
-    expect(nav.getAllByRole("link").map((a) => a.textContent)).toEqual(["Home", "Meetings", "Business Plan", "Org Chart", "Salon Details", "Leases", "Financials"]);
+    expect(nav.getAllByRole("link").map((a) => a.textContent)).toEqual(["Home", "Meetings", "Business Plan", "Tracker", "Org Chart", "Salon Details", "Leases", "Financials"]);
   });
 });
 
