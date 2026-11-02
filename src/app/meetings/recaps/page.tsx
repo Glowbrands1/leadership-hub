@@ -4,9 +4,11 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card, PageHeader } from "@/components/ui";
 import { PrintButton } from "../_components/PrintButton";
+import { StatusBadge } from "@/components/StatusBadge";
 import { formatDuration, formatHeld } from "@/lib/meetings/doc";
 import { listMeetingPeople, listMyMeetings, listRecaps } from "@/lib/meetings/data.server";
 import { MentionText } from "@/components/Mentions";
+import { businessDate, todoState } from "@/lib/meetings/dueStatus";
 
 export const metadata: Metadata = { title: "Meeting recaps" };
 
@@ -41,6 +43,7 @@ async function RecapList() {
   const names = new Map(mine.meetings.map((m) => [m.key, m.name]));
   // The roster of each meeting turns @-mentions into name chips (an id that is not on it stays plain text).
   const people = new Map(await Promise.all(mine.meetings.map(async (m) => [m.key, await listMeetingPeople(m.key)] as const)));
+  const today = businessDate();
   if (result.recaps.length === 0) {
     return (
       <Card>
@@ -87,6 +90,7 @@ async function RecapList() {
                   {r.open_todos.map((t, i) => (
                     <li key={i}>
                       <MentionText text={t.text ?? ""} people={people.get(r.meeting_key)} /> <span className="text-muted">· {t.owner} · {t.dueDate ?? t.due}</span>
+                      {todoState({ done: false, dueDate: t.dueDate }, today) !== "none" && <StatusBadge className="ml-2 align-middle" state={todoState({ done: false, dueDate: t.dueDate }, today) as "overdue" | "soon"} />}
                     </li>
                   ))}
                 </ul>
