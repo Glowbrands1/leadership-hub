@@ -228,6 +228,13 @@ export function tallyVotes(issues: Issue[]): TallyRow[] {
   );
 }
 
+/** The sign-in ids of everyone who has ranked an open issue (votes are keyed by the voter's id). */
+export function voterIds(issues: Issue[]): Set<string> {
+  const ids = new Set<string>();
+  for (const issue of openIssues(issues)) for (const [id, v] of votesOf(issue)) if (v && RANKS.includes(v.rank)) ids.add(id);
+  return ids;
+}
+
 /** True when nobody has voted yet on any open issue, so the old shared ranks still decide the order. */
 export const usesPreviousOrder = (issues: Issue[]) => tallyVotes(issues).length === 0 && openIssues(issues).some((i) => i.rank);
 

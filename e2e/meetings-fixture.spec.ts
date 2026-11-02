@@ -88,6 +88,49 @@ test("per-person ranking: two people rank, everyone sees who ranked what; the ol
   await marissa.context.close();
 });
 
+test("quarterly report: every section in order, placeholders for what the Hub does not track, and a landscape PDF with one section per page", async ({ page }) => {
+  await page.goto("/meetings/leadership");
+  await page.getByRole("link", { name: "Quarterly report" }).click();
+  await expect(page).toHaveURL(/\/meetings\/report$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Quarterly report" })).toBeVisible();
+  // Scoped to the report: the meeting page we came from stays mounted (hidden) after a client navigation.
+  await expect(page.locator(".report section h2")).toHaveText([
+    "Quarterly Report",
+    "Goals",
+    "Business Plan",
+    "Organizational Chart",
+    "Issues",
+    "Metrics",
+    "Team Health",
+    "Quarterly Tracker",
+    "3-Year Glide Path",
+    "Annual Goals & Measurables",
+    "Marketing by Brand",
+  ]);
+  await expect(page.getByTestId("report-placeholder")).toHaveCount(5);
+  await expect(page.getByRole("table", { name: /^Scorecard: / }).first()).toBeVisible();
+  await expect(page.getByTestId("issues-note")).toContainText("Open on the IDS list as of");
+
+  // Print: one section per page, nothing wider than the page, landscape pages.
+  await page.emulateMedia({ media: "print" });
+  const breaks = await page.locator(".report-sheet").evaluateAll((els) => els.map((e) => getComputedStyle(e).breakBefore));
+  expect(breaks[0]).toBe("avoid");
+  expect(breaks.slice(1).every((b) => b === "page")).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  expect(await page.locator(".print\\:hidden").first().isVisible()).toBe(false);
+  const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1");
+  const pages = pdf.match(/\/Type\s*\/Page[^s]/g)?.length ?? 0;
+  expect(pages).toBeGreaterThanOrEqual(11);
+  const box = /\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]/.exec(pdf);
+  expect(Number(box?.[1])).toBeGreaterThan(Number(box?.[2]));
+
+  // A phone screen: no sideways scrolling.
+  await page.emulateMedia({ media: "screen" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
 test("no hydration errors on the meeting page (with the clock running) and on recaps", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(String(e).slice(0, 200)));

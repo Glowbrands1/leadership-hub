@@ -18,6 +18,9 @@ export default function RecapsPage() {
     <>
       <PageHeader eyebrow="L10 MEETINGS" title="Meeting recaps">
         <PrintButton />
+        <Link href="/meetings/report" className="inline-flex min-h-11 items-center text-[13px] font-semibold text-bronze-deep hover:underline print:hidden">
+          Quarterly report
+        </Link>
         <Link href="/meetings" className="text-[13px] font-semibold text-bronze-deep hover:underline print:hidden">
           ← All meetings
         </Link>
