@@ -9,7 +9,7 @@
     "api/salon_parse.py": {
       "maxDuration": 60,
       "includeFiles": "tools/salon-import/{parse_sources.py,build/parse.py,build/build.py,build/build_lease.py,build/dump_leases.py}",
-      "excludeFiles": "{node_modules/**,.next/**,.next-salon-v2/**,src/**,e2e/**,data/**,supabase/**,screenshots/**,test-results/**,tools/salon-import/tests/**,tools/salon-import/sources/**,tools/salon-import/output/**}"
+      "excludeFiles": "{node_modules/**,.next/**,.next-salon-v2/**,.next-meetings/**,src/**,e2e/**,data/**,supabase/**,screenshots/**,test-results/**,tools/salon-import/tests/**,tools/salon-import/sources/**,tools/salon-import/output/**}"
     }
   }
 }

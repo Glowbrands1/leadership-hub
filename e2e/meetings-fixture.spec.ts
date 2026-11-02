@@ -130,3 +130,33 @@ test("quarterly report: every section in order, placeholders for what the Hub do
   await page.reload();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
+
+test("no hydration errors on the meeting page (with the clock running) and on recaps", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(String(e).slice(0, 200)));
+  page.on("console", (m) => m.type() === "error" && /hydrat|#418|#423|#425/i.test(m.text()) && problems.push(m.text().slice(0, 200)));
+  await page.goto("/meetings/leadership");
+  // A running clock is what used to differ between the server and the browser.
+  // Wait for the page to show one of its states first, so the checks are not made before it has loaded.
+  const reopen = page.getByRole("button", { name: "Reopen this meeting" });
+  const start = page.getByRole("button", { name: "Start meeting" });
+  await expect(reopen.or(start).or(page.getByTestId("clock"))).toBeVisible();
+  if (await reopen.isVisible()) {
+    await reopen.click();
+    await expect(start).toBeVisible();
+  }
+  if (await start.isVisible()) await start.click();
+  await expect(page.getByTestId("clock")).toBeVisible();
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
+  // Several loads, so a second boundary falls between server render and hydration at least once.
+  for (let i = 0; i < 4; i++) {
+    await page.reload();
+    await expect(page.getByTestId("clock")).toBeVisible();
+    await page.waitForTimeout(1100);
+  }
+  await page.goto("/meetings/recaps");
+  await expect(page.getByRole("heading", { level: 1, name: "Meeting recaps" })).toBeVisible();
+  await page.reload();
+  await page.waitForTimeout(500);
+  expect(problems).toEqual([]);
+});

@@ -63,6 +63,7 @@ __pycache__/
 
 # Second Next.js build used to test the Salon Details feature flag (SALON_V2=on)
 /.next-salon-v2/
+/.next-meetings/
 
 # Supabase CLI working files (if the CLI is used later)
 /supabase/.temp/
