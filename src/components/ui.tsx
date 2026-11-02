@@ -88,10 +88,13 @@ export function KpiCard({
   testId,
   sparkline,
   sparklineLabel,
+  note,
 }: {
   label: string;
   value: string;
   testId?: string;
+  /** Small caption beside the label, e.g. "Sample figures". */
+  note?: string;
   /** Optional series (oldest → newest) drawn as a tiny trend line. */
   sparkline?: number[];
   sparklineLabel?: string;
@@ -99,7 +102,10 @@ export function KpiCard({
   return (
     <div className={cx(cardClass, "glass-hover relative overflow-hidden p-4 pt-[18px]")} data-testid={testId}>
       <span aria-hidden className="absolute inset-x-6 top-0 h-0.5 bg-gradient-to-r from-transparent via-gold to-transparent" />
-      <div className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">{label}</div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">{label}</span>
+        {note && <span className="text-[11px] text-muted">{note}</span>}
+      </div>
       <div className="mt-1.5 flex items-end justify-between gap-3">
         <div className="font-mono text-[28px] leading-none font-medium tracking-tight tabular-nums">{value}</div>
         {sparkline && <Sparkline values={sparkline} label={sparklineLabel} />}
@@ -219,6 +225,7 @@ export const STATUS_TONE: Record<string, Tone> = {
   "On track": "ok",
   "At risk": "warn",
   "Off track": "bad",
+  Done: "ok",
   Active: "ok",
   "Notice soon": "warn",
   Expiring: "bad",
@@ -373,6 +380,9 @@ export function Modal({
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
+    // Lock the page behind the dialog; restore whatever it had on close.
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const panel = panelRef.current;
     const focusable = panel?.querySelector<HTMLElement>("input, select, textarea, button:not([data-close])");
     (focusable ?? panel)?.focus();
@@ -398,6 +408,7 @@ export function Modal({
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
       previous?.focus?.();
     };
   }, [open]);

@@ -2,6 +2,12 @@ import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { AssistantBubble } from "@/components/AssistantBubble";
 import { Sidebar } from "@/components/Sidebar";
+import { NotificationBell } from "@/components/NotificationBell";
+import { ChangePasswordLink } from "@/components/ChangePasswordLink";
+import { SignOutForm } from "@/components/SignOutForm";
+import { viewerIsManagerOnly } from "@/lib/access.server";
+import { hubAuthEnabled } from "@/lib/hub-auth";
+import { fixtureMode } from "@/lib/meetings/data.server";
 import { jetBrainsMono, publicSans } from "./fonts";
 import "./globals.css";
 
@@ -16,6 +22,25 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/**
+ * The navigation. Only a signed-in (or fixture) viewer can be meetings-only, and that is known at
+ * request time; with sign-in off nothing dynamic is read, so the page stays prerendered.
+ */
+async function Navigation() {
+  const auth = hubAuthEnabled(process.env);
+  // Signed-in people (or the synthetic fixture viewer) get account links in the sidebar footer.
+  const account = auth || fixtureMode();
+  const footer = account ? (
+    <>
+      <ChangePasswordLink />
+      {auth ? <SignOutForm /> : null}
+    </>
+  ) : null;
+  if (!account) return <Sidebar footer={footer} />;
+  const managers = await viewerIsManagerOnly();
+  return <Sidebar footer={footer} mode={managers ? "managers" : "full"} passwordLink bell={<NotificationBell />} />;
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${publicSans.variable} ${jetBrainsMono.variable} antialiased`}>
@@ -26,8 +51,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Skip to content
         </a>
-        <div className="flex min-h-screen flex-wrap items-start text-ink">
-          <Sidebar />
+        <div className="hub-shell flex min-h-screen flex-wrap content-start items-start text-ink">
+          <Suspense fallback={<Sidebar mode="pending" />}>
+            <Navigation />
+          </Suspense>
           <main id="main" className="box-border scroll-mt-6 flex min-w-0 flex-[999_1_600px] flex-col gap-5 px-4 py-6 sm:px-6 sm:py-7 lg:px-8">
             {children}
           </main>

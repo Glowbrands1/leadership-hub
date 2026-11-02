@@ -185,12 +185,16 @@ export function getL10({ part }: { part: L10Part }): ReportResult {
             direction: m.direction === "atLeast" ? "at least" : "at most",
             unit: m.unit,
             weeks: m.weeks,
-            offTrackWeeks: SCORECARD_WEEKS.filter((_, i) => !measurableOnTrack(m, m.weeks[i])),
+            // null = not entered yet (never counted as off track); bidirectional goals are never flagged.
+            offTrackWeeks: SCORECARD_WEEKS.filter((_, i) => {
+              const v = m.weeks[i];
+              return v !== null && v !== undefined && !measurableOnTrack(m, v);
+            }),
           })),
         },
       };
     case "rocks":
-      return { source: "L10 · Rocks, Q4 2026", href, data: { note: NOTE, rocks: ROCKS.map((r) => ({ ...r, due: formatDate(r.due) })) } };
+      return { source: "L10 · Rocks, Q4 2026", href, data: { note: NOTE, rocks: ROCKS.map((r) => ({ ...r, due: r.due ? formatDate(r.due) : null })) } };
     case "todos":
       return {
         source: "L10 · To-dos",

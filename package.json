@@ -5,12 +5,18 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:salon-v2": "NEXT_DIST_DIR=.next-salon-v2 SALON_V2=on next build",
+    "build:meetings-fixture": "NEXT_DIST_DIR=.next-meetings MEETINGS_DATA_SOURCE=fixture next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:salon": "E2E_SALON_V2=1 playwright test --project=salon-desktop --project=salon-mobile",
+    "test:e2e:sample": "E2E_SALON_SAMPLE=1 playwright test --project=sample-desktop --project=sample-mobile",
+    "test:e2e:locked": "E2E_SALON_LOCKED=1 playwright test --project=locked-desktop --project=locked-mobile",
+    "test:e2e:meetings": "E2E_MEETINGS_FIXTURE=1 playwright test --project=meetings-desktop",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {
@@ -21,6 +27,9 @@
     "@assistant-ui/react-markdown": "^0.14.24",
     "@assistant-ui/react-syntax-highlighter": "^0.14.7",
     "ai": "^7.0.159",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.118.0",
+    "motion": "14.3.0",
     "next": "16.4.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",

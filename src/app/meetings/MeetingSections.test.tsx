@@ -1,0 +1,307 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { SaveOutcome } from "@/lib/meetings/data.server";
+import type { LoadedMeeting, MeetingInfo } from "@/lib/meetings/types";
+import type { EndFn } from "./_components/Conclude";
+import { MeetingView } from "./MeetingView";
+import type { SaveFn } from "./useMeetingSync";
+
+// Synthetic data only. These cover what each section does to the saved document.
+const info: MeetingInfo = { key: "stc-dm", name: "Test meeting", team: "Test team", cadence: "Tuesdays", description: "" };
+const base = () => ({
+  weekEndings: ["10/18/2026", "10/25/2026"],
+  scorecard: [{ id: "s1", metric: "Sample metric", owner: "Pat", goal: "≥ 5%", goalValue: 5, higherIsBetter: true, format: "percent", weeks: [3, 6] }],
+  rocks: [
+    { id: "k1", title: "Company rock", owner: "Company", status: "on-track", lead: "Curt Bowen", milestones: [{ id: "m1", text: "First step", done: false }] },
+    { id: "k2", title: "Marissa rock", owner: "Marissa Lempka", status: "on-track", milestones: [] },
+  ],
+  headlines: [{ id: "h1", kind: "customer", text: "Existing customer headline", author: "Pat" }],
+  todos: [{ id: "t1", text: "Existing to-do", owner: "Pat", done: false, due: "Next wk" }],
+  issues: [{ id: "i1", title: "Existing issue", notes: "", resolved: false }],
+  attendees: [],
+  cascade: "",
+  vto: {},
+  seats: [],
+});
+const ok = (version: number): SaveOutcome => ({ ok: true, version, updatedAt: "2026-11-01T00:00:00Z" });
+
+function setup(docOverride: Record<string, unknown> = {}) {
+  const save = vi.fn().mockResolvedValue(ok(4));
+  const initial: LoadedMeeting = { version: 3, updatedAt: null, doc: { ...base(), ...docOverride } };
+  const user = userEvent.setup();
+  render(<MeetingView info={info} initial={initial} save={save as unknown as SaveFn} end={vi.fn() as unknown as EndFn} viewer={{ id: "u", label: "u" }} pollMs={0} debounceMs={0} today="2026-11-01" />);
+  const open = (name: RegExp) => user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name }));
+  const lastDoc = async () => {
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    return save.mock.calls.at(-1)![2] as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  };
+  return { user, open, lastDoc, save };
+}
+
+describe("scorecard sections", () => {
+  it("adds a metric with an empty cell for every week, and removes one", async () => {
+    const { user, open, lastDoc } = setup();
+    await open(/Scorecard/);
+    await user.type(screen.getByLabelText("Metric name"), "New metric");
+    await user.type(screen.getByLabelText("Goal"), "≥ 9");
+    await user.click(screen.getByRole("button", { name: "Add metric" }));
+    let doc = await lastDoc();
+    const added = doc.scorecard.find((r: { metric: string }) => r.metric === "New metric");
+    expect(added).toMatchObject({ goal: "≥ 9", goalValue: 9, higherIsBetter: true, weeks: [null, null] });
+    await user.click(screen.getByRole("button", { name: "Remove metric Sample metric" }));
+    await waitFor(async () => expect((await lastDoc()).scorecard.map((r: { metric: string }) => r.metric)).toEqual(["New metric"]));
+    doc = await lastDoc();
+    expect(doc.scorecard).toHaveLength(1);
+  });
+});
+
+describe("rock sections", () => {
+  it("adds, ticks and removes milestones, and edits notes", async () => {
+    const { user, open, lastDoc } = setup();
+    await open(/Rock Review/);
+    await user.click(screen.getByRole("button", { name: /Expand Company rock/ }));
+    await user.type(screen.getByLabelText("Add milestone"), "Second step{Enter}");
+    await user.click(screen.getByRole("checkbox", { name: "Milestone done: First step" }));
+    await user.type(screen.getByLabelText("Notes for Company rock"), "a note");
+    await waitFor(async () => expect((await lastDoc()).rocks[0].notes).toBe("a note"));
+    const rock = (await lastDoc()).rocks[0];
+    expect(rock.milestones.map((m: { text: string; done: boolean }) => [m.text, m.done])).toEqual([["First step", true], ["Second step", false]]);
+    await user.click(screen.getByRole("button", { name: "Delete milestone First step" }));
+    await waitFor(async () => expect((await lastDoc()).rocks[0].milestones).toHaveLength(1));
+  });
+  it("changes status through On track, Off track and Done", async () => {
+    const { user, open, lastDoc } = setup();
+    await open(/Rock Review/);
+    const btn = () => screen.getByRole("button", { name: /Company rock: .*Change status/ });
+    await user.click(btn());
+    await user.click(btn());
+    await waitFor(async () => expect((await lastDoc()).rocks[0].status).toBe("done"));
+  });
+  it("archives and restores, duplicates a company rock to a person without ticked milestones, and deletes", async () => {
+    const { user, open, lastDoc } = setup();
+    await open(/Rock Review/);
+    await user.click(screen.getByRole("button", { name: /Expand Company rock/ }));
+    await user.selectOptions(screen.getByLabelText("Duplicate Company rock to"), "Curt Bowen");
+    await waitFor(async () => expect((await lastDoc()).rocks).toHaveLength(3));
+    const copy = (await lastDoc()).rocks[2];
+    expect(copy).toMatchObject({ title: "Company rock", owner: "Curt Bowen" });
+    expect(copy.id).not.toBe("k1");
+    await user.click(screen.getByRole("button", { name: "Archive rock" }));
+    await waitFor(async () => expect((await lastDoc()).rocks[0].archived).toBe(true));
+    expect(screen.getByRole("button", { name: "Show archived (1)" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show archived (1)" }));
+    await user.click(screen.getAllByRole("button", { name: /Expand Company rock/ })[0]); // the card comes back collapsed (the Company section is listed first)
+    await user.click(screen.getByRole("button", { name: "Restore rock" }));
+    await waitFor(async () => expect((await lastDoc()).rocks[0].archived).toBeFalsy());
+    await user.click(screen.getByRole("button", { name: "Delete rock" }));
+    await waitFor(async () => expect((await lastDoc()).rocks.map((r: { id: string }) => r.id)).not.toContain("k1"));
+  });
+  it("adds a new rock with an owner and a due date", async () => {
+    const { user, open, lastDoc } = setup();
+    await open(/Rock Review/);
+    await user.type(screen.getByLabelText("New rock title"), "Brand new rock");
+    await user.selectOptions(screen.getByLabelText("New rock owner"), "Curt Bowen");
+    await user.click(screen.getByRole("button", { name: "Add rock" }));
+    await waitFor(async () => expect((await lastDoc()).rocks.at(-1)).toMatchObject({ title: "Brand new rock", owner: "Curt Bowen", status: "on-track" }));
+  });
+});
+
+describe("headlines and to-dos", () => {
+  it("adds and removes headlines in the right column", async () => {
+    const { user, open, lastDoc } = setup();
+    await open(/Headlines/);
+    await user.type(screen.getByLabelText("New employee headline"), "A new hire{Enter}");
+    await waitFor(async () => expect((await lastDoc()).headlines.at(-1)).toMatchObject({ kind: "employee", text: "A new hire" }));
+    await user.click(screen.getByRole("button", { name: "Remove headline Existing customer headline" }));
+    await waitFor(async () => expect((await lastDoc()).headlines.map((h: { text: string }) => h.text)).toEqual(["A new hire"]));
+  });
+  it("adds a to-do with an @mention owner and a due date, ticks and deletes", async () => {
+    const { user, open, lastDoc } = setup();
+    await open(/To-Do List/);
+    await user.type(screen.getByLabelText("New to-do"), "Send the deck @mar");
+    expect(screen.getByText("Assigned to Marissa Lempka")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("To-do due date"), "2026-11-10");
+    await user.click(screen.getByRole("button", { name: "Add to-do" }));
+    await waitFor(async () => expect((await lastDoc()).todos.at(-1)).toMatchObject({ text: "Send the deck", owner: "Marissa Lempka", dueDate: "2026-11-10", done: false }));
+    await user.click(screen.getByRole("checkbox", { name: "Done: Existing to-do" }));
+    await waitFor(async () => expect((await lastDoc()).todos.find((t: { id: string }) => t.id === "t1").done).toBe(true));
+    await user.click(screen.getByRole("button", { name: "Delete to-do Existing to-do" }));
+    await waitFor(async () => expect((await lastDoc()).todos.find((t: { id: string }) => t.id === "t1")).toBeUndefined());
+  });
+});
+
+describe("issues (IDS)", () => {
+  it("adds, renames, edits notes, deletes", async () => {
+    const { user, open, lastDoc } = setup();
+    await open(/IDS · Issues/);
+    await user.type(screen.getByLabelText("Identify a new issue"), "Brand new issue{Enter}");
+    await waitFor(async () => expect((await lastDoc()).issues.at(-1).title).toBe("Brand new issue"));
+    await user.click(screen.getByRole("button", { name: "Existing issue" }));
+    const detail = within(screen.getByRole("region", { name: "Issue detail" }));
+    await user.type(detail.getByLabelText("Issue title"), " (renamed)");
+    await user.type(detail.getByLabelText("Discussion notes"), "root cause");
+    await waitFor(async () => expect((await lastDoc()).issues[0]).toMatchObject({ title: "Existing issue (renamed)", notes: "root cause" }));
+    await user.click(detail.getByRole("button", { name: "Delete issue" }));
+    await waitFor(async () => expect((await lastDoc()).issues.map((i: { id: string }) => i.id)).not.toContain("i1"));
+  });
+  it("shows Solve and Delete on every row; Delete needs a second press and can be cancelled", async () => {
+    const { user, open, lastDoc } = setup();
+    await open(/IDS · Issues/);
+    expect(screen.getByRole("button", { name: "Solve Existing issue" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete Existing issue" }));
+    // Nothing is removed by the first press.
+    expect(screen.getByText("Delete this issue?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Solve Existing issue" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Keep Existing issue" }));
+    expect(screen.getByRole("button", { name: "Delete Existing issue" })).toBeInTheDocument();
+    expect(screen.queryByText("Delete this issue?")).toBeNull();
+    // Escape also backs out.
+    await user.click(screen.getByRole("button", { name: "Delete Existing issue" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByText("Delete this issue?")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Delete Existing issue" }));
+    await user.click(screen.getByRole("button", { name: "Yes, delete Existing issue" }));
+    await waitFor(async () => expect((await lastDoc()).issues.map((i: { id: string }) => i.id)).not.toContain("i1"));
+    expect(screen.queryByRole("button", { name: "Delete Existing issue" })).toBeNull();
+  });
+  it("deleting the open issue from its row closes the detail", async () => {
+    const { user, open } = setup();
+    await open(/IDS · Issues/);
+    await user.click(screen.getByRole("button", { name: "Existing issue" }));
+    expect(screen.getByRole("region", { name: "Issue detail" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete Existing issue" }));
+    await user.click(screen.getByRole("button", { name: "Yes, delete Existing issue" }));
+    expect(screen.queryByRole("region", { name: "Issue detail" })).toBeNull();
+  });
+  it("converts an issue to a rock or a headline without solving it", async () => {
+    const { user, open, lastDoc } = setup();
+    await open(/IDS · Issues/);
+    await user.click(screen.getByRole("button", { name: "Existing issue" }));
+    const detail = within(screen.getByRole("region", { name: "Issue detail" }));
+    await user.click(detail.getByRole("button", { name: "Rock" }));
+    await user.click(detail.getByRole("button", { name: "Headline" }));
+    await waitFor(async () => {
+      const doc = await lastDoc();
+      expect(doc.rocks.at(-1)).toMatchObject({ title: "Existing issue", owner: "Company", status: "on-track" });
+      expect(doc.headlines.at(-1)).toMatchObject({ kind: "customer", text: "Existing issue", author: "IDS" });
+      expect(doc.issues[0].resolved).toBe(false);
+    });
+  });
+  it("searches issues and shows solved ones only when asked", async () => {
+    const { user, open } = setup();
+    await open(/IDS · Issues/);
+    await user.click(screen.getByRole("button", { name: "Solve Existing issue" }));
+    expect(screen.getByRole("button", { name: "Show solved (1)" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Search issues"), "zzz");
+    expect(screen.getByText("No open issues match.")).toBeInTheDocument();
+  });
+});
+
+describe("business plan tab (editable)", () => {
+  const plan = {
+    vto: {
+      purpose: "Sample purpose",
+      niche: "Sample niche",
+      coreValues: [{ id: "c1", name: "Sample value", desc: "What it means" }],
+      threeYear: [{ id: "t1", text: "Sample three-year goal" }],
+      oneYear: [],
+      unknownPlanKey: { keep: true },
+    },
+  };
+  const openPlan = (open: (n: RegExp) => Promise<void>) => open(/Business Plan/);
+
+  it("edits the core focus fields and saves them in the meeting document, keeping fields it does not show", async () => {
+    const { user, open, lastDoc } = setup(plan);
+    await openPlan(open);
+    const purpose = screen.getByLabelText("Purpose / Cause / Passion");
+    await user.clear(purpose);
+    await user.type(purpose, "A new purpose");
+    await user.type(screen.getByLabelText("10-Year Target"), "25 salons");
+    await user.type(screen.getByLabelText("Marketing Strategy"), "Local first");
+    await waitFor(async () => expect((await lastDoc()).vto).toMatchObject({ purpose: "A new purpose", tenYear: "25 salons", marketingStrategy: "Local first", niche: "Sample niche" }));
+    expect((await lastDoc()).vto.unknownPlanKey).toEqual({ keep: true });
+  });
+  it("adds, edits and removes core values", async () => {
+    const { user, open, lastDoc } = setup(plan);
+    await openPlan(open);
+    await user.click(screen.getByRole("button", { name: "Add value" }));
+    const names = screen.getAllByLabelText("Core value");
+    await user.type(names[1], "Second value");
+    await user.type(screen.getByLabelText("What Second value means in practice"), "in practice");
+    await waitFor(async () => expect((await lastDoc()).vto.coreValues[1]).toMatchObject({ name: "Second value", desc: "in practice" }));
+    await user.click(screen.getByRole("button", { name: "Remove core value Sample value" }));
+    await waitFor(async () => expect((await lastDoc()).vto.coreValues.map((v: { name: string }) => v.name)).toEqual(["Second value"]));
+  });
+  it("adds, edits and removes 3-year and 1-year items", async () => {
+    const { user, open, lastDoc } = setup(plan);
+    await openPlan(open);
+    await user.click(screen.getByRole("button", { name: "Add 1-year item" }));
+    await user.type(screen.getByLabelText("1-year item"), "Grow memberships");
+    await user.type(screen.getByDisplayValue("Sample three-year goal"), " (edited)");
+    await waitFor(async () => {
+      const vto = (await lastDoc()).vto;
+      expect(vto.oneYear.map((i: { text: string }) => i.text)).toEqual(["Grow memberships"]);
+      expect(vto.threeYear[0].text).toBe("Sample three-year goal (edited)");
+    });
+    await user.click(screen.getByRole("button", { name: "Remove 3-year item Sample three-year goal (edited)" }));
+    await waitFor(async () => expect((await lastDoc()).vto.threeYear).toEqual([]));
+  });
+  it("lists the company rocks with their milestone counts (edited in Rock Review)", async () => {
+    const { open } = setup(plan);
+    await openPlan(open);
+    const rocks = within(screen.getByRole("region", { name: "Quarterly Rocks: Company" }));
+    expect(rocks.getByText("Company rock")).toBeInTheDocument();
+    expect(rocks.getByText(/0\/1 milestones · on-track/)).toBeInTheDocument();
+  });
+  it("opens empty for a meeting with no plan, and the first edit creates the plan", async () => {
+    const { user, open, lastDoc } = setup({ vto: undefined });
+    await openPlan(open);
+    expect(screen.getByLabelText("Purpose / Cause / Passion")).toHaveValue("");
+    await user.type(screen.getByLabelText("Niche"), "First entry");
+    await waitFor(async () => expect((await lastDoc()).vto).toEqual({ niche: "First entry" }));
+  });
+});
+
+describe("issue rank control", () => {
+  it("one press gives your number, the overview shows it (the room rank is read out, not drawn), and a second press clears it (no 1 -> 2 -> 3 cycling)", async () => {
+    const { user, open } = setup();
+    await open(/IDS · Issues/);
+    const mine = (n: string) => screen.getByRole("button", { name: `Rank by you: ${n}: Existing issue` });
+    expect(mine("none")).toHaveTextContent("Rank");
+    expect(mine("none")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("rank-empty")).toBeInTheDocument();
+    await user.click(mine("none"));
+    expect(mine("1")).toHaveTextContent("You: 1");
+    expect(mine("1")).toHaveAttribute("aria-pressed", "true");
+    expect(mine("1")).toHaveAttribute("title", "Your #1. Click again to clear it.");
+    // No visible number circle beside Rank; the room's rank is only for screen readers. The overview: "#1 · 1 (u)".
+    expect(screen.getByTestId("room-rank")).toHaveTextContent("Room rank 1");
+    expect(screen.getByTestId("room-rank")).toHaveClass("sr-only");
+    expect(screen.queryByLabelText(/Room's rank/)).not.toBeInTheDocument();
+    const overview = within(screen.getByRole("region", { name: "Ranking overview" }));
+    expect(overview.getByTestId("rank-row")).toHaveTextContent("Existing issue");
+    expect(overview.getByTestId("rank-row")).toHaveTextContent("#1 · 1 (u)");
+    expect(overview.getByTestId("rank-row")).toHaveTextContent("1 vote");
+    expect(overview.getByTestId("rank-voters")).toHaveTextContent("Voted: u");
+    // Second press clears, it does not move to 2.
+    await user.click(mine("1"));
+    expect(mine("none")).toHaveTextContent("Rank");
+    expect(screen.queryByTestId("room-rank")).not.toBeInTheDocument();
+    expect(screen.getByTestId("rank-empty")).toBeInTheDocument();
+  });
+  it("keeps the old shared ranks visible until someone ranks", async () => {
+    const { open } = setup({ issues: [{ id: "x1", title: "Old first", notes: "", resolved: false, rank: 1 }, { id: "x2", title: "Unranked", notes: "", resolved: false }] });
+    await open(/IDS · Issues/);
+    // Read out for screen readers (not drawn); on screen the order and the overview line show it.
+    expect(screen.getByTestId("room-rank")).toHaveTextContent("Room rank 1");
+    expect(screen.getByTestId("rank-previous")).toHaveTextContent("Until someone ranks, the previous shared order is used: 1 Old first");
+  });
+  it("Solve and Delete on the row are unchanged", async () => {
+    const { user, open } = setup();
+    await open(/IDS · Issues/);
+    expect(screen.getByRole("button", { name: "Solve Existing issue" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete Existing issue" }));
+    expect(screen.getByText("Delete this issue?")).toBeInTheDocument();
+  });
+});

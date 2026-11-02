@@ -3,16 +3,17 @@
 import { useEffect, useState } from "react";
 import { Button, Card, CardTitle, EmptyState, Eyebrow, Field, Modal, StatusToggle, cx, inputClass, numClass, tableClass, tableHeadClass } from "@/components/ui";
 import { addDays, formatLongDate, parseIsoDate } from "@/lib/format";
-import { AGENDA, AGENDA_TOTAL_MIN, SCORECARD_WEEKS } from "@/lib/data/l10";
+import { AGENDA, AGENDA_TOTAL_MIN } from "@/lib/data/l10";
 import { LOCATIONS, getLocation } from "@/lib/data/locations";
-import { useIssues, useMeasurables, usePastMeetings, useRocks, useTodos } from "@/lib/hub-state";
+import { useIssues, useMeasurables, usePastMeetings, useRocks, useScorecardWeeks, useTodos } from "@/lib/hub-state";
 import { LEADERSHIP_TEAM } from "@/lib/people";
 import { measurableOnTrack, nextMeetingDate } from "@/lib/status";
 import { newId } from "@/lib/store";
 import type { Issue, Measurable, RockStatus } from "@/lib/types";
-import { formatGoal, formatMeasurable, parseMeasurableInput, shortName } from "./scorecard";
+import { formatGoal, formatMeasurable, parseMeasurableInput, shortName, weekLabel } from "./scorecard";
 
-const ROCK_STATUSES: readonly RockStatus[] = ["On track", "At risk", "Off track"];
+const ROCK_STATUSES: readonly RockStatus[] = ["On track", "At risk", "Off track", "Done"];
+const SHOWN_WEEKS = 8;
 
 function formatClock(totalSeconds: number) {
   const m = Math.floor(totalSeconds / 60);
@@ -246,15 +247,23 @@ function ConcludeModal({ open, onCancel, onSave }: { open: boolean; onCancel: ()
 
 function Scorecard() {
   const [measurables, setMeasurables] = useMeasurables();
+  const [weekEndings, setWeekEndings] = useScorecardWeeks();
   const [editing, setEditing] = useState<{ id: string; week: number } | null>(null);
+
+  // Most recent week first, like the Lovable scorecard.
+  const shownWeeks = weekEndings
+    .map((iso, index) => ({ iso, index }))
+    .slice(-SHOWN_WEEKS)
+    .reverse();
 
   function save(m: Measurable, week: number, raw: string) {
     const value = parseMeasurableInput(m.unit, raw);
-    if (value !== null) {
+    if (value !== null || raw.trim() === "") {
       setMeasurables((prev) =>
         prev.map((x) => {
           if (x.id !== m.id) return x;
-          const weeks = [...x.weeks] as Measurable["weeks"];
+          const weeks = [...x.weeks];
+          while (weeks.length < weekEndings.length) weeks.push(null);
           weeks[week] = value;
           return { ...x, weeks };
         }),
@@ -263,14 +272,25 @@ function Scorecard() {
     setEditing(null);
   }
 
+  function addWeek() {
+    const last = weekEndings[weekEndings.length - 1];
+    setWeekEndings((prev) => [...prev, addDays(last, 7)]);
+    setMeasurables((prev) => prev.map((x) => ({ ...x, weeks: [...x.weeks, null] })));
+  }
+
   return (
     <Card aria-label="Scorecard" className="overflow-hidden p-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <CardTitle>Scorecard</CardTitle>
-        <span className="text-xs text-muted">Click a value to update it</span>
+        <span className="flex flex-wrap items-center gap-3 text-xs text-muted">
+          Most recent week first. Click a value to update it.
+          <Button variant="outline" onClick={addWeek}>
+            Add week
+          </Button>
+        </span>
       </div>
       <div className="overflow-x-auto">
-        <table className={cx(tableClass, "min-w-[640px] [&_:is(th,td)]:px-2.5 [&_td]:py-2")} aria-label="Scorecard measurables">
+        <table className={cx(tableClass, "min-w-[900px] [&_:is(th,td)]:px-2.5 [&_td]:py-2")} aria-label="Scorecard measurables">
           <thead className={tableHeadClass}>
             <tr>
               <th scope="col">MEASURABLE</th>
@@ -278,9 +298,9 @@ function Scorecard() {
               <th scope="col" className={numClass}>
                 GOAL
               </th>
-              {SCORECARD_WEEKS.map((w, i) => (
-                <th key={w} scope="col" title={`Week of ${w}`} className={numClass}>
-                  WK {i + 1}
+              {shownWeeks.map((w) => (
+                <th key={w.iso} scope="col" title={`Week ending ${w.iso}`} className={numClass}>
+                  {weekLabel(w.iso)}
                 </th>
               ))}
             </tr>
@@ -293,22 +313,24 @@ function Scorecard() {
                   {shortName(m.owner)}
                 </td>
                 <td className={cx(numClass, "whitespace-nowrap")}>{formatGoal(m)}</td>
-                {m.weeks.map((v, week) => {
-                  const onTrack = measurableOnTrack(m, v);
-                  if (editing?.id === m.id && editing.week === week) {
+                {shownWeeks.map((w) => {
+                  const v = m.weeks[w.index] ?? null;
+                  const label = weekLabel(w.iso);
+                  const onTrack = v === null ? null : measurableOnTrack(m, v);
+                  if (editing?.id === m.id && editing.week === w.index) {
                     return (
-                      <td key={week} className={numClass}>
+                      <td key={w.iso} className={numClass}>
                         <input
                           autoFocus
                           name="measurable-value"
                           inputMode="decimal"
                           autoComplete="off"
-                          aria-label={`${m.name} week ${week + 1}`}
-                          defaultValue={String(v)}
+                          aria-label={`${m.name} week ${label}`}
+                          defaultValue={v === null ? "" : String(v)}
                           className="w-full min-w-0 rounded-lg border border-bronze bg-white px-2 py-1 text-right font-mono text-sm tabular-nums"
-                          onBlur={(e) => save(m, week, e.currentTarget.value)}
+                          onBlur={(e) => save(m, w.index, e.currentTarget.value)}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter") save(m, week, e.currentTarget.value);
+                            if (e.key === "Enter") save(m, w.index, e.currentTarget.value);
                             if (e.key === "Escape") setEditing(null);
                           }}
                         />
@@ -316,15 +338,15 @@ function Scorecard() {
                     );
                   }
                   return (
-                    <td key={week} className={numClass}>
+                    <td key={w.iso} className={numClass}>
                       <button
                         type="button"
-                        onClick={() => setEditing({ id: m.id, week })}
-                        aria-label={`${m.name} week ${week + 1}: ${formatMeasurable(m.unit, v)}, ${onTrack ? "on track" : "off track"}`}
-                        data-on-track={onTrack}
+                        onClick={() => setEditing({ id: m.id, week: w.index })}
+                        aria-label={`${m.name} week ${label}: ${formatMeasurable(m.unit, v)}${onTrack === null ? ", empty" : onTrack ? ", on track" : ", off track"}`}
+                        data-on-track={onTrack === null ? undefined : onTrack}
                         className={cx(
-                          "relative min-h-8 rounded-full px-2.5 py-1 font-mono tabular-nums ring-1 after:absolute after:-inset-1.5 after:content-[''] ring-ink/10 hover:ring-2 hover:ring-gold/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
-                          onTrack ? "bg-ok" : "bg-bad",
+                          "relative min-h-8 min-w-10 rounded-full px-2.5 py-1 font-mono tabular-nums after:absolute after:-inset-1.5 after:content-[''] hover:ring-2 hover:ring-gold/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
+                          onTrack === null ? "text-muted ring-1 ring-line/60" : onTrack ? "bg-ok ring-1 ring-ink/10" : "bg-bad ring-1 ring-ink/10",
                         )}
                       >
                         {formatMeasurable(m.unit, v)}

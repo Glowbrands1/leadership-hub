@@ -45,3 +45,27 @@ next-env.d.ts
 /test-results
 /playwright-report
 /screenshots
+/.vitest/
+
+# Salon Details: confidential data never goes in git. data/private/ holds the
+# dataset, the discrepancy register, Marissa's originals and the working docs.
+# Her pipeline (tools/salon-import/build) keeps its sources and outputs beside it.
+/data/private/
+/tools/salon-import/sources/
+/tools/salon-import/originals/
+/tools/salon-import/output/
+/tools/salon-import/build/lease_docs.json
+/tools/salon-import/build/salon.xlsx
+/tools/salon-import/build/parsed.json
+/tools/salon-import/build/salons.json
+/tools/salon-import/build/hvac/
+/tools/salon-import/build/leases/
+__pycache__/
+
+# Second Next.js build used to test the Salon Details feature flag (SALON_V2=on)
+/.next-salon-v2/
+/.next-meetings/
+
+# Supabase CLI working files (if the CLI is used later)
+/supabase/.temp/
+/supabase/.branches/

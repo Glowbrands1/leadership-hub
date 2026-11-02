@@ -1,0 +1,3 @@
+CREATE POLICY "members can read ids files" ON storage.objects FOR SELECT TO authenticated USING (bucket_id = 'ids-files' AND private.is_meeting_member((storage.foldername(name))[1]));
+CREATE POLICY "members can upload ids files" ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'ids-files' AND private.is_meeting_member((storage.foldername(name))[1]));
+CREATE POLICY "members can delete ids files" ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'ids-files' AND private.is_meeting_member((storage.foldername(name))[1]));

@@ -1,0 +1,22 @@
+/* Printing a meeting page (Export PDF = the browser's Save as PDF): wide tables fit, cards do not split across pages. */
+@media print {
+  @page {
+    size: landscape;
+    margin: 12mm;
+  }
+  body {
+    background: #fff !important;
+  }
+  .overflow-x-auto {
+    overflow: visible !important;
+  }
+  section,
+  li,
+  tr {
+    break-inside: avoid;
+  }
+  a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+}

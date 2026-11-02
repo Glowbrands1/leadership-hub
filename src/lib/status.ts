@@ -43,7 +43,8 @@ export function isNoticeDueWithin90Days(lease: Pick<Lease, "noticeDue">, asOf = 
   return days >= 0 && days <= NOTICE_SOON_DAYS;
 }
 
-export function measurableOnTrack(m: Pick<Measurable, "goal" | "direction">, value: number): boolean {
+export function measurableOnTrack(m: Pick<Measurable, "goal" | "direction" | "bidirectional">, value: number): boolean {
+  if (m.bidirectional) return true;
   return m.direction === "atLeast" ? value >= m.goal : value <= m.goal;
 }
 

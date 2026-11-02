@@ -3,32 +3,33 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AssistantPanel } from "./AssistantPanel";
-import { Badge, Card, CardTitle, ChipSelect, KpiCard, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
+import { Card, CardTitle, ChipSelect, EmptyState, KpiCard, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
 import { MEETING_TIME } from "@/lib/clock";
-import { kpiTrend, kpis, locationCogsVsTarget, locationIdsForRegion, PERIOD_LABELS, summarize, type Period } from "@/lib/data/financials";
+import { COMPANY_OPTIONS, companyName, filterLocations, salonLink, STATE_OPTIONS, type CompanyFilter, type StateFilter } from "@/lib/data/company-locations";
+import { kpiTrend, kpis, locationIdsForRegion, PERIOD_LABELS, summarize, type Period } from "@/lib/data/financials";
 import { NEXT_L10_PREVIEW } from "@/lib/data/l10";
-import { LOCATIONS } from "@/lib/data/locations";
 import { formatCompactCurrency, formatPercent, parseIsoDate } from "@/lib/format";
-import { useHvacUnits, useIssues, useTodos } from "@/lib/hub-state";
-import { nextMeetingDate, worstHvacStatus } from "@/lib/status";
-import { REGION_OPTIONS } from "@/lib/options";
+import { nextMeetingDate } from "@/lib/status";
 import type { RegionFilter } from "@/lib/types";
 
 const PERIOD_OPTIONS = (["week", "mtd", "qtd", "ytd"] as const).map((p) => ({ value: p, label: PERIOD_LABELS[p] }));
 
-const SPARK = "last 6 months";
+const NO_DATA = "—";
 
 export function HomeView() {
   const [period, setPeriod] = useState<Period>("week");
-  const [region, setRegion] = useState<RegionFilter>("ALL");
-  const [hvac] = useHvacUnits();
-  const [issues] = useIssues();
-  const [todos] = useTodos();
+  const [state, setState] = useState<StateFilter>("ALL");
+  const [company, setCompany] = useState<CompanyFilter>("ALL");
 
-  const locationIds = useMemo(() => locationIdsForRegion(region), [region]);
-  const k = useMemo(() => kpis(summarize(period, locationIds)), [period, locationIds]);
-  const trend = useMemo(() => kpiTrend(locationIds), [locationIds]);
-  const locations = LOCATIONS.filter((l) => locationIds.includes(l.id));
+  // The four key numbers are still the sample figures (no real financial data is connected yet). They follow the region
+  // filter where the sample data has that state; South Dakota has none, so they show a dash.
+  const sampleIds = useMemo(() => locationIdsForRegion(state as RegionFilter), [state]);
+  const k = useMemo(() => kpis(summarize(period, sampleIds)), [period, sampleIds]);
+  const hasSample = sampleIds.length > 0;
+  // Sparklines: the same sample figures, month by month (hidden where the region has no sample data).
+  const trend = useMemo(() => (hasSample ? kpiTrend(sampleIds) : []), [hasSample, sampleIds]);
+  const spark = (pick: (t: (typeof trend)[number]) => number) => (trend.length ? trend.map(pick) : undefined);
+  const locations = useMemo(() => filterLocations(company, state), [company, state]);
 
   const meetingDay = parseIsoDate(nextMeetingDate()).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
 
@@ -38,53 +39,57 @@ export function HomeView() {
         <h1 className="m-0 text-[28px] leading-tight font-bold tracking-tight">Leadership overview</h1>
         <div className="flex flex-wrap gap-2">
           <ChipSelect label="Period" size="sm" value={period} options={PERIOD_OPTIONS} onChange={setPeriod} />
-          <ChipSelect label="Region" size="sm" value={region} options={REGION_OPTIONS} onChange={setRegion} />
+          <ChipSelect label="Company" size="sm" value={company} options={COMPANY_OPTIONS} onChange={setCompany} />
+          <ChipSelect label="Region" size="sm" value={state} options={STATE_OPTIONS} onChange={setState} />
         </div>
       </header>
 
       <section aria-label="Key numbers" className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-4">
         <KpiCard
           label="Revenue"
-          value={formatCompactCurrency(k.revenue)}
+          value={hasSample ? formatCompactCurrency(k.revenue) : NO_DATA}
           testId="kpi-revenue"
-          sparkline={trend.map((t) => t.revenue)}
-          sparklineLabel={`Revenue, ${SPARK}`}
+          note="Sample figures"
+          sparkline={spark((t) => t.revenue)}
+          sparklineLabel="Revenue, last 6 months"
         />
         <KpiCard
           label="EBITDA"
-          value={formatCompactCurrency(k.ebitda)}
+          value={hasSample ? formatCompactCurrency(k.ebitda) : NO_DATA}
           testId="kpi-ebitda"
-          sparkline={trend.map((t) => t.ebitda)}
-          sparklineLabel={`EBITDA, ${SPARK}`}
+          note="Sample figures"
+          sparkline={spark((t) => t.ebitda)}
+          sparklineLabel="EBITDA, last 6 months"
         />
         <KpiCard
           label="COGS vs target"
-          value={formatPercent(k.cogsVsTarget)}
+          value={hasSample ? formatPercent(k.cogsVsTarget) : NO_DATA}
           testId="kpi-cogs"
-          sparkline={trend.map((t) => t.cogsVsTarget)}
-          sparklineLabel={`COGS vs target, ${SPARK}`}
+          note="Sample figures"
+          sparkline={spark((t) => t.cogsVsTarget)}
+          sparklineLabel="COGS vs target, last 6 months"
         />
         <KpiCard
           label="Labor %"
-          value={formatPercent(k.laborPct)}
+          value={hasSample ? formatPercent(k.laborPct) : NO_DATA}
           testId="kpi-labor"
-          sparkline={trend.map((t) => t.laborPct)}
-          sparklineLabel={`Labor %, ${SPARK}`}
+          note="Sample figures"
+          sparkline={spark((t) => t.laborPct)}
+          sparklineLabel="Labor %, last 6 months"
         />
       </section>
 
       <section aria-label="Locations" className={cx(cardClass, "overflow-hidden")}>
-        <div className="flex items-baseline justify-between px-5 py-4">
+        <div className="px-5 py-4">
           <CardTitle>Locations</CardTitle>
-          <Link href="/salon" className="text-[13px] font-semibold text-bronze-deep hover:underline">
-            Salon details
-          </Link>
         </div>
         <div className="overflow-x-auto">
-          <table className={cx(tableClass, "min-w-[640px]")} aria-label="Locations">
+          <table className={cx(tableClass, "min-w-[860px]")} aria-label="Locations">
             <thead className={tableHeadClass}>
               <tr>
                 <th scope="col">LOCATION</th>
+                <th scope="col">COMPANY</th>
+                <th scope="col">STATE</th>
                 <th scope="col">HVAC</th>
                 <th scope="col">FLOORPLAN</th>
                 <th scope="col" className={numClass}>
@@ -96,38 +101,60 @@ export function HomeView() {
               </tr>
             </thead>
             <tbody>
-              {locations.map((loc) => {
-                const openItems =
-                  issues.filter((i) => i.locationId === loc.id).length +
-                  todos.filter((t) => t.locationId === loc.id && !t.done).length;
-                return (
-                  <tr key={loc.id}>
-                    <th scope="row" className="font-semibold">
-                      {loc.name}
-                    </th>
-                    <td>
+              {locations.map((loc) => (
+                <tr key={loc.id}>
+                  <td className="font-semibold">
+                    {loc.name}
+                    {(loc.storeNumber || loc.wovenNumber) && (
+                      <span className="ml-2 font-mono text-xs font-normal text-muted tabular-nums">
+                        {loc.storeNumber ? `#${loc.storeNumber}` : `Woven ${loc.wovenNumber}`}
+                      </span>
+                    )}
+                  </td>
+                  <td>{companyName(loc.company)}</td>
+                  <td>{loc.state}</td>
+                  <td>
+                    {loc.salonCode ? (
                       <Link
-                        href={`/salon?location=${loc.id}&tab=hvac`}
+                        href={salonLink(loc.salonCode, "hvac")}
+                        className="font-semibold text-bronze-deep hover:underline"
                         title="View HVAC records"
-                        className="inline-flex rounded-full transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
+                        aria-label={`HVAC records for ${loc.name}`}
                       >
-                        <Badge>{worstHvacStatus(hvac[loc.id] ?? loc.hvac)}</Badge>
-                      </Link>
-                    </td>
-                    <td>
-                      <Link href={`/salon?location=${loc.id}`} className="font-semibold text-bronze-deep hover:underline">
                         View
                       </Link>
-                    </td>
-                    <td className={numClass}>{formatPercent(locationCogsVsTarget(period, loc.id))}</td>
-                    <td className={numClass}>
-                      <Link href="/l10" className="hover:text-bronze-deep hover:underline">
-                        {openItems}
+                    ) : (
+                      <span aria-label="No data" className="text-muted">
+                        {NO_DATA}
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    {loc.salonCode ? (
+                      <Link href={salonLink(loc.salonCode, "plan")} className="font-semibold text-bronze-deep hover:underline" aria-label={`Floorplan for ${loc.name}`}>
+                        View
                       </Link>
-                    </td>
-                  </tr>
-                );
-              })}
+                    ) : (
+                      <span aria-label="No data" className="text-muted">
+                        {NO_DATA}
+                      </span>
+                    )}
+                  </td>
+                  <td className={cx(numClass, "text-muted")} aria-label="No data">
+                    {NO_DATA}
+                  </td>
+                  <td className={cx(numClass, "text-muted")} aria-label="No data">
+                    {NO_DATA}
+                  </td>
+                </tr>
+              ))}
+              {locations.length === 0 && (
+                <tr>
+                  <td colSpan={7}>
+                    <EmptyState>No locations match these filters.</EmptyState>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

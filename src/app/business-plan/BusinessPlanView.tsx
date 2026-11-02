@@ -7,7 +7,7 @@ import { formatLongDate } from "@/lib/format";
 import { useBusinessPlan, useRocks } from "@/lib/hub-state";
 import type { RockStatus } from "@/lib/types";
 
-const ROCK_STATUSES: readonly RockStatus[] = ["On track", "At risk", "Off track"];
+const ROCK_STATUSES: readonly RockStatus[] = ["On track", "At risk", "Off track", "Done"];
 
 const planCard = "flex flex-col gap-2";
 const lineItem = "border-t border-line/50 py-2.5 text-sm";

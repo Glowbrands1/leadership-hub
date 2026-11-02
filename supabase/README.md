@@ -1,0 +1,61 @@
+# Leadership Hub database (Supabase)
+
+Migrations for a dedicated Leadership Hub Supabase project. Ask Sunny and Ask Bubbles use their own projects and are never touched by anything here. No data is stored in this folder.
+
+| Migration | What it creates |
+|---|---|
+| `20261022120000_hub_access.sql` | `app` schema: roles (`hub_admin`, `salon_viewer`, `salon_editor`), `user_roles` linked to Supabase Auth users (with optional expiry), and `app.has_role()` |
+| `20261022120100_salon_schema.sql` | `salon` schema: 17 tables (salons, rooms, equipment, HVAC, removed beds, fixtures, doors, legend, data gaps, bed models, leases, lease documents, actions, billbacks, discrepancies and their links, import history), with Row Level Security on every table |
+| `20261114120000_l10_meetings.sql` | `l10` schema for L10 meetings carried over from Lovable: `meetings`, `meeting_state` (one JSON document per meeting), `meeting_recaps`; roles `meeting_leadership`, `meeting_stc_dm`, `meeting_bcs_dm`, `meeting_bcs_gm`, `meeting_maintenance`; `public.l10_my_meetings()`, `l10_load_meeting()`, `l10_save_meeting()` |
+| `20261125120000_l10_auto_save_recaps.sql` | **Applied to the Leadership Hub project on 2026-11-02 (approved), with `pg_cron` enabled; the job `l10-auto-save-recaps` runs every 30 minutes.** `l10.meeting_recaps.auto_saved`; `l10.auto_save_unended_meetings()` saves a recap (marked auto-saved) for a meeting that was started, never ended, quiet for an hour and 2 hours past its planned length, and closes it like a save; `l10_end_meeting` lets a person's End replace an auto-saved recap. Scheduled every 30 minutes only if the `pg_cron` extension is enabled (a separate decision). Tests: `supabase/tests/run_l10_auto_save_tests.sh` |
+| `20261126120000_l10_recap_delete.sql` | **Applied to the Leadership Hub project on 2026-11-02 (approved), unchanged, as migration `l10_recap_delete`.** Hub admins (`hub_admin`) can soft-delete and restore meeting recaps: `deleted_at` / `deleted_by` on `l10.meeting_recaps`, append-only `l10.meeting_recap_audit`, `public.l10_delete_recap()` / `l10_restore_recap()`; deleted recaps are hidden from `l10_list_recaps` and the read policy. Tests: `supabase/tests/run_l10_recap_delete_tests.sh` |
+| `20261127120000_l10_tracker.sql` | **Applied to the Leadership Hub project on 2026-11-02 (approved), unchanged, as migration `l10_tracker`.** The company Quarterly Tracker as one versioned JSON document: `l10.tracker_state` and append-only `l10.tracker_history` (RLS on, closed to the API roles); `public.l10_tracker_load()` (Leadership members and hub admins), `l10_tracker_save()` (hub admins only, L1001 on a stale version), `l10_tracker_history_list()` / `l10_tracker_history_get()`. No role grants or data. Tests: `supabase/tests/run_l10_tracker_tests.sh` |
+| `20261022120200_salon_functions.sql` | `salon.load_dataset()` (import, service role only), `salon.build_dataset()` (rebuilds the page's data exactly), and `public.salon_dataset()`, the only call the page makes |
+
+## Access model
+
+- **Nobody signed out can read anything.** `anon` has no grants on `app` or `salon`, and `public.salon_dataset()` is not executable by `anon`.
+- **Signed-in people need a role.** `public.salon_dataset()` refuses anyone without an unexpired `salon_viewer` or `hub_admin` row in `app.user_roles` (error `42501`). Every `salon` table also has an RLS policy with the same rule, so a direct query returns no rows.
+- **Read-only.** No role except `service_role` can insert, update, delete or truncate. `salon_editor` is reserved for when editing is built; it does not grant reading on its own.
+- **Grants are administrative.** Roles are added with SQL or a server-side admin tool using the service role. People can see only their own role rows and cannot grant themselves anything.
+- **The `salon` schema is not exposed through the Data API.** Keep it that way: the page goes through `public.salon_dataset()`.
+
+### For the Leadership Hub Login Center (later)
+
+The Hub only needs a Supabase Auth session for the person, in the standard `@supabase/ssr` cookies on the Hub's domain, and a row in `app.user_roles`:
+
+```sql
+insert into app.user_roles (user_id, role, note)
+select id, 'salon_viewer', 'Leadership review' from auth.users where email = 'person@company.com';
+```
+
+Sign-in, sign-out and session refresh belong to the Login Center. Until it exists, the page shows "Sign in required". It links to `LEADERSHIP_HUB_LOGIN_URL` when that is set.
+
+## Test locally (no Supabase project needed)
+
+```bash
+python3 -I tools/salon-import/local_db.py check   # migrations, import, round trip, counts, access tests
+python3 -I tools/salon-import/local_db.py down    # stop and delete the local database
+```
+
+This uses the Postgres server on the machine, with `supabase/tests/local_supabase_stub.sql` standing in for Supabase's roles and `auth` functions. That file is for tests only: never apply it to a hosted project. The local database lives in `data/private/local-db` (git-ignored).
+
+## Deploying to a Supabase project (needs approval)
+
+1. Apply the three migrations in order (Supabase MCP `apply_migration`, the Supabase CLI, or the SQL editor).
+2. Import: run `select salon.load_dataset(<contents of data/private/salon-details.json>::json, <source hashes>::jsonb)` as the service role from a trusted machine. The data must not go through Git or public storage.
+3. Verify against the project the same way `local_db.py` does: round trip as a viewer, counts, discrepancies, and the access tests.
+4. Grant roles to the first users (see above).
+5. In Vercel, set `SALON_DATA_SOURCE=supabase`, `LEADERSHIP_HUB_SUPABASE_URL` and `LEADERSHIP_HUB_SUPABASE_PUBLISHABLE_KEY` (the key is public by design; RLS protects the data). The Hub deliberately ignores the generic `NEXT_PUBLIC_SUPABASE_*` names so it can never pick up another app's project. Never put the service-role key in Vercel or in client code.
+
+**Rollback:** set `SALON_DATA_SOURCE` back (or turn `SALON_V2` off) in Vercel. To remove the data, `drop schema salon cascade;`.
+
+## Documents (Phase 3)
+
+`20261110120000_lease_files.sql` creates the private `salon-documents` bucket (25 MB; PDF, docx, xlsx, PNG, JPG), the
+`salon.lease_files` table, the policies on `storage.objects` (viewers read; editors insert only at
+`<salon code>/<uuid>.<ext>`; nobody updates or deletes through the API) and the RPCs. It writes to the `storage`
+schema, so it must be applied by a role that may (the project's `postgres` role). A Server Action (as the signed-in person) issues a one-time upload address, the browser
+sends the file straight to Storage (serverless bodies are capped at 4.5 MB), and the Server Action then checks the first bytes and registers it; removing a file only marks it removed, the object stays in the bucket. The local
+test database gets a minimal `storage` stand-in from `supabase/tests/local_supabase_stub.sql` (test only; the real
+Storage service enforces the bucket's size and type limits itself).

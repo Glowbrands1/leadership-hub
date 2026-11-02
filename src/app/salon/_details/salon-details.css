@@ -1,0 +1,519 @@
+/*
+ * Marissa's Salon Details styles, converted from her published page:
+ * every selector is scoped under .stc so nothing leaks into other Hub pages,
+ * and her viewport breakpoints are container queries on the module (the Hub sidebar takes width).
+ * The colour, font and surface tokens below now come from the Hub (Slate Pro + floating glass);
+ * the glass treatment of her cards, tabs and tables is in "Hub glass theme" at the end of the file.
+ */
+.stc{
+  /* Hub tokens (globals.css): ink #0a0a0a, muted #5a5648, line #cfc8b2, field #bdb6a0, cream #f1eee3,
+     sunny #fbf3d5, bronze-deep #755a0c. Surfaces are translucent so the Hub background shows through. */
+  --bg:transparent; --surface:rgb(255 255 255 / .62); --surface-2:rgb(241 238 227 / .85); --line:rgb(207 200 178 / .7); --line-strong:#bdb6a0;
+  --ink:#0a0a0a; --ink-2:#5a5648; --ink-3:#5a5648;
+  --accent:#755a0c; --accent-ink:#FFFFFF; --accent-soft:#fbf3d5;
+  /* Room-level colours and status colours carry meaning; they are kept (words always accompany them). */
+  --l1:#2C9FC9; --l2:#6FA832; --l3:#D9B41A; --l4:#D0392A; --spa:#E07F2A; --room:#9A9FA8; --empty:#C9C2B4;
+  --warn:#9C4614; --warn-soft:#F6E6D8;
+  /* ok-ink darkened from #4F7F1F so green text stays above 4.5:1 on translucent glass. */
+  --ok-ink:#3E6B17; --ok-fill:#4F7F1F; --now-fill:var(--l4);
+  --level-text:#0a0a0a;
+  --shadow:inset 0 1px 0 rgb(255 255 255 / .95),0 20px 50px -12px rgb(10 10 10 / .18),0 4px 12px -4px rgb(138 106 15 / .12);
+  --radius:16px;
+  /* Hub fonts (set on <html> by next/font in the root layout). */
+  --stc-font-display:var(--font-public-sans),"Public Sans";
+  --stc-font-body:var(--font-public-sans),"Public Sans";
+  --stc-font-mono:var(--font-jetbrains-mono),"JetBrains Mono";
+}
+/* Light only, like the rest of the Hub: the module's own dark theme (the colour-scheme media
+   query and data-theme="dark") was removed when Salon Details moved onto the Hub's glass system. */
+
+.stc,.stc *{box-sizing:border-box}
+.stc{background:var(--bg);color:var(--ink);font-family:var(--stc-font-body),system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.45;margin:0}
+.stc h1,.stc h2,.stc h3,.stc h4{font-family:var(--stc-font-display),var(--stc-font-body),system-ui,sans-serif;margin:0;text-wrap:balance;line-height:1.15}
+.stc .mono{font-family:var(--stc-font-mono),ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
+.stc .eyebrow{font-family:var(--stc-font-display),sans-serif;font-weight:600;font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3)}
+.stc a{color:var(--accent)}
+.stc button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.stc button:focus-visible,.stc [tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.stc .app{display:grid;grid-template-columns:236px 1fr}
+.stc .rail{background:var(--surface);border-right:1px solid var(--line);padding:18px 14px 28px;position:sticky;top:env(safe-area-inset-top,0px);align-self:start;max-height:100vh;overflow-y:auto}
+.stc .brand{display:flex;align-items:center;gap:10px;padding:2px 6px 16px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.stc .brand .sun{width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#F6C94A,#E07F2A 70%);flex:none}
+.stc .brand h1{font-size:17px;font-weight:700;letter-spacing:.01em}
+.stc .brand small{display:block;font-family:var(--stc-font-body);font-weight:400;font-size:12px;color:var(--ink-3)}
+.stc .rail .eyebrow{padding:10px 6px 4px}
+.stc .salon-btn{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:6px 8px;border-radius:6px;font-size:14px;color:var(--ink-2)}
+.stc .salon-btn .code{font-family:var(--stc-font-display);font-weight:600;font-size:12px;letter-spacing:.03em;color:var(--ink-3);width:54px;flex:none}
+.stc .salon-btn .gapn{margin-left:auto;font-family:var(--stc-font-display);font-weight:600;font-size:11px;color:var(--warn);background:var(--warn-soft);padding:0 6px;border-radius:999px}
+.stc .salon-btn.active{background:var(--accent);color:var(--accent-ink)}
+.stc .salon-btn.active .code{color:var(--accent-ink);opacity:.85}
+.stc .salon-btn.active .gapn{background:rgba(255,255,255,.25);color:var(--accent-ink)}
+.stc .salon-btn:hover{background:var(--surface-2)}
+.stc .salon-btn.active:hover{background:var(--accent)}
+.stc .salon-btn.portfolio{font-family:var(--stc-font-display);font-weight:600;margin-bottom:4px}
+.stc .rail-note{font-size:12px;color:var(--ink-3);padding:14px 8px 0;line-height:1.4}
+
+.stc .main{padding:22px clamp(16px,3vw,40px) 60px;min-width:0}
+.stc .head{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-end;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.stc .head h2{font-size:30px;font-weight:700}
+.stc .head .sub{color:var(--ink-2);margin-top:4px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+.stc .head .sub .sep{color:var(--line-strong)}
+.stc .copy{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border:1px solid var(--line);border-radius:999px;font-size:12.5px;color:var(--ink-2);background:var(--surface)}
+.stc .copy:hover{border-color:var(--line-strong)}
+.stc .asof{font-size:12.5px;color:var(--ink-3);text-align:right}
+.stc .asof b{color:var(--ink-2);font-weight:600}
+
+.stc .tabs{display:flex;gap:2px;overflow-x:auto;margin:14px 0 22px;border-bottom:1px solid var(--line);scrollbar-width:thin}
+.stc .tab{padding:9px 13px;font-family:var(--stc-font-display);font-weight:600;font-size:14px;letter-spacing:.02em;color:var(--ink-2);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;display:flex;gap:7px;align-items:center}
+.stc .tab:hover{color:var(--ink)}
+.stc .tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.stc .tab .soon{font-size:10px;letter-spacing:.06em;padding:1px 5px;border-radius:4px;background:var(--surface-2);color:var(--ink-3);font-weight:600}
+.stc .tab .cnt{font-size:11px;padding:0 6px;border-radius:999px;background:var(--warn-soft);color:var(--warn);font-weight:600}
+
+.stc .panel{display:none}.stc .panel.active{display:block}
+.stc .grid{display:grid;gap:14px}
+.stc .tiles{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.stc .tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.stc .tile .n{font-family:var(--stc-font-display);font-weight:700;font-size:30px;line-height:1;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+.stc .tile .d{font-size:12.5px;color:var(--ink-3)}
+.stc .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px}
+.stc .card h3{font-size:18px;font-weight:600;margin-bottom:10px}
+.stc .two{grid-template-columns:1fr 1fr}@container stc (max-width:900px){.stc .two{grid-template-columns:1fr}}
+
+.stc .kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;font-size:14.5px}
+.stc .kv dt{color:var(--ink-3);margin:0}.stc .kv dd{margin:0}
+
+.stc .chip{display:inline-flex;align-items:center;gap:6px;padding:2px 9px 2px 6px;border-radius:999px;font-family:var(--stc-font-display);font-weight:600;font-size:12.5px;letter-spacing:.02em;background:var(--surface-2);color:var(--ink-2);white-space:nowrap}
+.stc .chip i{width:10px;height:10px;border-radius:3px;background:var(--c,var(--room));flex:none}
+.stc .legend{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+
+.stc .plan-wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:18px;align-items:start}@container stc (max-width:980px){.stc .plan-wrap{grid-template-columns:1fr}}
+
+.stc .plan{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px;overflow-x:auto}
+.stc .plan svg{width:100%;height:auto;max-width:760px;display:block;margin:0 auto;font-family:var(--stc-font-display),sans-serif}
+.stc .plan .wall{fill:none;stroke:var(--ink);stroke-width:3;stroke-linejoin:miter}
+.stc .plan .rm{cursor:pointer}
+.stc .plan .rm rect{fill:var(--c,var(--room));fill-opacity:.85;stroke:var(--ink);stroke-width:1.2;stroke-opacity:.35;transition:fill-opacity .12s}
+.stc .plan .rm.util rect{fill:var(--surface-2);fill-opacity:1;stroke-opacity:.5}
+.stc .plan .rm.empty rect{fill:var(--empty);fill-opacity:.6;stroke-dasharray:4 3;stroke-opacity:.6}
+.stc .plan .rm:hover rect,.stc .plan .rm.sel rect{fill-opacity:1;stroke:var(--accent);stroke-width:2.5;stroke-opacity:1}
+.stc .plan .rm.util:hover rect,.stc .plan .rm.util.sel rect{stroke:var(--accent)}
+.stc .plan .rm text{pointer-events:none}
+.stc .plan .num{font-weight:700;font-size:17px;fill:var(--level-text)}
+.stc .plan .util .num,.stc .plan .empty .num{fill:var(--ink)}
+.stc .plan .lbl{font-size:10px;font-weight:600;fill:var(--level-text);letter-spacing:.02em}
+.stc .plan .util .lbl,.stc .plan .empty .lbl{fill:var(--ink-2)}
+.stc .plan .fix{font-size:9.5px;font-weight:600;fill:var(--ink-2);letter-spacing:.03em}
+.stc .plan .fixbox{fill:var(--surface);stroke:var(--ink-2);stroke-width:1}
+.stc .plan .door{fill:var(--accent);fill-opacity:.15;stroke:var(--accent);stroke-width:2}
+.stc .plan .doorlbl{font-size:10.5px;font-weight:600;fill:var(--accent);letter-spacing:.06em;text-transform:uppercase}
+.stc .plan-help{font-size:12.5px;color:var(--ink-3);margin-top:8px;text-align:center}
+
+.stc .detail{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 14px)}
+.stc .detail .empty{color:var(--ink-3);font-size:14px}
+.stc .detail .rmtitle{display:flex;align-items:baseline;gap:12px;margin-bottom:4px;flex-wrap:wrap}
+.stc .detail .rmtitle h3{font-size:26px;font-weight:700}
+.stc .detail .model{font-size:16px;font-weight:600;margin:10px 0 2px}
+.stc .detail .maker{color:var(--ink-3);font-size:13px}
+.stc .detail hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.stc .detail .kv{font-size:14px}
+.stc details.lamps{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.stc details.lamps summary{cursor:pointer;font-family:var(--stc-font-display);font-weight:600;font-size:13.5px;color:var(--accent);list-style:none;display:flex;gap:6px;align-items:center}
+.stc details.lamps summary::before{content:"▸";font-size:12px;transition:transform .15s}
+.stc details.lamps[open] summary::before{transform:rotate(90deg)}
+.stc .lamp-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+.stc .lamp-table th{text-align:left;font-weight:600;color:var(--ink-3);font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;padding:4px 6px 4px 0;border-bottom:1px solid var(--line)}
+.stc .lamp-table td{padding:5px 6px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.stc .lamp-table td:first-child{white-space:nowrap}
+.stc .note{font-size:13px;color:var(--ink-2);background:var(--surface-2);border-radius:6px;padding:8px 10px;margin-top:10px}
+.stc .note b{font-weight:600}
+
+.stc .level-block{margin-bottom:22px}
+.stc .level-head{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+.stc .level-head .bar{width:6px;height:26px;border-radius:3px;background:var(--c)}
+.stc .level-head h3{font-size:19px;font-weight:600}
+.stc .level-head .meta{color:var(--ink-3);font-size:13.5px}
+.stc .eq-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.stc .eq{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.stc .eq .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.stc .eq .rm{font-family:var(--stc-font-display);font-weight:700;font-size:20px;line-height:1}
+.stc .eq .rm small{font-family:var(--stc-font-body);font-weight:400;font-size:12.5px;color:var(--ink-3);display:block;margin-top:3px}
+.stc .eq .time{font-family:var(--stc-font-display);font-weight:600;font-size:13px;color:var(--ink-2);background:var(--surface-2);padding:2px 8px;border-radius:4px;white-space:nowrap}
+.stc .eq .model{font-weight:600;margin-top:10px}
+.stc .eq .maker{color:var(--ink-3);font-size:13px}
+.stc .eq .sn{margin-top:8px;font-size:13px;color:var(--ink-2)}
+.stc .eq .sn span{color:var(--ink)}
+.stc .eq .sn .missing{color:var(--warn);font-weight:600}
+.stc .eq .extra{font-size:12.5px;color:var(--ink-3);margin-top:4px}
+.stc .eq .goto{margin-top:10px;font-size:12.5px;color:var(--accent);font-weight:600}
+.stc .eq .goto:hover{text-decoration:underline}
+
+.stc table.dims{width:100%;border-collapse:collapse;font-size:14.5px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.stc table.dims th{text-align:left;font-family:var(--stc-font-display);font-weight:600;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.stc table.dims td{padding:8px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
+.stc table.dims tr:last-child td{border-bottom:0}
+.stc table.dims td.num{font-family:var(--stc-font-display);font-weight:700;font-size:16px;width:70px;white-space:nowrap}
+.stc table.dims td.dim{font-variant-numeric:tabular-nums;white-space:nowrap}
+.stc table.dims tr.clickable{cursor:pointer}
+.stc table.dims tr.clickable:hover td{background:var(--surface-2)}
+.stc table.dims td.r{text-align:right;font-variant-numeric:tabular-nums}
+.stc .tbl-wrap{overflow-x:auto}
+
+.stc .sys-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.stc .sys{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.stc .sys .key{font-family:var(--stc-font-display);font-weight:700;font-size:15px;display:inline-block;min-width:34px;padding:2px 7px;border:1.5px solid var(--ink-2);border-radius:5px;margin-bottom:8px;text-align:center}
+.stc .sys .what{font-weight:600}
+.stc .sys .where{color:var(--ink-2);font-size:13.5px;margin-top:4px}
+
+.stc .hv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.stc .hv{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.stc .hv.retired{opacity:.6}
+.stc .hv .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.stc .hv .pos{font-family:var(--stc-font-display);font-weight:700;font-size:18px;line-height:1.1}
+.stc .hv .pos small{font-family:var(--stc-font-mono),monospace;font-weight:400;font-size:11px;color:var(--ink-3);display:block;margin-top:4px}
+.stc .hv .tons{font-family:var(--stc-font-display);font-weight:700;font-size:20px;color:var(--ink);white-space:nowrap}
+.stc .hv .tons small{font-size:11px;font-weight:600;color:var(--ink-3);letter-spacing:.05em}
+.stc .hv .model{font-weight:600;margin-top:10px}
+.stc .hv .maker{color:var(--ink-3);font-size:13px}
+.stc .hv .age{display:inline-block;margin-top:8px;font-family:var(--stc-font-display);font-weight:600;font-size:12px;padding:1px 8px;border-radius:999px;background:var(--surface-2);color:var(--ink-2)}
+.stc .hv.old .age{background:var(--warn-soft);color:var(--warn)}
+.stc .status{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;font-family:var(--stc-font-display);font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.stc .status.now{background:var(--now-fill);color:#fff}.stc .status.watch{background:var(--warn-soft);color:var(--warn)}.stc .status.ok{background:var(--ok-fill);color:#fff}
+.stc .lease-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.stc .lease-grid .card{min-width:0}
+.stc .card p{margin:0 0 8px;font-size:14.5px}
+.stc .card .kv{font-size:14px}
+.stc .card .kv dd{min-width:0;overflow-wrap:anywhere}
+.stc details.more{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.stc details.more summary{cursor:pointer;font-family:var(--stc-font-display);font-weight:600;font-size:13.5px;color:var(--accent);list-style:none;display:flex;gap:6px;align-items:center}
+.stc details.more summary::before{content:"▸";font-size:12px;transition:transform .15s}
+.stc details.more[open] summary::before{transform:rotate(90deg)}
+.stc details.more ol{margin:8px 0 0;padding-left:20px;font-size:13.5px;color:var(--ink-2)}
+.stc details.more li{margin:0 0 8px}
+.stc .who{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.stc .who>div{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
+.stc .who .k{font-family:var(--stc-font-display);font-weight:600;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.stc .who .v{font-weight:600;margin-top:3px}
+.stc .who .ll{color:var(--ok-ink)}.stc .who .us{color:var(--ink)}.stc .who .amb{color:var(--warn)}
+.stc .callout{background:var(--warn-soft);border-radius:6px;padding:10px 14px;font-size:14px;margin-bottom:14px}
+.stc .callout b{font-weight:700}
+.stc .doclist{list-style:none;margin:0;padding:0;font-size:13.5px}
+.stc .doclist li{padding:6px 0;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:baseline}
+.stc .doclist li:last-child{border-bottom:0}
+.stc .doclist .ft{font-family:var(--stc-font-display);font-weight:600;font-size:10.5px;letter-spacing:.06em;color:var(--ink-3);background:var(--surface-2);padding:1px 6px;border-radius:4px;flex:none}
+.stc .gaps{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-width:820px}
+.stc .gaps li{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px;font-size:14.5px}
+.stc .gap-group{margin-bottom:22px}
+.stc .gap-group h3{font-size:18px;font-weight:600;margin-bottom:8px;display:flex;gap:10px;align-items:baseline}
+.stc .gap-group h3 .code{font-size:12px;color:var(--ink-3);letter-spacing:.04em}
+.stc .gap-group h3 button{font-size:12.5px;color:var(--accent);font-weight:600}
+
+.stc .soon-card{background:var(--surface);border:1px dashed var(--line-strong);border-radius:var(--radius);padding:26px 24px;max-width:720px}
+.stc .soon-card h3{font-size:20px;font-weight:600;margin-bottom:6px}
+.stc .soon-card p{color:var(--ink-2);margin:0 0 12px}
+.stc .soon-card ul{margin:0;padding-left:18px;color:var(--ink-2)}
+.stc .soon-card li{margin:3px 0}
+.stc .soon-card .tag{display:inline-block;font-family:var(--stc-font-display);font-weight:600;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);background:var(--surface-2);padding:2px 8px;border-radius:4px;margin-bottom:12px}
+
+.stc .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:6px;font-size:13.5px;opacity:0;transition:.2s;pointer-events:none}
+.stc .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}@container stc (max-width:760px){
+  .stc .app{grid-template-columns:1fr}
+  .stc .rail{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:14px 16px}
+  .stc .rail .list{display:flex;flex-wrap:wrap;gap:4px}
+  .stc .rail .eyebrow{width:100%}
+  .stc .salon-btn{width:auto}
+  .stc .salon-btn .gapn{margin-left:4px}
+  .stc .rail-note{width:100%}
+  .stc .head h2{font-size:25px}
+  .stc .detail{position:static}
+}
+@media (prefers-reduced-motion:reduce){.stc,.stc *{transition:none!important}}
+
+/* ---------- Hub additions ---------- */
+/* The module is its own container so Marissa's breakpoints follow its width, not the window's. */
+.stc{container:stc / inline-size;border:1px solid var(--line);border-radius:10px}
+/* The Hub's Tailwind reset removes list markers; her lists rely on them. */
+.stc .soon-card ul{list-style:disc}
+.stc details.more ol{list-style:decimal}
+.stc .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.stc table.dims tr.clickable:focus-visible td{background:var(--surface-2)}
+.stc table.dims tr.clickable:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+
+/* Read-only notice and discrepancy flags (records awaiting confirmation; never resolved automatically). */
+.stc{--pend-ink:#8A3F12}
+.stc .hub-banner{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px;color:var(--ink-2);background:var(--surface-2);border-radius:6px;padding:8px 12px;margin-bottom:14px}
+.stc .hub-banner b{font-weight:600;color:var(--ink)}
+.stc .hub-banner button{color:var(--accent);font-weight:600}
+.stc .unlock{max-width:520px}
+.stc .unlock label{display:block;font-family:var(--stc-font-display);font-weight:600;font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);margin:16px 0 6px}
+.stc .unlock-row{display:flex;flex-wrap:wrap;gap:8px}
+.stc .unlock input{flex:1 1 220px;min-width:0;font:inherit;font-size:16px;padding:9px 12px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--ink)}
+.stc .unlock button{font-family:var(--stc-font-display);font-weight:600;font-size:15px;padding:9px 16px;border-radius:6px;background:var(--accent);color:var(--accent-ink)}
+.stc .unlock button:disabled{opacity:.7}
+.stc .unlock-error{min-height:1.4em;margin:8px 0 0;color:var(--pend-ink);font-weight:600}
+.stc .hub-banner .sample-tag{display:inline-block;font-family:var(--stc-font-display);font-weight:700;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;padding:1px 8px;border-radius:999px;background:var(--warn-soft);color:var(--pend-ink);margin-right:4px}
+.stc .pend{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-family:var(--stc-font-display);font-weight:600;font-size:11.5px;letter-spacing:.03em;background:var(--warn-soft);color:var(--pend-ink);white-space:nowrap;vertical-align:middle}
+.stc .pend.disputed{background:var(--now-fill);color:#fff}
+.stc .pend-box{background:var(--warn-soft);border-radius:6px;padding:10px 14px;font-size:13.5px;margin:10px 0}
+.stc .pend-box .t{font-weight:600;margin:4px 0 6px}
+.stc .pend-box dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;margin:0}
+.stc .pend-box dt{color:var(--ink-2)}
+.stc .pend-box dd{margin:0;overflow-wrap:anywhere}
+.stc .plan .pmark circle{fill:var(--warn);stroke:var(--surface);stroke-width:1.5}
+.stc .plan .pmark.disputed circle{fill:var(--l4)}
+.stc .plan .pmark text{fill:#fff;font-size:10px;font-weight:700;pointer-events:none}
+
+/* Grid columns may shrink below their content so wide tables and the floor plan scroll inside
+   their own card instead of widening the page (the original overflowed by 48px on phones). */
+.stc .grid>*,.stc .plan-wrap>*{min-width:0}
+
+/* Phone salon picker: replaces the long list of salon buttons on narrow screens. */
+.stc .salon-select{display:none}
+.stc .salon-select label{display:block;font-family:var(--stc-font-display);font-weight:600;font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);margin-bottom:4px}
+.stc .salon-select select{width:100%;min-height:44px;padding:0 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit}
+@container stc (max-width:760px){
+  .stc .rail .list,.stc .rail-note{display:none}
+  .stc .salon-select{display:block}
+  /* Keep floor-plan text legible: the plan scrolls sideways inside its card instead of shrinking. */
+  .stc .plan svg{min-width:min(calc(var(--plan-w) * .85px),900px)}
+  .stc .tab{padding:11px 13px}
+}
+
+/* Editing (Hub addition): only rendered for editors, so viewers see none of this. */
+.stc .ed-bar{display:flex;align-items:center;gap:12px;margin:0 0 14px;flex-wrap:wrap}
+.stc .ed-toggle{font:inherit;font-weight:600;padding:6px 14px;border-radius:999px;border:1px solid var(--accent);background:var(--surface);color:var(--accent);cursor:pointer}
+.stc .ed-toggle.on{background:var(--accent);color:#fff}
+.stc .ed-hint{font-size:12.5px;color:var(--ink-3)}
+.stc .ed-last{font-size:12.5px;color:var(--ink-3);margin-top:8px}
+.stc .ed-fields{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;display:grid;gap:4px}
+.stc .ed-field{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.stc .ed-label{width:110px;color:var(--ink-3);flex:none}
+.stc .ed-value{flex:1;min-width:0;overflow-wrap:anywhere}
+.stc .ed-pencil{font:inherit;border:0;background:none;cursor:pointer;color:var(--accent);padding:2px 6px}
+.stc .ed-form{display:flex;align-items:center;gap:6px;flex:1;min-width:0;flex-wrap:wrap}
+.stc .ed-form input[type=text]{flex:1;min-width:120px;font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.stc .ed-save,.stc .ed-cancel{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.stc .ed-save{background:var(--accent);border-color:var(--accent);color:#fff}
+.stc .ed-error{flex-basis:100%;margin-left:118px;color:var(--warn);font-size:12.5px;font-weight:600}
+.stc .ed-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
+.stc .ed-pencil{white-space:nowrap}
+.stc .ed-history-wrap{flex-basis:100%}
+.stc .ed-history{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:10px 12px;margin:6px 0;width:100%}
+.stc .ed-history-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.stc .ed-history-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.stc .ed-history-who{font-size:12.5px;color:var(--ink-3)}
+.stc .ed-history-change{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.stc .ed-history-source{font-size:13px;margin-bottom:8px}
+.stc .ed-badge{border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:11.5px}
+.stc .ed-add input[type=text]{flex:1;min-width:140px;font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+/* Long unbroken values (an address that is a URL, a long sheet name) wrap instead of widening the page. */
+.stc .head > div{min-width:0;max-width:100%}
+.stc .head .sub > span,.stc .asof{min-width:0;overflow-wrap:anywhere}
+/* One very long pasted value must not widen the HVAC tab for everyone. */
+.stc .hv-grid > *{min-width:0}
+.stc .hv{min-width:0;overflow-wrap:anywhere}
+.stc .hv .top > *{min-width:0}
+.stc .hv .pos,.stc .hv .model,.stc .hv .maker,.stc .hv .sn{overflow-wrap:anywhere}
+.stc .ed-form textarea,.stc .ed-form select{flex:1;min-width:120px;font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.stc .eq{min-width:0;overflow-wrap:anywhere}
+.stc .eq-grid > *{min-width:0}
+/* A very long legacy value in the session-time chip wraps instead of widening the Equipment tab. */
+.stc .eq .top > *{min-width:0}
+.stc .eq .time,.stc .eq .rm,.stc .eq .model,.stc .eq .maker,.stc .eq .sn,.stc .eq .extra{overflow-wrap:anywhere;min-width:0}
+.stc .level-head{flex-wrap:wrap;min-width:0}
+.stc .level-head h3,.stc .level-head .meta{min-width:0;overflow-wrap:anywhere}
+.stc .eq .time{white-space:normal;max-width:100%}
+/* Safety & Systems: a very long legend line wraps instead of widening the tab; edit-mode summaries too. */
+.stc .sys-grid > *{min-width:0}
+.stc .sys{min-width:0;overflow-wrap:anywhere}
+.stc .ed-history-list summary{overflow-wrap:anywhere}
+/* Floor Plan detail: very long labels and dimensions wrap instead of widening the page. */
+.stc .plan-wrap > *{min-width:0}
+.stc .detail{min-width:0}
+.stc .rmtitle h3{overflow-wrap:anywhere;min-width:0}
+.stc .rmtitle .chip{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+.stc .kv dt,.stc .kv dd{min-width:0;overflow-wrap:anywhere}
+.stc .ed-group{margin:14px 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.stc .ed-form textarea{min-height:60px}
+.stc .pend.confirmed,.stc .pend.resolved{background:var(--surface-2);color:var(--ink-2)}
+.stc .pend-box.confirmed,.stc .pend-box.resolved{opacity:.85}
+.stc .gaps li .ed-cancel{margin-left:8px}
+.stc ul.gaps li,.stc .pend-box dd,.stc .pend-box .t{overflow-wrap:anywhere;min-width:0}
+
+/* Uploaded files (Documents tab) */
+.stc .filerow{flex-wrap:wrap}
+.stc .filerow .filename{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.stc .filerow .fileactions{display:flex;gap:6px;flex-wrap:wrap}
+.stc .fileupload input[type=file]{max-width:100%;min-width:0}
+
+/* Import review */
+.stc .imp-kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:4px 14px;margin:6px 0;font-size:12.5px}
+.stc .imp-kv dt{color:var(--ink-3);font-size:11px}
+.stc .imp-kv dd{margin:0;overflow-wrap:anywhere}
+.stc .imp-cols{border-collapse:collapse;width:100%;font-size:12.5px;display:block;overflow-x:auto}
+.stc .imp-cols th,.stc .imp-cols td{padding:3px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.stc .imp-choice label{margin-right:10px;white-space:nowrap}
+.stc .imp-head{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
+.stc .imp-skip{margin-left:auto;font-size:12.5px}
+.stc .imp-op{font-size:11px;padding:1px 7px;border-radius:99px;background:var(--surface-2);border:1px solid var(--line)}
+.stc .imp-op-conflict,.stc .imp-op-conflict_remove{background:#fde8e1;border-color:#e9b3a3}
+.stc .imp-batch{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+
+/* Lease document names can be long unbroken file names: wrap them instead of widening the page */
+.stc .doclist li{min-width:0;flex-wrap:wrap}
+.stc .doclist li > span:not(.ft){min-width:0;flex:1 1 180px;overflow-wrap:anywhere}
+.stc .imp-checklist{list-style:none;margin:10px 0;padding:0;font-size:14px}
+.stc .imp-checklist li{padding:4px 0;overflow-wrap:anywhere}
+.stc .imp-checklist li[data-state="ok"]{color:#1f7a3d}
+.stc .imp-checklist li[data-state="missing"]{color:#a33}
+.stc .imp-primary{font-size:15px;padding:9px 18px}
+.stc .imp-done{border-color:#7fc596}
+@media (max-width:480px){.stc .imp-primary{width:100%}}
+.stc .imp{overflow-wrap:anywhere}
+.stc .imp input[type=file]{max-width:100%}
+.stc .imp input[type=text]{max-width:100%;box-sizing:border-box}
+/* On a phone the review tables become one small card per row */
+@media (max-width:560px){
+  .stc .imp-cols{display:block}
+  .stc .imp-cols thead{display:none}
+  .stc .imp-cols tbody,.stc .imp-cols tr{display:block}
+  .stc .imp-cols tr{padding:6px 0;border-bottom:1px solid var(--line)}
+  .stc .imp-cols td{display:block;border:0;padding:2px 0}
+  .stc .imp-cols td[data-label]::before{content:attr(data-label) ": ";color:var(--ink-3);font-size:11px}
+}
+/* Bed models: names and lamp rows can be long unbroken text once they are editable */
+.stc .model,.stc .maker{overflow-wrap:anywhere;min-width:0}
+.stc .lamp-table{table-layout:fixed;width:100%}
+.stc .lamp-table th,.stc .lamp-table td{overflow-wrap:anywhere;min-width:0}
+
+/* ---------- Hub glass theme ----------
+   Salon Details sits inside the Hub's floating glass shell, so it uses the same surfaces:
+   big containers are glass cards (blur only there), small repeated items are glass tiles (no blur),
+   tabs are ink pills, tables get the ink header. Styling only: no selectors that behaviour relies on change. */
+.stc{color-scheme:light;background:transparent;border:0;border-radius:0;color:var(--ink)}
+.stc .app{gap:20px}
+.stc .main{padding:0 0 48px}
+.stc .eyebrow{font-weight:700;letter-spacing:.12em;color:var(--ink-2)}
+.stc a{color:var(--accent)}
+.stc button:focus-visible,.stc [tabindex]:focus-visible,.stc a:focus-visible,.stc select:focus-visible,.stc input:focus-visible,.stc summary:focus-visible{outline:2px solid #755a0c;outline-offset:2px}
+
+/* Glass cards: the rail, the salon header and every big panel. */
+.stc .rail,.stc .head,.stc .card,.stc .detail,.stc .plan,.stc .soon-card{
+  background:rgb(255 255 255 / .9);border:1px solid rgb(255 255 255 / .5);border-radius:24px;
+  box-shadow:0 0 0 1px rgb(255 255 255 / .6),var(--shadow)}
+@supports (backdrop-filter:blur(1px)){
+  .stc .rail,.stc .head,.stc .card,.stc .detail,.stc .plan,.stc .soon-card{
+    background:rgb(255 255 255 / .6);-webkit-backdrop-filter:blur(40px) saturate(1.5);backdrop-filter:blur(40px) saturate(1.5)}
+}
+.stc .rail{top:24px;max-height:calc(100vh - 48px);border-right:1px solid rgb(255 255 255 / .5);padding:18px 12px 22px}
+.stc .brand{border-bottom-color:var(--line)}
+.stc .head{padding:20px 24px;border-bottom:1px solid rgb(255 255 255 / .5);align-items:center}
+.stc .head h2{font-size:28px;letter-spacing:-.01em}
+.stc .card{padding:20px 22px}
+.stc .card h3,.stc .gap-group h3,.stc .level-head h3{font-size:17px;font-weight:700;letter-spacing:-.005em}
+.stc .soon-card{border-style:solid}
+
+/* Glass tiles: small repeated items. Coloured left edges stay: they encode room level, age or status. */
+.stc .tile,.stc .eq,.stc .hv,.stc .sys,.stc .who>div,.stc .gaps li,.stc .ed-history,.stc .hub-banner,.stc .note{
+  background:rgb(255 255 255 / .55);border:0;border-radius:16px;
+  box-shadow:0 0 0 1px rgb(255 255 255 / .7),inset 0 1px 0 rgb(255 255 255 / .9)}
+.stc .tile .n{font-family:var(--stc-font-mono),ui-monospace,monospace;font-weight:500;font-size:28px;letter-spacing:-.02em}
+.stc .tile .eyebrow,.stc .who .k{font-size:11px}
+.stc .hub-banner{padding:10px 14px}
+.stc .callout,.stc .pend-box{border-radius:14px}
+
+/* Salon list in the rail: hub nav styling. */
+.stc .salon-btn{min-height:40px;padding:6px 10px;border-radius:12px;color:var(--ink)}
+.stc .salon-btn:hover{background:rgb(255 255 255 / .6)}
+.stc .salon-btn.active,.stc .salon-btn.active:hover{background:rgb(10 10 10 / .9);color:#d9b93e}
+.stc .salon-btn.active .code{color:#d9b93e;opacity:.85}
+.stc .salon-btn.active .gapn{background:#f6e6d8;color:#9c4614}
+.stc .salon-btn .code{font-family:var(--stc-font-mono),ui-monospace,monospace;font-weight:500;font-size:11.5px;letter-spacing:0}
+
+/* Tabs: the Hub's pill tabs (scroll sideways on narrow screens). */
+.stc .tabs{width:max-content;max-width:100%;margin:18px 0 22px;padding:6px;gap:4px;border:1px solid rgb(255 255 255 / .5);border-radius:999px;
+  background:rgb(255 255 255 / .9);box-shadow:0 0 0 1px rgb(255 255 255 / .6),var(--shadow);scrollbar-width:none}
+@supports (backdrop-filter:blur(1px)){.stc .tabs{background:rgb(255 255 255 / .6);-webkit-backdrop-filter:blur(40px) saturate(1.5);backdrop-filter:blur(40px) saturate(1.5)}}
+.stc .tab{min-height:44px;padding:0 16px;margin:0;border:0;border-radius:999px;font-weight:600;letter-spacing:0;color:var(--ink);transition:background-color .15s,color .15s}
+.stc .tab:hover{background:rgb(255 255 255 / .7);color:var(--ink)}
+.stc .tab.active,.stc .tab.active:hover{background:rgb(10 10 10 / .9);color:#d9b93e}
+.stc .tab .soon{background:rgb(241 238 227 / .9);color:var(--ink-2)}
+
+/* Tables: ink header with gold-head labels, soft zebra rows, sunny hover. */
+.stc table.dims{background:rgb(255 255 255 / .55);border:0;border-radius:16px;box-shadow:0 0 0 1px rgb(255 255 255 / .7)}
+.stc table.dims th{background:rgb(10 10 10 / .88);color:#d9b93e;font-size:11px;letter-spacing:.1em;border-bottom:0}
+.stc table.dims tbody tr:nth-child(odd) td{background:rgb(255 255 255 / .3)}
+.stc table.dims tr.clickable:hover td,.stc table.dims tr.clickable:focus-visible td{background:rgb(251 243 213 / .8)}
+.stc table.dims td{border-bottom-color:var(--line)}
+.stc table.dims td.num,.stc table.dims td.dim,.stc table.dims td.r{font-variant-numeric:tabular-nums;white-space:nowrap}
+/* Contrast on glass: lamp-table labels in ink (muted measured 4.44:1), header separators in muted. */
+.stc .lamp-table th{color:var(--ink)}
+.stc .head .sub .sep{color:var(--ink-2)}
+
+/* Pills and chips. */
+.stc .chip{background:rgb(255 255 255 / .7);box-shadow:0 0 0 1px var(--line);color:var(--ink)}
+.stc .copy{background:rgb(255 255 255 / .6);border-color:rgb(255 255 255 / .7);box-shadow:0 0 0 1px var(--line)}
+.stc .eq .time,.stc .hv .age,.stc .doclist .ft,.stc .soon-card .tag{border-radius:999px}
+.stc .sys .key{border-radius:8px;border-color:var(--ink-2)}
+
+/* Forms and buttons: Hub inputs (white glass, line ring) and bronze primary buttons. */
+.stc .unlock input,.stc .salon-select select,.stc .ed-form input[type=text],.stc .ed-form textarea,.stc .ed-form select,.stc .ed-add input[type=text]{
+  border:1px solid rgb(255 255 255 / .7);border-radius:12px;background:rgb(255 255 255 / .7);box-shadow:0 0 0 1px rgb(207 200 178 / .6);color:var(--ink)}
+.stc .unlock input,.stc .salon-select select{min-height:44px}
+.stc .unlock button,.stc .ed-save{border-radius:12px;background:#8a6a0f;color:#fff;box-shadow:inset 0 1px 0 rgb(255 255 255 / .18),0 8px 20px -8px rgb(138 106 15 / .6)}
+.stc .unlock button{min-height:44px}
+.stc .unlock button:hover,.stc .ed-save:hover{background:#755a0c}
+.stc .ed-save{border-color:#8a6a0f}
+.stc .ed-cancel{border-radius:10px;background:rgb(255 255 255 / .6)}
+.stc .ed-toggle{border-color:#8a6a0f;color:#755a0c;background:rgb(255 255 255 / .6)}
+.stc .ed-toggle.on{background:#8a6a0f;color:#fff}
+.stc .toast{background:#0a0a0a;color:#f1eee3;border-radius:12px}
+
+/* The pills wrap onto more rows instead of scrolling, so the selected tab (Lease, Documents, Data Gaps...)
+   is never out of sight, on desktop or phone. */
+.stc .tabs{flex-wrap:wrap;overflow-x:visible;border-radius:26px}
+
+/* Status edges: the colour that used to be a thick left border is a thin top line (like the Hub's KPI
+   cards); every one of these also says its status in words (level name, "15+ years", "Pending confirmation"). */
+.stc .eq,.stc .hv,.stc .gaps li{--edge:var(--line-strong);
+  box-shadow:inset 0 3px 0 var(--edge),0 0 0 1px rgb(255 255 255 / .7)}
+.stc .eq{--edge:var(--c)}
+.stc .hv{--edge:var(--accent)}.stc .hv.old{--edge:var(--warn)}.stc .hv.retired{--edge:var(--room)}
+.stc .gaps li{--edge:var(--warn)}.stc .gaps li.ok{--edge:var(--l2)}
+.stc .callout,.stc .pend-box{border:1px solid rgb(156 70 20 / .35)}
+/* A glass card with a status top line (the lease "What needs doing" card: red when action is needed). */
+.stc .card.edge{box-shadow:inset 0 3px 0 var(--edge),0 0 0 1px rgb(255 255 255 / .6),var(--shadow)}
+.stc .pend-box.disputed{border-color:rgb(208 57 42 / .5)}
+
+/* Touch targets: the small Copy pills keep their look but get a 44px-tall hit area. */
+.stc .copy{position:relative}
+.stc .copy::after{content:"";position:absolute;inset:-12px -4px}
+.stc .salon-btn{min-height:44px}
+.stc .toast{transition:opacity .2s,transform .2s}
+
+/* The editors' Edit bar between the salon header card and the tabs: its own row with clear space above and below,
+   lined up with the header card's content (same inline padding), a 44px pill, and the hint wrapping beside it. */
+.stc .head + .ed-bar{margin:16px 0 0;padding:0 24px;align-items:flex-start;gap:8px 14px}
+.stc .head + .ed-bar .ed-toggle{min-height:44px;padding:0 18px}
+.stc .head + .ed-bar .ed-hint{flex:1 1 320px;min-width:0;padding-top:13px;line-height:1.4}
+.stc .head + .ed-bar .ed-cancel{display:inline-flex;align-items:center;min-height:44px;padding:0 14px}
+
+/* Phones: the rail becomes a card above the content. */
+@container stc (max-width:760px){
+  .stc .app{gap:16px}
+  .stc .rail{position:static;max-height:none;border-bottom:1px solid rgb(255 255 255 / .5)}
+  .stc .head{padding:16px 18px}
+  .stc .head + .ed-bar{padding:0 18px}
+  .stc .head + .ed-bar .ed-hint{flex-basis:100%;padding-top:0}
+  .stc .tab{padding:0 12px}
+}
+
+/* Print: plain paper, no glass. */
+@media print{
+  .stc .rail,.stc .head,.stc .card,.stc .detail,.stc .plan,.stc .soon-card,.stc .tabs,
+  .stc .tile,.stc .eq,.stc .hv,.stc .sys,.stc .who>div,.stc .gaps li,.stc table.dims{
+    background:#fff!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-color:#cfc8b2!important}
+  .stc table.dims th{background:#fff!important;color:#0a0a0a!important;border-bottom:1px solid #0a0a0a!important}
+  .stc .tab.active{background:#fff!important;color:#0a0a0a!important;text-decoration:underline}
+}

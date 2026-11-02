@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Keep Tailwind's class scan to the Hub's own markup: Salon Details uses its own scoped
+   stylesheet, and its import tools must not add utilities to every page. */
+@source not "./salon/_details";
+@source not "../lib/salon";
+@source not "../../tools";
+@source not "../../supabase";
+
 /* Design tokens lifted from Leadership Hub Designs ("Slate Pro"). */
 @theme {
   --font-sans: var(--font-public-sans), "Public Sans", ui-sans-serif, system-ui, sans-serif;
@@ -147,5 +154,30 @@
     animation: none !important;
     scroll-behavior: auto !important;
     transition-property: color, background-color, border-color, outline-color, opacity !important;
+  }
+}
+
+/* A meeting replaces the sidebar with a slim bar; keep that bar its own height instead of stretching the row. */
+.hub-shell:has(> .meeting-bar) {
+  align-content: flex-start;
+}
+
+/* Print: plain white paper, no glass effects. (The sidebar already hides itself in print.) */
+@media print {
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  .glass,
+  .glass-tile {
+    background: #fff !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    border-color: var(--color-line) !important;
+  }
+
+  a[href="#main"] {
+    display: none !important;
   }
 }

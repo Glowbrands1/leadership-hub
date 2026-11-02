@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { rateLimit, resetRateLimit } from "./ratelimit";
 import { estimateCost, resolveModel } from "./config";
+import { ISSUES, MEASURABLES, PAST_MEETINGS, ROCKS, TODOS } from "../data/l10";
+import { LOCATIONS } from "../data/locations";
+import { ORG_ROLES } from "../data/org";
 import { getBusinessPlan, getFinancials, getHvac, getL10, getLeases, getLocations, getOrgChart, reportTools } from "./tools";
 
 type Result = { source: string; href: string; data: any };
@@ -42,12 +45,12 @@ describe("report tools return { source, href, data }", () => {
   });
 
   it("getL10: every part", () => {
-    expect((getL10({ part: "scorecard" }).data as any).measurables).toHaveLength(5);
-    expect((getL10({ part: "rocks" }).data as any).rocks).toHaveLength(4);
-    expect((getL10({ part: "todos" }).data as any).todos).toHaveLength(4);
-    expect((getL10({ part: "issues" }).data as any).issues).toHaveLength(4);
+    expect((getL10({ part: "scorecard" }).data as any).measurables).toHaveLength(MEASURABLES.length);
+    expect((getL10({ part: "rocks" }).data as any).rocks).toHaveLength(ROCKS.length);
+    expect((getL10({ part: "todos" }).data as any).todos).toHaveLength(TODOS.length);
+    expect((getL10({ part: "issues" }).data as any).issues).toHaveLength(ISSUES.length);
     const recaps = getL10({ part: "recaps" });
-    expect((recaps.data as any).meetings).toHaveLength(4);
+    expect((recaps.data as any).meetings).toHaveLength(PAST_MEETINGS.length);
     expect(recaps.source).toBe("L10 · Past meeting recaps");
   });
 
@@ -59,10 +62,10 @@ describe("report tools return { source, href, data }", () => {
 
   it("getBusinessPlan, getLocations, getOrgChart", () => {
     expect(getBusinessPlan()).toMatchObject({ href: "/business-plan", source: "Business Plan · 2026" });
-    expect((getLocations().data as any).locations).toHaveLength(6);
+    expect((getLocations().data as any).locations).toHaveLength(LOCATIONS.length);
     const org = getOrgChart();
     expect(org.href).toBe("/org-chart");
-    expect((org.data as any).openSeats).toBe(1);
+    expect((org.data as any).openSeats).toBe(ORG_ROLES.filter((r) => r.name === null).length);
   });
 
   it("tool wrappers execute and validate input", async () => {
