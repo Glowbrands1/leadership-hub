@@ -89,3 +89,9 @@ test("recaps filtered to one meeting show only that meeting's recaps", async ({ 
   await expect(regions.first()).toBeVisible();
   for (const name of await regions.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""))) expect(name).toMatch(/^Leadership L10 recap /);
 });
+
+test("the old Leadership-only report address still works: it opens the Leadership report", async ({ page }) => {
+  await page.goto("/meetings/report");
+  await expect(page).toHaveURL(/\/meetings\/leadership\/report$/);
+  await expect(page.locator(".report").getByText("JB & Associates, Leadership L10 ·").first()).toBeVisible();
+});
