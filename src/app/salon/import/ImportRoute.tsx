@@ -1,6 +1,5 @@
 import { connection } from "next/server";
 import { loadEditContext } from "@/lib/salon/data.server";
-import { salonFontVariables } from "../_details/fonts";
 import "../_details/salon-details.css";
 import { ImportScreen } from "./ImportScreen";
 
@@ -9,7 +8,7 @@ export async function ImportRoute() {
   await connection();
   const { isAdmin } = await loadEditContext();
   return (
-    <div className={`stc ${salonFontVariables}`} data-testid="import-page">
+    <div className="stc" data-testid="import-page">
       <div className="main" style={{ padding: 24 }}>
         <p>
           <a href="/salon">← Salon Details</a>
