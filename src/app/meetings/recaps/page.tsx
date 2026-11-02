@@ -7,13 +7,14 @@ import { PrintButton } from "../_components/PrintButton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { AUTO_SAVED_LABEL } from "@/lib/meetings/autosave";
 import { formatDuration, formatHeld } from "@/lib/meetings/doc";
-import { listMeetingPeople, listMyMeetings, listRecaps } from "@/lib/meetings/data.server";
+import { listMeetingPeople, listMyMeetings, listRecaps, viewerIsHubAdmin } from "@/lib/meetings/data.server";
+import { DeleteRecapButton } from "./DeleteRecapButton";
 import { MentionText } from "@/components/Mentions";
 import { businessDate, todoState } from "@/lib/meetings/dueStatus";
 
 export const metadata: Metadata = { title: "Meeting recaps" };
 
-export default function RecapsPage() {
+export default function RecapsPage({ searchParams }: PageProps<"/meetings/recaps">) {
   return (
     <>
       <PageHeader eyebrow="L10 MEETINGS" title="Meeting recaps">
@@ -23,16 +24,22 @@ export default function RecapsPage() {
         </Link>
       </PageHeader>
       <Suspense fallback={<p className="m-0 text-sm text-muted">Loading recaps…</p>}>
-        <RecapList />
+        <RecapList searchParams={searchParams} />
       </Suspense>
     </>
   );
 }
 
 /** Every concluded meeting the person may open: open to-dos, solved issues, cascading message, rating. */
-async function RecapList() {
+async function RecapList({ searchParams }: { searchParams: PageProps<"/meetings/recaps">["searchParams"] }) {
   await connection();
-  const [mine, result] = await Promise.all([listMyMeetings(), listRecaps(null)]);
+  const [mine, result, isAdmin, params] = await Promise.all([listMyMeetings(), listRecaps(null), viewerIsHubAdmin(), searchParams]);
+  const deletedNote =
+    params.deleted === "1" ? (
+      <p role="status" data-testid="recap-deleted" className="m-0 rounded-lg bg-sunny px-4 py-2 text-sm print:hidden">
+        Recap deleted. An admin can restore it.
+      </p>
+    ) : null;
   if (!mine.ok || !result.ok) {
     const missing = (!mine.ok && mine.reason === "not-configured") || (!result.ok && result.reason === "not-configured");
     return (
@@ -47,20 +54,26 @@ async function RecapList() {
   const today = businessDate();
   if (result.recaps.length === 0) {
     return (
-      <Card>
-        <p className="m-0 text-sm">No recaps yet. A recap is saved when a meeting ends.</p>
-      </Card>
+      <>
+        {deletedNote}
+        <Card>
+          <p className="m-0 text-sm">No recaps yet. A recap is saved when a meeting ends.</p>
+        </Card>
+      </>
     );
   }
   return (
+    <>
+    {deletedNote}
     <ul className="m-0 flex list-none flex-col gap-4 p-0">
       {result.recaps.map((r) => (
         <li key={r.id}>
           <Card aria-label={`${names.get(r.meeting_key) ?? r.meeting_key} recap ${formatHeld(r.held_at)}`} className="flex flex-col gap-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="m-0 text-lg font-bold">{names.get(r.meeting_key) ?? r.meeting_key}</h2>
-              <span className="text-sm text-muted">
+              <span className="flex flex-wrap items-center gap-3 text-sm text-muted">
                 {formatHeld(r.held_at)} · {formatDuration(r.duration_seconds)}
+                {isAdmin && <DeleteRecapButton id={r.id} label={`${names.get(r.meeting_key) ?? r.meeting_key} recap from ${formatHeld(r.held_at)}`} />}
               </span>
             </div>
             {r.auto_saved && (
@@ -126,5 +139,6 @@ async function RecapList() {
         </li>
       ))}
     </ul>
+    </>
   );
 }

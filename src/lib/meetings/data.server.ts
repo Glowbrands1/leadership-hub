@@ -3,7 +3,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { FULL_NAMES, MEMBERS, isMeetingKey, orderMeetings } from "./config";
-import { fixtureAutoSave, fixtureEnd, fixtureStore, FIXTURE_MEETINGS } from "./fixture";
+import { fixtureAutoSave, fixtureDeleteRecap, fixtureEnd, fixtureStore, FIXTURE_MEETINGS } from "./fixture";
 import type { LoadedMeeting, MeetingInfo, RecapInput, RecapRow } from "./types";
 
 /**
@@ -119,7 +119,7 @@ export async function listRecaps(key: string | null): Promise<{ ok: true; recaps
     const mine = await listMyMeetings();
     const allowed = new Set(mine.ok ? mine.meetings.map((m) => m.key) : []);
     fixtureAutoSave(fixtureStore(), Date.now());
-    return { ok: true, recaps: fixtureStore().recaps.filter((r) => allowed.has(r.meeting_key) && (!key || r.meeting_key === key)) };
+    return { ok: true, recaps: fixtureStore().recaps.filter((r) => !r.deleted_at && allowed.has(r.meeting_key) && (!key || r.meeting_key === key)) };
   }
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, reason: "not-configured" };
@@ -127,6 +127,42 @@ export async function listRecaps(key: string | null): Promise<{ ok: true; recaps
   const { data, error } = await supabase.rpc("l10_list_recaps", { p_meeting_key: key, p_limit: 100 });
   if (error || !Array.isArray(data)) return { ok: false, reason: "unavailable" };
   return { ok: true, recaps: data as RecapRow[] };
+}
+
+/**
+ * Whether the signed-in person is a hub admin (role hub_admin), to show admin-only controls. The database checks the
+ * role again on every admin call, so this only decides what is shown. Fixture mode: the default fixture viewer is an
+ * admin; a fixture-viewer cookie other than "admin" is not.
+ */
+export async function viewerIsHubAdmin(): Promise<boolean> {
+  if (fixtureMode()) {
+    const who = (await cookies()).get("fixture-viewer")?.value;
+    return !who || who === "admin";
+  }
+  const config = supabaseConfig(process.env);
+  if (!config) return false;
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("hub_my_roles");
+  return !error && Array.isArray(data) && data.includes("hub_admin");
+}
+
+export type DeleteOutcome = { ok: true; already: boolean } | { ok: false; kind: "forbidden" | "invalid" | "unavailable"; message: string };
+
+/** Soft-deletes one recap (hub admins only; the database enforces it). Deleting it again changes nothing. */
+export async function deleteRecap(id: string): Promise<DeleteOutcome> {
+  if (fixtureMode()) {
+    const res = fixtureDeleteRecap(fixtureStore(), id);
+    return res.ok ? { ok: true, already: res.already } : { ok: false, kind: "invalid", message: "That recap no longer exists." };
+  }
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, kind: "unavailable", message: "The meetings database is not connected." };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("l10_delete_recap", { p_id: id });
+  if (!error) return { ok: true, already: (data as { already?: boolean } | null)?.already === true };
+  if (error.code === "42501") return { ok: false, kind: "forbidden", message: "Only hub admins can delete recaps." };
+  if (error.code === "22023" || error.code === "22P02") return { ok: false, kind: "invalid", message: "That recap no longer exists." };
+  if (error.code === "PGRST202" || error.code === "42883") return { ok: false, kind: "unavailable", message: "Deleting recaps is not switched on yet: the database change has not been applied." };
+  return { ok: false, kind: "unavailable", message: "The recap was not deleted. Nothing changed: try again." };
 }
 
 /** The signed-in person, as the meeting clock identifies the leader. Never used to decide access (the database does). */
