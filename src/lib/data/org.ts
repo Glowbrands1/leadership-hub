@@ -5,8 +5,8 @@ import type { OrgRole } from "../types";
  * Level = depth in the chart (1 = CEO). Open seats have no name and show dashed.
  */
 export const ORG_ROLES: OrgRole[] = [
-  { id: "o-1", name: "Curt Bowen", title: "CEO / Visionary", level: 1, region: null, responsibilities: ["Strategic Dev","Legal Management","Brand Management","Big relationships","Big Problem Solving"] },
-  { id: "o-2", name: "Marissa Lempka", title: "Executive Vice President", level: 2, region: null, responsibilities: ["LMA","HR","Project Management","Benefits Management","System Analysis","Policy Management","Recruiting new Team Members","Accounting / Bookkeeping"] },
+  { id: "o-1", name: "Curt Bowen", title: "Visionary/CEO", level: 1, region: null, responsibilities: ["LMA","R & D","Strategic Dev","Legal Management","Brand Management","Big relationships","Big Problem Solving"] },
+  { id: "o-2", name: "Marissa Lempka", title: "Executive Vice President of People and Operations", level: 2, region: null, responsibilities: ["LMA","HR","Project Management","Benefits Management","System Analysis","Policy Management","Recruiting new Team Members","Accounting / Book keeping"] },
   { id: "o-3", name: "Colene Schildt", title: "Human Resources", level: 3, region: null },
   { id: "o-4", name: "Sally Sawyer", title: "Payroll & Benefits Coordinator", level: 3, region: null },
   { id: "o-5", name: null, title: "Open Seat", level: 4, region: null, structural: true },
@@ -46,6 +46,6 @@ export const ORG_ROLES: OrgRole[] = [
   { id: "o-39", name: null, title: "BCS GM — Kearney", level: 4, region: "NE", structural: true },
   { id: "o-40", name: null, title: "BCS GM — Omaha Dodge", level: 4, region: "NE", structural: true },
   { id: "o-41", name: null, title: "BCS GM — Bellevue", level: 4, region: null, structural: true },
-  { id: "o-42", name: null, title: "Marketing Manager", level: 2, region: null, structural: true, responsibilities: ["LMA","Develop, execute, and manage marketing plans","GO Marketing Management","Communication of results","Market Check-Ins","Organize Local marketing","Impact, monitor and manage brand and store consistency"] },
+  { id: "o-42", name: null, title: "Marketing Manager", level: 2, region: null, structural: true, responsibilities: ["LMA","Develop, execute, and manage marketing plans.","GO Marketing Management","Communication of results","Market Check-ins","Organize Local marketing","Inspect, monitor and manage brand and store consistency."] },
   { id: "o-43", name: "Brittany Vick", title: "Marketing — Global", level: 3, region: null, responsibilities: ["LMA","Schedules/Creates/Implements strategies and events","Evaluates marketing results","Strategy w/ leadership","Goal Setting","Monitors budgets and Invoices","Create & distributes promo guide prior to 1st of month","Reporting Marketing Statistics"] },
 ];

@@ -121,3 +121,10 @@ describe("MeetingView, read-only: issue ranks saved before per-person ranking", 
     for (const b of screen.getAllByRole("button", { name: /^Rank by you/ })) expect(b).toBeDisabled();
   });
 });
+
+describe("MeetingView: opening on a reference view", () => {
+  it("initialView=accountability opens the Accountability Chart (the org chart page's edit link)", () => {
+    render(<MeetingView info={info} initial={initial()} viewer={viewer} pollMs={0} today="2026-10-26" initialView="accountability" />);
+    expect(screen.getByRole("heading", { level: 2, name: "Accountability Chart" })).toBeInTheDocument();
+  });
+});
