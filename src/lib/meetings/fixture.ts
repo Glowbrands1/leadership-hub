@@ -13,7 +13,7 @@ const weeks = (n: number, from: number) => Array.from({ length: n }, (_, i) => M
 
 export function fixtureDoc(key: string): Record<string, unknown> | null {
   if (key !== "leadership") return null; // every other meeting opens empty, like a meeting with nothing saved
-  return {
+  const doc: Record<string, unknown> = {
     weekEndings: ["10/04/2026", "10/11/2026", "10/18/2026", "10/25/2026"],
     weekCount: 4,
     scorecard: [
@@ -36,13 +36,17 @@ export function fixtureDoc(key: string): Record<string, unknown> | null {
     attendees: [{ id: "a1", name: "Curt Bowen", role: "Visionary", shared: false, rating: null }],
     cascade: "",
     vto: { purpose: "Sample purpose", coreValues: [{ id: "c1", name: "Sample value", desc: "What it means" }], threeYear: [{ id: "t1", text: "Sample three-year goal" }] },
-    seats: [
-      { id: "s-root", title: "Example Visionary", name: "Pat Example", responsibilities: ["Example duty one", "Example duty two"], parentId: null },
-      { id: "s-a", title: "Example Integrator", name: "Sam Sample", responsibilities: ["Example duty three"], parentId: "s-root" },
-      { id: "s-b", title: "Example Open Seat", name: "", responsibilities: ["Example duty four"], parentId: "s-root" },
-    ],
+    seats: [],
   };
+  // Synthetic Leadership Accountability Chart (what the org chart page's Leadership Team diagram reads).
+  return { ...doc, seats: FIXTURE_SEATS };
 }
+
+const FIXTURE_SEATS = [
+  { id: "s-root", title: "Example Visionary", name: "Pat Example", responsibilities: ["Example duty one", "Example duty two"], parentId: null },
+  { id: "s-a", title: "Example Integrator", name: "Sam Sample", responsibilities: ["Example duty three"], parentId: "s-root" },
+  { id: "s-b", title: "Example Open Seat", name: "", responsibilities: ["Example duty four"], parentId: "s-root" },
+];
 
 /** One replaced version, as the database's history table keeps it. */
 export type FixtureHistoryRow = { version: number; savedAt: string; savedByName: string | null; doc: Record<string, unknown> };
