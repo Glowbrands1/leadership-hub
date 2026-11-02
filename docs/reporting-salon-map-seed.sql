@@ -1,6 +1,10 @@
 -- DRAFT salon map seed for the Reporting ingest. NOT a migration. NOT applied. Review first, then run by hand in the SQL editor
 -- of the hub's Supabase project (after the reporting migrations are applied), as a person who can write to the `reporting` schema.
 --
+-- APPROVED: the 15 Sun Tan City salons, with their Sunny numbers and hub codes below, were approved by Paulyne on 2026-11-02. The QA session
+-- verified read-only that all 15 codes exist in salon.salons and that the names match Sunny's. STEP 1 below stays as a final read-only check
+-- before the rows are loaded. (Approval covers these 15 rows only: not the sales aliases, which come from the first delivery's list.)
+--
 -- WHAT THIS IS: the exact-match table that decides which salon a report row belongs to. A row in a report whose salon is not in
 -- here is rejected and listed ("Salons not shown: N (not in mapping)"); nothing is ever matched by guessing or similarity.
 --

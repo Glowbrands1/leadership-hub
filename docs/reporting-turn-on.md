@@ -5,7 +5,7 @@ shows the numbers on a new **Reporting** tab (Comp Report, Sales Totals, Spa) an
 Sun Tan City salons). It shows which date each report is "as of" and lists any salon it could not place. There is no dashboard yet; this is the
 overview. Ask Sunny is not touched and keeps working exactly as before.
 
-**Scope for now: Ask Sunny's emails only (Sun Tan City, 15 salons).** Buff City Soap is not part of this yet. The design leaves room to add a
+**Scope for now: Ask Sunny's emails only (Sun Tan City, 15 salons; the salon list was approved by Paulyne on 2026-11-02).** Buff City Soap is not part of this yet. The design leaves room to add a
 Buff City / Bubbles source later without redoing anything (one extra sender list and a location key).
 
 **Nothing is switched on yet.** Everything is prepared on a work branch. Until the steps below are done, the Hub reads no email and the
@@ -17,7 +17,7 @@ Who does what: **You** = Paulyne. **Reviewer** = the QA session / whoever approv
 |---|---|---|---|---|
 | 1 | **Tell Resend to notify the Hub too** (10 min) | You | In the Resend website: Webhooks, Add Webhook, event `email.received`, URL = the Hub's Preview address the Builder gives you (`https://<preview>/api/reporting/inbound-email`). Copy the signing secret Resend shows. Send one test email through your normal forward. | Both webhooks (Ask Sunny's and the Hub's) list a delivery for that email. If only Sunny's does: tell the Builder, there is a fallback (forward to a second address). |
 | 2 | **Give the Builder the three plain facts below** | You | Send them in chat (none is a secret). | Builder confirms they are in the checklist. |
-| 3 | **Check the salon list** | You + Reviewer | Open `docs/reporting-salon-map-seed.sql`: 15 Sun Tan City salons, each Sunny number with its Hub code. Reviewer runs the read-only STEP 1 query to confirm every code exists in Salon Details. | The 15 pairs match what you know. Say "approved" or correct a line. |
+| 3 | **Salon list: APPROVED by Paulyne on 2026-11-02** (15 Sun Tan City salons) | Reviewer | Nothing for you to do. The Reviewer re-runs the read-only STEP 1 query in `docs/reporting-salon-map-seed.sql` as a final check just before loading the rows (they already verified all 15 codes exist and the names match Sunny's). | The query lists every one of the 15 codes. |
 | 4 | **Approve and apply the database changes** | Reviewer | Applies the three database drafts to a practice copy first, runs the checks at the top of `supabase/tests/reporting_test.sql`, then to the real project; then runs the salon list (step 3). | Checks print nothing wrong; "Salons not shown" will later list anything not in the list. |
 | 5 | **Set the database password** | You | In the Supabase dashboard, Database, Roles: set a password for the role `reporting_ingest`. Copy the connection string it gives (pooler form). | You hold a connection string. Do not paste it anywhere except step 6. |
 | 6 | **Enter the settings in Vercel** | You | In the Hub's Vercel project, Settings, Environment Variables: add the names listed in "What you enter yourself" below, mark each **Sensitive**, Preview and Production with **different** values. Leave `REPORTING_SHOW` unset. | The variables show as Sensitive. |
@@ -25,6 +25,13 @@ Who does what: **You** = Paulyne. **Reviewer** = the QA session / whoever approv
 | 8 | **Try it with five invented reports** | You | The Builder generates five made-up files (`SYNTHETIC_OUT=<folder> npx vitest run src/lib/reporting/make-synthetic.test.ts`). Email them, one per mail, from an approved address with the report's name in the subject, through the normal forward. | Resend shows the Hub's delivery answered 200 `processed`. The made-up salons appear as "not in mapping". The Reporting tab is still hidden. |
 | 9 | **Let it run quietly (2 to 4 weeks)** | You + Reviewer | Point the production webhook at the Hub. Leave `REPORTING_SHOW` unset. Each week compare counts with Ask Sunny (counts and checksums only). | Nothing visible in the Hub; Resend shows 200s. |
 | 10 | **Switch it on** | You | In Vercel, Production: add `REPORTING_SHOW` = `on`, redeploy. Sign in as an administrator. | A **Reporting** tab before Financials; real Revenue and Tans on Home with an "as of" line. |
+
+## Two decisions still open on your side (a short answer each is enough)
+
+- **D8: what feeds Financials' costs and budget.** The three reports hold revenue and tan counts only: no costs, no budget. Financials (and Home's EBITDA, COGS and Labor cards) therefore stay sample figures, clearly labelled. Decide where real costs and budget will come from (for example an accounting export or a budget file), and whether those three Home cards stay visible as "Sample figures" or are hidden until then.
+- **D10: who owns the salon list.** Name the person who adds or corrects salons in the list, and how often they look at the "Salons not shown" list (for example weekly, the day after the first Sales Totals of the month). Without an owner, a salon missing from the list simply stays missing.
+
+Also still to come from you: approval of the three database changes (the Reviewer will ask), the Resend test (step 1), and the Vercel values (step 6).
 
 ## The three plain facts to tell the Builder (not secrets)
 

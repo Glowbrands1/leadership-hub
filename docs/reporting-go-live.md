@@ -13,7 +13,7 @@ is released until steps 1 and 3 are done and you have approved the salon map. No
 2. **Review and apply the database drafts** (`supabase/migrations/20261120120000`, `...100`, `...200`) to a Supabase branch first, run the
    branch checks at the top of `supabase/tests/reporting_test.sql`, then production. Then, in the Supabase dashboard, set the password of the
    `reporting_ingest` role (never written anywhere else).
-3. **Salon map.** Supply the list: hub salon code, Sunny salon number, exact store name(s) as the reports spell them, company. It is loaded
+3. **Salon map: the 15 Sun Tan City salons were APPROVED by Paulyne on 2026-11-02** (codes verified to exist in `salon.salons` and names to match Sunny's, read-only; STEP 1 of the seed file stays as the final check before loading). It is loaded by reviewed SQL. Original wording: supply the list: hub salon code, Sunny salon number, exact store name(s) as the reports spell them, company. It is loaded
    by reviewed SQL into `reporting.salon_map` and `reporting.salon_aliases`. Until a salon is in it, its figures are "not shown" (never guessed).
    Today the hub knows only the 15 JB and Associates salons; other companies need rows too.
 4. **Vercel variables** (Preview and Production get DIFFERENT values; mark Sensitive): `REPORTING_RESEND_WEBHOOK_SECRET`,
