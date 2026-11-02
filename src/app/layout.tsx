@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
+import { AssistantBubble } from "@/components/AssistantBubble";
 import { Sidebar } from "@/components/Sidebar";
 import { NotificationBell } from "@/components/NotificationBell";
 import { ChangePasswordLink } from "@/components/ChangePasswordLink";
@@ -58,6 +59,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             {children}
           </main>
         </div>
+        <Suspense fallback={null}>
+          <AssistantBubble />
+        </Suspense>
       </body>
     </html>
   );

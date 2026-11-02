@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { artifactFilename, artifactTitle, collectCitations, domainOf, formatDuration, isArtifactWorthy, isInternalHref, toolLabel } from "./citations";
+import { suggestionsFor } from "./suggestions";
+
+describe("collectCitations", () => {
+  it("dedupes report sources from tool results and keeps only internal hrefs", () => {
+    const r = { source: "Leases · All locations", href: "/leases" };
+    const c = collectCitations([
+      { type: "tool-call", toolName: "getLeases", result: r },
+      { type: "tool-call", toolName: "getLeases", result: r },
+      { type: "tool-call", toolName: "getL10", result: { source: "Evil", href: "https://evil.test" } },
+    ]);
+    expect(c.reports).toEqual([r]);
+  });
+
+  it("collects web sources with domain and ignores non-http urls", () => {
+    const c = collectCitations([
+      { type: "source", sourceType: "url", url: "https://www.example.com/a", title: "A" },
+      { type: "source", sourceType: "url", url: "javascript:alert(1)", title: "x" },
+      { type: "tool-call", toolName: "web_search", result: [{ url: "https://news.test/x", title: null }] },
+    ]);
+    expect(c.web.map((w) => w.domain)).toEqual(["example.com", "news.test"]);
+  });
+});
+
+describe("labels and artifacts", () => {
+  it("tool chips", () => {
+    expect(toolLabel("getFinancials", {}, false)).toBe("Looking at Financials…");
+    expect(toolLabel("web_search", {}, false)).toBe("Searching the web…");
+    expect(toolLabel("web_fetch", { url: "https://www.icsc.org/x" }, false)).toBe("Reading icsc.org…");
+    expect(toolLabel("web_fetch", { url: "https://www.icsc.org/x" }, true)).toBe("Read icsc.org");
+  });
+
+  it("detects documents by length and big tables", () => {
+    expect(isArtifactWorthy("short answer")).toBe(false);
+    expect(isArtifactWorthy(Array.from({ length: 25 }, (_, i) => `line ${i}`).join("\n"))).toBe(true);
+    expect(isArtifactWorthy(Array.from({ length: 12 }, (_, i) => `| a${i} | b |`).join("\n"))).toBe(true);
+    expect(isArtifactWorthy(Array.from({ length: 24 }, (_, i) => `line ${i}`).join("\n"))).toBe(false);
+  });
+
+  it("titles and filenames", () => {
+    expect(artifactTitle("## Lease renewal plan\nbody")).toBe("Lease renewal plan");
+    expect(artifactFilename("Lease renewal plan!")).toBe("lease-renewal-plan.md");
+    expect(artifactFilename("")).toBe("document.md");
+  });
+
+  it("helpers", () => {
+    expect(domainOf("https://www.a.com/x")).toBe("a.com");
+    expect(isInternalHref("//evil.com")).toBe(false);
+    expect(isInternalHref("/leases?x=1")).toBe(true);
+    expect(formatDuration(0.2)).toBe("less than a second");
+    expect(formatDuration(75)).toBe("1m 15s");
+  });
+
+  it("suggestions: three per route, longest prefix wins", () => {
+    for (const p of ["/", "/l10", "/business-plan", "/org-chart", "/salon", "/leases", "/financials", "/unknown"]) expect(suggestionsFor(p)).toHaveLength(3);
+    expect(suggestionsFor("/leases")[0]).toBe("Which leases have notice dates in the next 60 days?");
+    expect(suggestionsFor("/leases")[1]).toBe("How should we approach a renewal negotiation in a soft retail market?");
+  });
+});
