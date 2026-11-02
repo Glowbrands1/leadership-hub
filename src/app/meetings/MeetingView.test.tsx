@@ -139,15 +139,16 @@ describe("MeetingView", () => {
     const save = vi.fn().mockResolvedValue(ok(4));
     const user = setup(save);
     await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
-    await user.click(screen.getByRole("button", { name: "Rank this issue (currently none): Second issue" }));
+    await user.click(screen.getByRole("button", { name: "Rank by you: none: Second issue" }));
     const open = within(screen.getByRole("list", { name: "Open issues" }));
     expect(open.getAllByRole("listitem")[0]).toHaveTextContent("Second issue");
     await user.click(screen.getByRole("button", { name: "Second issue" }));
     await user.click(within(screen.getByRole("region", { name: "Issue detail" })).getByRole("button", { name: "To-Do" }));
     await waitFor(() => expect(save).toHaveBeenCalled());
-    const sent = save.mock.calls.at(-1)![2] as { todos: { text: string; owner: string }[]; issues: { id: string; rank?: number; resolved: boolean }[] };
+    const sent = save.mock.calls.at(-1)![2] as { todos: { text: string; owner: string }[]; issues: { id: string; votes?: unknown; resolved: boolean }[] };
     expect(sent.todos[0]).toMatchObject({ text: "Second issue", owner: "—" });
-    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ rank: 1, resolved: false }); // converting does not solve it
+    // The vote is stored under the person; converting does not solve it.
+    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ votes: { u1: { rank: 1, name: "pat@example.com" } }, resolved: false });
   });
 
   it("edits a scorecard cell and adds a week", async () => {
@@ -193,6 +194,38 @@ describe("MeetingView", () => {
         const last = save.mock.calls.at(-1)![2] as { issues: { id: string; resolvedSession?: string }[] };
         expect(last.issues.find((i) => i.id === "i1")?.resolvedSession).toBe((input as unknown as { sessionId: string }).sessionId);
       });
+    });
+
+    it("clicking the selected rating again clears it; the average, count and recap follow", async () => {
+      const save = vi.fn().mockResolvedValue(ok(4));
+      const end = vi.fn().mockResolvedValue({ ok: true, created: true });
+      const user = setup(save, loaded(), "leadership", end);
+      await goToConclude(user);
+      const nine = () => screen.getByRole("button", { name: "Curt Bowen: 9" });
+      await user.click(nine());
+      expect(nine()).toHaveAttribute("aria-pressed", "true");
+      expect(nine()).toHaveAttribute("title", "Click again to clear");
+      expect(screen.getByTestId("rating-average")).toHaveTextContent("9.0");
+      expect(screen.getByText("avg · 1/3")).toBeInTheDocument();
+      // A different number changes it.
+      await user.click(screen.getByRole("button", { name: "Curt Bowen: 7" }));
+      expect(screen.getByTestId("rating-average")).toHaveTextContent("7.0");
+      // The same number again clears it: back to no rating.
+      await user.click(screen.getByRole("button", { name: "Curt Bowen: 7" }));
+      expect(screen.getByRole("button", { name: "Curt Bowen: 7" })).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByTestId("rating-average")).toHaveTextContent("—");
+      expect(screen.getByText("avg · 0/3")).toBeInTheDocument();
+      expect(screen.getByTestId("rating-note")).toHaveTextContent("Rating cleared for Curt Bowen");
+      // Saved as cleared (not stuck on 7), and the recap has no rating.
+      await waitFor(() => {
+        const last = save.mock.calls.at(-1)![2] as { attendees: { name: string; rating: number | null }[] };
+        expect(last.attendees.find((a) => a.name === "Curt Bowen")?.rating).toBeNull();
+      });
+      await user.click(screen.getByRole("button", { name: "End meeting & save recap" }));
+      await waitFor(() => expect(end).toHaveBeenCalledTimes(1));
+      const input = end.mock.calls[0][1] as { ratingAvg: number | null; attendees: { name: string; rating: number | null }[] };
+      expect(input.ratingAvg).toBeNull();
+      expect(input.attendees.every((a) => a.rating === null)).toBe(true);
     });
 
     it("does not claim success when the recap was not saved, and a retry uses the same session so it saves once", async () => {

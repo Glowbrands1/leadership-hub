@@ -4,13 +4,103 @@ import { useState } from "react";
 import { Button, cx, inputClass } from "@/components/ui";
 import { MentionField, MentionText, useMentionPlain } from "@/components/Mentions";
 import { SharedFiles } from "./SharedFiles";
-import { canRank, cycleRank, newItemId, searchIssues, sortIssues, toggleSolved } from "@/lib/meetings/doc";
-import type { Headline, Issue, MeetingDoc, Rock, Todo } from "@/lib/meetings/types";
+import { RANKS, canVote, groupRanks, myRank, newItemId, previousOrder, searchIssues, sortIssues, tallyVotes, toggleSolved, toggleVote, type Voter } from "@/lib/meetings/doc";
+import type { Attendee, Headline, Issue, MeetingDoc, Rock, Todo } from "@/lib/meetings/types";
 
 const initials = (name?: string) => (name ?? "").split(" ").map((n) => n[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
 
-/** Identify, Discuss, Solve. Rank 1–3, solve, edit, delete, and convert to a to-do, rock or headline. */
-export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit: (fn: (d: MeetingDoc) => MeetingDoc) => void; session: string; meetingKey?: string }) {
+const firstName = (name: string) => name.trim().split(/[\s@]+/)[0]?.toLowerCase() ?? "";
+
+/**
+ * Who has ranked and who has not. Attendees come from the meeting's member list and voters are stored with their
+ * sign-in first name, so the two are matched by first name (case-insensitive).
+ */
+export function votingStatus(issues: Issue[], attendees: Pick<Attendee, "name">[]): { voted: string[]; waiting: string[] } {
+  const voted = [...new Set(tallyVotes(issues).flatMap((row) => RANKS.flatMap((n) => row.names[n])))].sort((a, b) => a.localeCompare(b));
+  const votedFirst = new Set(voted.map(firstName));
+  const waiting = attendees.map((a) => a.name).filter((n) => n && !votedFirst.has(firstName(n)));
+  return { voted, waiting };
+}
+
+/** The room's view of the ranking: for every issue someone ranked, who gave it 1, 2 and 3, and who has not voted yet. */
+export function RankOverview({ issues, attendees }: { issues: Issue[]; attendees: Pick<Attendee, "name">[] }) {
+  const plain = useMentionPlain();
+  const tally = tallyVotes(issues);
+  const previous = previousOrder(issues);
+  const { voted, waiting } = votingStatus(issues, attendees);
+  const previousLine = previous.map((i) => `${i.rank} ${plain(i.title)}`).join(" · ");
+  return (
+    <section aria-label="Ranking overview" className="flex flex-col gap-3 rounded-[10px] border border-line bg-white p-4 shadow-card">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="m-0 text-base font-bold">Ranking overview</h3>
+        <span className="text-xs text-muted">Each person ranks up to three issues. Most #1 votes first, then #2, then #3.</span>
+      </div>
+      {tally.length === 0 ? (
+        <p className="m-0 text-sm text-muted" data-testid="rank-empty">
+          Nobody has ranked yet. Press Rank on an issue to give it your 1, then 2, then 3; press it again to clear it.
+        </p>
+      ) : (
+        <ol className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Ranked issues">
+          {tally.map((row, n) => (
+            <li key={row.issue.id} data-testid="rank-row" className="rounded-lg bg-cream px-3 py-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="min-w-0 text-sm font-semibold">
+                  {n < 3 && <span className="mr-2 inline-flex size-6 items-center justify-center rounded-full bg-gold text-xs font-extrabold text-ink" aria-label={`Room rank ${n + 1}`}>{n + 1}</span>}
+                  <MentionText text={row.issue.title} />
+                </span>
+                <span className="text-xs font-semibold text-muted">
+                  {row.total} {row.total === 1 ? "vote" : "votes"}
+                </span>
+              </div>
+              <dl className="m-0 mt-1.5 grid grid-cols-3 gap-2 text-xs max-[520px]:grid-cols-1">
+                {RANKS.map((r) => (
+                  <div key={r} className="min-w-0">
+                    <dt className="inline font-bold">#{r} · {row.names[r].length}</dt>{" "}
+                    <dd className="m-0 inline text-muted">{row.names[r].length ? `(${row.names[r].join(", ")})` : ""}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ol>
+      )}
+      {previous.length > 0 && (
+        <p className="m-0 text-xs text-muted" data-testid="rank-previous">
+          {tally.length ? "Previous shared order (before per-person ranking): " : "Until someone ranks, the previous shared order is used: "}
+          {previousLine}
+        </p>
+      )}
+      <p className="m-0 text-xs" data-testid="rank-voters">
+        <b>Voted:</b> {voted.length ? voted.join(", ") : "nobody yet"}
+        {attendees.length > 0 && (
+          <>
+            {" · "}
+            <b>Waiting:</b> {waiting.length ? waiting.join(", ") : "nobody"}
+          </>
+        )}
+      </p>
+    </section>
+  );
+}
+
+/** Identify, Discuss, Solve. Rank (each person their own 1–3), solve, edit, delete, and convert to a to-do, rock or headline. */
+export function Ids({
+  doc,
+  edit,
+  session,
+  meetingKey,
+  voter = { id: "anonymous", name: "Someone" },
+  attendees = [],
+}: {
+  doc: MeetingDoc;
+  edit: (fn: (d: MeetingDoc) => MeetingDoc) => void;
+  session: string;
+  meetingKey?: string;
+  /** The signed-in person: their rank presses are recorded under this id and name. */
+  voter?: Voter;
+  /** The meeting's attendees, for "Voted / Waiting". */
+  attendees?: Pick<Attendee, "name">[];
+}) {
   const plain = useMentionPlain();
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
@@ -21,6 +111,7 @@ export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit:
 
   const setIssues = (fn: (xs: Issue[]) => Issue[]) => edit((d) => ({ ...d, issues: fn(d.issues) }));
   const filtered = searchIssues(sortIssues(doc.issues), query);
+  const roomRanks = groupRanks(doc.issues);
   const open = filtered.filter((i) => !i.resolved);
   const solved = filtered.filter((i) => i.resolved);
   const active = doc.issues.find((i) => i.id === activeId) ?? null;
@@ -40,28 +131,46 @@ export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit:
   };
 
   const row = (i: Issue) => (
-    <li key={i.id} className={cx("flex items-center gap-2 rounded-[10px] border p-2.5 shadow-card", i.id === activeId ? "border-bronze bg-sunny" : "border-line bg-white")}>
+    <li key={i.id} className={cx("flex flex-wrap items-center gap-2 rounded-[10px] border p-2.5 shadow-card", i.id === activeId ? "border-bronze bg-sunny" : "border-line bg-white")}>
       {(() => {
-        const can = canRank(doc.issues, i.id);
-        const hint = i.resolved ? "Solved issues are not ranked" : !can ? "The top 3 are taken: clear one first" : i.rank ? "Click for the next rank (1, 2, 3, then none)" : "Click to rank 1, 2, 3";
+        const room = roomRanks.get(i.id);
+        return room ? (
+          <span title={`Room's rank ${room}`} aria-label={`Room's rank ${room}`} className="flex size-11 flex-none items-center justify-center rounded-full border-2 border-ink bg-gold text-xl font-extrabold text-ink">
+            {room}
+          </span>
+        ) : (
+          <span aria-hidden className="size-11 flex-none max-[520px]:hidden" />
+        );
+      })()}
+      {(() => {
+        const mine = myRank(i, voter.id);
+        const can = canVote(doc.issues, i.id, voter.id);
+        const hint = i.resolved
+          ? "Solved issues are not ranked"
+          : mine
+            ? `Your #${mine}. Click again to clear it.`
+            : !can
+              ? "You have used 1, 2 and 3: clear one of yours first"
+              : "Click to give this issue your next free number (1, 2, 3)";
         return (
           <button
             type="button"
-            aria-label={`Rank this issue (currently ${i.rank ?? "none"}): ${plain(i.title)}`}
+            aria-label={`Rank by you: ${mine ?? "none"}: ${plain(i.title)}`}
+            aria-pressed={!!mine}
             title={hint}
             aria-disabled={!can || undefined}
-            onClick={() => can && setIssues((xs) => cycleRank(xs, i.id))}
+            onClick={() => can && setIssues((xs) => toggleVote(xs, i.id, voter))}
             className={cx(
-              "flex flex-none items-center justify-center rounded-full border-2 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black",
-              i.rank ? "size-11 border-ink bg-gold text-xl font-extrabold text-ink" : "h-11 min-w-16 border-line bg-cream px-3 text-muted hover:bg-white",
-              !can && !i.rank && "cursor-not-allowed opacity-50",
+              "flex h-11 min-w-16 flex-none items-center justify-center rounded-full border-2 px-3 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black",
+              mine ? "border-bronze bg-sunny text-ink" : "border-line bg-cream text-muted hover:bg-white",
+              !can && !mine && "cursor-not-allowed opacity-50",
             )}
           >
-            {i.rank ?? "Rank"}
+            {mine ? `You: ${mine}` : "Rank"}
           </button>
         );
       })()}
-      <button type="button" onClick={() => setActiveId(i.id === activeId ? null : i.id)} className={cx("min-w-0 flex-1 text-left text-sm", i.resolved && "text-muted line-through")}>
+      <button type="button" onClick={() => setActiveId(i.id === activeId ? null : i.id)} className={cx("min-w-[140px] flex-1 text-left text-sm", i.resolved && "text-muted line-through")}>
         <span className="font-semibold"><MentionText text={i.title} /></span>
         {(i.files?.length ?? 0) > 0 && <span className="ml-2 text-xs text-muted">📎 {i.files!.length}</span>}
       </button>
@@ -102,6 +211,7 @@ export function Ids({ doc, edit, session, meetingKey }: { doc: MeetingDoc; edit:
         </Button>
         <input aria-label="Search issues" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search issues…" className={cx(inputClass, "w-48")} />
       </div>
+      <RankOverview issues={doc.issues} attendees={attendees} />
       <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Open issues">
         {open.map(row)}
         {open.length === 0 && <li className="rounded-[10px] border border-dashed border-line p-4 text-sm text-muted">{query ? "No open issues match." : "No open issues. Nice work."}</li>}
