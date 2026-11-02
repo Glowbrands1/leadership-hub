@@ -396,6 +396,40 @@ describe("MeetingView", () => {
     });
   });
 
+  describe("server rendering", () => {
+    it("the running clock renders the same text on the server and in the browser (no hydration mismatch)", async () => {
+      const { renderToString } = await import("react-dom/server");
+      const { hydrateRoot } = await import("react-dom/client");
+      const serverTime = Date.parse("2026-11-02T15:00:45.700Z");
+      const timer = { started: true, running: true, ended: false, startedAt: serverTime - 45_700, accum: 0, sessionId: "S-live", leader: "u1", leaderLabel: "pat", leaderView: "business-best" };
+      const ui = <MeetingView info={info("leadership", "T")} initial={loaded(3, { ...doc(), timer })} save={asSave(vi.fn())} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} today="2026-11-02" serverTime={serverTime} />;
+      // The server renders at serverTime; the browser hydrates 1.5 s later, across a second boundary.
+      const realNow = Date.now;
+      Date.now = () => serverTime;
+      const html = renderToString(ui);
+      Date.now = () => serverTime + 1500;
+      const container = document.createElement("div");
+      container.innerHTML = html;
+      document.body.appendChild(container);
+      const mismatches: unknown[] = [];
+      let root: ReturnType<typeof hydrateRoot> | undefined;
+      try {
+        await act(async () => {
+          root = hydrateRoot(container, ui, { onRecoverableError: (e) => mismatches.push(e) });
+        });
+        expect(mismatches).toEqual([]);
+        expect(container.querySelector("[data-testid=clock]")?.textContent).toBe("00:45");
+        // ...and keeps ticking afterwards (in server time, which the page lines up with on load).
+        Date.now = () => serverTime + 1500 + 2000;
+        await waitFor(() => expect(container.querySelector("[data-testid=clock]")?.textContent).toBe("00:47"), { timeout: 3000 });
+      } finally {
+        Date.now = realNow;
+        act(() => root?.unmount());
+        container.remove();
+      }
+    });
+  });
+
   describe("the shared clock", () => {
     const withTimer = (t: Record<string, unknown>) => loaded(3, { ...doc(), timer: t });
     const running = (over: Record<string, unknown> = {}) => ({ started: true, running: true, ended: false, startedAt: Date.now() - 65_000, accum: 0, sessionId: "S-live", leader: "u1", leaderLabel: "pat@example.com", leaderView: "business-best", ...over });
