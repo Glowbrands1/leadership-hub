@@ -1,0 +1,118 @@
+"use client";
+
+import { AuiIf, ComposerPrimitive, ThreadPrimitive, AttachmentPrimitive, useAuiState } from "@assistant-ui/react";
+import { MAX_FILES_PER_MESSAGE } from "@/lib/assistant/config";
+import { suggestionsFor } from "@/lib/assistant/suggestions";
+import { cx } from "@/components/ui";
+import { PaperclipIcon, CloseIcon, SendIcon, SparkleIcon, StopIcon } from "./icons";
+import { AssistantMessage, UserMessage } from "./MessageParts";
+
+const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze";
+
+function Message() {
+  const role = useAuiState((s) => s.message.role);
+  return role === "user" ? <UserMessage /> : <AssistantMessage />;
+}
+
+function EmptyState({ pathname, hasLocation }: { pathname: string; hasLocation: boolean }) {
+  const prompts = suggestionsFor(pathname);
+  return (
+    <div className="flex min-h-full flex-col justify-end gap-4 py-4" data-testid="assistant-empty">
+      <div className="flex flex-col gap-2">
+        <span aria-hidden className="inline-flex size-11 items-center justify-center rounded-2xl bg-ink text-gold-head">
+          <SparkleIcon width={22} height={22} />
+        </span>
+        <h2 className="m-0 text-xl font-bold tracking-tight text-balance">What are we thinking through?</h2>
+        <p className="m-0 max-w-[40ch] text-sm text-pretty text-muted">
+          Ask about our reports, or bring a messy problem and think out loud.{hasLocation ? " I can see which salon you're viewing." : ""}
+        </p>
+      </div>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Suggested prompts">
+        {prompts.map((p) => (
+          <li key={p}>
+            <ThreadPrimitive.Suggestion
+              prompt={p}
+              send
+              className={cx("glass-tile min-h-11 w-full px-3.5 py-2.5 text-left text-sm font-medium text-pretty hover:bg-white/90", focusRing)}
+            >
+              {p}
+            </ThreadPrimitive.Suggestion>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function AttachmentChip() {
+  return (
+    <AttachmentPrimitive.Root className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full bg-white/70 py-1 pr-1 pl-3 text-xs font-semibold ring-1 ring-white/80" data-testid="attachment-chip">
+      <PaperclipIcon width={14} height={14} className="shrink-0 text-bronze-deep" />
+      <span className="truncate">
+        <AttachmentPrimitive.Name />
+      </span>
+      <AttachmentPrimitive.Remove aria-label="Remove attachment" className={cx("inline-flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-ink/10", focusRing)}>
+        <CloseIcon width={14} height={14} />
+      </AttachmentPrimitive.Remove>
+    </AttachmentPrimitive.Root>
+  );
+}
+
+function Composer() {
+  const count = useAuiState((s) => s.composer.attachments.length);
+  const full = count >= MAX_FILES_PER_MESSAGE;
+  return (
+    <ComposerPrimitive.AttachmentDropzone className="rounded-2xl data-[dragging=true]:ring-2 data-[dragging=true]:ring-gold">
+      <ComposerPrimitive.Root className="glass-tile flex flex-col gap-1.5 p-2 focus-within:ring-2 focus-within:ring-bronze">
+        <div className="flex flex-wrap gap-1.5 empty:hidden">
+          <ComposerPrimitive.Attachments components={{ Attachment: AttachmentChip }} />
+        </div>
+        <ComposerPrimitive.Input
+          aria-label="Message the Leadership Assistant"
+          placeholder="Ask anything, or drop a PDF or image"
+          rows={1}
+          maxRows={8}
+          className="max-h-48 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-[15px] outline-none placeholder:text-muted"
+        />
+        <div className="flex items-center justify-between">
+          <ComposerPrimitive.AddAttachment
+            disabled={full}
+            aria-label={full ? `Limit of ${MAX_FILES_PER_MESSAGE} files reached` : "Attach images or PDFs"}
+            className={cx("inline-flex size-11 items-center justify-center rounded-xl text-muted hover:bg-white/70 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40", focusRing)}
+          >
+            <PaperclipIcon />
+          </ComposerPrimitive.AddAttachment>
+          <AuiIf condition={(s) => !s.thread.isRunning}>
+            <ComposerPrimitive.Send aria-label="Send message" className={cx("inline-flex size-11 items-center justify-center rounded-xl bg-ink text-gold-head hover:bg-nav-active disabled:cursor-not-allowed disabled:opacity-40", focusRing)}>
+              <SendIcon />
+            </ComposerPrimitive.Send>
+          </AuiIf>
+          <AuiIf condition={(s) => s.thread.isRunning}>
+            <ComposerPrimitive.Cancel aria-label="Stop generating" className={cx("inline-flex size-11 items-center justify-center rounded-xl bg-ink text-gold-head hover:bg-nav-active", focusRing)}>
+              <StopIcon />
+            </ComposerPrimitive.Cancel>
+          </AuiIf>
+        </div>
+      </ComposerPrimitive.Root>
+    </ComposerPrimitive.AttachmentDropzone>
+  );
+}
+
+export function Thread({ pathname, hasLocation }: { pathname: string; hasLocation: boolean }) {
+  return (
+    <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
+      <ThreadPrimitive.Viewport className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 sm:px-5" aria-label="Conversation">
+        <ThreadPrimitive.Empty>
+          <EmptyState pathname={pathname} hasLocation={hasLocation} />
+        </ThreadPrimitive.Empty>
+        <div aria-live="polite" aria-relevant="additions">
+          <ThreadPrimitive.Messages>{() => <Message />}</ThreadPrimitive.Messages>
+        </div>
+      </ThreadPrimitive.Viewport>
+      <div className="flex flex-col gap-1.5 px-3 pt-2 pb-3 sm:px-4">
+        <Composer />
+        <p className="m-0 px-1 text-center text-[11px] text-muted">Read-only: can&apos;t change data or send anything. Preview uses mock data. Check important answers.</p>
+      </div>
+    </ThreadPrimitive.Root>
+  );
+}

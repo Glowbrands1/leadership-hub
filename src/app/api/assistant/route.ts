@@ -1,0 +1,131 @@
+import { anthropic, type AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
+import { convertToModelMessages, isStepCount, streamText, type ModelMessage, type UIMessage } from "ai";
+import { AS_OF } from "@/lib/clock";
+import { LOCATIONS } from "@/lib/data/locations";
+import { MAX_FILES_PER_MESSAGE, MAX_FILE_BYTES, MAX_STEPS, RATE_LIMIT, estimateCost, resolveModel } from "@/lib/assistant/config";
+import { rateLimit } from "@/lib/assistant/ratelimit";
+import { buildSystemPrompt } from "@/lib/assistant/system";
+import { reportTools } from "@/lib/assistant/tools";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+interface RequestBody {
+  messages?: UIMessage[];
+  deep?: boolean;
+  pathname?: string;
+  location?: string;
+  sessionId?: string;
+}
+
+function json(status: number, body: Record<string, unknown>, headers?: HeadersInit) {
+  return Response.json(body, { status, headers });
+}
+
+/** Only ever trust our own route names and known location ids from the client. */
+function cleanContext(body: RequestBody) {
+  const pathname = typeof body.pathname === "string" && /^\/[a-z0-9\-/]{0,60}$/.test(body.pathname) ? body.pathname : "/";
+  const location = LOCATIONS.find((l) => l.id === body.location)?.name;
+  return { pathname, location };
+}
+
+/** Attachment guard: images and PDFs only, ≤10 MB and ≤5 per message (data URLs carry base64). */
+function attachmentProblem(messages: UIMessage[]): string | undefined {
+  for (const m of messages) {
+    if (m.role !== "user") continue;
+    const files = m.parts.filter((p) => p.type === "file");
+    if (files.length > MAX_FILES_PER_MESSAGE) return `Attach at most ${MAX_FILES_PER_MESSAGE} files per message.`;
+    for (const f of files) {
+      if (f.type !== "file") continue;
+      if (!/^(image\/(png|jpe?g|gif|webp)|application\/pdf)$/.test(f.mediaType)) return "Only images and PDFs can be attached.";
+      if (f.url.startsWith("data:") && (f.url.length * 3) / 4 > MAX_FILE_BYTES * 1.02) return "Each file must be 10 MB or smaller.";
+    }
+  }
+}
+
+export async function POST(req: Request) {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const gatewayKey = process.env.AI_GATEWAY_API_KEY;
+  if (!apiKey && !gatewayKey) {
+    return json(503, { error: "not_configured", message: "The Leadership Assistant isn't configured for this deployment yet." });
+  }
+
+  let body: RequestBody;
+  try {
+    body = await req.json();
+  } catch {
+    return json(400, { error: "bad_request", message: "Invalid request." });
+  }
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+  if (messages.length === 0 || messages.length > 60) return json(400, { error: "bad_request", message: "Invalid conversation." });
+  const problem = attachmentProblem(messages);
+  if (problem) return json(413, { error: "attachment", message: problem });
+
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const session = typeof body.sessionId === "string" ? body.sessionId.slice(0, 64) : "anon";
+  const limit = rateLimit(`${ip}:${session}`, RATE_LIMIT);
+  if (!limit.ok) {
+    return json(429, { error: "rate_limited", message: `Too many messages. Try again in ${limit.retryAfterSec}s.` }, { "Retry-After": String(limit.retryAfterSec) });
+  }
+
+  const deep = body.deep === true;
+  const modelId = resolveModel(deep);
+  const { pathname, location } = cleanContext(body);
+  const date = new Date().toISOString().slice(0, 10);
+
+  // Vercel AI Gateway when its key is set; same providerOptions either way.
+  const model = gatewayKey ? `anthropic/${modelId}` : anthropic(modelId);
+
+  const system: ModelMessage = {
+    role: "system",
+    content: buildSystemPrompt({ pathname, location, date, dataAsOf: AS_OF }),
+    // Cache breakpoint: Anthropic caches tools + system as one prefix, so this covers both.
+    providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+  };
+
+  const result = streamText({
+    model,
+    messages: [system, ...(await convertToModelMessages(messages))],
+    // Read-only report tools plus Anthropic's server-side web tools. Nothing here can write.
+    tools: {
+      web_search: anthropic.tools.webSearch_20260318({ maxUses: 5 }),
+      web_fetch: anthropic.tools.webFetch_20260318({ maxUses: 3, citations: { enabled: true } }),
+      ...reportTools,
+    },
+    stopWhen: isStepCount(MAX_STEPS),
+    maxOutputTokens: 16_000,
+    abortSignal: req.signal,
+    providerOptions: {
+      anthropic: {
+        thinking: { type: "adaptive", display: "summarized" },
+        effort: deep ? "high" : "medium",
+      } satisfies AnthropicLanguageModelOptions,
+    },
+    onFinish: ({ totalUsage, steps }) => {
+      const cacheRead = totalUsage.inputTokenDetails?.cacheReadTokens ?? 0;
+      const cacheWrite = totalUsage.inputTokenDetails?.cacheWriteTokens ?? 0;
+      const counts = {
+        inputTokens: totalUsage.inputTokenDetails?.noCacheTokens ?? Math.max(0, (totalUsage.inputTokens ?? 0) - cacheRead - cacheWrite),
+        outputTokens: totalUsage.outputTokens ?? 0,
+        cacheReadTokens: cacheRead,
+        cacheWriteTokens: cacheWrite,
+      };
+      // Counts only. Never log message content.
+      console.info("[assistant] usage", JSON.stringify({ model: modelId, deep, steps: steps.length, ...counts, estUsd: Number(estimateCost(modelId, counts).toFixed(4)) }));
+    },
+  });
+
+  return result.toUIMessageStreamResponse({
+    sendReasoning: true,
+    sendSources: true,
+    onError: (error) => {
+      console.error("[assistant] stream error", error instanceof Error ? error.name : "unknown");
+      return "The assistant ran into a problem. Please try again.";
+    },
+  });
+}
+
+/** Lets the panel know whether to show the chat or the "not configured" fallback. Returns no secrets. */
+export async function GET() {
+  return Response.json({ configured: Boolean(process.env.ANTHROPIC_API_KEY || process.env.AI_GATEWAY_API_KEY) }, { headers: { "Cache-Control": "no-store" } });
+}

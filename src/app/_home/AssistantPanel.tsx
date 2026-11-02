@@ -29,6 +29,12 @@ function reply(assistant: Assistant): string {
     : `${assistant} isn't connected to this preview yet. Once Leadership Hub is linked to Ask ${assistant}, answers will appear here.`;
 }
 
+/** Offline fallback for the floating Leadership Assistant when no API key is configured. */
+export function offlineAnswer(question: string): string {
+  const assistant = routeQuestion(question);
+  return `The Leadership Assistant isn't configured for this deployment yet, so I can't reason about that here. ${reply(assistant)}`;
+}
+
 export function AssistantPanel() {
   const params = useSearchParams();
   const param = params.get("assistant");
