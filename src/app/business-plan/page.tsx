@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { loadMeetingAction, saveMeetingAction } from "@/app/meetings/actions";
 import { Card, Eyebrow } from "@/components/ui";
 import { listMyMeetings, loadMeeting } from "@/lib/meetings/data.server";
+import { businessDate } from "@/lib/meetings/dueStatus";
 import { PlanEditor } from "./PlanEditor";
 
 export const metadata: Metadata = { title: "Business Plan" };
@@ -54,7 +55,7 @@ async function Plan() {
       save={saveMeetingAction}
       load={loadMeetingAction}
       serverTime={new Date().getTime()}
-      today={new Date().toISOString().slice(0, 10)}
+      today={businessDate()}
     />
   );
 }

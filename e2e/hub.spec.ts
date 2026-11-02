@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const SECTIONS = [
   { nav: "Home", path: "/", heading: "Leadership overview" },
-  { nav: "L10 Meeting", path: "/l10", heading: /Leadership L10/ },
+  { nav: "Meetings", path: "/meetings", heading: "Meetings" },
   { nav: "Business Plan", path: "/business-plan", heading: /Business Plan/ },
   { nav: "Org Chart", path: "/org-chart", heading: "Accountability chart" },
   { nav: "Salon Details", path: "/salon", heading: "Omaha West" },
@@ -30,39 +30,39 @@ test("sidebar navigates to all seven sections without errors", async ({ page }) 
   expect(errors).toEqual([]);
 });
 
-test("home floorplan link opens that salon and HVAC records update status", async ({ page }) => {
+test("home lists every location with HVAC and floorplan links into Salon Details", async ({ page }) => {
+  // Home now lists the real locations of both companies. Opening one is covered by the Salon Details suites
+  // (e2e/salon-details*.spec.ts); the default build has no salon data, so here we check the links Home offers.
   await page.goto("/");
-  await page.getByRole("row", { name: /Overland Park/ }).getByRole("link", { name: "View" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Overland Park" })).toBeVisible();
-
-  await page.getByRole("tab", { name: "HVAC" }).click();
-  await expect(page).toHaveURL(/tab=hvac/);
-  const log = page.getByRole("region", { name: "HVAC service log" });
-  await expect(log.getByText("Overdue")).toBeVisible();
-
-  await page.getByRole("region", { name: "HVAC service log" }).getByRole("button", { name: "Add record" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add HVAC service record" });
-  await dialog.getByLabel("Unit").selectOption({ label: "RTU 3" });
-  await dialog.getByRole("button", { name: "Save record" }).click();
-  await expect(log.getByText("Overdue")).toHaveCount(0);
-
-  // Home reflects the new worst status (RTU 2 is still due soon).
-  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Home" }).click();
-  await expect(page.getByRole("row", { name: /Overland Park/ }).getByText("Due soon")).toBeVisible();
+  const row = page.getByRole("row", { name: /Kansas City Wornall/ });
+  await expect(row).toBeVisible();
+  await expect(row.getByRole("link", { name: "HVAC records for Kansas City Wornall" })).toHaveAttribute("href", /^\/salon\/details\?salon=MO-WOR&tab=hvac$/);
+  await expect(row.getByRole("link", { name: "Floorplan for Kansas City Wornall" })).toHaveAttribute("href", /^\/salon\/details\?salon=MO-WOR&tab=plan$/);
+  expect(await page.getByRole("row").count()).toBeGreaterThan(20);
 });
 
-test("L10 edits persist across reloads and meeting timer runs", async ({ page }) => {
+test("the old L10 Meeting page now leads to Meetings (the sidebar tab was removed)", async ({ page }) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await expect(nav.getByRole("link", { name: "L10 Meeting" })).toHaveCount(0);
   await page.goto("/l10");
-  const todo = page.getByLabel(/Send Q4 promo calendar/);
-  await todo.check();
-  await page.reload();
-  await expect(page.getByLabel(/Send Q4 promo calendar/)).toBeChecked();
+  await expect(page).toHaveURL(/\/meetings$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Meetings" })).toBeVisible();
+});
 
-  await page.getByRole("button", { name: "Start meeting" }).click();
-  await expect(page.getByTestId("meeting-timer")).toHaveText(/0:0[1-9]/, { timeout: 5000 });
-  await page.getByRole("button", { name: "End meeting" }).click();
-  await page.getByRole("button", { name: "Save and end" }).click();
-  await expect(page.getByRole("button", { name: "Start meeting" })).toBeVisible();
+test("the sidebar has no Ask buttons; Switch app is the last control and lists the other apps", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Ask Sunny", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Ask Bubbles", exact: true })).toHaveCount(0);
+  const trigger = page.getByRole("button", { name: /Switch app/ });
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  const menu = page.getByRole("menu", { name: "Switch app" });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /Ask Sunny/ })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /Ask Bubbles/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
 });
 
 test("leases row selection drives key terms and documents", async ({ page }) => {
