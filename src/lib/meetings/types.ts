@@ -74,12 +74,23 @@ export interface IssueFile {
   bucket?: string;
 }
 
+/** One person's rank on one issue. The name is kept so everyone can see who voted, even without a people list. */
+export interface IssueVote {
+  rank: 1 | 2 | 3;
+  name: string;
+}
+
 export interface Issue {
   id: string;
   title: string;
   notes: string;
-  /** 1, 2 or 3 while the issue is one of the top three; absent otherwise. */
+  /**
+   * The shared top-three number from before per-person ranking (1, 2 or 3). Kept, never removed silently: it orders the
+   * list only while nobody has voted, and is shown as the "previous shared order".
+   */
   rank?: number;
+  /** Per-person ranking: each person's own 1, 2 or 3 on this issue, keyed by their user id (see doc.ts voting). */
+  votes?: Record<string, IssueVote>;
   resolved: boolean;
   addedBy?: string;
   resolvedSession?: string | null;

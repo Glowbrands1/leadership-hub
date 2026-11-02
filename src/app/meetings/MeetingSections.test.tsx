@@ -264,22 +264,35 @@ describe("business plan tab (editable)", () => {
 });
 
 describe("issue rank control", () => {
-  it("shows the word Rank when unranked and a big numbered badge once ranked, never the same number twice", async () => {
+  it("one press gives your number, the room badge and the overview show it, and a second press clears it (no 1 -> 2 -> 3 cycling)", async () => {
     const { user, open } = setup();
     await open(/IDS · Issues/);
-    const rankBtn = () => screen.getByRole("button", { name: /^Rank this issue \(currently none\): Existing issue$/ });
-    expect(rankBtn()).toHaveTextContent("Rank");
-    expect(rankBtn()).toHaveAttribute("title", "Click to rank 1, 2, 3");
-    await user.click(rankBtn());
-    const badge = screen.getByRole("button", { name: "Rank this issue (currently 1): Existing issue" });
-    expect(badge).toHaveTextContent("1");
-    expect(badge.className).toContain("size-11"); // thumb-sized
-    await user.click(badge);
-    expect(screen.getByRole("button", { name: "Rank this issue (currently 2): Existing issue" })).toHaveTextContent("2");
-    await user.click(screen.getByRole("button", { name: "Rank this issue (currently 2): Existing issue" }));
-    expect(screen.getByRole("button", { name: "Rank this issue (currently 3): Existing issue" })).toHaveTextContent("3");
-    await user.click(screen.getByRole("button", { name: "Rank this issue (currently 3): Existing issue" }));
-    expect(rankBtn()).toHaveTextContent("Rank"); // back to none
+    const mine = (n: string) => screen.getByRole("button", { name: `Rank by you: ${n}: Existing issue` });
+    expect(mine("none")).toHaveTextContent("Rank");
+    expect(mine("none")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("rank-empty")).toBeInTheDocument();
+    await user.click(mine("none"));
+    expect(mine("1")).toHaveTextContent("You: 1");
+    expect(mine("1")).toHaveAttribute("aria-pressed", "true");
+    expect(mine("1")).toHaveAttribute("title", "Your #1. Click again to clear it.");
+    // The room's badge and the overview: "#1 · 1 (u)".
+    expect(screen.getByLabelText("Room's rank 1")).toHaveTextContent("1");
+    const overview = within(screen.getByRole("region", { name: "Ranking overview" }));
+    expect(overview.getByTestId("rank-row")).toHaveTextContent("Existing issue");
+    expect(overview.getByTestId("rank-row")).toHaveTextContent("#1 · 1 (u)");
+    expect(overview.getByTestId("rank-row")).toHaveTextContent("1 vote");
+    expect(overview.getByTestId("rank-voters")).toHaveTextContent("Voted: u");
+    // Second press clears, it does not move to 2.
+    await user.click(mine("1"));
+    expect(mine("none")).toHaveTextContent("Rank");
+    expect(screen.queryByLabelText(/Room's rank/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("rank-empty")).toBeInTheDocument();
+  });
+  it("keeps the old shared ranks visible until someone ranks", async () => {
+    const { open } = setup({ issues: [{ id: "x1", title: "Old first", notes: "", resolved: false, rank: 1 }, { id: "x2", title: "Unranked", notes: "", resolved: false }] });
+    await open(/IDS · Issues/);
+    expect(screen.getByLabelText("Room's rank 1")).toBeInTheDocument();
+    expect(screen.getByTestId("rank-previous")).toHaveTextContent("Until someone ranks, the previous shared order is used: 1 Old first");
   });
   it("Solve and Delete on the row are unchanged", async () => {
     const { user, open } = setup();
