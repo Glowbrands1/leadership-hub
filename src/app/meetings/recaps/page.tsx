@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { Card, PageHeader } from "@/components/ui";
 import { PrintButton } from "../_components/PrintButton";
 import { StatusBadge } from "@/components/StatusBadge";
+import { AUTO_SAVED_LABEL } from "@/lib/meetings/autosave";
 import { formatDuration, formatHeld } from "@/lib/meetings/doc";
 import { listMeetingPeople, listMyMeetings, listRecaps } from "@/lib/meetings/data.server";
 import { MentionText } from "@/components/Mentions";
@@ -62,6 +63,11 @@ async function RecapList() {
                 {formatHeld(r.held_at)} · {formatDuration(r.duration_seconds)}
               </span>
             </div>
+            {r.auto_saved && (
+              <p data-testid="recap-auto-saved" className="m-0 self-start rounded-full bg-warn px-3 py-1 text-xs font-bold text-warn-ink">
+                {AUTO_SAVED_LABEL}. Nobody pressed End, so ratings and the cascading message may be incomplete.
+              </p>
+            )}
             <dl className="m-0 grid grid-cols-3 gap-3 text-sm max-[500px]:grid-cols-1">
               <div>
                 <dt className="text-[11px] font-bold tracking-wide text-muted uppercase">Overall rating</dt>

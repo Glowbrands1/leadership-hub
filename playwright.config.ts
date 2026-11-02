@@ -43,7 +43,13 @@ function throwawayEncryptedCopy() {
 }
 // Workers re-read this file; only the main process (which starts the server) makes the copy.
 const lockedEnv = LOCKED && !process.env.TEST_WORKER_INDEX ? throwawayEncryptedCopy() : {};
-const ALL_SALON_SPECS = [SALON_SPECS, SAMPLE_SPECS, LOCKED_SPECS];
+// L10 meetings in synthetic fixture mode (MEETINGS_DATA_SOURCE=fixture: in-memory, no database, never production):
+//   npm run build && npm run test:e2e:meetings
+const MEETINGS = !!process.env.E2E_MEETINGS_FIXTURE;
+const MEETINGS_PORT = Number(process.env.MEETINGS_PORT ?? 3204);
+const meetingsURL = `http://localhost:${MEETINGS_PORT}`;
+const MEETINGS_SPECS = /meetings-fixture\.spec\.ts/;
+const ALL_SALON_SPECS = [SALON_SPECS, SAMPLE_SPECS, LOCKED_SPECS, MEETINGS_SPECS];
 
 export default defineConfig({
   testDir: "./e2e",
@@ -77,9 +83,12 @@ export default defineConfig({
           { name: "locked-mobile", use: { ...devices["Pixel 7"], baseURL: lockedURL }, testMatch: LOCKED_SPECS, grep: /@mobile/ },
         ]
       : []),
+    ...(MEETINGS
+      ? [{ name: "meetings-desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1360, height: 1000 }, baseURL: meetingsURL }, testMatch: MEETINGS_SPECS }]
+      : []),
   ],
   webServer: [
-    ...(process.env.E2E_BASE_URL || SALON_V2 || SAMPLE || LOCKED
+    ...(process.env.E2E_BASE_URL || SALON_V2 || SAMPLE || LOCKED || MEETINGS
       ? []
       : [
           {
@@ -105,6 +114,17 @@ export default defineConfig({
             command: `SALON_DATA_SOURCE=encrypted NEXT_DIST_DIR=.next-salon-v2 SALON_V2=on npm run start -- --port ${LOCKED_PORT}`,
             url: `${lockedURL}/salon`,
             env: { ...lockedEnv, SALON_PASSWORD: testPassword },
+            reuseExistingServer: false,
+            timeout: 60_000,
+          },
+        ]
+      : []),
+    ...(MEETINGS
+      ? [
+          {
+            command: `MEETINGS_DATA_SOURCE=fixture npm run start -- --port ${MEETINGS_PORT}`,
+            url: `${meetingsURL}/meetings`,
+            // A fresh server each run: the fixture store lives in memory and the test changes it.
             reuseExistingServer: false,
             timeout: 60_000,
           },

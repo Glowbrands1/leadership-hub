@@ -3,7 +3,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { FULL_NAMES, MEMBERS, isMeetingKey, orderMeetings } from "./config";
-import { fixtureStore, FIXTURE_MEETINGS } from "./fixture";
+import { fixtureAutoSave, fixtureEnd, fixtureStore, FIXTURE_MEETINGS } from "./fixture";
 import type { LoadedMeeting, MeetingInfo, RecapInput, RecapRow } from "./types";
 
 /**
@@ -34,7 +34,11 @@ export async function listMyMeetings(): Promise<{ ok: true; meetings: MeetingInf
 
 /** Nothing saved yet comes back as version 0 with an empty document. */
 export async function loadMeeting(key: string): Promise<{ ok: true; loaded: LoadedMeeting } | Unavailable> {
-  if (fixtureMode()) return { ok: true, loaded: fixtureStore().meetings.get(key) ?? { version: 0, updatedAt: null, doc: {} } };
+  if (fixtureMode()) {
+    // Fixture mode stands in for the database's scheduled auto-save by running it on every read.
+    fixtureAutoSave(fixtureStore(), Date.now());
+    return { ok: true, loaded: fixtureStore().meetings.get(key) ?? { version: 0, updatedAt: null, doc: {} } };
+  }
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, reason: "not-configured" };
   const supabase = await createRequestClient(config);
@@ -88,22 +92,8 @@ export type EndOutcome = { ok: true; created: boolean } | { ok: false; kind: "fo
 /** Saves the recap for one meeting session. Saving the same session twice saves it once. */
 export async function endMeeting(key: string, input: RecapInput): Promise<EndOutcome> {
   if (fixtureMode()) {
-    const store = fixtureStore();
-    if (store.recaps.some((r) => r.meeting_key === key && r.session_id === input.sessionId)) return { ok: true, created: false };
-    store.recaps.unshift({
-      id: `r${store.recaps.length + 1}`,
-      meeting_key: key,
-      session_id: input.sessionId,
-      held_at: new Date().toISOString(),
-      rating_avg: input.ratingAvg,
-      attendee_count: input.attendees.length,
-      duration_seconds: input.durationSeconds,
-      cascade: input.cascade,
-      attendees: input.attendees,
-      open_todos: input.openTodos as RecapRow["open_todos"],
-      resolved_issues: input.resolvedIssues,
-    });
-    return { ok: true, created: true };
+    const res = fixtureEnd(fixtureStore(), key, input);
+    return { ok: true, created: res.created };
   }
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, kind: "unavailable", message: "The meetings database is not connected." };
@@ -128,6 +118,7 @@ export async function listRecaps(key: string | null): Promise<{ ok: true; recaps
   if (fixtureMode()) {
     const mine = await listMyMeetings();
     const allowed = new Set(mine.ok ? mine.meetings.map((m) => m.key) : []);
+    fixtureAutoSave(fixtureStore(), Date.now());
     return { ok: true, recaps: fixtureStore().recaps.filter((r) => allowed.has(r.meeting_key) && (!key || r.meeting_key === key)) };
   }
   const config = supabaseConfig(process.env);
