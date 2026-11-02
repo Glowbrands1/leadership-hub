@@ -109,8 +109,14 @@ test("tracker: Reference shows the Business Plan's vision, values and brands, an
   await expect(page.getByTestId("brand")).toContainText("Sample people we serve");
   await expect(page.getByTestId("flywheel")).toContainText("Attract");
   await expect(page.getByTestId("swott").first()).toContainText("Example strength");
-  await expect(page.getByTestId("person")).toHaveCount(2);
-  await expect(page.getByRole("cell", { name: /Potential Mid, performance High: Pat Example/ })).toBeVisible();
+  await expect(page.getByTestId("person")).toHaveCount(3);
+  // The team assessment scatter and the nine-box: one dot per person with both values; two people share a point.
+  await expect(page.getByTestId("assessment-dot")).toHaveCount(3);
+  await expect(page.getByTestId("potential-dot")).toHaveCount(3);
+  await expect(page.getByTestId("nine-box-cell")).toHaveCount(9);
+  await expect(page.getByTestId("flywheel-donut")).toBeVisible();
+  await expect(page.getByTestId("flywheel-stage")).toHaveCount(2);
+  await expect(page.getByTestId("trend-chip")).toHaveText(["Example trend"]);
 });
 
 test("Business Plan page: Vision, Mission (purpose) and the brand cards are editable there", async ({ page }) => {

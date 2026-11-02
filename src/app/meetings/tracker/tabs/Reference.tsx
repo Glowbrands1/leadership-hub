@@ -5,19 +5,9 @@ import { Button, Card, EmptyState, Field, cx, numClass, tableClass } from "@/com
 import type { Vto } from "@/lib/meetings/types";
 import { fmtDate, newId, type Flywheel, type KeyPerson, type Swott, type TrackerV2 } from "@/lib/tracker/v2";
 import { ItemTools, NumInput, ScrollCard, TIGHT, smallInput, type EditFn } from "../parts";
+import { FlywheelDonut, NineBoxChart, TeamAssessmentChart, segmentColors, segmentText } from "./charts";
 
 type Tab = "overview" | "rocks" | "goals" | "plan" | "issues" | "health" | "reference";
-
-const SWOTT: { key: keyof Omit<Swott, "date" | "subtitle">; title: string }[] = [
-  { key: "strengths", title: "Strengths" },
-  { key: "weaknesses", title: "Weaknesses" },
-  { key: "opportunities", title: "Opportunities" },
-  { key: "threats", title: "Threats" },
-  { key: "trends", title: "Trends" },
-];
-
-/** Where a 1–3 score falls (low, mid, high). The tracker app's own thresholds replace this once confirmed. */
-export const band = (v: number | null): 0 | 1 | 2 | null => (v === null ? null : v <= 1 ? 0 : v >= 3 ? 2 : 1);
 
 /**
  * The business plan for reference: vision, mission, niche and core values (from the Business Plan page), how the plan
@@ -150,6 +140,23 @@ export function Reference({ doc, edit, vto, canEditPlan, goTo }: { doc: TrackerV
         </section>
       )}
 
+      <section aria-labelledby="supporting-title" className="flex flex-col gap-2">
+        <h2 id="supporting-title" className="m-0 mt-2 text-xl font-bold">
+          Flywheels, SWOTT &amp; key people
+        </h2>
+        <p className="m-0 max-w-[75ch] text-sm text-muted">The supporting pieces we come back to once or twice a year: how each brand&apos;s flywheel turns, the January SWOTT, and where key people sit on the LR grids.</p>
+        <nav aria-label="Jump to" className="flex flex-wrap gap-2">
+          {[
+            ["#flywheels", "Flywheels"],
+            ["#swott", "SWOTT"],
+            ["#key-people", "Key people"],
+          ].map(([href, label]) => (
+            <a key={href} href={href} className="inline-flex min-h-11 items-center rounded-full bg-white/70 px-4 text-[13px] font-semibold ring-1 ring-line/70 hover:ring-bronze-deep">
+              {label}
+            </a>
+          ))}
+        </nav>
+      </section>
       <Flywheels flywheels={ref.flywheels} set={edit ? (flywheels) => setRef({ flywheels }) : undefined} />
       <SwottView swott={ref.swott} set={edit ? (swott) => setRef({ swott }) : undefined} />
       <People people={ref.people} date={ref.peopleDate} note={ref.peopleNote} set={edit ? setRef : undefined} />
@@ -157,72 +164,88 @@ export function Reference({ doc, edit, vto, canEditPlan, goTo }: { doc: TrackerV
   );
 }
 
+const NOTHING = <p className="m-0 text-sm text-muted">Nothing here yet.</p>;
+
 function Flywheels({ flywheels, set }: { flywheels: Flywheel[]; set?: (f: Flywheel[]) => void }) {
-  if (!flywheels.length && !set) return null;
   const upd = (id: string, patch: Partial<Flywheel>) => set?.(flywheels.map((f) => (f.id === id ? { ...f, ...patch } : f)));
   return (
-    <section aria-label="Brand flywheels" className="flex flex-col gap-2">
-      <h3 className="m-0 text-base font-bold">Brand flywheels</h3>
-      {flywheels.map((f) => (
-        <Card key={f.id} className="flex flex-col gap-3" aria-label={`${f.brand} flywheel`} data-testid="flywheel">
-          {set ? (
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="w-48">
-                <Field label="Brand">
-                  <input className={smallInput} value={f.brand} onChange={(e) => upd(f.id, { brand: e.target.value })} />
-                </Field>
-              </div>
-              <div className="min-w-[200px] flex-1">
-                <Field label="Title">
-                  <input className={smallInput} value={f.title} onChange={(e) => upd(f.id, { title: e.target.value })} />
-                </Field>
-              </div>
-              <ItemTools label={`${f.brand || "this"} flywheel`} onDelete={() => set(flywheels.filter((x) => x.id !== f.id))} />
-            </div>
-          ) : (
-            <div>
-              <h4 className="m-0 text-lg font-bold">{f.brand}</h4>
-              {f.title && <p className="m-0 text-sm text-muted">{f.title}</p>}
-            </div>
-          )}
-          <ol className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 xl:grid-cols-4">
-            {f.stages.map((st, i) => (
-              <li key={i} className="flex flex-col gap-1.5 rounded-2xl bg-white/50 p-3 ring-1 ring-line/50">
-                {set ? (
-                  <>
-                    <div className="flex items-center gap-2">
-                      <input className={cx(smallInput, "flex-1")} aria-label={`Stage ${i + 1} of ${f.brand}`} value={st.name} onChange={(e) => upd(f.id, { stages: f.stages.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
-                      <button type="button" className="min-h-11 px-2 text-xs font-semibold text-red-700" aria-label={`Remove stage ${st.name || i + 1}`} onClick={() => upd(f.id, { stages: f.stages.filter((_, j) => j !== i) })}>
-                        ✕
-                      </button>
-                    </div>
-                    <textarea className={cx(smallInput, "min-h-20 py-2")} aria-label={`Drivers of ${st.name || `stage ${i + 1}`}, one per line`} value={st.drivers.join("\n")} onChange={(e) => upd(f.id, { stages: f.stages.map((x, j) => (j === i ? { ...x, drivers: e.target.value.split("\n") } : x)) })} />
-                  </>
-                ) : (
-                  <>
-                    <b className="text-sm">
-                      <span className="mr-1.5 text-bronze-deep">{i + 1}</span>
-                      {st.name}
-                    </b>
-                    <ul className="m-0 list-disc pl-5 text-xs">
-                      {st.drivers.filter(Boolean).map((d) => (
-                        <li key={d}>{d}</li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </li>
-            ))}
-          </ol>
-          {set && (
-            <div>
-              <Button variant="outline" onClick={() => upd(f.id, { stages: [...f.stages, { name: "", drivers: [] }] })}>
-                Add a stage
-              </Button>
-            </div>
-          )}
-        </Card>
-      ))}
+    <section id="flywheels" aria-labelledby="flywheels-title" className="flex scroll-mt-4 flex-col gap-2">
+      <div>
+        <h3 id="flywheels-title" className="m-0 text-base font-bold">
+          Brand flywheels
+        </h3>
+        <p className="m-0 text-xs text-muted">What turns the wheel, and what feeds each stage</p>
+      </div>
+      {!flywheels.length && !set && NOTHING}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        {flywheels.map((f, fi) => (
+          <Card key={f.id} className="flex flex-col gap-3" aria-label={`${f.brand} flywheel`} data-testid="flywheel">
+            {set ? (
+              <>
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="w-44">
+                    <Field label="Brand">
+                      <input className={smallInput} value={f.brand} onChange={(e) => upd(f.id, { brand: e.target.value })} />
+                    </Field>
+                  </div>
+                  <div className="min-w-[180px] flex-1">
+                    <Field label="Title">
+                      <input className={smallInput} value={f.title} onChange={(e) => upd(f.id, { title: e.target.value })} />
+                    </Field>
+                  </div>
+                  <ItemTools label={`${f.brand || "this"} flywheel`} onDelete={() => set(flywheels.filter((x) => x.id !== f.id))} />
+                </div>
+                <ol className="m-0 flex list-none flex-col gap-2 p-0">
+                  {f.stages.map((st, i) => (
+                    <li key={i} className="flex flex-col gap-1.5 rounded-2xl bg-white/50 p-3 ring-1 ring-line/50">
+                      <div className="flex items-center gap-2">
+                        <input className={cx(smallInput, "flex-1")} aria-label={`Stage ${i + 1} of ${f.brand}`} value={st.name} onChange={(e) => upd(f.id, { stages: f.stages.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+                        <button type="button" className="min-h-11 px-2 text-xs font-semibold text-red-700" aria-label={`Remove stage ${st.name || i + 1}`} onClick={() => upd(f.id, { stages: f.stages.filter((_, j) => j !== i) })}>
+                          ✕
+                        </button>
+                      </div>
+                      <textarea className={cx(smallInput, "min-h-16 py-2")} aria-label={`Drivers of ${st.name || `stage ${i + 1}`}, one per line`} value={st.drivers.join("\n")} onChange={(e) => upd(f.id, { stages: f.stages.map((x, j) => (j === i ? { ...x, drivers: e.target.value.split("\n") } : x)) })} />
+                    </li>
+                  ))}
+                </ol>
+                <div>
+                  <Button variant="outline" onClick={() => upd(f.id, { stages: [...f.stages, { name: "", drivers: [] }] })}>
+                    Add a stage
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <div className="text-[11px] font-bold tracking-[0.12em] text-bronze-deep uppercase">Flywheel</div>
+                  <h4 className="m-0 text-lg font-bold">{f.title || f.brand}</h4>
+                </div>
+                <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[minmax(160px,220px)_1fr]">
+                  <div className="mx-auto w-full max-w-[220px]">
+                    <FlywheelDonut stages={f.stages.length} brand={f.brand} brandIndex={fi} />
+                  </div>
+                  <ol className="m-0 flex list-none flex-col gap-2 p-0">
+                    {f.stages.map((st, i) => {
+                      const color = segmentColors(f.stages.length, fi)[i];
+                      return (
+                        <li key={i} className="flex items-start gap-2.5" data-testid="flywheel-stage">
+                          <span aria-hidden className="inline-flex size-6 flex-none items-center justify-center rounded-full text-xs font-bold" style={{ background: color, color: segmentText(color) }}>
+                            {i + 1}
+                          </span>
+                          <span className="min-w-0 text-sm">
+                            <b className="block">{st.name}</b>
+                            {st.drivers.filter(Boolean).length > 0 && <span className="text-xs text-muted">{st.drivers.filter(Boolean).join(" · ")}</span>}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              </>
+            )}
+          </Card>
+        ))}
+      </div>
       {set && (
         <div>
           <Button variant="outline" onClick={() => set([...flywheels, { id: newId("f"), brand: "", title: "", stages: [] }])}>
@@ -234,15 +257,25 @@ function Flywheels({ flywheels, set }: { flywheels: Flywheel[]; set?: (f: Flywhe
   );
 }
 
+const QUADRANTS: { key: "strengths" | "weaknesses" | "opportunities" | "threats"; title: string; tint: string }[] = [
+  { key: "strengths", title: "Strengths", tint: "bg-[#e1f1e4]/70" },
+  { key: "weaknesses", title: "Weaknesses", tint: "bg-[#f3d4d4]/60" },
+  { key: "opportunities", title: "Opportunities", tint: "bg-sunny/80" },
+  { key: "threats", title: "Threats", tint: "bg-cream" },
+];
+
 function SwottView({ swott, set }: { swott: Swott; set?: (s: Swott) => void }) {
-  const any = SWOTT.some((k) => swott[k.key].length) || swott.subtitle || swott.date;
-  if (!any && !set) return null;
+  const trends = swott.trends.filter(Boolean);
+  const any = QUADRANTS.some((k) => swott[k.key].filter(Boolean).length) || trends.length > 0;
   return (
-    <section aria-label="S.W.O.T.T." className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="m-0 text-base font-bold">S.W.O.T.T.</h3>
-        {!set && (swott.subtitle || swott.date) && <span className="text-xs text-muted">{[swott.subtitle, swott.date && fmtDate(swott.date)].filter(Boolean).join(" · ")}</span>}
+    <section id="swott" aria-labelledby="swott-title" className="flex scroll-mt-4 flex-col gap-2">
+      <div>
+        <h3 id="swott-title" className="m-0 text-base font-bold">
+          {`S.W.O.T.T.${swott.date && !set ? ` · ${fmtDate(swott.date)}` : ""}`}
+        </h3>
+        {swott.subtitle && !set && <p className="m-0 text-xs text-muted">{swott.subtitle}</p>}
       </div>
+      {!any && !set && NOTHING}
       {set && (
         <div className="flex flex-wrap gap-3">
           <div className="w-44">
@@ -257,46 +290,66 @@ function SwottView({ swott, set }: { swott: Swott; set?: (s: Swott) => void }) {
           </div>
         </div>
       )}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {SWOTT.map((k) => (
-          <Card key={k.key} className="flex flex-col gap-1.5" aria-label={k.title} data-testid="swott">
-            <h4 className="m-0 text-xs font-bold tracking-[0.12em] text-bronze-deep uppercase">{k.title}</h4>
-            {set ? (
-              <textarea className={cx(smallInput, "min-h-28 py-2")} aria-label={`${k.title}, one per line`} value={swott[k.key].join("\n")} onChange={(e) => set({ ...swott, [k.key]: e.target.value.split("\n") })} />
-            ) : swott[k.key].length ? (
-              <ul className="m-0 list-disc pl-5 text-sm">
-                {swott[k.key].map((x) => (
-                  <li key={x}>{x}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="m-0 text-sm text-muted">—</p>
-            )}
+      {(any || set) && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {QUADRANTS.map((k) => (
+            <div key={k.key} role="region" aria-label={k.title} className={cx("flex flex-col gap-1.5 rounded-2xl p-4 ring-1 ring-line/50", k.tint)} data-testid="swott">
+              <h4 className="m-0 text-xs font-bold tracking-[0.12em] text-bronze-deep uppercase">{k.title}</h4>
+              {set ? (
+                <textarea className={cx(smallInput, "min-h-24 py-2")} aria-label={`${k.title}, one per line`} value={swott[k.key].join("\n")} onChange={(e) => set({ ...swott, [k.key]: e.target.value.split("\n") })} />
+              ) : swott[k.key].filter(Boolean).length ? (
+                <ul className="m-0 list-disc pl-5 text-sm">
+                  {swott[k.key].filter(Boolean).map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="m-0 text-sm text-muted">—</p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {set ? (
+        <Field label="Industry trends for the year ahead (one per line)">
+          <textarea className={cx(smallInput, "min-h-20 py-2")} aria-label="Trends, one per line" value={swott.trends.join("\n")} onChange={(e) => set({ ...swott, trends: e.target.value.split("\n") })} />
+        </Field>
+      ) : (
+        trends.length > 0 && (
+          <Card className="flex flex-col gap-2" aria-label="Industry trends for the year ahead">
+            <h4 className="m-0 text-sm font-bold">Industry trends for the year ahead</h4>
+            <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+              {trends.map((t) => (
+                <li key={t} className="rounded-full bg-sunny px-3 py-1 text-xs font-semibold ring-1 ring-line/60" data-testid="trend-chip">
+                  {t}
+                </li>
+              ))}
+            </ul>
           </Card>
-        ))}
-      </div>
+        )
+      )}
     </section>
   );
 }
 
-const SCORE_COLS: { key: keyof Pick<KeyPerson, "cv" | "perf" | "pot" | "ra">; title: string }[] = [
+const SCORE_COLS: { key: keyof Pick<KeyPerson, "cv" | "ra" | "perf" | "pot">; title: string }[] = [
   { key: "cv", title: "Core values" },
-  { key: "perf", title: "Performance" },
+  { key: "ra", title: "Role accountability" },
+  { key: "perf", title: "Performance / fit" },
   { key: "pot", title: "Potential" },
-  { key: "ra", title: "Role alignment" },
 ];
-const BAND = ["Low", "Mid", "High"];
 
 function People({ people, date, note, set }: { people: KeyPerson[]; date: string; note: string; set?: (p: Partial<TrackerV2["plan"]["reference"]>) => void }) {
-  if (!people.length && !set) return null;
   const upd = (id: string, patch: Partial<KeyPerson>) => set?.({ people: people.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
   return (
-    <section aria-label="Key people" className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="m-0 text-base font-bold">Key people: team assessment</h3>
-        {!set && date && <span className="text-xs text-muted">{fmtDate(date)}</span>}
+    <section id="key-people" aria-labelledby="key-people-title" className="flex scroll-mt-4 flex-col gap-2">
+      <div>
+        <h3 id="key-people-title" className="m-0 text-base font-bold">
+          {`Key people${date && !set ? ` · ${fmtDate(date)}` : ""}`}
+        </h3>
+        {note && !set && <p className="m-0 text-xs whitespace-pre-line text-muted">{note}</p>}
       </div>
-      {!set && note && <p className="m-0 text-sm whitespace-pre-line">{note}</p>}
+      {!people.length && !set && NOTHING}
       {set && (
         <div className="flex flex-wrap gap-3">
           <div className="w-44">
@@ -311,46 +364,63 @@ function People({ people, date, note, set }: { people: KeyPerson[]; date: string
           </div>
         </div>
       )}
-      <ScrollCard label="Key people">
-        <table className={cx(tableClass, TIGHT, "min-w-[640px]")} aria-label="Key people scores">
-          <thead>
-            <tr>
-              <th scope="col">Person</th>
-              {SCORE_COLS.map((c) => (
-                <th key={c.key} scope="col" className={numClass}>
-                  {c.title}
-                </th>
-              ))}
-              <th scope="col">Note</th>
-              {set && (
-                <th scope="col">
-                  <span className="sr-only">Actions</span>
-                </th>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {people.map((p) => (
-              <tr key={p.id} data-testid="person">
-                <th scope="row" className="text-left font-semibold">
-                  {set ? <input className={cx(smallInput, "w-40")} aria-label="Name" value={p.name} onChange={(e) => upd(p.id, { name: e.target.value })} /> : p.name}
-                </th>
+      {!set && people.length > 0 && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card className="flex flex-col gap-2" aria-label="Team assessment">
+            <h4 className="m-0 text-sm font-bold">Team assessment</h4>
+            <p className="m-0 text-xs text-muted">Core values rating against role accountability, 1-10. Hover a dot for the numbers.</p>
+            <TeamAssessmentChart people={people} />
+          </Card>
+          <Card className="flex flex-col gap-2" aria-label="Evaluating potential">
+            <h4 className="m-0 text-sm font-bold">Evaluating potential</h4>
+            <p className="m-0 text-xs text-muted">Potential against overall performance and fit. Placements are from the January session; edit if a dot is in the wrong square.</p>
+            <NineBoxChart people={people} />
+          </Card>
+        </div>
+      )}
+      {(people.length > 0 || set) && (
+        <ScrollCard label="Key people">
+          <table className={cx(tableClass, TIGHT, "min-w-[680px]")} aria-label="Key people scores">
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
                 {SCORE_COLS.map((c) => (
-                  <td key={c.key} className={numClass}>
-                    {set ? <NumInput className={cx(smallInput, "w-16 text-right")} aria-label={`${c.title} of ${p.name || "this person"}`} value={p[c.key]} onChange={(v) => upd(p.id, { [c.key]: v })} /> : (p[c.key] ?? "—")}
-                  </td>
+                  <th key={c.key} scope="col" className={numClass}>
+                    {c.title}
+                  </th>
                 ))}
-                <td className="min-w-[160px] text-sm">{set ? <input className={smallInput} aria-label={`Note on ${p.name || "this person"}`} value={p.note} onChange={(e) => upd(p.id, { note: e.target.value })} /> : p.note}</td>
+                <th scope="col">Notes</th>
                 {set && (
-                  <td>
-                    <ItemTools label={p.name || "this person"} onDelete={() => set({ people: people.filter((x) => x.id !== p.id) })} />
-                  </td>
+                  <th scope="col">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 )}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </ScrollCard>
+            </thead>
+            <tbody>
+              {people.map((p) => (
+                <tr key={p.id} data-testid="person">
+                  <th scope="row" className="text-left font-semibold">
+                    {set ? <input className={cx(smallInput, "w-40")} aria-label="Name" value={p.name} onChange={(e) => upd(p.id, { name: e.target.value })} /> : p.name}
+                  </th>
+                  {SCORE_COLS.map((c) => (
+                    <td key={c.key} className={numClass}>
+                      {set ? <NumInput className={cx(smallInput, "w-20 text-right")} aria-label={`${c.title} of ${p.name || "this person"}`} value={p[c.key]} onChange={(v) => upd(p.id, { [c.key]: v === null ? null : Math.min(10, Math.max(1, v)) })} /> : (p[c.key] ?? "-")}
+                    </td>
+                  ))}
+                  <td className="min-w-[160px] text-xs text-muted">{set ? <input className={smallInput} aria-label={`Note on ${p.name || "this person"}`} value={p.note} onChange={(e) => upd(p.id, { note: e.target.value })} /> : p.note}</td>
+                  {set && (
+                    <td>
+                      <ItemTools label={p.name || "this person"} onDelete={() => set({ people: people.filter((x) => x.id !== p.id) })} />
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {set && <p className="m-0 px-4 pb-3 text-xs text-muted">Scores are 1 to 10; decimals are fine (e.g. 7.5).</p>}
+        </ScrollCard>
+      )}
       {set && (
         <div>
           <Button variant="outline" onClick={() => set({ people: [...people, { id: newId("k"), name: "", cv: null, perf: null, pot: null, ra: null, note: "" }] })}>
@@ -358,36 +428,6 @@ function People({ people, date, note, set }: { people: KeyPerson[]; date: string
           </Button>
         </div>
       )}
-      {!set && people.some((p) => p.perf !== null && p.pot !== null) && <PotentialGrid people={people} />}
     </section>
   );
 }
-
-/** Evaluating potential: performance across, potential up (Low / Mid / High), each person in their box. */
-function PotentialGrid({ people }: { people: KeyPerson[] }) {
-  const cells = [2, 1, 0].flatMap((pot) => [0, 1, 2].map((perf) => ({ pot, perf, names: people.filter((p) => band(p.pot) === pot && band(p.perf) === perf).map((p) => p.name) })));
-  return (
-    <Card className="flex flex-col gap-2" aria-label="Evaluating potential">
-      <h4 className="m-0 text-sm font-bold">Evaluating potential</h4>
-      <div className="grid grid-cols-[auto_1fr] gap-2">
-        <div className="flex items-center text-[11px] font-bold tracking-wide text-muted uppercase [writing-mode:vertical-rl] rotate-180">Potential →</div>
-        <div>
-          <div className="grid grid-cols-3 gap-1.5" role="table" aria-label="Potential by performance">
-            {cells.map((c) => (
-              <div key={`${c.pot}-${c.perf}`} role="cell" aria-label={`Potential ${BAND[c.pot]}, performance ${BAND[c.perf]}: ${c.names.join(", ") || "nobody"}`} className={cx("min-h-16 rounded-xl p-2 text-xs ring-1 ring-line/50", c.pot + c.perf >= 3 ? "bg-ok/60" : c.pot + c.perf <= 1 ? "bg-warn/40" : "bg-white/50")} data-testid="grid-cell">
-                {c.names.map((n) => (
-                  <span key={n} className="block font-semibold">
-                    {n}
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
-          <div className="mt-1 text-center text-[11px] font-bold tracking-wide text-muted uppercase">Performance →</div>
-        </div>
-      </div>
-      <p className="m-0 text-xs text-muted">Scores 1 (low) to 3 (high). Core values and role alignment are in the table above.</p>
-    </Card>
-  );
-}
-
