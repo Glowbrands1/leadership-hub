@@ -1,7 +1,7 @@
 "use server";
 
 import { getTrackerVersion, saveTracker, viewerCanEditTracker, type TrackerSave } from "@/lib/tracker/data.server";
-import { readTracker } from "@/lib/tracker/tracker";
+import { readTrackerV2 } from "@/lib/tracker/v2";
 
 /**
  * Saves the tracker as the signed-in person. Server Functions can be called directly, so the shape is checked
@@ -12,7 +12,7 @@ export async function saveTrackerAction(expectedVersion: number, doc: Record<str
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) return { ok: false, kind: "invalid", message: "Invalid tracker data." };
   if (!(await viewerCanEditTracker())) return { ok: false, kind: "forbidden", message: "Only a Leadership Hub admin can edit the tracker." };
   // Stored in its cleaned form: unknown fields are kept, bad values dropped.
-  return saveTracker(expectedVersion, readTracker(doc) as unknown as Record<string, unknown>);
+  return saveTracker(expectedVersion, readTrackerV2(doc) as unknown as Record<string, unknown>);
 }
 
 /** Restores an old version by saving it on top of the current one (nothing is deleted; history keeps both). */

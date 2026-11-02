@@ -13,6 +13,8 @@ import type { CellTone } from "@/lib/meetings/doc";
 import { isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
 import { listMyMeetings, listRecaps, loadMeeting } from "@/lib/meetings/data.server";
 import { loadTracker } from "@/lib/tracker/data.server";
+import { legacyView, readTrackerV2 } from "@/lib/tracker/v2";
+import { businessDate as businessDateForReport } from "@/lib/meetings/dueStatus";
 import {
   COMPETENCIES,
   COMPETENCY_LABEL,
@@ -27,7 +29,6 @@ import {
   pace,
   pctOfGoal,
   pulsesByDate,
-  readTracker,
   rocksByQuarter,
   signed,
   type Measurable,
@@ -204,7 +205,9 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
   const recapLines = recapsSection(recaps);
   // The company pages (Leadership only) come from the Quarterly Tracker; anything it cannot give stays a placeholder.
   const trackerLoad = hasCompanyPages(key) ? await loadTracker() : null;
-  const tracker = readTracker(trackerLoad?.ok ? trackerLoad.loaded.doc : null);
+  // The tracker now keeps the Quarterly Tracker app's shape; these pages read it through the first shape for now
+  // (the report's own pages for the new tracker come in a later update).
+  const tracker = legacyView(readTrackerV2(trackerLoad?.ok ? trackerLoad.loaded.doc : null), businessDateForReport());
   const pct = goals.total ? Math.round((goals.done / goals.total) * 100) : 0;
 
   return (

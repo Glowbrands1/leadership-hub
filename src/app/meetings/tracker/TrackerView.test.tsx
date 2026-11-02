@@ -1,178 +1,166 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
-import type { Rock } from "@/lib/meetings/types";
-import type { Pulse } from "@/lib/tracker/tracker";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { EXAMPLE_EXPORT } from "@/lib/tracker/example.test-data";
+import { readTrackerV2, type TrackerV2 } from "@/lib/tracker/v2";
 import { TrackerView, type SaveTrackerFn } from "./TrackerView";
 
-// Synthetic values only.
-const doc = {
-  rockStandardPct: 80,
-  measurables: [
-    { id: "a", name: "Example measurable A", unit: "currency", kind: "ytd", higherIsBetter: true, baselineYear: 2025, baseline: 100, year: 2026, annualTarget: 200, longTargetYear: 2028, longTarget: 400, footnote: "A synthetic footnote", actuals: { Q1: { value: 20, asOf: "2026-03-31" } } },
-  ],
-};
-const rocks: Rock[] = [
-  { id: "r1", title: "Example rock", owner: "Company", status: "done", milestones: [], dueDate: "2026-11-30" },
-  { id: "r2", title: "Example rock 2", owner: "Pat Example", status: "on-track", milestones: [], dueDate: "2026-12-15" },
-];
+// Synthetic data only ("Example …").
+const doc = readTrackerV2(EXAMPLE_EXPORT);
+
+beforeEach(() => {
+  try {
+    window.localStorage.clear();
+  } catch {
+    /* none */
+  }
+});
 
 function show(over: Partial<Parameters<typeof TrackerView>[0]> = {}) {
   const save = vi.fn<SaveTrackerFn>(async () => ({ ok: true, version: 4, updatedAt: "2026-11-02T10:00:00Z" }));
-  render(<TrackerView initial={{ version: 3, updatedAt: null, doc }} rocks={rocks} canEdit save={save} today="2026-11-02" {...over} />);
+  render(<TrackerView initial={{ version: 3, updatedAt: null, doc: doc as unknown as Record<string, unknown> }} canEdit save={save} today="2026-11-02" {...over} />);
   return { save, user: userEvent.setup() };
 }
 
-describe("TrackerView", () => {
-  it("shows each measurable with its quarters, % of goal and a pace chip", () => {
+describe("TrackerView: Overview", () => {
+  it("shows the current quarter with its meeting date, this year's measurables, the quarter's rock score, the goals and long-term issues", () => {
     show();
-    const row = within(screen.getByTestId("measurable-row"));
-    expect(row.getByText("Example measurable A")).toBeInTheDocument();
-    expect(row.getByText("A synthetic footnote")).toBeInTheDocument();
-    expect(row.getByText("$20")).toBeInTheDocument();
-    expect(row.getByText("as of 03/31")).toHaveAttribute("title", "as of 2026-03-31");
-    // The long-term target sits under the year's target (no separate column).
-    expect(row.getByTestId("long-target")).toHaveTextContent("2028: $400");
-    expect(row.getByText("10%")).toBeInTheDocument(); // 20 of 200
-    // 10% of the year's target when about a quarter of the year had passed.
-    expect(row.getByText("Behind pace")).toBeInTheDocument();
+    expect(screen.getByTestId("overview-quarter")).toHaveTextContent("Q3 2026");
+    expect(screen.getByText(/Quarterly meeting 10\/1\/26/)).toBeInTheDocument();
+    const rev = within(screen.getAllByTestId("overview-measurable")[0]);
+    expect(rev.getByText("$0.6M YTD Q2")).toBeInTheDocument();
+    expect(rev.getByText("50%")).toBeInTheDocument();
+    expect(screen.getByTestId("overview-rock-score")).toHaveTextContent("1/3 (33%)");
+    expect(screen.getByRole("region", { name: "Goals for 2026" })).toHaveTextContent("Example goal");
+    expect(screen.getByTestId("overview-issues")).toHaveTextContent("1 open · 0 closed");
   });
 
-  it("rock completion by quarter comes from the meeting's rocks, against the standard", async () => {
+  it("the quarter picker changes the quarter (and is shared with Rocks)", async () => {
     const { user } = show();
-    await user.click(screen.getByRole("tab", { name: "Rocks by quarter" }));
-    const row = within(screen.getByTestId("rock-quarter"));
-    expect(row.getByText("Q4 2026")).toBeInTheDocument();
-    expect(row.getByText("1 of 2 (50%)")).toBeInTheDocument();
-    expect(row.getByText("1 of 1")).toBeInTheDocument();
-    expect(row.getByText("Below standard")).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Quarter" }), "2026-Q2");
+    expect(screen.getByTestId("overview-quarter")).toHaveTextContent("Q2 2026");
+    expect(screen.getByTestId("overview-rock-score")).toHaveTextContent("1/1 (100%)");
+    await user.click(screen.getByRole("tab", { name: "Rocks" }));
+    expect(screen.getByTestId("rock-score")).toHaveTextContent("Score 1/1 (100%)");
   });
+});
 
-  it("people who cannot edit get no Edit button; an empty tracker says so", () => {
+describe("TrackerView: Rocks", () => {
+  it("company rocks first, then each owner, each with status chips and the quarter's score", async () => {
+    const { user } = show();
+    await user.click(screen.getByRole("tab", { name: "Rocks" }));
+    expect(screen.getAllByTestId("rock-group").map((g) => within(g).getByRole("heading").textContent)).toEqual(["Company Rocks", "Pat Example"]);
+    expect(screen.getByTestId("rock-score")).toHaveTextContent("Score 1/3 (33%)");
+    const pat = within(screen.getAllByTestId("rock-group")[1]);
+    expect(pat.getAllByTestId("rock-row").map((r) => r.textContent)).toEqual([expect.stringContaining("Example rock A"), expect.stringContaining("Example rock B")]);
+    expect(pat.getByText("Not started")).toBeInTheDocument();
+    expect(pat.getByText("Off track")).toBeInTheDocument();
+  });
+});
+
+describe("TrackerView: Annual goals", () => {
+  it("the year's measurables like the tracker app (latest quarter, % of goal, bar) plus a computed pace column; goals with check-ins", async () => {
+    const { user } = show();
+    await user.click(screen.getByRole("tab", { name: "Annual goals" }));
+    const table = screen.getByRole("table", { name: "2026 measurables by quarter" });
+    // The current quarter's column is marked.
+    expect(within(table).getByRole("columnheader", { name: "Q3" })).toHaveAttribute("aria-current", "true");
+    const rev = within(screen.getAllByTestId("year-measurable")[0]);
+    expect(rev.getByText("$0.6M YTD")).toBeInTheDocument();
+    expect(rev.getByText("50%")).toBeInTheDocument();
+    expect(rev.getByText("On pace")).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: /Pace \(computed\)/ })).toBeInTheDocument();
+    const goal = within(screen.getByTestId("goal"));
+    expect(goal.getByText("Example goal")).toBeInTheDocument();
+    expect(goal.getByText("ok")).toBeInTheDocument(); // the Q1 check-in note
+  });
+});
+
+describe("TrackerView: editing (hub admins)", () => {
+  it("people who cannot edit get no Edit or Import; an empty tracker says how it gets filled", () => {
     show({ canEdit: false, initial: { version: 0, updatedAt: null, doc: {} } });
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-    expect(screen.getByText(/No measurables tracked yet/)).toBeInTheDocument();
-    expect(screen.getByText(/A Leadership Hub admin adds them/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Import/ })).toBeNull();
+    expect(screen.getByText(/Nothing tracked yet/)).toBeInTheDocument();
   });
 
-  it("an admin edits, adds a measurable and saves on top of the version they loaded", async () => {
+  it("an admin changes a rock's status, adds a rock and a check-in, and saves once on top of the version they loaded", async () => {
     const { save, user } = show();
     await user.click(screen.getByRole("button", { name: "Edit" }));
-    const q2 = screen.getByLabelText("Example measurable A: Q2 actual");
-    await user.type(q2, "90");
-    await user.type(screen.getByLabelText("Example measurable A: Q2 as of"), "2026-06-30");
-    await user.click(screen.getByRole("button", { name: "Add a measurable" }));
-    expect(screen.getAllByTestId("measurable-edit")).toHaveLength(2);
+    await user.click(screen.getByRole("tab", { name: "Rocks" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Status of Example rock B" }), "done");
+    await user.click(screen.getByRole("button", { name: "Add a rock for Pat Example" }));
+    const fresh = screen.getAllByRole("textbox", { name: "Rock" }).find((i) => (i as HTMLInputElement).value === "")!;
+    await user.type(fresh, "Example new rock");
+    await user.click(screen.getByRole("tab", { name: "Annual goals" }));
+    const addQ2 = within(screen.getByTestId("goal")).getAllByRole("button", { name: "Add check-in" })[0];
+    await user.click(addQ2);
+    await user.type(screen.getByRole("textbox", { name: "Goal 1 Q2 note" }), "Example progress");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(save).toHaveBeenCalledTimes(1);
-    const [version, saved] = save.mock.calls[0];
+    const [version, saved] = save.mock.calls[0] as unknown as [number, TrackerV2];
     expect(version).toBe(3);
-    const ms = (saved as { measurables: { actuals: Record<string, unknown> }[] }).measurables;
-    expect(ms).toHaveLength(2);
-    expect(ms[0].actuals.Q2).toEqual({ value: 90, asOf: "2026-06-30" });
+    expect(saved.rocks.find((r) => r.title === "Example rock B")?.status).toBe("done");
+    expect(saved.rocks.find((r) => r.title === "Example new rock")).toMatchObject({ owner: "Pat Example", quarter: "2026-Q3", company: false, status: "hold" });
+    expect(saved.goals[0].checkins["2026-Q2"]).toEqual({ status: "on", note: "Example progress" });
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
-    // The new one has no name yet: it still shows, so it is not lost.
-    expect(screen.getAllByTestId("measurable-row")).toHaveLength(2);
-    expect(screen.getByText("Untitled measurable")).toBeInTheDocument();
   });
 
   it("a stale save keeps the edits and offers their version or saving on top", async () => {
-    const latest = { version: 5, updatedAt: null, doc: { measurables: [{ ...doc.measurables[0], name: "Renamed by someone else" }] } };
+    const latest = { version: 5, updatedAt: null, doc: { ...EXAMPLE_EXPORT, rocks: [] } };
     const save = vi.fn<SaveTrackerFn>().mockResolvedValueOnce({ ok: false, kind: "stale", latest }).mockResolvedValueOnce({ ok: true, version: 6, updatedAt: "" });
     const { user } = show({ save });
     await user.click(screen.getByRole("button", { name: "Edit" }));
-    await user.clear(screen.getByLabelText("Name"));
-    await user.type(screen.getByLabelText("Name"), "Mine");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Your edits are still here");
-    expect(screen.getByLabelText("Name")).toHaveValue("Mine");
     await user.click(screen.getByRole("button", { name: "Save mine on top" }));
     expect(save.mock.calls[1][0]).toBe(5);
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
   });
+});
 
-  it("Load their version drops the edits and shows theirs", async () => {
-    const latest = { version: 5, updatedAt: null, doc: { measurables: [{ ...doc.measurables[0], name: "Renamed by someone else" }] } };
-    const save = vi.fn<SaveTrackerFn>().mockResolvedValueOnce({ ok: false, kind: "stale", latest });
-    const { user } = show({ save });
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await user.click(await screen.findByRole("button", { name: "Load their version" }));
-    expect(screen.getByText("Renamed by someone else")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+describe("TrackerView: import", () => {
+  it("reads the export in the browser, previews the counts, and replaces the tracker in one save", async () => {
+    const save = vi.fn<SaveTrackerFn>(async () => ({ ok: true, version: 4, updatedAt: "" }));
+    const { user } = show({ save, initial: { version: 3, updatedAt: null, doc: {} } });
+    await user.click(screen.getByRole("button", { name: "Import from Quarterly Tracker export" }));
+    const file = new File([JSON.stringify(EXAMPLE_EXPORT)], "export.json", { type: "application/json" });
+    fireEvent.change(screen.getByLabelText("The export file (.json)"), { target: { files: [file] } });
+    const preview = await screen.findByTestId("import-preview");
+    expect(within(preview).getByText("Rocks").nextSibling).toHaveTextContent("4");
+    expect(preview).toHaveTextContent("1 of 5 rocks could not be read");
+    expect(preview).toHaveTextContent("This replaces everything in the tracker. The current version (3) stays in History");
+    expect(preview).toHaveTextContent(/business-plan part/);
+    await user.click(screen.getByRole("button", { name: "Replace the tracker with this file" }));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0][0]).toBe(3);
+    expect((save.mock.calls[0][1] as unknown as TrackerV2).rocks).toHaveLength(4);
+    expect(await screen.findByText(/Imported\. The previous version is in History/)).toBeInTheDocument();
+    expect(screen.getByTestId("overview-rock-score")).toHaveTextContent("1/3 (33%)");
   });
 
-  it("a read-only old version has no Edit, Save or History controls", () => {
+  it("a file that is not an export is refused with a plain message", async () => {
+    const { save, user } = show();
+    await user.click(screen.getByRole("button", { name: "Import from Quarterly Tracker export" }));
+    fireEvent.change(screen.getByLabelText("The export file (.json)"), { target: { files: [new File(["not json"], "x.json")] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be read as JSON");
+    expect(screen.getByRole("button", { name: "Replace the tracker with this file" })).toBeDisabled();
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
+describe("TrackerView: Team health and old versions", () => {
+  it("Team health shows the latest pulse from the tracker", async () => {
+    const { user } = show();
+    await user.click(screen.getByRole("tab", { name: "Team health" }));
+    expect(screen.getByRole("heading", { name: "Pulse 2026-10-15" })).toBeInTheDocument();
+    expect(screen.getByTestId("behavior-row")).toHaveTextContent("Example behaviour");
+  });
+
+  it("a read-only old version has no Edit, Import or History", () => {
     show({ readOnly: true, canEdit: false });
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Import/ })).toBeNull();
     expect(screen.queryByRole("link", { name: "History" })).toBeNull();
-  });
-});
-
-describe("TrackerView: 3-year glide path", () => {
-  it("shows the straight-line waypoints and where the latest actual sits, from the measurables (nothing typed twice)", async () => {
-    const level = { ...doc.measurables[0], kind: "level", unit: "number", baseline: 100, longTarget: 400, actuals: { Q4: { value: 150, asOf: "2026-12-31" } } };
-    render(<TrackerView initial={{ version: 1, updatedAt: null, doc: { measurables: [level, { id: "n", name: "No path yet", unit: "number" }] } }} rocks={[]} canEdit={false} today="2026-11-02" />);
-    await userEvent.setup().click(screen.getByRole("tab", { name: "3-Year Glide Path" }));
-    const row = within(screen.getByTestId("glide-row"));
-    expect(row.getByText("Example measurable A")).toBeInTheDocument();
-    expect(row.getAllByText("200").length).toBeGreaterThan(0); // the 2026 waypoint (and the path then)
-    expect(row.getByText("300")).toBeInTheDocument();
-    expect(row.getByText("400")).toBeInTheDocument();
-    expect(row.getByText("Behind by 50")).toBeInTheDocument();
-    expect(screen.getByText(/1 measurable\(s\) have no baseline or long-term target yet/)).toBeInTheDocument();
-  });
-
-  it("says how a path appears when no measurable has one", async () => {
-    render(<TrackerView initial={{ version: 0, updatedAt: null, doc: {} }} rocks={[]} canEdit={false} today="2026-11-02" />);
-    await userEvent.setup().click(screen.getByRole("tab", { name: "3-Year Glide Path" }));
-    expect(screen.getByText(/No glide path yet/)).toBeInTheDocument();
-  });
-});
-
-describe("TrackerView: Team Health", () => {
-  const pulses = [
-    { id: "p1", date: "2026-07-15", scores: { trust: 3, conflict: 3, commitment: 3, accountability: 3, results: 3 }, behaviors: [], facilitatorNotes: "" },
-    { id: "p2", date: "2026-10-15", scores: { trust: 4, conflict: 2.5, commitment: 3, accountability: 3, results: 3 }, behaviors: [{ id: "b", text: "Example behavior", score: 2, owner: "Pat Example", note: "Synthetic note" }], facilitatorNotes: "Synthetic facilitator note" },
-  ];
-  it("shows the latest pulse: overall %, change, each competency with its change, lowest behaviors, notes, and the history", async () => {
-    render(<TrackerView initial={{ version: 1, updatedAt: null, doc: { pulses } }} rocks={[]} canEdit={false} today="2026-11-02" />);
-    await userEvent.setup().click(screen.getByRole("tab", { name: "Team Health" }));
-    expect(screen.getByRole("heading", { name: "Pulse 2026-10-15" })).toBeInTheDocument();
-    expect(screen.getByTestId("health-overall")).toHaveTextContent("62%"); // 15.5 / 25
-    expect(screen.getByTestId("health-overall")).toHaveTextContent("+2 pts");
-    const trust = within(screen.getAllByTestId("competency-row")[0]);
-    expect(trust.getByText("4 / 5")).toBeInTheDocument();
-    expect(trust.getByText("+1")).toBeInTheDocument();
-    expect(within(screen.getAllByTestId("competency-row")[1]).getByText("−0.5")).toBeInTheDocument();
-    expect(within(screen.getByTestId("behavior-row")).getByText("Pat Example")).toBeInTheDocument();
-    expect(screen.getByText("Synthetic facilitator note")).toBeInTheDocument();
-    expect(screen.getAllByTestId("pulse-row").map((r) => r.querySelector("th")?.textContent)).toEqual(["2026-10-15", "2026-07-15"]);
-  });
-
-  it("an admin adds a pulse with scores and a behavior, and it is saved", async () => {
-    const save = vi.fn<SaveTrackerFn>(async () => ({ ok: true, version: 2, updatedAt: "" }));
-    const user = userEvent.setup();
-    render(<TrackerView initial={{ version: 1, updatedAt: null, doc: {} }} rocks={[]} canEdit save={save} today="2026-11-02" />);
-    await user.click(screen.getByRole("tab", { name: "Team Health" }));
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-    expect(screen.getByRole("tab", { name: "Team Health" })).toHaveAttribute("aria-selected", "true");
-    await user.click(screen.getByRole("button", { name: "Add a pulse" }));
-    await user.type(screen.getByLabelText("Trust"), "4");
-    await user.type(screen.getByLabelText("Conflict"), "9"); // capped at 5
-    await user.click(screen.getByRole("button", { name: "Add a behavior" }));
-    await user.type(screen.getByLabelText("Behavior 1"), "Example behavior");
-    await user.type(screen.getByLabelText("Behavior 1 score"), "2");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    const saved = save.mock.calls[0][1] as { pulses: Pulse[] };
-    expect(saved.pulses).toHaveLength(1);
-    expect(saved.pulses[0]).toMatchObject({ date: "2026-11-02", scores: { trust: 4, conflict: 5 }, behaviors: [{ text: "Example behavior", score: 2 }] });
-    expect(await screen.findByRole("heading", { name: "Pulse 2026-11-02" })).toBeInTheDocument();
-  });
-
-  it("says how to start when there is no pulse", async () => {
-    render(<TrackerView initial={{ version: 0, updatedAt: null, doc: {} }} rocks={[]} canEdit={false} today="2026-11-02" />);
-    await userEvent.setup().click(screen.getByRole("tab", { name: "Team Health" }));
-    expect(screen.getByText(/No Team Health pulse yet/)).toBeInTheDocument();
   });
 });

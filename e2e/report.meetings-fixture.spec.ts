@@ -27,10 +27,11 @@ test("meeting report: Export PDF opens that meeting's own report, every section 
   ]);
   await expect(page.locator(".report").getByText("JB & Associates, Leadership L10 ·").first()).toBeVisible();
   // The company pages come from the Quarterly Tracker (synthetic fixture data); only Marketing by Brand is not tracked.
-  await expect(page.getByTestId("report-placeholder")).toHaveCount(1);
+  // (The 3-year glide path page is filled from the new tracker shape in a later update; until then a placeholder.)
+  await expect(page.getByTestId("report-placeholder")).toHaveCount(2);
   await expect(page.locator("#marketing-by-brand").getByTestId("report-placeholder")).toBeVisible();
+  await expect(page.locator("#three-year-glide").getByTestId("report-placeholder")).toBeVisible();
   await expect(page.getByTestId("report-quarterly-tracker")).toContainText("Example measurable A");
-  await expect(page.getByTestId("report-glide")).toContainText(/On the path|Behind by/);
   await expect(page.getByTestId("report-team-health")).toContainText("Pulse 2026-10-15");
   await expect(page.getByTestId("report-annual-goals")).toContainText("Example measurable B");
   await expect(page.getByRole("table", { name: /^Scorecard: / }).first()).toBeVisible();

@@ -4,9 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
-import { readDoc } from "@/lib/meetings/doc";
 import { businessDate } from "@/lib/meetings/dueStatus";
-import { listMyMeetings, loadMeeting } from "@/lib/meetings/data.server";
 import { getTrackerVersion, loadTracker, viewerCanEditTracker } from "@/lib/tracker/data.server";
 import { restoreTrackerAction } from "../../actions";
 import { TrackerView } from "../../TrackerView";
@@ -43,22 +41,20 @@ async function Version({ params }: { params: Promise<{ version: string }> }) {
     );
   }
   if (!old.doc) notFound();
-  const mine = await listMyMeetings();
-  const leadership = mine.ok && mine.meetings.some((m) => m.key === "leadership") ? await loadMeeting("leadership") : null;
   const canEdit = await viewerCanEditTracker();
   const isCurrent = version === current.loaded.version;
   return (
     <div className="flex flex-col gap-4">
       <div role="note" data-testid="tracker-history-banner" className="flex flex-wrap items-center gap-3 rounded-[10px] border border-warn bg-warn/30 p-4 text-sm">
         <span className="min-w-0 flex-1">
-          <b>You are looking at version {version}{isCurrent ? " (the current one)" : ""}.</b> Nothing here can be changed. Rock completion always shows today&apos;s rocks.
+          <b>You are looking at version {version}{isCurrent ? " (the current one)" : ""}.</b> Nothing here can be changed.
         </span>
         <Link href="/meetings/tracker/history" className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
           Back to history
         </Link>
         {canEdit && !isCurrent && <RestoreTrackerButton version={version} currentVersion={current.loaded.version} restore={restoreTrackerAction} />}
       </div>
-      <TrackerView initial={{ version, updatedAt: null, doc: old.doc }} rocks={leadership?.ok ? readDoc(leadership.loaded.doc).rocks : null} canEdit={false} today={businessDate()} readOnly />
+      <TrackerView initial={{ version, updatedAt: null, doc: old.doc }} canEdit={false} today={businessDate()} readOnly />
     </div>
   );
 }
