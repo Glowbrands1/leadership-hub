@@ -196,3 +196,24 @@ export function QuarterSelect({ ids, value, onChange, labelOf }: { ids: string[]
     </label>
   );
 }
+
+/** A number field that keeps what is being typed ("4." on the way to "4.1") and reports the number (or null). */
+export function NumInput({ value, onChange, className, ...rest }: { value: number | null; onChange: (v: number | null) => void; className?: string } & Omit<React.ComponentProps<"input">, "value" | "onChange">) {
+  const [textValue, setTextValue] = useState(value === null ? "" : String(value));
+  // Follow a change made elsewhere (another field, a reload) unless it is just this field's own number.
+  const parsed = textValue.trim() === "" || !Number.isFinite(Number(textValue)) ? null : Number(textValue);
+  const shown = parsed === value ? textValue : value === null ? "" : String(value);
+  return (
+    <input
+      {...rest}
+      className={className}
+      inputMode="decimal"
+      value={shown}
+      onChange={(e) => {
+        setTextValue(e.target.value);
+        const t = e.target.value.trim();
+        onChange(t === "" || !Number.isFinite(Number(t)) ? null : Number(t));
+      }}
+    />
+  );
+}
