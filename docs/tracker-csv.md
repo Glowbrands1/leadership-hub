@@ -7,7 +7,7 @@ replaces stays in History and can be restored.
 
 The tracker document keeps the export's shape (see `src/lib/tracker/v2.ts`): `settings`, `quarters`, `rocks`, `goals`
 (with per-quarter `checkins`), `years` (with `measurables[].q["1".."4"]`), `teamhealth`, `issues` and
-`plan.threeyear` / `plan.reference`. Figures are kept as typed ("$10.7M", "19,685", "$8,192,303 YTD") and read with
+`plan.threeyear` / `plan.reference`. Figures are kept as typed ("$1.2M", "1,234", "$987,654 YTD") and read with
 the app's own `num()` rule for the math. The export's `plan.core` (vision, mission, values, marketing by brand) belongs
 to the Business Plan page and is imported there in a separate step.
 

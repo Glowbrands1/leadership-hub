@@ -126,7 +126,7 @@ export function AnnualGoals({ doc, edit, today, year, setYear }: { doc: TrackerV
             <Button variant="outline" onClick={() => setYearRec((yr) => ({ ...yr, measurables: [...yr.measurables, { id: newId("m"), label: "", baseline: "", target: "", q: { "1": "", "2": "", "3": "", "4": "" }, goal: null, note: "" }] }))}>
               Add a measurable
             </Button>
-            <p className="m-0 mt-1 text-xs text-muted">Type figures as you want them shown (&ldquo;$10.7M&rdquo;, &ldquo;19,685&rdquo;, &ldquo;$8.1M YTD&rdquo;). A measurable with no name is left out when you save.</p>
+            <p className="m-0 mt-1 text-xs text-muted">Type figures as you want them shown (&ldquo;$1.2M&rdquo;, &ldquo;1,234&rdquo;, &ldquo;$987,654 YTD&rdquo;). A measurable with no name is left out when you save.</p>
           </div>
         </>
       ) : y?.measurables.length ? (
