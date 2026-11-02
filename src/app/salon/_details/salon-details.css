@@ -492,11 +492,20 @@
 .stc .salon-btn{min-height:44px}
 .stc .toast{transition:opacity .2s,transform .2s}
 
+/* The editors' Edit bar between the salon header card and the tabs: its own row with clear space above and below,
+   lined up with the header card's content (same inline padding), a 44px pill, and the hint wrapping beside it. */
+.stc .head + .ed-bar{margin:16px 0 0;padding:0 24px;align-items:flex-start;gap:8px 14px}
+.stc .head + .ed-bar .ed-toggle{min-height:44px;padding:0 18px}
+.stc .head + .ed-bar .ed-hint{flex:1 1 320px;min-width:0;padding-top:13px;line-height:1.4}
+.stc .head + .ed-bar .ed-cancel{display:inline-flex;align-items:center;min-height:44px;padding:0 14px}
+
 /* Phones: the rail becomes a card above the content. */
 @container stc (max-width:760px){
   .stc .app{gap:16px}
   .stc .rail{position:static;max-height:none;border-bottom:1px solid rgb(255 255 255 / .5)}
   .stc .head{padding:16px 18px}
+  .stc .head + .ed-bar{padding:0 18px}
+  .stc .head + .ed-bar .ed-hint{flex-basis:100%;padding-top:0}
   .stc .tab{padding:0 12px}
 }
 
