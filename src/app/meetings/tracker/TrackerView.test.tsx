@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Rock } from "@/lib/meetings/types";
+import type { Pulse } from "@/lib/tracker/tracker";
 import { TrackerView, type SaveTrackerFn } from "./TrackerView";
 
 // Synthetic values only.
@@ -124,5 +125,52 @@ describe("TrackerView: 3-year glide path", () => {
     render(<TrackerView initial={{ version: 0, updatedAt: null, doc: {} }} rocks={[]} canEdit={false} today="2026-11-02" />);
     await userEvent.setup().click(screen.getByRole("tab", { name: "3-Year Glide Path" }));
     expect(screen.getByText(/No glide path yet/)).toBeInTheDocument();
+  });
+});
+
+describe("TrackerView: Team Health", () => {
+  const pulses = [
+    { id: "p1", date: "2026-07-15", scores: { trust: 3, conflict: 3, commitment: 3, accountability: 3, results: 3 }, behaviors: [], facilitatorNotes: "" },
+    { id: "p2", date: "2026-10-15", scores: { trust: 4, conflict: 2.5, commitment: 3, accountability: 3, results: 3 }, behaviors: [{ id: "b", text: "Example behavior", score: 2, owner: "Pat Example", note: "Synthetic note" }], facilitatorNotes: "Synthetic facilitator note" },
+  ];
+  it("shows the latest pulse: overall %, change, each competency with its change, lowest behaviors, notes, and the history", async () => {
+    render(<TrackerView initial={{ version: 1, updatedAt: null, doc: { pulses } }} rocks={[]} canEdit={false} today="2026-11-02" />);
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Team Health" }));
+    expect(screen.getByRole("heading", { name: "Pulse 2026-10-15" })).toBeInTheDocument();
+    expect(screen.getByTestId("health-overall")).toHaveTextContent("62%"); // 15.5 / 25
+    expect(screen.getByTestId("health-overall")).toHaveTextContent("+2 pts");
+    const trust = within(screen.getAllByTestId("competency-row")[0]);
+    expect(trust.getByText("4 / 5")).toBeInTheDocument();
+    expect(trust.getByText("+1")).toBeInTheDocument();
+    expect(within(screen.getAllByTestId("competency-row")[1]).getByText("−0.5")).toBeInTheDocument();
+    expect(within(screen.getByTestId("behavior-row")).getByText("Pat Example")).toBeInTheDocument();
+    expect(screen.getByText("Synthetic facilitator note")).toBeInTheDocument();
+    expect(screen.getAllByTestId("pulse-row").map((r) => r.querySelector("th")?.textContent)).toEqual(["2026-10-15", "2026-07-15"]);
+  });
+
+  it("an admin adds a pulse with scores and a behavior, and it is saved", async () => {
+    const save = vi.fn<SaveTrackerFn>(async () => ({ ok: true, version: 2, updatedAt: "" }));
+    const user = userEvent.setup();
+    render(<TrackerView initial={{ version: 1, updatedAt: null, doc: {} }} rocks={[]} canEdit save={save} today="2026-11-02" />);
+    await user.click(screen.getByRole("tab", { name: "Team Health" }));
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("tab", { name: "Team Health" })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("button", { name: "Add a pulse" }));
+    await user.type(screen.getByLabelText("Trust"), "4");
+    await user.type(screen.getByLabelText("Conflict"), "9"); // capped at 5
+    await user.click(screen.getByRole("button", { name: "Add a behavior" }));
+    await user.type(screen.getByLabelText("Behavior 1"), "Example behavior");
+    await user.type(screen.getByLabelText("Behavior 1 score"), "2");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const saved = save.mock.calls[0][1] as { pulses: Pulse[] };
+    expect(saved.pulses).toHaveLength(1);
+    expect(saved.pulses[0]).toMatchObject({ date: "2026-11-02", scores: { trust: 4, conflict: 5 }, behaviors: [{ text: "Example behavior", score: 2 }] });
+    expect(await screen.findByRole("heading", { name: "Pulse 2026-11-02" })).toBeInTheDocument();
+  });
+
+  it("says how to start when there is no pulse", async () => {
+    render(<TrackerView initial={{ version: 0, updatedAt: null, doc: {} }} rocks={[]} canEdit={false} today="2026-11-02" />);
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Team Health" }));
+    expect(screen.getByText(/No Team Health pulse yet/)).toBeInTheDocument();
   });
 });

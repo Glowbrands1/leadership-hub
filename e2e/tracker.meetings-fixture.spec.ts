@@ -70,3 +70,12 @@ test("tracker: the 3-year glide path is worked out from each measurable's baseli
   await expect(b).toContainText("40");
   await expect(b.getByText(/^(On the path|Behind by .+)$/)).toBeVisible();
 });
+
+test("tracker: Team Health shows the latest pulse, its change and the pulse history", async ({ page }) => {
+  await page.goto("/meetings/tracker");
+  await page.getByRole("tab", { name: "Team Health" }).click();
+  await expect(page.getByRole("heading", { name: "Pulse 2026-10-15" })).toBeVisible();
+  await expect(page.getByTestId("health-overall")).toContainText("%");
+  await expect(page.getByTestId("behavior-row").first()).toContainText("Example behavior one");
+  await expect(page.getByTestId("pulse-row")).toHaveCount(2);
+});

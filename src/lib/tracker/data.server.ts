@@ -25,6 +25,10 @@ const FIXTURE_DOC = {
     { id: "fx-a", name: "Example measurable A", unit: "currency", kind: "ytd", higherIsBetter: true, baselineYear: 2025, baseline: 1000, year: 2026, annualTarget: 1200, longTargetYear: 2028, longTarget: 2000, footnote: "Synthetic example row.", actuals: { Q1: { value: 280, asOf: "2026-03-31" }, Q2: { value: 560, asOf: "2026-06-30" }, Q3: { value: 820, asOf: "2026-09-30" } } },
     { id: "fx-b", name: "Example measurable B", unit: "number", kind: "level", higherIsBetter: true, baselineYear: 2025, baseline: 10, year: 2026, annualTarget: 20, longTargetYear: 2028, longTarget: 40, footnote: "", actuals: { Q1: { value: 11, asOf: "2026-03-31" }, Q2: { value: 12, asOf: "2026-06-30" }, Q3: { value: 13, asOf: "2026-09-30" } } },
   ],
+  pulses: [
+    { id: "fx-p1", date: "2026-07-15", scores: { trust: 3.4, conflict: 2.9, commitment: 3.6, accountability: 3.1, results: 3.5 }, behaviors: [], facilitatorNotes: "" },
+    { id: "fx-p2", date: "2026-10-15", scores: { trust: 3.8, conflict: 3.0, commitment: 3.7, accountability: 2.9, results: 3.6 }, behaviors: [{ id: "fx-b1", text: "Example behavior one", score: 2.4, owner: "Pat Example", note: "Synthetic note." }, { id: "fx-b2", text: "Example behavior two", score: 2.8, owner: "", note: "" }], facilitatorNotes: "Synthetic facilitator note." },
+  ],
 };
 
 function fixture(): FixtureTracker {
