@@ -43,8 +43,10 @@ function throwawayEncryptedCopy() {
 }
 // Workers re-read this file; only the main process (which starts the server) makes the copy.
 const lockedEnv = LOCKED && !process.env.TEST_WORKER_INDEX ? throwawayEncryptedCopy() : {};
-// L10 meetings in synthetic fixture mode (MEETINGS_DATA_SOURCE=fixture: in-memory, no database, never production):
-//   npm run build && npm run test:e2e:meetings
+// L10 meetings in synthetic fixture mode (MEETINGS_DATA_SOURCE=fixture: in-memory, no database, never production).
+// Its own build in .next-meetings, made WITH the fixture setting: settings must be the same at build and start
+// (as on Vercel), or the prerendered shell and the request differ and React reports a false hydration mismatch.
+//   npm run build:meetings-fixture && npm run test:e2e:meetings
 const MEETINGS = !!process.env.E2E_MEETINGS_FIXTURE;
 const MEETINGS_PORT = Number(process.env.MEETINGS_PORT ?? 3204);
 const meetingsURL = `http://localhost:${MEETINGS_PORT}`;
@@ -122,7 +124,7 @@ export default defineConfig({
     ...(MEETINGS
       ? [
           {
-            command: `MEETINGS_DATA_SOURCE=fixture npm run start -- --port ${MEETINGS_PORT}`,
+            command: `NEXT_DIST_DIR=.next-meetings MEETINGS_DATA_SOURCE=fixture npm run start -- --port ${MEETINGS_PORT}`,
             url: `${meetingsURL}/meetings`,
             // A fresh server each run: the fixture store lives in memory and the test changes it.
             reuseExistingServer: false,
