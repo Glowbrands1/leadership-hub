@@ -122,7 +122,7 @@ function AllSalons() {
                     <td className="r">{c.spray}</td>
                     <td className="r">{c.spa}</td>
                     <td className="r">{c.empty || "—"}</td>
-                    <td>{[s.tv?.counter, s.tv?.lobby].filter(Boolean).join(" / ") || "—"}</td>
+                    <td className="dim">{[s.tv?.counter, s.tv?.lobby].filter(Boolean).join(" / ") || "—"}</td>
                     <td className="r">{h.n}</td>
                     <td className="r">{h.tons}</td>
                     <td className="dim" style={(daysTo(L?.expires, today) ?? 1e9) < 365 ? warnStrong : undefined}>

@@ -446,7 +446,7 @@
 .stc table.dims tbody tr:nth-child(odd) td{background:rgb(255 255 255 / .3)}
 .stc table.dims tr.clickable:hover td,.stc table.dims tr.clickable:focus-visible td{background:rgb(251 243 213 / .8)}
 .stc table.dims td{border-bottom-color:var(--line)}
-.stc table.dims td.num,.stc table.dims td.dim,.stc table.dims td.r{font-variant-numeric:tabular-nums}
+.stc table.dims td.num,.stc table.dims td.dim,.stc table.dims td.r{font-variant-numeric:tabular-nums;white-space:nowrap}
 /* Contrast on glass: lamp-table labels in ink (muted measured 4.44:1), header separators in muted. */
 .stc .lamp-table th{color:var(--ink)}
 .stc .head .sub .sep{color:var(--ink-2)}
