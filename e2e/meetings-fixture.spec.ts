@@ -137,9 +137,16 @@ test("no hydration errors on the meeting page (with the clock running) and on re
   page.on("console", (m) => m.type() === "error" && /hydrat|#418|#423|#425/i.test(m.text()) && problems.push(m.text().slice(0, 200)));
   await page.goto("/meetings/leadership");
   // A running clock is what used to differ between the server and the browser.
+  // Wait for the page to show one of its states first, so the checks are not made before it has loaded.
   const reopen = page.getByRole("button", { name: "Reopen this meeting" });
-  if (await reopen.isVisible()) await reopen.click();
-  if (await page.getByRole("button", { name: "Start meeting" }).isVisible()) await page.getByRole("button", { name: "Start meeting" }).click();
+  const start = page.getByRole("button", { name: "Start meeting" });
+  await expect(reopen.or(start).or(page.getByTestId("clock"))).toBeVisible();
+  if (await reopen.isVisible()) {
+    await reopen.click();
+    await expect(start).toBeVisible();
+  }
+  if (await start.isVisible()) await start.click();
+  await expect(page.getByTestId("clock")).toBeVisible();
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
   // Several loads, so a second boundary falls between server render and hydration at least once.
   for (let i = 0; i < 4; i++) {
