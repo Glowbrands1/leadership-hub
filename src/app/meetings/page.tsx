@@ -14,7 +14,7 @@ export default function MeetingsPage() {
   return (
     <>
       <PageHeader eyebrow="L10 MEETINGS" title="Meetings">
-        <Link href="/meetings/recaps" className="text-[13px] font-semibold text-bronze hover:underline">
+        <Link href="/meetings/recaps" className="text-[13px] font-semibold text-bronze-deep hover:underline">
           Meeting recaps &amp; to-dos →
         </Link>
       </PageHeader>
@@ -38,7 +38,7 @@ async function MeetingList() {
       {remind && (
         <p role="note" data-testid="change-password-reminder" className="m-0 rounded-lg bg-sunny px-4 py-3 text-sm">
           Please change your temporary password.{" "}
-          <Link href="/account/password" className="font-semibold text-bronze underline">
+          <Link href="/account/password" className="font-semibold text-bronze-deep underline">
             Change it now
           </Link>
         </p>

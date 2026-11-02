@@ -44,7 +44,7 @@ export function OrgChartView() {
             if (seats.length === 0) return null;
             return (
               <Fragment key={level}>
-                {i > 0 && <div className="mx-auto h-7 w-0.5 self-center bg-field" aria-hidden />}
+                {i > 0 && <div className="mx-auto h-7 w-0.5 self-center bg-line" aria-hidden />}
                 <div role="group" aria-label={LEVEL_NAMES[level]} className="flex flex-wrap justify-center gap-4">
                   {seats.map((role) => (
                     <SeatBox key={role.id} role={role} onClick={() => setSelected(role)} />
@@ -56,9 +56,9 @@ export function OrgChartView() {
         </div>
       </section>
 
-      <section className="flex flex-wrap gap-4 text-[13px] text-muted">
-        <span>Solid box: filled seat</span>
-        <span>Dashed box: seat shown for structure or open</span>
+      <section aria-label="Legend" className="flex flex-wrap gap-2 text-xs font-medium text-muted">
+        <span className="glass-tile rounded-full px-3 py-1">Solid box: filled seat</span>
+        <span className="glass-tile rounded-full px-3 py-1">Dashed box: seat shown for structure or open</span>
       </section>
 
       <RoleModal
@@ -92,13 +92,13 @@ function SeatBox({ role, onClick }: { role: OrgRole; onClick: () => void }) {
       onClick={onClick}
       data-dashed={dashed}
       className={cx(
-        "box-border min-w-[150px] rounded-[10px] border px-4 py-3 text-center shadow-card transition hover:-translate-y-px hover:shadow-md",
-        top ? "border-ink bg-ink text-white" : "border-line bg-white",
-        dashed && "border-dashed",
+        "glass-tile glass-hover box-border min-w-[150px] px-4 py-3 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
+        top && "bg-ink/90 text-white ring-ink/40",
+        dashed && "border border-dashed border-muted/50",
       )}
     >
       <b className="block text-sm">{role.name ?? "[Open role]"}</b>
-      <span className={cx("text-xs", top ? "text-[#D8D2BE]" : "text-muted")}>{role.title}</span>
+      <span className={cx("text-xs", top ? "text-gold-head" : "text-muted")}>{role.title}</span>
     </button>
   );
 }
@@ -158,10 +158,17 @@ function RoleModal({
       }
     >
       <Field label="Seat title">
-        <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Salon Director · Topeka" />
+        <input
+          name="seat-title"
+          autoComplete="off"
+          className={inputClass}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g. Salon Director · Topeka…"
+        />
       </Field>
       <Field label="Person (leave blank for an open seat)">
-        <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="[Open role]" />
+        <input name="person" autoComplete="off" className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="[Open role]" />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Reports at level">

@@ -227,3 +227,19 @@ export function cogsPurchaseTargets(locationIds: string[]) {
 export function locationCogsVsTarget(period: Period, locationId: string): number {
   return kpis(summarize(period, [locationId])).cogsVsTarget;
 }
+
+/** Monthly KPIs for the last `count` complete months (oldest first) — feeds KPI sparklines. */
+export function kpiTrend(locationIds: string[], count = 6): ({ month: string } & Kpis)[] {
+  const ids = new Set(locationIds);
+  const complete = MONTHS.filter((m) => m !== CURRENT_MONTH).slice(-count);
+  return complete.map((month) => {
+    const sum = { actual: ZERO, budget: ZERO, prior: ZERO };
+    for (const r of MONTH_RECORDS) {
+      if (r.month !== month || !ids.has(r.locationId)) continue;
+      sum.actual = addFigures(sum.actual, r.actual, 1);
+      sum.budget = addFigures(sum.budget, r.budget, 1);
+      sum.prior = addFigures(sum.prior, r.prior, 1);
+    }
+    return { month, ...kpis(sum) };
+  });
+}

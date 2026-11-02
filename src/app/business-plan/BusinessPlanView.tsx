@@ -10,7 +10,7 @@ import type { RockStatus } from "@/lib/types";
 const ROCK_STATUSES: readonly RockStatus[] = ["On track", "At risk", "Off track", "Done"];
 
 const planCard = "flex flex-col gap-2";
-const lineItem = "border-t border-rule py-2.5 text-sm";
+const lineItem = "border-t border-line/50 py-2.5 text-sm";
 
 export function BusinessPlanView() {
   const [plan, setPlan] = useBusinessPlan();
@@ -48,7 +48,7 @@ export function BusinessPlanView() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Eyebrow>BUSINESS PLAN</Eyebrow>
-          <h1 className="m-0 mt-0.5 text-[26px] font-bold">{p.year} Business Plan</h1>
+          <h1 className="m-0 mt-1 text-[28px] leading-tight font-bold tracking-tight">{p.year} Business Plan</h1>
         </div>
         {editing ? (
           <div className="flex flex-wrap gap-2">
@@ -69,7 +69,7 @@ export function BusinessPlanView() {
       </header>
 
       {editing && (
-        <p role="status" className="m-0 rounded-lg bg-sunny px-3 py-2 text-sm">
+        <p role="status" className="glass-tile m-0 bg-sunny/70 px-4 py-2.5 text-sm">
           Editing the {p.year} plan. Changes are saved for this preview when you select Save plan.
         </p>
       )}
@@ -92,7 +92,7 @@ export function BusinessPlanView() {
         </Card>
         <Card className={planCard}>
           <CardTitle className="mb-1">10-year target</CardTitle>
-          <div className="font-mono text-[28px] font-medium">
+          <div className="font-mono text-[28px] font-medium tracking-tight tabular-nums">
             {text("10-year target", p.tenYearTarget, (v) => update("tenYearTarget", v), { className: "font-mono text-lg" })}
           </div>
           <div className="text-sm text-muted">Set by leadership team on {formatLongDate(p.targetSetOn)}.</div>
@@ -101,7 +101,7 @@ export function BusinessPlanView() {
 
       <Card aria-label="Marketing strategy" className="flex flex-col gap-3.5">
         <CardTitle className="mb-1">Marketing strategy</CardTitle>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3.5">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-3.5">
           <MarketingTile label="TARGET MARKET">
             {text("Target market", p.targetMarket, (v) => update("targetMarket", v), { multiline: true })}
           </MarketingTile>
@@ -166,7 +166,7 @@ export function BusinessPlanView() {
 
 function MarketingTile({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="rounded-lg bg-cream p-3.5">
+    <div className="glass-tile p-4">
       <Eyebrow>{label}</Eyebrow>
       <div className="mt-1.5 text-sm">{children}</div>
     </div>

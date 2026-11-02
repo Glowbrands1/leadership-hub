@@ -12,7 +12,7 @@ export default function NotificationSettingsPage() {
   return (
     <>
       <PageHeader eyebrow="LEADERSHIP HUB" title="Notification settings">
-        <Link href="/notifications" className="inline-flex min-h-11 items-center text-[13px] font-semibold text-bronze hover:underline">
+        <Link href="/notifications" className="inline-flex min-h-11 items-center text-[13px] font-semibold text-bronze-deep hover:underline">
           ← Notifications
         </Link>
       </PageHeader>

@@ -1,70 +1,80 @@
-/** Sample salon floorplan from the design: lobby, tanning rooms, spa suites, office, restrooms and HVAC. */
+/** Sample salon floorplan: lobby, tanning rooms, spa suites, office, restrooms and HVAC. Tinted with brand tokens. */
+const TAN = ["Tan 1", "Tan 2", "Tan 3", "Tan 4", "Tan 5", "Tan 6"];
+
 export function SampleFloorplan({ locationName }: { locationName: string }) {
   return (
     <svg
       viewBox="0 0 520 300"
       role="img"
       aria-label={`Sample floorplan for ${locationName} with lobby, six tanning rooms, spa suites, restrooms and office`}
-      className="h-auto w-full rounded-lg bg-cream"
+      className="glass-tile h-auto w-full"
     >
-      <rect x="16" y="16" width="488" height="268" fill="#FFFFFF" stroke="#0A0A0A" strokeWidth="3" />
-      <rect x="16" y="16" width="170" height="268" fill="#FBF3D5" stroke="#0A0A0A" strokeWidth="2" />
-      <text x="101" y="140" textAnchor="middle" fontFamily="var(--font-sans)" fontSize="14" fontWeight="700" fill="#0A0A0A">
-        Lobby + retail
-      </text>
-      <text x="101" y="160" textAnchor="middle" fontFamily="var(--font-sans)" fontSize="11" fill="#5A5648">
-        Front desk
-      </text>
-      <g fill="#F0DC8A" stroke="#0A0A0A" strokeWidth="1.5">
-        <rect x="196" y="26" width="50" height="76" />
-        <rect x="252" y="26" width="50" height="76" />
-        <rect x="308" y="26" width="50" height="76" />
-        <rect x="364" y="26" width="50" height="76" />
-        <rect x="420" y="26" width="76" height="76" />
+      <g fontFamily="var(--font-sans)" textAnchor="middle" dominantBaseline="middle">
+        <rect x="12" y="12" width="168" height="276" rx="12" fill="var(--color-sunny)" stroke="var(--color-line)" />
+        <text x="96" y="142" fontSize="13" fontWeight="700" fill="var(--color-ink)">
+          Lobby + retail
+        </text>
+        <text x="96" y="162" fontSize="11" fill="var(--color-muted)">
+          Front desk
+        </text>
+
+        {TAN.map((label, i) => {
+          const x = 190 + (i % 3) * 72;
+          const y = 12 + Math.floor(i / 3) * 70;
+          return (
+            <g key={label}>
+              <rect x={x} y={y} width="64" height="62" rx="10" fill="var(--color-bar)" stroke="var(--color-line)" />
+              <text x={x + 32} y={y + 31} fontSize="11" fontWeight="600" fill="var(--color-ink)">
+                {label}
+              </text>
+            </g>
+          );
+        })}
+
+        {["Spa A", "Spa B"].map((label, i) => (
+          <g key={label}>
+            <rect x="406" y={12 + i * 70} width="102" height="62" rx="10" fill="var(--color-ink)" fillOpacity="0.8" />
+            <text x="457" y={43 + i * 70} fontSize="11" fontWeight="700" fill="var(--color-gold-head)">
+              {label}
+            </text>
+          </g>
+        ))}
+
+        <rect x="190" y="152" width="208" height="136" rx="12" fill="#ffffff" fillOpacity="0.85" stroke="var(--color-line)" />
+        <text x="294" y="220" fontSize="12" fontWeight="600" fill="var(--color-ink)">
+          Office
+        </text>
+        <rect x="406" y="152" width="102" height="64" rx="10" fill="#ffffff" fillOpacity="0.85" stroke="var(--color-line)" />
+        <text x="457" y="184" fontSize="11" fontWeight="600" fill="var(--color-ink)">
+          Restrooms
+        </text>
+        <rect x="406" y="224" width="102" height="64" rx="10" fill="#ffffff" fillOpacity="0.85" stroke="var(--color-line)" />
+        <rect x="420" y="249" width="14" height="14" rx="3" fill="var(--color-gold)" stroke="var(--color-bronze)">
+          <title>HVAC unit</title>
+        </rect>
+        <text x="468" y="256" fontSize="11" fontWeight="600" fill="var(--color-ink)">
+          HVAC
+        </text>
       </g>
-      <g fontFamily="var(--font-mono)" fontSize="12" fill="#0A0A0A" textAnchor="middle">
-        <text x="221" y="68">1</text>
-        <text x="277" y="68">2</text>
-        <text x="333" y="68">3</text>
-        <text x="389" y="68">4</text>
-        <text x="458" y="68">5-6</text>
-      </g>
-      <text x="346" y="124" textAnchor="middle" fontFamily="var(--font-sans)" fontSize="11" fontWeight="600" fill="#5A5648">
-        Tanning rooms
-      </text>
-      <rect x="196" y="140" width="190" height="134" fill="#EFE6C4" stroke="#0A0A0A" strokeWidth="2" />
-      <text x="291" y="212" textAnchor="middle" fontFamily="var(--font-sans)" fontSize="14" fontWeight="700" fill="#0A0A0A">
-        Spa suites
-      </text>
-      <rect x="386" y="140" width="110" height="64" fill="#F2F0E8" stroke="#0A0A0A" strokeWidth="2" />
-      <text x="441" y="177" textAnchor="middle" fontFamily="var(--font-sans)" fontSize="12" fontWeight="600" fill="#0A0A0A">
-        Office
-      </text>
-      <rect x="386" y="204" width="110" height="70" fill="#F2F0E8" stroke="#0A0A0A" strokeWidth="2" />
-      <text x="441" y="243" textAnchor="middle" fontFamily="var(--font-sans)" fontSize="12" fontWeight="600" fill="#0A0A0A">
-        Restrooms
-      </text>
-      <rect x="480" y="150" width="12" height="12" rx="2" fill="#C9A227" stroke="#0A0A0A" strokeWidth="1.5">
-        <title>HVAC unit</title>
-      </rect>
     </svg>
   );
 }
 
 export function FloorplanLegend() {
   const items = [
-    { label: "Tanning room", color: "bg-warn" },
-    { label: "Spa", color: "bg-spa" },
+    { label: "Lobby", color: "bg-sunny" },
+    { label: "Tanning room", color: "bg-bar" },
+    { label: "Spa", color: "bg-ink/80" },
     { label: "HVAC unit", color: "bg-gold" },
   ];
   return (
-    <div className="flex flex-wrap gap-4 text-[13px] text-muted">
+    <ul aria-label="Legend" className="m-0 flex list-none flex-wrap gap-2 p-0 text-xs font-medium">
       {items.map((i) => (
-        <span key={i.label} className="inline-flex items-center gap-1.5">
-          <span className={`size-3 border border-ink ${i.color}`} aria-hidden />
+        <li key={i.label} className="glass-tile inline-flex items-center gap-1.5 rounded-full px-2.5 py-1">
+          <span className={`size-2.5 rounded-full ring-1 ring-ink/15 ${i.color}`} aria-hidden />
           {i.label}
-        </span>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

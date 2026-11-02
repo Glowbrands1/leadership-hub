@@ -32,7 +32,7 @@ export function PlanEditor({ meetingKey, meetingName, initial, save, load, serve
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <PrintButton />
-          <Link href={`/meetings/${meetingKey}`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze hover:underline print:hidden">
+          <Link href={`/meetings/${meetingKey}`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline print:hidden">
             Open the {meetingName}
           </Link>
           <p role="status" aria-live="polite" data-testid="save-status" data-status={status.kind} className={cx("m-0 rounded-lg px-3 py-1.5 text-[13px] font-semibold print:hidden", status.kind === "failed" || status.kind === "conflict" ? "bg-warn text-warn-ink" : "bg-cream text-muted")}>

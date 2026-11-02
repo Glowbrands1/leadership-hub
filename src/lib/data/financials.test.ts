@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cogsPurchaseTargets, ebitda, kpis, locationIdsForRegion, revenueTrend, summarize, variancePct } from "./financials";
+import { cogsPurchaseTargets, ebitda, kpiTrend, kpis, locationIdsForRegion, revenueTrend, summarize, variancePct } from "./financials";
 
 describe("financials", () => {
   const all = locationIdsForRegion("ALL");
@@ -46,5 +46,13 @@ describe("financials", () => {
 
   it("scales COGS targets to a full month", () => {
     for (const c of cogsPurchaseTargets(all)) expect(c.target).toBeGreaterThan(c.actual * 0.8);
+  });
+
+  it("kpiTrend lines up with revenueTrend month by month", () => {
+    const ids = locationIdsForRegion("ALL");
+    const trend = kpiTrend(ids);
+    expect(trend.map((t) => t.month)).toEqual(revenueTrend(ids).map((t) => t.month));
+    expect(trend.map((t) => t.revenue)).toEqual(revenueTrend(ids).map((t) => t.revenue));
+    expect(trend.every((t) => t.laborPct > 0 && t.cogsVsTarget > 0)).toBe(true);
   });
 });

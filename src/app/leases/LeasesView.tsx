@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Badge, Button, ChipSelect, Field, KpiCard, Modal, PageHeader, cardClass, cx, inputClass, tableHeadClass } from "@/components/ui";
+import { Badge, Button, Card, CardTitle, ChipSelect, EmptyState, Field, KpiCard, Modal, PageHeader, cardClass, cx, inputClass, numClass, tableClass, tableHeadClass } from "@/components/ui";
 import { AS_OF } from "@/lib/clock";
 import { LOCATIONS, getLocation } from "@/lib/data/locations";
 import { addMonths, formatCurrency, formatDate, formatLongDate } from "@/lib/format";
@@ -10,8 +10,6 @@ import { REGION_OPTIONS } from "@/lib/options";
 import { isExpiringWithin12Months, isNoticeDueWithin90Days, leaseStatus } from "@/lib/status";
 import { newId } from "@/lib/store";
 import type { Lease, LeaseDocument, RegionFilter } from "@/lib/types";
-
-const ROW = "grid grid-cols-[1.6fr_1.2fr_1fr_1fr_1fr_1fr_1fr] items-center gap-3 px-[18px] py-3.5 text-sm";
 
 export function leaseSummary(leases: Lease[], asOf = AS_OF) {
   const active = leases.filter((l) => l.start <= asOf && l.expires >= asOf);
@@ -44,98 +42,103 @@ export function LeasesView() {
         </Button>
       </PageHeader>
 
-      <section aria-label="Summary" className="grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-3">
+      <section aria-label="Summary" className="grid grid-cols-[repeat(auto-fit,minmax(min(210px,100%),1fr))] gap-4">
         <KpiCard label="Active leases" value={String(summary.active)} testId="lease-active" />
         <KpiCard label="Expiring in 12 months" value={String(summary.expiring)} testId="lease-expiring" />
         <KpiCard label="Notices due in 90 days" value={String(summary.noticesDue)} testId="lease-notices" />
         <KpiCard label="Total monthly rent" value={formatCurrency(summary.monthlyRent)} testId="lease-rent" />
       </section>
 
-      <section aria-label="Lease table" className={cx(cardClass, "overflow-x-auto")}>
-        <div className="min-w-[860px]" role="table" aria-label="Leases">
-          <div role="row" className={cx(ROW, tableHeadClass, "rounded-t-[9px]")}>
-            {["LOCATION", "LANDLORD", "START", "EXPIRES", "MONTHLY RENT", "NOTICE DUE", "STATUS"].map((h) => (
-              <span key={h} role="columnheader">
-                {h}
-              </span>
-            ))}
-          </div>
-          {filtered.map((lease) => {
-            const isSelected = lease.id === selected?.id;
-            return (
-              <div
-                key={lease.id}
-                role="row"
-                tabIndex={0}
-                aria-selected={isSelected}
-                onClick={() => setSelectedId(lease.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setSelectedId(lease.id);
-                  }
-                }}
-                className={cx(
-                  ROW,
-                  "cursor-pointer border-t border-rule transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bronze",
-                  isSelected ? "bg-sunny" : "hover:bg-cream/60",
-                )}
-              >
-                <span role="cell" className="font-semibold">
-                  {getLocation(lease.locationId)?.name ?? lease.locationId}
-                </span>
-                <span role="cell">{lease.landlord}</span>
-                <span role="cell" className="font-mono">
-                  {formatDate(lease.start)}
-                </span>
-                <span role="cell" className="font-mono">
-                  {formatDate(lease.expires)}
-                </span>
-                <span role="cell" className="font-mono">
-                  {formatCurrency(lease.monthlyRent)}
-                </span>
-                <span role="cell" className="font-mono">
-                  {formatDate(lease.noticeDue)}
-                </span>
-                <span role="cell">
-                  <Badge>{leaseStatus(lease)}</Badge>
-                </span>
-              </div>
-            );
-          })}
-          {filtered.length === 0 && <p className="m-0 border-t border-rule px-[18px] py-4 text-sm text-muted">No leases in this region.</p>}
+      <section aria-label="Lease table" className={cx(cardClass, "overflow-hidden")}>
+        <div className="px-5 py-4">
+          <CardTitle>Lease portfolio</CardTitle>
         </div>
+        <div className="overflow-x-auto">
+          <table className={cx(tableClass, "min-w-[860px]")} aria-label="Leases">
+            <thead className={tableHeadClass}>
+              <tr>
+                <th scope="col">LOCATION</th>
+                <th scope="col">LANDLORD</th>
+                <th scope="col">START</th>
+                <th scope="col">EXPIRES</th>
+                <th scope="col" className={numClass}>
+                  MONTHLY RENT
+                </th>
+                <th scope="col">NOTICE DUE</th>
+                <th scope="col">STATUS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((lease) => {
+                const isSelected = lease.id === selected?.id;
+                return (
+                  <tr
+                    key={lease.id}
+                    tabIndex={0}
+                    aria-selected={isSelected}
+                    onClick={() => setSelectedId(lease.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedId(lease.id);
+                      }
+                    }}
+                    className={cx(
+                      "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bronze",
+                      isSelected && "bg-sunny! [&>th]:text-bronze-deep",
+                    )}
+                  >
+                    <th scope="row">{getLocation(lease.locationId)?.name ?? lease.locationId}</th>
+                    <td>{lease.landlord}</td>
+                    <td className="font-mono whitespace-nowrap tabular-nums">{formatDate(lease.start)}</td>
+                    <td className="font-mono whitespace-nowrap tabular-nums">{formatDate(lease.expires)}</td>
+                    <td className={numClass}>{formatCurrency(lease.monthlyRent)}</td>
+                    <td className="font-mono whitespace-nowrap tabular-nums">{formatDate(lease.noticeDue)}</td>
+                    <td>
+                      <Badge>{leaseStatus(lease)}</Badge>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {filtered.length === 0 && (
+          <div className="p-5 pt-3">
+            <EmptyState>No leases in this region.</EmptyState>
+          </div>
+        )}
       </section>
 
       {selected && (
         <section aria-label="Selected lease" className="grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-4">
-          <div className={cx(cardClass, "flex flex-col gap-1.5 p-5")}>
-            <h2 className="m-0 mb-1.5 text-base font-bold">Key terms · {selectedName}</h2>
+          <Card hover className="flex flex-col gap-1.5">
+            <CardTitle className="mb-1.5">Key terms · {selectedName}</CardTitle>
             {[
               ["Renewal options", selected.renewalOptions],
               ["Escalations", selected.escalations],
               ["CAM / NNN", selected.camNnn],
             ].map(([k, v]) => (
-              <div key={k} className="flex justify-between gap-4 border-t border-rule py-[9px] text-sm">
+              <div key={k} className="flex justify-between gap-4 border-t border-line/50 py-2.5 text-sm">
                 <span className="text-muted">{k}</span>
                 <span className="text-right">{v}</span>
               </div>
             ))}
-          </div>
-          <div className={cx(cardClass, "flex flex-col gap-1.5 p-5")}>
-            <h2 className="m-0 mb-1.5 text-base font-bold">Documents</h2>
+          </Card>
+          <Card hover className="flex flex-col gap-1.5">
+            <CardTitle className="mb-1.5">Documents</CardTitle>
             {selected.documents.map((d) => (
               <button
                 key={d.name}
                 type="button"
                 onClick={() => setDoc(d)}
-                className="flex min-h-11 items-center border-t border-rule text-left text-sm font-semibold text-bronze hover:underline"
+                className="flex min-h-11 items-center border-t border-line/50 text-left text-sm font-semibold break-words text-bronze-deep hover:underline focus-visible:outline-2 focus-visible:outline-bronze"
               >
                 {d.name}.pdf
               </button>
             ))}
-            {selected.documents.length === 0 && <p className="m-0 border-t border-rule py-3 text-sm text-muted">No documents uploaded yet.</p>}
-          </div>
+            {selected.documents.length === 0 && <EmptyState>No documents uploaded yet.</EmptyState>}
+          </Card>
         </section>
       )}
 
@@ -146,11 +149,11 @@ export function LeasesView() {
               <dt className="text-muted">Lease</dt>
               <dd className="m-0">{selectedName}</dd>
               <dt className="text-muted">Pages</dt>
-              <dd className="m-0 font-mono">{doc.pages}</dd>
+              <dd className="m-0 font-mono tabular-nums">{doc.pages}</dd>
               <dt className="text-muted">Uploaded</dt>
               <dd className="m-0">{formatLongDate(doc.uploaded)}</dd>
             </dl>
-            <p className="m-0 rounded-lg bg-cream px-3 py-2.5 text-[13px] text-muted">
+            <p className="glass-tile m-0 px-3.5 py-2.5 text-[13px] text-muted">
               Preview uses mock data. Document files will open here once lease storage is connected.
             </p>
           </>
@@ -230,7 +233,7 @@ function AddLeaseModal({ open, onClose, onAdd }: { open: boolean; onClose: () =>
           </select>
         </Field>
         <Field label="Landlord">
-          <input className={inputClass} value={form.landlord} onChange={set("landlord")} />
+          <input name="landlord" autoComplete="off" className={inputClass} value={form.landlord} onChange={set("landlord")} />
         </Field>
         <Field label="Start">
           <input type="date" className={inputClass} value={form.start} onChange={set("start")} />

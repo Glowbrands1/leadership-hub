@@ -25,6 +25,17 @@ const navItems = (mode: "full" | "managers" | "pending") =>
   mode === "managers" ? NAV_ITEMS.filter((i) => i.href === "/meetings") : mode === "pending" ? [] : NAV_ITEMS;
 
 /** /meetings/<one of the five meetings>, not the picker, recaps or org chart. */
+const NAV_GROUPS = [
+  { label: "Overview", hrefs: ["/", "/meetings", "/business-plan"] },
+  { label: "Operations", hrefs: ["/org-chart", "/salon", "/leases", "/financials"] },
+];
+
+/** The nav items grouped under small headings (desktop only); a single group shows no heading. */
+function groupItems(items: readonly (typeof NAV_ITEMS)[number][]) {
+  const groups = NAV_GROUPS.map((g) => ({ label: g.label, items: items.filter((i) => g.hrefs.includes(i.href)) })).filter((g) => g.items.length > 0);
+  return groups.length > 1 ? groups : groups.map((g) => ({ ...g, label: null }));
+}
+
 export const isMeetingPage = (pathname: string) => /^\/meetings\/(leadership|stc-dm|bcs-dm|bcs-gm|maintenance)\/?$/.test(pathname);
 
 export function Sidebar({ footer, mode = "full", passwordLink = false, bell }: { footer?: ReactNode; mode?: "full" | "managers" | "pending"; passwordLink?: boolean; /** The notifications bell (signed-in and fixture viewers only). */ bell?: ReactNode }) {
@@ -52,36 +63,49 @@ export function Sidebar({ footer, mode = "full", passwordLink = false, bell }: {
     );
   }
   return (
-    <aside className="box-border flex flex-[0_0_248px] print:hidden flex-col gap-5 bg-ink px-3.5 py-5 text-paper max-[847px]:basis-full max-[847px]:gap-3">
+    <aside className="glass sticky top-6 m-6 mr-0 box-border flex max-h-[calc(100vh-48px)] flex-[0_0_224px] flex-col gap-5 overflow-y-auto px-3.5 py-5 print:hidden max-[847px]:static max-[847px]:m-3 max-[847px]:mb-0 max-[847px]:max-h-none max-[847px]:w-[calc(100%-24px)] max-[847px]:flex-none max-[847px]:gap-3 max-[847px]:py-4">
       <div className="flex items-center justify-between gap-2">
-        <Link href="/" className="flex items-center gap-2.5 px-2 py-1 text-[17px] font-bold">
-          <span className="leading-[1.2]">
-            <span className="text-gold">JB &amp; Associates</span>
-            <br />
-            Leadership Hub
+        {/* The LH mark is drawn with ::before so the link's text stays "JB & Associates Leadership Hub". */}
+        <Link
+          href="/"
+          className="flex items-center gap-2.5 rounded-xl px-2 py-1 before:inline-flex before:size-9 before:shrink-0 before:items-center before:justify-center before:rounded-[10px] before:bg-ink before:text-[15px] before:font-bold before:text-gold-head before:content-['LH'] focus-visible:outline-2 focus-visible:outline-bronze"
+        >
+          <span className="leading-[1.15]">
+            <span className="block text-xs font-medium text-muted">JB &amp; Associates</span>
+            <span className="block text-[15px] font-bold tracking-tight">Leadership Hub</span>
           </span>
         </Link>
-        {bell}
+        {/* The bell is styled for the dark meeting bar; on the light glass rail it takes ink. */}
+        {bell && <span className="inline-flex [&>a]:text-ink [&>a:hover]:text-bronze-deep">{bell}</span>}
       </div>
-      <nav aria-label="Primary" className="flex flex-col gap-0.5 text-sm max-[847px]:flex-row max-[847px]:flex-wrap">
-        {navItems(mode).map((item) => {
-          const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={active ? "page" : undefined}
-              className={cx(
-                "flex min-h-11 items-center rounded-lg px-3 transition-colors hover:text-gold-hover",
-                active ? "bg-nav-active font-semibold text-white" : "font-medium",
-              )}
-            >
-              {item.label}
-            </Link>
-          );
-        })}
+      <nav aria-label="Primary" className="flex flex-col gap-4 text-sm max-[847px]:flex-row max-[847px]:flex-wrap max-[847px]:gap-0.5">
+        {groupItems(navItems(mode)).map((group) => (
+          <div key={group.label ?? "nav"} className="flex flex-col gap-0.5 max-[847px]:contents">
+            {group.label && (
+              <div aria-hidden className="px-3 pb-1 text-[11px] font-semibold tracking-[0.14em] text-muted uppercase max-[847px]:hidden">
+                {group.label}
+              </div>
+            )}
+            {group.items.map((item) => {
+              const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cx(
+                    "flex min-h-11 items-center rounded-xl px-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bronze",
+                    active ? "bg-ink/90 font-semibold text-gold-head" : "font-medium text-ink hover:bg-white/60",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </nav>
-      <div className="mt-auto flex flex-col gap-2 max-[847px]:flex-row max-[847px]:flex-wrap">
+      <div className="mt-auto flex flex-col gap-2 border-t border-line/50 pt-4 empty:hidden max-[847px]:flex-row max-[847px]:flex-wrap max-[847px]:pt-3">
         {footer}
         {/* The very last thing on the rail. Meetings-only people get no way out of /meetings, so no switcher for them. */}
         {mode === "full" && <AppSwitchMenu />}
