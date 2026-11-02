@@ -9,17 +9,21 @@ import { defaultQuarter, defaultYear, legacyView, readTrackerV2, type TrackerV2 
 import { ImportDialog } from "./ImportDialog";
 import { useRemembered, type EditFn } from "./parts";
 import { AnnualGoals } from "./tabs/AnnualGoals";
+import { Issues } from "./tabs/Issues";
+import { ThreeYear } from "./tabs/ThreeYear";
 import { Overview } from "./tabs/Overview";
 import { Rocks } from "./tabs/Rocks";
 import { TeamHealth } from "./tabs/TeamHealthLegacy";
 
 export type SaveTrackerFn = (expectedVersion: number, doc: Record<string, unknown>) => Promise<TrackerSave>;
 
-type Tab = "overview" | "rocks" | "goals" | "health";
+type Tab = "overview" | "rocks" | "goals" | "plan" | "issues" | "health";
 const TABS = [
   { id: "overview", label: "Overview" },
   { id: "rocks", label: "Rocks" },
   { id: "goals", label: "Annual goals" },
+  { id: "plan", label: "3-year plan" },
+  { id: "issues", label: "Long-term issues" },
   { id: "health", label: "Team health" },
 ] as const;
 
@@ -83,7 +87,7 @@ export function TrackerView({
         <div>
           <Eyebrow>TRACKER</Eyebrow>
           <h1 className="m-0 mt-0.5 text-[26px] font-bold">Quarterly Tracker</h1>
-          <p className="m-0 mt-1 max-w-[70ch] text-sm text-muted">The quarter at a glance, rocks by quarter, the year&apos;s measurables and goals, and Team Health. Figures show as they were typed; % of goal and pace are worked out from them.</p>
+          <p className="m-0 mt-1 max-w-[70ch] text-sm text-muted">The quarter at a glance, rocks by quarter, the year&apos;s measurables and goals, the 3-year plan, long-term issues and Team Health. Figures show as they were typed; % of goal and pace are worked out from them.</p>
         </div>
         {!readOnly && (
           <div className="flex flex-wrap items-center gap-2">
@@ -128,6 +132,8 @@ export function TrackerView({
         {tab === "overview" && <Overview doc={shown} today={today} quarter={quarter} setQuarter={setQuarter} />}
         {tab === "rocks" && <Rocks doc={shown} edit={edit} today={today} quarter={quarter} setQuarter={setQuarter} />}
         {tab === "goals" && <AnnualGoals doc={shown} edit={edit} today={today} year={year} setYear={(y) => setYearText(String(y))} />}
+        {tab === "plan" && <ThreeYear doc={shown} edit={edit} today={today} />}
+        {tab === "issues" && <Issues doc={shown} edit={edit} today={today} />}
         {tab === "health" && <TeamHealth pulses={legacyView(shown, today).pulses} canEdit={canEdit && !readOnly} />}
       </div>
     </div>

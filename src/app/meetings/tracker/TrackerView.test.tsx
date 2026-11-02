@@ -164,3 +164,58 @@ describe("TrackerView: Team health and old versions", () => {
     expect(screen.queryByRole("link", { name: "History" })).toBeNull();
   });
 });
+
+describe("TrackerView: 3-year plan", () => {
+  it("revenue by the future date, measurables with % of target, the glide path verdict, and what it looks like", async () => {
+    const { user } = show();
+    await user.click(screen.getByRole("tab", { name: "3-year plan" }));
+    expect(screen.getByTestId("three-year-statement")).toHaveTextContent("$3M by Dec 31, 2028");
+    const m = within(screen.getByTestId("plan-measurable"));
+    expect(m.getByText("(53%)")).toBeInTheDocument(); // 21 of 40
+    expect(m.getByText("9/30/26")).toBeInTheDocument();
+    const glide = screen.getByRole("table", { name: "Glide path" });
+    expect(within(glide).getByRole("columnheader", { name: "2026" })).toHaveAttribute("aria-current", "true");
+    const row = within(screen.getByTestId("glide-row"));
+    expect(row.getByText("ahead by 1")).toBeInTheDocument();
+    expect(row.getByText("now 21")).toBeInTheDocument();
+    expect(within(screen.getByTestId("looks-like")).getByText("In motion")).toBeInTheDocument();
+  });
+
+  it("an admin edits the picture and a statement's status, then saves", async () => {
+    const { save, user } = show();
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("tab", { name: "3-year plan" }));
+    await user.clear(screen.getByLabelText("Revenue"));
+    await user.type(screen.getByLabelText("Revenue"), "$4M");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Status of Example picture" }), "done");
+    await user.click(screen.getByRole("button", { name: "Add a statement" }));
+    await user.type(screen.getAllByRole("textbox", { name: "Statement" }).at(-1)!, "Example new picture");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const saved = save.mock.calls[0][1] as unknown as TrackerV2;
+    expect(saved.plan.threeyear.revenue).toBe("$4M");
+    expect(saved.plan.threeyear.looksLike.map((l) => [l.text, l.status])).toEqual([
+      ["Example picture", "done"],
+      ["Example new picture", "hold"],
+    ]);
+  });
+});
+
+describe("TrackerView: long-term issues", () => {
+  it("open and closed issues; an admin adds, closes and reopens", async () => {
+    const { save, user } = show();
+    await user.click(screen.getByRole("tab", { name: "Long-term issues" }));
+    expect(within(screen.getByTestId("issue-open")).getByText("Example long-term issue")).toBeInTheDocument();
+    expect(screen.getByTestId("issue-open")).toHaveTextContent("Sam Sample · 2026-Q3 · added 8/1/26");
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Add an issue" }));
+    await user.type(screen.getAllByRole("textbox", { name: "Issue" })[0], "Example new issue");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const saved = save.mock.calls[0][1] as unknown as TrackerV2;
+    expect(saved.issues.map((i) => [i.text, i.status, i.quarter, i.added])).toEqual([
+      ["Example new issue", "open", "2026-Q3", "2026-11-02"],
+      ["Example long-term issue", "closed", "2026-Q3", "2026-08-01"],
+    ]);
+    expect(await screen.findByTestId("issue-closed")).toHaveTextContent("Example long-term issue");
+  });
+});

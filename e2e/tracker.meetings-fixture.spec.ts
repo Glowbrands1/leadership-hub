@@ -77,11 +77,22 @@ test("tracker: a meetings-only person who is not in the Leadership meeting gets 
 test("tracker: every tab fits a phone (no sideways page scroll), and the measurables table shows a scroll cue there", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/meetings/tracker");
-  for (const tab of ["Overview", "Rocks", "Annual goals", "Team health"]) {
+  for (const tab of ["Overview", "Rocks", "Annual goals", "3-year plan", "Long-term issues", "Team health"]) {
     await page.getByRole("tab", { name: tab }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   }
   await page.getByRole("tab", { name: "Annual goals" }).click();
   await page.getByRole("combobox", { name: "Year" }).selectOption("2026");
   await expect(page.getByTestId("scroll-cue")).toBeVisible();
+});
+
+test("tracker: the 3-year plan's glide path and what it looks like; long-term issues", async ({ page }) => {
+  // Read-only checks on the fixture (the serial story above restores the edited version, whose plan is the fixture's).
+  await page.goto("/meetings/tracker");
+  await page.getByRole("tab", { name: "3-year plan" }).click();
+  await expect(page.getByTestId("three-year-statement")).toHaveText("$3M by Dec 31, 2028");
+  await expect(page.getByTestId("glide-row")).toContainText("ahead by 1");
+  await expect(page.getByTestId("looks-like")).toContainText("In motion");
+  await page.getByRole("tab", { name: "Long-term issues" }).click();
+  await expect(page.getByTestId("issue-open")).toContainText("Example long-term issue");
 });
