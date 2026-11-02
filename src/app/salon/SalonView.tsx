@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Badge, Button, Card, CardTitle, EmptyState, Eyebrow, Field, Modal, PillTabs, cardClass, cx, inputClass, tableClass, tableHeadClass } from "@/components/ui";
 import { AS_OF } from "@/lib/clock";
 import { LOCATIONS, getLocation } from "@/lib/data/locations";
@@ -47,7 +47,10 @@ export function SalonView() {
 
   const location = getLocation(params.get("location")) ?? LOCATIONS[0];
   const tabParam = params.get("tab");
-  const tab: TabId = SALON_TABS.some((t) => t.id === tabParam) ? (tabParam as TabId) : "floorplan";
+  const urlTab: TabId = SALON_TABS.some((t) => t.id === tabParam) ? (tabParam as TabId) : "floorplan";
+  // Show the chosen tab at once (arrow keys and clicks); the URL catches up in the same transition.
+  const [tab, setOptimisticTab] = useOptimistic(urlTab);
+  const [, startTabTransition] = useTransition();
 
   function navigate(next: { location?: string; tab?: TabId }) {
     const sp = new URLSearchParams(params.toString());
@@ -109,7 +112,18 @@ export function SalonView() {
         </dl>
       </header>
 
-      <PillTabs label="Salon sections" tabs={SALON_TABS} value={tab} onChange={(id) => navigate({ tab: id })} idPrefix="salon" />
+      <PillTabs
+        label="Salon sections"
+        tabs={SALON_TABS}
+        value={tab}
+        idPrefix="salon"
+        onChange={(id) =>
+          startTabTransition(() => {
+            setOptimisticTab(id);
+            navigate({ tab: id });
+          })
+        }
+      />
 
       <div className="flex flex-wrap items-start gap-4">
         <div
