@@ -21,7 +21,7 @@ export interface SheetData {
 export type FiguresData =
   | { state: "hidden" }
   | { state: "unavailable" }
-  | { state: "ready"; synthetic: boolean; ytd: SheetData | null; rolling: SheetData | null; mtd: SheetData | null; descriptors: Record<string, Descriptors> };
+  | { state: "ready"; synthetic: boolean; ytd: SheetData | null; rolling: SheetData | null; mtd: SheetData | null; descriptors: Record<string, Descriptors>; /** The report date the rank and quintile belong to (NOT the year-to-date date). */ descriptorsDate: string | null };
 
 const SHEETS: CompSheet[] = ["ytd", "rolling", "mtd"];
 /** How many older report dates are searched for a sheet the newest date does not carry (the vs-2024 MTD sheet stops earlier). */
@@ -44,7 +44,7 @@ export async function loadFigures(): Promise<FiguresData> {
     if (!(await viewerMayReadFigures())) return { state: "hidden" };
     if (reportingFixtureMode(process.env)) {
       const s = fixtureSheets();
-      return { state: "ready", synthetic: true, ytd: s.ytd, rolling: s.rolling, mtd: s.mtd, descriptors: fixtureDescriptors() };
+      return { state: "ready", synthetic: true, ytd: s.ytd, rolling: s.rolling, mtd: s.mtd, descriptors: fixtureDescriptors(), descriptorsDate: "2026-09-13" };
     }
     const config = supabaseConfig(process.env);
     if (!config) return { state: "unavailable" };
@@ -83,7 +83,7 @@ export async function loadFigures(): Promise<FiguresData> {
         }
       }
     }
-    return { state: "ready", synthetic: false, ytd: found.ytd ?? null, rolling: found.rolling ?? null, mtd: found.mtd ?? null, descriptors };
+    return { state: "ready", synthetic: false, ytd: found.ytd ?? null, rolling: found.rolling ?? null, mtd: found.mtd ?? null, descriptors, descriptorsDate: Object.keys(descriptors).length ? dateForDescriptors : null };
   } catch {
     return { state: "unavailable" };
   }

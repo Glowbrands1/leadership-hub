@@ -108,8 +108,6 @@ export interface StoreCompTable {
   /** Null when this year has nothing to compare with in this report (e.g. YTD 2025: Ask Sunny has no YTD vs 2024). */
   priorYear: number | null;
   lines: CompLine[];
-  rank: number | null;
-  quintile: string | null;
 }
 
 const unitFor = (stem: string): Unit => (stem.endsWith("revenue") ? "currency" : "count");
@@ -122,9 +120,9 @@ export function sheetYears(rows: CompRow[], sheet: CompSheet): number[] {
 
 /**
  * One store's rows for one sheet at one report date, in Ask Sunny's measure order and naming: measure, this year, the comparison year, Change (%),
- * Rank, Quintile. An absent figure stays null (shown as "Unavailable"), never zero. Returns null when this sheet has no figures for the year.
+ * An absent figure stays null (shown as "Unavailable"), never zero. Returns null when this sheet has no figures for the year.
  */
-export function storeCompTable(rows: CompRow[], salonCode: string, sheet: CompSheet, year: number, descriptors: Descriptors | null): StoreCompTable | null {
+export function storeCompTable(rows: CompRow[], salonCode: string, sheet: CompSheet, year: number): StoreCompTable | null {
   const mine = rows.filter((r) => r.sheet === sheet && r.salon_code === salonCode);
   if (mine.length === 0) return null;
   const periodEnd = mine.reduce((max, r) => (r.period_end > max ? r.period_end : max), "");
@@ -145,7 +143,7 @@ export function storeCompTable(rows: CompRow[], salonCode: string, sheet: CompSh
     change: priorYear === null ? null : value(`${code}_pct_change`, priorYear),
   })).filter((l) => l.current !== null || l.prior !== null || l.change !== null);
   if (lines.length === 0) return null;
-  return { sheet, periodEnd, year, priorYear, lines, rank: descriptors?.rank ?? null, quintile: descriptors?.quintile ?? null };
+  return { sheet, periodEnd, year, priorYear, lines };
 }
 
 export const formatCompValue = (v: number | null, unit: Unit) => (v === null ? "Unavailable" : formatValue(v, unit));

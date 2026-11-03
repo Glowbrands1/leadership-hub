@@ -33,5 +33,5 @@ async function Financials() {
     );
   }
   const stc = chainRevenue(figures.ytd?.rows ?? [], STC_SALON_CODES);
-  return <FinancialsView data={{ stc, synthetic: figures.synthetic, ytd: figures.ytd, rolling: figures.rolling, mtd: figures.mtd, descriptors: figures.descriptors }} />;
+  return <FinancialsView data={{ stc, synthetic: figures.synthetic, ytd: figures.ytd, rolling: figures.rolling, mtd: figures.mtd, descriptors: figures.descriptors, descriptorsDate: figures.descriptorsDate }} />;
 }
