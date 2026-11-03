@@ -4,6 +4,7 @@ const SECTIONS = [
   { nav: "Home", path: "/", heading: "Leadership overview" },
   { nav: "Meetings", path: "/meetings", heading: "Meetings" },
   { nav: "Business Plan", path: "/business-plan", heading: /Business Plan/ },
+  { nav: "Tracker", path: "/meetings/tracker", heading: "Quarterly Tracker" },
   { nav: "Org Chart", path: "/org-chart", heading: "Accountability chart" },
   { nav: "Salon Details", path: "/salon", heading: "Omaha West" },
   { nav: "Leases", path: "/leases", heading: "Lease portfolio" },
@@ -17,7 +18,7 @@ function trackErrors(page: Page) {
   return errors;
 }
 
-test("sidebar navigates to all seven sections without errors", async ({ page }) => {
+test("sidebar navigates to every section without errors", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Primary" });

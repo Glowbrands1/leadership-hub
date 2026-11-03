@@ -71,7 +71,7 @@ export function NotificationsView({
         <Button type="button" onClick={readAll} disabled={unread === 0 || pending} className="ml-auto">
           Mark all read
         </Button>
-        <Link href="/notifications/settings" className="inline-flex min-h-11 items-center text-[13px] font-semibold text-bronze hover:underline">
+        <Link href="/notifications/settings" className="inline-flex min-h-11 items-center text-[13px] font-semibold text-bronze-deep hover:underline">
           Settings
         </Link>
       </div>

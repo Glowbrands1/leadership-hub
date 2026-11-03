@@ -1,0 +1,45 @@
+/** Three suggested prompts per route: a mix of "our data" and "thought partner". */
+export const SUGGESTIONS: Record<string, string[]> = {
+  "/": [
+    "Summarize how we're tracking against budget this month.",
+    "What should leadership focus on in Q4, and what are we likely to miss?",
+    "Which salons need attention first, and why?",
+  ],
+  "/l10": [
+    "Which scorecard measurables were off track in the last four weeks?",
+    "Help me run a sharper IDS on our top issue.",
+    "Which rocks are at risk, and how would you recover them?",
+  ],
+  "/business-plan": [
+    "Does our 1-year plan connect to the 3-year picture?",
+    "Pressure-test our 10-year target of 25 salons.",
+    "What would a stronger guarantee look like for our niche?",
+  ],
+  "/org-chart": [
+    "Which seats are open, and what's the risk?",
+    "Is our span of control healthy as we grow to 12 salons?",
+    "How do multi-unit operators usually structure district managers?",
+  ],
+  "/salon": [
+    "What's the HVAC status for this salon?",
+    "Summarize this salon's team and lease at a glance.",
+    "What's the best way to prepare a tanning salon for winter?",
+  ],
+  "/leases": [
+    "Which leases have notice dates in the next 60 days?",
+    "How should we approach a renewal negotiation in a soft retail market?",
+    "Compare our rent per square foot across salons.",
+  ],
+  "/financials": [
+    "Where are we over or under budget this month?",
+    "Why might labor % be creeping up, and what levers do we have?",
+    "How do specialty retail peers benchmark COGS and labor?",
+  ],
+};
+
+export function suggestionsFor(pathname: string): string[] {
+  const key = Object.keys(SUGGESTIONS)
+    .filter((k) => (k === "/" ? pathname === "/" : pathname === k || pathname.startsWith(`${k}/`)))
+    .sort((a, b) => b.length - a.length)[0];
+  return SUGGESTIONS[key ?? "/"];
+}

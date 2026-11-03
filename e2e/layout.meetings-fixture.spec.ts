@@ -1,0 +1,103 @@
+import { expect, test, type Locator } from "@playwright/test";
+
+// Layout checks in synthetic fixture mode, run by test:e2e:meetings. Read-only: the STC DM meeting is not used by
+// the meetings story, and the report only reads.
+
+const box = async (l: Locator) => (await l.boundingBox())!;
+const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+for (const width of [390, 360]) {
+  test(`IDS add-issue row: the field, Add issue and search do not overlap at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/meetings/stc-dm");
+    await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: /IDS · Issues/ }).click();
+    const field = page.getByRole("textbox", { name: "Identify a new issue" }).or(page.getByRole("combobox", { name: "Identify a new issue" }));
+    const add = page.getByRole("button", { name: "Add issue" });
+    const search = page.getByRole("searchbox", { name: "Search issues" });
+    const [f, a, s] = [await box(field), await box(add), await box(search)];
+    expect(overlap(f, a)).toBe(false);
+    expect(overlap(f, s)).toBe(false);
+    expect(overlap(a, s)).toBe(false);
+    // Everything stays on screen, and the controls keep their 44px height.
+    for (const b of [f, a, s]) {
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(width);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+}
+
+test("IDS add-issue row: one line on a wide screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/meetings/stc-dm");
+  await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: /IDS · Issues/ }).click();
+  const field = page.getByRole("textbox", { name: "Identify a new issue" }).or(page.getByRole("combobox", { name: "Identify a new issue" }));
+  const [f, s] = [await box(field), await box(page.getByRole("searchbox", { name: "Search issues" }))];
+  expect(Math.abs(f.y - s.y)).toBeLessThan(4);
+});
+
+test("printed report: every Metrics page after the first repeats the section header", async ({ page }) => {
+  await page.goto("/meetings/leadership/report");
+  const tables = page.locator(".report-metrics");
+  await expect(tables.first()).toBeVisible();
+  const owners = await tables.count();
+  expect(owners).toBeGreaterThan(1);
+  // On screen the repeat is hidden; in print each later owner's page starts with it.
+  await expect(page.getByTestId("report-continued").first()).toBeHidden();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByTestId("report-continued")).toHaveCount(owners - 1);
+  for (const band of await page.getByTestId("report-continued").all()) {
+    await expect(band).toBeVisible();
+    await expect(band).toContainText("Metrics (continued)");
+    await expect(band).toContainText("JB & Associates, Leadership L10 ·");
+  }
+});
+
+test("IDS rows: no number circle beside Rank; every row's Rank button lines up, also at 390 and 360", async ({ page }) => {
+  await page.goto("/meetings/bcs-gm");
+  await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: /IDS · Issues/ }).click();
+  const field = page.getByRole("textbox", { name: "Identify a new issue" }).or(page.getByRole("combobox", { name: "Identify a new issue" }));
+  for (const t of ["Example issue one", "Example issue two", "Example issue three"]) {
+    await field.fill(t);
+    await page.getByRole("button", { name: "Add issue" }).click();
+  }
+  await page.getByRole("button", { name: "Rank by you: none: Example issue two" }).click();
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
+  const list = page.getByRole("list", { name: "Open issues" });
+  // The ranked issue is first (the room's order), its rank is read out but nothing is drawn beside Rank.
+  await expect(list.getByRole("listitem").first()).toContainText("Example issue two");
+  await expect(list.getByTestId("room-rank").first()).toHaveText("Room rank 1");
+  await expect(list.getByLabel(/Room's rank/)).toHaveCount(0);
+  for (const width of [1280, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    const xs = await list.getByRole("button", { name: /^Rank by you/ }).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
+    expect(xs).toHaveLength(3);
+    expect(new Set(xs).size).toBe(1);
+    // Titles line up too (the Rank control has one width whether it says "Rank" or "You: 1").
+    const titles = await list.getByRole("listitem").evaluateAll((lis) => lis.map((li) => Math.round(li.querySelectorAll("button")[1].getBoundingClientRect().x)));
+    expect(new Set(titles).size).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  }
+});
+
+test("org chart page: the Leadership Team diagram from the Leadership L10 above the company tree; its edit link opens the Accountability Chart", async ({ page }) => {
+  await page.goto("/meetings/org-chart");
+  const team = page.getByTestId("leadership-team");
+  await expect(team).toBeVisible();
+  await expect(team.getByTestId("leadership-seat")).toHaveCount(3);
+  await expect(team).toContainText("Example Visionary");
+  await expect(team).toContainText("Open");
+  // The company tree is still on the page, below it.
+  await expect(page.getByText(/43 seats · 25 open/)).toBeVisible();
+  const teamBox = (await team.boundingBox())!;
+  const treeBox = (await page.getByText(/43 seats · 25 open/).boundingBox())!;
+  expect(teamBox.y).toBeLessThan(treeBox.y);
+  // Phone: no sideways scroll.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await team.getByRole("link", { name: "Edit in the Leadership Accountability Chart" }).click();
+  await expect(page).toHaveURL(/\/meetings\/leadership\?view=accountability$/);
+  await expect(page.getByRole("heading", { level: 2, name: "Accountability Chart" })).toBeVisible();
+});

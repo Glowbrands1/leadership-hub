@@ -10,7 +10,7 @@ export default function MeetingsOrgChartPage() {
   return (
     <>
       <PageHeader eyebrow="L10 MEETINGS · JB ASSOCIATES" title="Org Chart">
-        <Link href="/meetings" className="text-[13px] font-semibold text-bronze hover:underline">
+        <Link href="/meetings" className="text-[13px] font-semibold text-bronze-deep hover:underline">
           ← Back to meetings
         </Link>
       </PageHeader>

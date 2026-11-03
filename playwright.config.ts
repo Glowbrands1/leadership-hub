@@ -46,10 +46,18 @@ const lockedEnv = LOCKED && !process.env.TEST_WORKER_INDEX ? throwawayEncryptedC
 // Reporting tab against synthetic fixture data (REPORTING_SHOW=on REPORTING_DATA_SOURCE=fixture), at 1280 and 390 px:
 //   npm run build && npm run test:e2e:reporting
 const REPORTING = !!process.env.E2E_REPORTING;
-const REPORTING_PORT = Number(process.env.REPORTING_PORT ?? 3204);
+const REPORTING_PORT = Number(process.env.REPORTING_PORT ?? 3205);
 const reportingURL = `http://localhost:${REPORTING_PORT}`;
 const REPORTING_SPECS = /reporting\.spec\.ts/;
-const ALL_SALON_SPECS = [SALON_SPECS, SAMPLE_SPECS, LOCKED_SPECS, REPORTING_SPECS];
+// L10 meetings in synthetic fixture mode (MEETINGS_DATA_SOURCE=fixture: in-memory, no database, never production).
+// Its own build in .next-meetings, made WITH the fixture setting: settings must be the same at build and start
+// (as on Vercel), or the prerendered shell and the request differ and React reports a false hydration mismatch.
+//   npm run build:meetings-fixture && npm run test:e2e:meetings
+const MEETINGS = !!process.env.E2E_MEETINGS_FIXTURE;
+const MEETINGS_PORT = Number(process.env.MEETINGS_PORT ?? 3204);
+const meetingsURL = `http://localhost:${MEETINGS_PORT}`;
+const MEETINGS_SPECS = /meetings-fixture\.spec\.ts/;
+const ALL_SALON_SPECS = [SALON_SPECS, SAMPLE_SPECS, LOCKED_SPECS, MEETINGS_SPECS, REPORTING_SPECS];
 
 export default defineConfig({
   testDir: "./e2e",
@@ -89,6 +97,9 @@ export default defineConfig({
           { name: "locked-mobile", use: { ...devices["Pixel 7"], baseURL: lockedURL }, testMatch: LOCKED_SPECS, grep: /@mobile/ },
         ]
       : []),
+    ...(MEETINGS
+      ? [{ name: "meetings-desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1360, height: 1000 }, baseURL: meetingsURL }, testMatch: MEETINGS_SPECS }]
+      : []),
   ],
   webServer: [
     ...(REPORTING && !process.env.E2E_REPORTING_BASE_URL
@@ -101,7 +112,7 @@ export default defineConfig({
           },
         ]
       : []),
-    ...(process.env.E2E_BASE_URL || SALON_V2 || SAMPLE || LOCKED || REPORTING
+    ...(process.env.E2E_BASE_URL || SALON_V2 || SAMPLE || LOCKED || MEETINGS || REPORTING
       ? []
       : [
           {
@@ -127,6 +138,17 @@ export default defineConfig({
             command: `SALON_DATA_SOURCE=encrypted NEXT_DIST_DIR=.next-salon-v2 SALON_V2=on npm run start -- --port ${LOCKED_PORT}`,
             url: `${lockedURL}/salon`,
             env: { ...lockedEnv, SALON_PASSWORD: testPassword },
+            reuseExistingServer: false,
+            timeout: 60_000,
+          },
+        ]
+      : []),
+    ...(MEETINGS
+      ? [
+          {
+            command: `NEXT_DIST_DIR=.next-meetings MEETINGS_DATA_SOURCE=fixture npm run start -- --port ${MEETINGS_PORT}`,
+            url: `${meetingsURL}/meetings`,
+            // A fresh server each run: the fixture store lives in memory and the test changes it.
             reuseExistingServer: false,
             timeout: 60_000,
           },

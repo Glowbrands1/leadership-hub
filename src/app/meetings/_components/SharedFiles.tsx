@@ -150,7 +150,7 @@ export function SharedFiles({ meetingKey: keyProp, issueId, files, onChange }: {
           {note.link && (
             <>
               {" "}
-              <a href={note.link.href} target="_blank" rel="noopener noreferrer" className="font-semibold text-bronze underline">
+              <a href={note.link.href} target="_blank" rel="noopener noreferrer" className="font-semibold text-bronze-deep underline">
                 {note.link.label}
               </a>
             </>

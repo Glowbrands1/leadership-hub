@@ -146,46 +146,126 @@ export function setCell(doc: MeetingDoc, rowId: string, weekIdx: number, value: 
 
 /* ── Issues ───────────────────────────────────────────────────────────── */
 
-/** Top three first in rank order, then the other open issues in added order; solved last. */
+/**
+ * Ranking (per person). Every person ranks up to three open issues 1, 2 and 3 for themselves; the votes live on the
+ * issue, keyed by the person's user id, so two people voting at once merge cleanly (key by key) and nobody's save can
+ * remove someone else's vote. The room's result is the tally: most #1 votes first, then #2, then #3, then title A–Z.
+ *
+ * Before per-person ranking an issue held one shared `rank`. Those are kept: while nobody has voted they still order the
+ * list and show as the badges, labelled "previous shared order"; once anyone votes, the tally takes over.
+ */
+export const RANKS = [1, 2, 3] as const;
+export type Rank = (typeof RANKS)[number];
+export type Voter = { id: string; name: string };
+
+const openIssues = (issues: Issue[]) => issues.filter((i) => !i.resolved);
+const votesOf = (i: Issue) => (i.votes && typeof i.votes === "object" ? Object.entries(i.votes) : []);
+
+/** This person's rank on this issue, if any. */
+export function myRank(issue: Issue, voterId: string): Rank | undefined {
+  const v = issue.votes?.[voterId];
+  return v && RANKS.includes(v.rank) ? v.rank : undefined;
+}
+
+/** The numbers this person has already used on open issues. */
+function usedBy(issues: Issue[], voterId: string, exceptId?: string): Set<number> {
+  return new Set(openIssues(issues).filter((i) => i.id !== exceptId).map((i) => myRank(i, voterId)).filter((r): r is Rank => !!r));
+}
+
+/** Whether pressing the rank control would do anything for this person (it would not if all three of their numbers are used). */
+export function canVote(issues: Issue[], id: string, voterId: string): boolean {
+  const me = issues.find((i) => i.id === id);
+  if (!me || me.resolved) return false;
+  if (myRank(me, voterId)) return true;
+  return usedBy(issues, voterId).size < RANKS.length;
+}
+
+/**
+ * One press: an issue this person has not ranked gets their lowest free number; one they have ranked is cleared.
+ * Nothing changes if all three of their numbers are used. Other people's votes are never touched.
+ */
+export function toggleVote(issues: Issue[], id: string, voter: Voter): Issue[] {
+  const me = issues.find((i) => i.id === id);
+  if (!me || me.resolved) return issues;
+  if (myRank(me, voter.id)) {
+    return issues.map((i) => {
+      if (i.id !== id) return i;
+      const votes = { ...(i.votes ?? {}) };
+      delete votes[voter.id];
+      return Object.keys(votes).length ? { ...i, votes } : withoutKey(i, "votes");
+    });
+  }
+  const used = usedBy(issues, voter.id, id);
+  const next = RANKS.find((n) => !used.has(n));
+  if (!next) return issues;
+  return issues.map((i) => (i.id === id ? { ...i, votes: { ...(i.votes ?? {}), [voter.id]: { rank: next, name: voter.name } } } : i));
+}
+
+export interface TallyRow {
+  issue: Issue;
+  /** Names of who ranked it 1, 2 and 3 (alphabetical). */
+  names: Record<Rank, string[]>;
+  total: number;
+}
+
+/** Every open issue with at least one vote, in the room's order: most #1, then #2, then #3, then title A–Z. */
+export function tallyVotes(issues: Issue[]): TallyRow[] {
+  const rows: TallyRow[] = [];
+  for (const issue of openIssues(issues)) {
+    const names: Record<Rank, string[]> = { 1: [], 2: [], 3: [] };
+    for (const [, v] of votesOf(issue)) if (v && RANKS.includes(v.rank)) names[v.rank].push(typeof v.name === "string" && v.name ? v.name : "Someone");
+    const total = names[1].length + names[2].length + names[3].length;
+    if (!total) continue;
+    for (const r of RANKS) names[r].sort((a, b) => a.localeCompare(b));
+    rows.push({ issue, names, total });
+  }
+  return rows.sort(
+    (a, b) =>
+      b.names[1].length - a.names[1].length ||
+      b.names[2].length - a.names[2].length ||
+      b.names[3].length - a.names[3].length ||
+      a.issue.title.localeCompare(b.issue.title),
+  );
+}
+
+/** The sign-in ids of everyone who has ranked an open issue (votes are keyed by the voter's id). */
+export function voterIds(issues: Issue[]): Set<string> {
+  const ids = new Set<string>();
+  for (const issue of openIssues(issues)) for (const [id, v] of votesOf(issue)) if (v && RANKS.includes(v.rank)) ids.add(id);
+  return ids;
+}
+
+/** True when nobody has voted yet on any open issue, so the old shared ranks still decide the order. */
+export const usesPreviousOrder = (issues: Issue[]) => tallyVotes(issues).length === 0 && openIssues(issues).some((i) => i.rank);
+
+/** The room's top three as issue id -> 1, 2, 3: from the votes, or from the old shared ranks while nobody has voted. */
+export function groupRanks(issues: Issue[]): Map<string, Rank> {
+  const tally = tallyVotes(issues);
+  if (tally.length) return new Map(tally.slice(0, 3).map((row, n) => [row.issue.id, RANKS[n]]));
+  return new Map(openIssues(issues).filter((i) => i.rank && RANKS.includes(i.rank as Rank)).map((i) => [i.id, i.rank as Rank]));
+}
+
+/** The issues that held the old shared ranks (1, 2, 3), for the "previous shared order" line. */
+export function previousOrder(issues: Issue[]): Issue[] {
+  return openIssues(issues)
+    .filter((i) => i.rank && RANKS.includes(i.rank as Rank))
+    .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+}
+
+/** The room's top three first (1, 2, 3), then the other open issues in added order; solved last. */
 export function sortIssues(issues: Issue[]): Issue[] {
-  const open = issues.filter((i) => !i.resolved);
-  const ranked = open.filter((i) => i.rank).sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
-  const rest = open.filter((i) => !i.rank);
+  const ranks = groupRanks(issues);
+  const open = openIssues(issues);
+  const ranked = open.filter((i) => ranks.has(i.id)).sort((a, b) => (ranks.get(a.id) ?? 0) - (ranks.get(b.id) ?? 0));
+  const rest = open.filter((i) => !ranks.has(i.id));
   return [...ranked, ...rest, ...issues.filter((i) => i.resolved)];
 }
 
-/** The ranks open issues can hold, in order. */
-export const RANKS = [1, 2, 3] as const;
-
-/**
- * One click moves an issue along 1 -> 2 -> 3 -> no rank -> 1, always skipping a rank another open issue already holds,
- * so two issues never share a rank. An unranked issue takes the lowest free rank; nothing changes if all three are taken
- * (the control says so). Solved issues do not hold a rank.
- */
-export function cycleRank(issues: Issue[], id: string): Issue[] {
-  const me = issues.find((i) => i.id === id);
-  if (!me) return issues;
-  const used = new Set(issues.filter((i) => i.id !== id && !i.resolved && i.rank).map((i) => i.rank as number));
-  const free = RANKS.filter((n) => !used.has(n));
-  const next = me.rank ? free.find((n) => n > (me.rank as number)) : free[0];
-  if (me.rank) return issues.map((i) => (i.id === id ? (next ? { ...i, rank: next } : withoutKey(i, "rank")) : i));
-  if (!next) return issues;
-  return issues.map((i) => (i.id === id ? { ...i, rank: next } : i));
-}
-
-/** Whether pressing the rank control on this issue would do anything (it would not if it has no rank and all three are held). */
-export function canRank(issues: Issue[], id: string): boolean {
-  const me = issues.find((i) => i.id === id);
-  if (!me || me.resolved) return false;
-  if (me.rank) return true;
-  return issues.filter((i) => i.id !== id && !i.resolved && i.rank).length < RANKS.length;
-}
-
-/** Solving or reopening clears the rank. */
+/** Solving or reopening releases the issue's votes and its old shared rank. */
 export function toggleSolved(issues: Issue[], id: string, session: string): Issue[] {
   return issues.map((i) => {
     if (i.id !== id) return i;
-    const base = withoutKey(i, "rank");
+    const base = withoutKey(withoutKey(i, "rank"), "votes");
     return i.resolved ? { ...base, resolved: false, resolvedSession: null } : { ...base, resolved: true, resolvedSession: session };
   });
 }

@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Button, Card, cx } from "@/components/ui";
+import { Button, ButtonLink, Card, Modal, cx } from "@/components/ui";
 import { agendaFor, MEETING_LEADER, MEMBERS, SECTION_HINTS, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
-import { displayName, effectiveAttendees, newItemId } from "@/lib/meetings/doc";
+import { buildRecap, displayName, effectiveAttendees, markRecapped, newItemId } from "@/lib/meetings/doc";
 import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, plannedSeconds, isReferenceView, readTimer, resumedTimer, startMeeting, type View } from "@/lib/meetings/timer";
 import type { LoadedMeeting, MeetingInfo } from "@/lib/meetings/types";
+import { AUTO_SAVED_LABEL, wasAutoSaved } from "@/lib/meetings/autosave";
 import { AccountabilityChart } from "./_components/AccountabilityChart";
 import { BusinessBest } from "./_components/BusinessBest";
 import { Conclude, type EndFn } from "./_components/Conclude";
@@ -20,9 +21,13 @@ import { Scorecard } from "./_components/Scorecard";
 import { Todos } from "./_components/Todos";
 import { statusText, useMeetingSync, type LoadFn, type SaveFn } from "./useMeetingSync";
 import { useStoredFlag } from "./useStoredFlag";
+import { useLeaveGuard } from "./useLeaveGuard";
 import { SignOutForm } from "@/components/SignOutForm";
 import { MentionRoster } from "@/components/Mentions";
 import type { Person } from "@/lib/mentions/mentions";
+
+/** A running meeting this far past its planned agenda time offers to end it. */
+const OVERTIME_SECONDS = 10 * 60;
 
 const SHORTCUTS = "N or → next · P or ← back · Space start or pause · T new to-do · I add to IDS · ? this help";
 
@@ -39,9 +44,12 @@ export function MeetingView({
   canSignOut = false,
   mentionPeople = [],
   readOnly,
+  initialView,
   debounceMs,
   pollMs,
 }: {
+  /** Open on a reference view (from a link such as ?view=accountability). */
+  initialView?: "accountability" | "business-plan";
   info: MeetingInfo;
   initial: LoadedMeeting;
   /** Not needed (and never called) for a read-only old version. */
@@ -65,7 +73,7 @@ export function MeetingView({
 }) {
   const key = info.key as MeetingKey;
   const agenda = agendaFor(key);
-  const [view, setViewLocal] = useState<View>(agenda[0].key);
+  const [view, setViewLocal] = useState<View>(initialView ?? agenda[0].key);
   // An old version can never save or end a meeting: whatever happens, these refuse.
   const refuse = { ok: false as const, kind: "forbidden" as const, message: "This is an old version and cannot be changed." };
   const saveFn: SaveFn = readOnly || !save ? async () => refuse : save;
@@ -86,11 +94,17 @@ export function MeetingView({
   const timer = readOnly ? emptyTimer() : readTimer(doc);
   const isLeader = !!timer.leader && timer.leader === viewer.id;
   const live = timer.started && !timer.ended;
-  const [now, setNow] = useState(() => serverNow());
+  // The first render uses the server's render time (the same number on the server and in the browser), so the clock
+  // text the server sent matches what the browser renders first (no hydration mismatch); it catches up right after.
+  const [now, setNow] = useState(() => serverTime ?? serverNow());
   useEffect(() => {
     if (!timer.running) return;
+    const first = setTimeout(() => setNow(serverNow()), 0);
     const id = setInterval(() => setNow(serverNow()), 1000);
-    return () => clearInterval(id);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
   }, [timer.running, timer.startedAt, serverNow]);
   const elapsed = elapsedSeconds(timer, now);
 
@@ -202,11 +216,46 @@ export function MeetingView({
   const donePlanned = agenda.reduce((sum, a) => sum + Math.min(sectionElapsed[a.key] ?? 0, plannedSeconds(a.minutes, extras[a.key] ?? 0)), 0);
   const progressPct = totalPlanned ? Math.min(100, Math.round((donePlanned / totalPlanned) * 100)) : 0;
 
+  /* ── Leaving a running meeting ────────────────────────────────────── */
+  // A recap exists only if someone ends the meeting, so leaving a live meeting asks first, and a meeting that runs
+  // well past its planned time says so. (If nobody ends it, the database saves it later, marked as auto-saved.)
+  const guard = useLeaveGuard(live && !readOnly);
+  const [endBusy, setEndBusy] = useState(false);
+  const [endError, setEndError] = useState("");
+  const pastPlannedTime = live && totalPlanned > 0 && elapsed > totalPlanned + OVERTIME_SECONDS;
+  /** The same steps as Conclude's "End meeting & save recap". Returns true when the recap is saved. */
+  const endAndSave = async (): Promise<boolean> => {
+    if (endBusy) return false;
+    setEndBusy(true);
+    setEndError("");
+    try {
+      if (!(await flushNow())) {
+        setEndError("Your latest changes are not saved yet, so the recap was not saved. Try again in a moment.");
+        return false;
+      }
+      const sessionKey = timer.sessionId ?? "pending";
+      const id = timer.sessionId ?? new Date(serverNow()).toISOString();
+      const res = await endFn(info.key, buildRecap(doc, attendees, sessionKey, id, elapsed));
+      if (!res.ok) {
+        setEndError(res.message);
+        return false;
+      }
+      edit((d) => ({ ...d, issues: markRecapped(d.issues, sessionKey, id), timer: endedTimer(readTimer(d), serverNow()) }));
+      await flushNow();
+      return true;
+    } catch {
+      setEndError("The recap was not saved. Nothing was lost: try again.");
+      return false;
+    } finally {
+      setEndBusy(false);
+    }
+  };
+
   return (
     <MentionRoster value={mentionPeople}>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Link href="/meetings" className="text-[13px] font-semibold text-bronze hover:underline print:hidden">
+          <Link href="/meetings" className="text-[13px] font-semibold text-bronze-deep hover:underline print:hidden">
             ← All meetings
           </Link>
           <h1 className="m-0 mt-0.5 text-[26px] font-bold">{info.name}</h1>
@@ -219,14 +268,17 @@ export function MeetingView({
         {readOnly ? (
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <PrintButton />
-            <Link href={readOnly.historyHref} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze hover:underline">
+            <Link href={readOnly.historyHref} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
               Back to version history
             </Link>
           </div>
         ) : (
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <PrintButton />
-          <Link href={`/meetings/${info.key}/history`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze hover:underline">
+          {/* Export PDF is per meeting: it opens this meeting's report (only its data), which prints from there. */}
+          <ButtonLink href={`/meetings/${info.key}/report`} variant="outline" title="Opens this meeting's report, ready to print or save as PDF">
+            Export PDF
+          </ButtonLink>
+          <Link href={`/meetings/${info.key}/history`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
             History
           </Link>
           {live ? (
@@ -289,6 +341,65 @@ export function MeetingView({
         </p>
       )}
 
+      {pastPlannedTime && !guard.pending && (
+        <div role="status" data-testid="past-planned-time" className="flex flex-wrap items-center gap-3 rounded-[10px] border border-warn bg-warn/30 px-4 py-3 text-sm print:hidden">
+          <span className="min-w-0 flex-1">
+            <b>This meeting is past its planned time.</b> End it to save the recap for the whole team.
+          </span>
+          <Button variant="primary" disabled={endBusy} onClick={() => void endAndSave()}>
+            {endBusy ? "Saving the recap…" : "End meeting & save recap"}
+          </Button>
+          {endError && (
+            <p role="alert" className="m-0 basis-full text-sm font-semibold text-[#8a1c1c]">
+              {endError}
+            </p>
+          )}
+        </div>
+      )}
+
+      <Modal
+        open={guard.pending !== null}
+        title="End the meeting before you leave?"
+        onClose={() => {
+          setEndError("");
+          guard.cancel();
+        }}
+        footer={
+          <>
+            <Button
+              onClick={() => {
+                setEndError("");
+                guard.cancel();
+              }}
+            >
+              Stay
+            </Button>
+            <Button onClick={guard.proceed}>Leave without ending</Button>
+            <Button
+              variant="primary"
+              disabled={endBusy}
+              onClick={async () => {
+                if (await endAndSave()) guard.proceed();
+              }}
+            >
+              {endBusy ? "Saving the recap…" : "End meeting & save recap"}
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0 text-sm">
+          This meeting is still running. Ending it saves the recap (ratings, to-dos, solved issues and the cascading message) for the whole team.
+        </p>
+        <p className="m-0 text-sm text-muted">
+          If nobody ends it, it is saved automatically later and marked &ldquo;Auto-saved: meeting was not ended&rdquo;.
+        </p>
+        {endError && (
+          <p role="alert" className="m-0 text-sm font-semibold text-[#8a1c1c]">
+            {endError}
+          </p>
+        )}
+      </Modal>
+
       {conflict && (
         <div role="alert" className="rounded-[10px] border border-warn bg-warn/30 p-4 text-sm">
           <b>Someone else changed this while you were editing.</b> Your other changes were kept. The page is paused until you choose. These places were changed by both of you:
@@ -308,14 +419,19 @@ export function MeetingView({
 
       {timer.ended ? (
         <Card aria-label="Meeting over" className="flex flex-col gap-3">
-          <h2 className="m-0 text-xl font-bold">This meeting was ended and its recap saved</h2>
+          <h2 className="m-0 text-xl font-bold">{wasAutoSaved(doc) ? AUTO_SAVED_LABEL : "This meeting was ended and its recap saved"}</h2>
+          {wasAutoSaved(doc) && (
+            <p data-testid="meeting-auto-saved" className="m-0 text-sm">
+              Nobody pressed End, so the recap was saved automatically from the last saved state.
+            </p>
+          )}
           <p className="m-0 text-sm text-muted">Start a new meeting to begin with clean ratings and Business Best, or reopen this one to keep going.</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" onClick={start}>
               Start a new meeting
             </Button>
             <Button onClick={() => setTimer(() => emptyTimer())}>Reopen this meeting</Button>
-            <Link href="/meetings/recaps" className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze hover:underline">
+            <Link href={`/meetings/recaps?meeting=${info.key}`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
               See recaps
             </Link>
           </div>
@@ -347,7 +463,7 @@ export function MeetingView({
                     type="button"
                     aria-current={a.key === view ? "step" : undefined}
                     onClick={() => selectView(a.key)}
-                    className={cx("flex min-h-11 w-full items-center justify-between gap-2 border-t border-rule py-2 text-left text-sm hover:text-bronze", a.key === view && "font-bold text-bronze")}
+                    className={cx("flex min-h-11 w-full items-center justify-between gap-2 border-t border-rule py-2 text-left text-sm hover:text-bronze-deep", a.key === view && "font-bold text-bronze-deep")}
                   >
                     <span>
                       {i + 1} · {a.title}
@@ -358,10 +474,10 @@ export function MeetingView({
               ))}
             </ol>
             <div className="mt-3 text-xs font-bold tracking-[0.06em] text-muted">REFERENCE</div>
-            <button type="button" aria-current={view === "business-plan" ? "step" : undefined} onClick={() => selectView("business-plan")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze", view === "business-plan" && "font-bold text-bronze")}>
+            <button type="button" aria-current={view === "business-plan" ? "step" : undefined} onClick={() => selectView("business-plan")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze-deep", view === "business-plan" && "font-bold text-bronze-deep")}>
               Business Plan
             </button>
-            <button type="button" aria-current={view === "accountability" ? "step" : undefined} onClick={() => selectView("accountability")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze", view === "accountability" && "font-bold text-bronze")}>
+            <button type="button" aria-current={view === "accountability" ? "step" : undefined} onClick={() => selectView("accountability")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze-deep", view === "accountability" && "font-bold text-bronze-deep")}>
               Accountability Chart
             </button>
               </>
@@ -413,7 +529,7 @@ export function MeetingView({
             {view === "rocks" && <Rocks rocks={doc.rocks} onChange={(rocks) => edit((d) => ({ ...d, rocks }))} people={people} today={today} />}
             {view === "headlines" && <Headlines headlines={doc.headlines} onChange={(headlines) => edit((d) => ({ ...d, headlines }))} author={people[0] ?? ""} />}
             {view === "todos" && <Todos todos={doc.todos} onChange={(todos) => edit((d) => ({ ...d, todos }))} people={people} today={today} />}
-            {view === "ids" && <Ids doc={doc} edit={edit} session={timer.sessionId ?? "pending"} meetingKey={info.key} />}
+            {view === "ids" && <Ids doc={doc} edit={edit} session={timer.sessionId ?? "pending"} meetingKey={info.key} voter={{ id: viewer.id, name: viewer.name || viewer.label }} attendees={attendees} />}
             {view === "conclude" && (
               <Conclude
                 meetingKey={info.key}

@@ -74,12 +74,23 @@ export interface IssueFile {
   bucket?: string;
 }
 
+/** One person's rank on one issue. The name is kept so everyone can see who voted, even without a people list. */
+export interface IssueVote {
+  rank: 1 | 2 | 3;
+  name: string;
+}
+
 export interface Issue {
   id: string;
   title: string;
   notes: string;
-  /** 1, 2 or 3 while the issue is one of the top three; absent otherwise. */
+  /**
+   * The shared top-three number from before per-person ranking (1, 2 or 3). Kept, never removed silently: it orders the
+   * list only while nobody has voted, and is shown as the "previous shared order".
+   */
   rank?: number;
+  /** Per-person ranking: each person's own 1, 2 or 3 on this issue, keyed by their user id (see doc.ts voting). */
+  votes?: Record<string, IssueVote>;
   resolved: boolean;
   addedBy?: string;
   resolvedSession?: string | null;
@@ -101,8 +112,27 @@ export interface VtoItem {
   text: string;
 }
 
+/** One brand's marketing strategy (the Quarterly Tracker's "Marketing by brand"). */
+export interface BrandCard {
+  id: string;
+  brand: string;
+  /** Who we're for. */
+  target: string;
+  /** Why us: usually four. */
+  differentiators: string[];
+  /** Proven process. */
+  process: string;
+  /** Our guarantee. */
+  guarantee: string;
+}
+
 export interface Vto {
+  vision?: string;
+  /** Shown as "Mission (purpose)". */
   purpose?: string;
+  /** When the plan was last revised (YYYY-MM-DD or as typed). */
+  revised?: string;
+  brands?: BrandCard[];
   niche?: string;
   tenYear?: string;
   marketingStrategy?: string;
@@ -158,6 +188,10 @@ export interface RecapRow {
   attendees: { name: string; rating: number | null }[];
   open_todos: { text?: string; owner?: string; due?: string; dueDate?: string }[];
   resolved_issues: string[];
+  /** Saved by the scheduled auto-save because nobody pressed End (database column l10.meeting_recaps.auto_saved). */
+  auto_saved?: boolean;
+  /** Set when a hub admin deleted the recap (soft delete: hidden everywhere, restorable). */
+  deleted_at?: string | null;
 }
 
 /** What the page sends when a meeting ends. */

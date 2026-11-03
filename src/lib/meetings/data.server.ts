@@ -3,7 +3,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { FULL_NAMES, MEMBERS, isMeetingKey, orderMeetings } from "./config";
-import { fixtureStore, FIXTURE_MEETINGS } from "./fixture";
+import { fixtureAutoSave, fixtureDeleteRecap, fixtureEnd, fixtureStore, FIXTURE_MEETINGS } from "./fixture";
 import type { LoadedMeeting, MeetingInfo, RecapInput, RecapRow } from "./types";
 
 /**
@@ -34,7 +34,11 @@ export async function listMyMeetings(): Promise<{ ok: true; meetings: MeetingInf
 
 /** Nothing saved yet comes back as version 0 with an empty document. */
 export async function loadMeeting(key: string): Promise<{ ok: true; loaded: LoadedMeeting } | Unavailable> {
-  if (fixtureMode()) return { ok: true, loaded: fixtureStore().meetings.get(key) ?? { version: 0, updatedAt: null, doc: {} } };
+  if (fixtureMode()) {
+    // Fixture mode stands in for the database's scheduled auto-save by running it on every read.
+    fixtureAutoSave(fixtureStore(), Date.now());
+    return { ok: true, loaded: fixtureStore().meetings.get(key) ?? { version: 0, updatedAt: null, doc: {} } };
+  }
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, reason: "not-configured" };
   const supabase = await createRequestClient(config);
@@ -88,22 +92,8 @@ export type EndOutcome = { ok: true; created: boolean } | { ok: false; kind: "fo
 /** Saves the recap for one meeting session. Saving the same session twice saves it once. */
 export async function endMeeting(key: string, input: RecapInput): Promise<EndOutcome> {
   if (fixtureMode()) {
-    const store = fixtureStore();
-    if (store.recaps.some((r) => r.meeting_key === key && r.session_id === input.sessionId)) return { ok: true, created: false };
-    store.recaps.unshift({
-      id: `r${store.recaps.length + 1}`,
-      meeting_key: key,
-      session_id: input.sessionId,
-      held_at: new Date().toISOString(),
-      rating_avg: input.ratingAvg,
-      attendee_count: input.attendees.length,
-      duration_seconds: input.durationSeconds,
-      cascade: input.cascade,
-      attendees: input.attendees,
-      open_todos: input.openTodos as RecapRow["open_todos"],
-      resolved_issues: input.resolvedIssues,
-    });
-    return { ok: true, created: true };
+    const res = fixtureEnd(fixtureStore(), key, input);
+    return { ok: true, created: res.created };
   }
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, kind: "unavailable", message: "The meetings database is not connected." };
@@ -128,7 +118,8 @@ export async function listRecaps(key: string | null): Promise<{ ok: true; recaps
   if (fixtureMode()) {
     const mine = await listMyMeetings();
     const allowed = new Set(mine.ok ? mine.meetings.map((m) => m.key) : []);
-    return { ok: true, recaps: fixtureStore().recaps.filter((r) => allowed.has(r.meeting_key) && (!key || r.meeting_key === key)) };
+    fixtureAutoSave(fixtureStore(), Date.now());
+    return { ok: true, recaps: fixtureStore().recaps.filter((r) => !r.deleted_at && allowed.has(r.meeting_key) && (!key || r.meeting_key === key)) };
   }
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, reason: "not-configured" };
@@ -138,6 +129,42 @@ export async function listRecaps(key: string | null): Promise<{ ok: true; recaps
   return { ok: true, recaps: data as RecapRow[] };
 }
 
+/**
+ * Whether the signed-in person is a hub admin (role hub_admin), to show admin-only controls. The database checks the
+ * role again on every admin call, so this only decides what is shown. Fixture mode: the default fixture viewer is an
+ * admin; a fixture-viewer cookie other than "admin" is not.
+ */
+export async function viewerIsHubAdmin(): Promise<boolean> {
+  if (fixtureMode()) {
+    const who = (await cookies()).get("fixture-viewer")?.value;
+    return !who || who === "admin";
+  }
+  const config = supabaseConfig(process.env);
+  if (!config) return false;
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("hub_my_roles");
+  return !error && Array.isArray(data) && data.includes("hub_admin");
+}
+
+export type DeleteOutcome = { ok: true; already: boolean } | { ok: false; kind: "forbidden" | "invalid" | "unavailable"; message: string };
+
+/** Soft-deletes one recap (hub admins only; the database enforces it). Deleting it again changes nothing. */
+export async function deleteRecap(id: string): Promise<DeleteOutcome> {
+  if (fixtureMode()) {
+    const res = fixtureDeleteRecap(fixtureStore(), id);
+    return res.ok ? { ok: true, already: res.already } : { ok: false, kind: "invalid", message: "That recap no longer exists." };
+  }
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, kind: "unavailable", message: "The meetings database is not connected." };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("l10_delete_recap", { p_id: id });
+  if (!error) return { ok: true, already: (data as { already?: boolean } | null)?.already === true };
+  if (error.code === "42501") return { ok: false, kind: "forbidden", message: "Only hub admins can delete recaps." };
+  if (error.code === "22023" || error.code === "22P02") return { ok: false, kind: "invalid", message: "That recap no longer exists." };
+  if (error.code === "PGRST202" || error.code === "42883") return { ok: false, kind: "unavailable", message: "Deleting recaps is not switched on yet: the database change has not been applied." };
+  return { ok: false, kind: "unavailable", message: "The recap was not deleted. Nothing changed: try again." };
+}
+
 /** The signed-in person, as the meeting clock identifies the leader. Never used to decide access (the database does). */
 export type Viewer = { id: string; label: string; /** First name for "Signed in as …" (sign-in profile name, else the email). */ name: string };
 
@@ -145,6 +172,8 @@ export async function getViewer(): Promise<Viewer> {
   if (fixtureMode()) {
     // Browser checks can be a second person by setting the fixture-viewer cookie (fixture mode only).
     const who = (await cookies()).get("fixture-viewer")?.value;
+    // A member's first name signs in as that member's id from listMeetingPeople, so votes and the member list agree.
+    if (who && who in FULL_NAMES) return { id: fixturePersonId(who), label: `${who}@example.com`, name: who };
     return who ? { id: `fixture-${who}`, label: `${who}@example.com`, name: who } : { id: "fixture-user", label: "fixture@example.com", name: "fixture" };
   }
   const config = supabaseConfig(process.env);
@@ -157,6 +186,9 @@ export async function getViewer(): Promise<Viewer> {
   return { id: user.id, label: user.email ?? "A teammate", name: full.split(/\s+/)[0] || user.email || "A teammate" };
 }
 
+/** Fixture mode only: a made-up id per member, the same in every meeting (like a real sign-in id). */
+const fixturePersonId = (first: string) => `00000000-0000-4000-8000-${String(Object.keys(FULL_NAMES).indexOf(first) + 1).padStart(12, "0")}`;
+
 /**
  * The people who can open a meeting, for the @-picker and for showing mentions as names (public.l10_meeting_people:
  * only someone who can open the meeting may ask). Returns an empty list when it cannot be read: the fields then
@@ -166,7 +198,7 @@ export async function getViewer(): Promise<Viewer> {
 export async function listMeetingPeople(key: string): Promise<{ id: string; name: string }[]> {
   if (fixtureMode()) {
     if (!isMeetingKey(key)) return [];
-    return MEMBERS[key].map((first, i) => ({ id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`, name: FULL_NAMES[first] ?? first }));
+    return MEMBERS[key].map((first) => ({ id: fixturePersonId(first), name: FULL_NAMES[first] ?? first }));
   }
   const config = supabaseConfig(process.env);
   if (!config) return [];

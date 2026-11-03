@@ -17,7 +17,7 @@ export function ParkIt({ onPark, open, setOpen }: { onPark: (title: string) => v
   };
   return (
     <>
-      <Button variant="primary" onClick={() => setOpen(true)} className="fixed right-6 bottom-6 z-40 rounded-full shadow-card print:hidden" title="Add an issue to IDS">
+      <Button variant="primary" onClick={() => setOpen(true)} data-page-fab className="fixed right-(--fab-right) bottom-(--fab-bottom) z-40 min-h-(--fab-h) rounded-full shadow-card print:hidden" title="Add an issue to IDS">
         Add to IDS
       </Button>
       <p role="status" aria-live="polite" className="sr-only">

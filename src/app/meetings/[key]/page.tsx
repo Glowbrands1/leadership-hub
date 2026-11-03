@@ -17,10 +17,12 @@ export function generateStaticParams() {
   return MEETING_KEYS.map((key) => ({ key }));
 }
 
-export default function MeetingPage({ params }: { params: Promise<{ key: string }> }) {
+type Search = Promise<{ view?: string | string[] }>;
+
+export default function MeetingPage({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Search }) {
   return (
     <Suspense fallback={<p className="m-0 text-sm text-muted">Loading the meeting…</p>}>
-      <Meeting params={params} />
+      <Meeting params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -28,9 +30,12 @@ export default function MeetingPage({ params }: { params: Promise<{ key: string 
 /** "Sun, Nov 1" in the company's time zone (Central), so an evening meeting does not show tomorrow's date. */
 const dateLabel = (d: Date) => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Chicago" }).format(d);
 
-async function Meeting({ params }: { params: Promise<{ key: string }> }) {
+async function Meeting({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Search }) {
   await connection();
   const { key } = await params;
+  // ?view=accountability / ?view=business-plan opens that reference view (a link from the org chart page).
+  const asked = (await searchParams).view;
+  const initialView = asked === "accountability" || asked === "business-plan" ? asked : undefined;
   if (!isMeetingKey(key)) notFound();
 
   const mine = await listMyMeetings();
@@ -54,5 +59,5 @@ async function Meeting({ params }: { params: Promise<{ key: string }> }) {
     );
   }
   const [viewer, mentionPeople] = await Promise.all([getViewer(), listMeetingPeople(key)]);
-  return <MeetingView mentionPeople={mentionPeople} info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} canSignOut={hubAuthEnabled(process.env)} dateLabel={dateLabel(new Date())} serverTime={new Date().getTime()} today={businessDate()} />;
+  return <MeetingView initialView={initialView} mentionPeople={mentionPeople} info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} canSignOut={hubAuthEnabled(process.env)} dateLabel={dateLabel(new Date())} serverTime={new Date().getTime()} today={businessDate()} />;
 }
