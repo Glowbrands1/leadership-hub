@@ -32,11 +32,26 @@ Who does what: **You** = Paulyne. **Reviewer** = the QA session / whoever approv
 
 Also still to come from you: approval of the three database changes (the Reviewer will ask), the Resend test (step 1), and the Vercel values (step 6).
 
-## The three plain facts to tell the Builder (not secrets)
+## How your existing setup is reused (no new Outlook rule)
 
-1. **Which mailbox or domain Resend receives on**, for example the receiving domain name shown in Resend under Domains / Receiving.
-2. **The forwarding address you use today** (the address the Outlook rule forwards to). The Hub's webhook listens to the same address, so no new address is needed. A second address is only needed for the fallback in step 1.
-3. **The subject wording Elliot's three emails use** (for example "Comp Report ...", "Sales Totals for ...", "Spa Sessions per Unique Tanner ..."). The Hub routes on these words.
+Your Outlook rule already forwards the report emails to **one** Resend receiving address, and a Resend webhook (event `email.received` only) delivers
+each one to Ask Sunny. The same address and the same rule carry Comp Report, Sales Totals and Spa. So for the Hub you only **add a second Resend
+webhook for that same address** (step 1), pointing at the Hub. Nothing changes in Outlook and nothing changes for Ask Sunny. "Forward to a second
+address" is only a fallback if Resend turns out not to notify two webhooks. (The receiving address is deliberately not written in these documents:
+anyone who knew it and an approved sender's address could forge an email.)
+
+## Who may send (decided and entered)
+
+The Hub accepts mail only from the exact sender addresses it is given, with no wildcards. From Ask Sunny's own record of real deliveries, two people
+send these reports: one address at **suntancity.com** (the Comp Report, about weekly, and the Sales Totals, about daily) and one at **glowbrands.com**
+(some Comp Reports, some Sales Totals, and the Spa reports). **Note the domain: it is suntancity.com for the main sender, not glowbrands.com.**
+The Comp Report and Sales Totals lists in the Hub's Vercel settings were entered by the Reviewer as exactly those two addresses; the Spa list is Ask
+Sunny's own. The addresses themselves are in Vercel only, not in these documents.
+
+## The facts the Builder still needs from you (not secrets)
+
+1. **The subject wording of the three emails** if it is not "Comp Report ...", "Sales Totals for ..." and "Spa Sessions per Unique Tanner ..." (the Hub routes on those words; Ask Sunny's routing for the same reports uses them too).
+2. **Whether Resend notifies two webhooks for one address** (step 1). That is the only open technical question left about forwarding.
 
 ## What you enter yourself in Vercel (names only; you type the values, nobody else sees them)
 
@@ -46,15 +61,17 @@ Also still to come from you: approval of the three database changes (the Reviewe
 | `REPORTING_RESEND_API_KEY` | A new Resend API key you create just for the Hub (so it can be switched off alone). **It must be a "Full access" key.** The route makes exactly one call with it: list the attachments of a received email (`GET /emails/receiving/<email id>/attachments`); the file itself is then downloaded from the signed address that call returns, without the key. Resend documents only two key types, "Full access" and "Sending access" ("can only send emails"), and does not state which one may read received mail; by its definitions only Full access can, so plan on Full access (not verified by a live call). Full access can also change things in Resend, so: make it only for the Hub, never reuse Ask Sunny's key, keep it Sensitive in Vercel, and revoke it if the Hub is ever switched off for good. |
 | `REPORTING_INGEST_DB_URL` | The `reporting_ingest` connection string from step 5. |
 | `REPORTING_FAMILIES_ENABLED` | Type `comp_report,sales_totals,spa_engagement`. |
-| `REPORTING_APPROVED_SENDERS` | The Comp Report sender addresses: copy them from **Ask Sunny's** Vercel project, variable `REPORTING_APPROVED_SENDERS`. |
-| `REPORTING_SALES_TOTALS_SENDERS` | Copy from Ask Sunny's variable `SALES_TOTALS_APPROVED_SENDERS`. |
-| `REPORTING_SPA_ENGAGEMENT_SENDERS` | Copy from Ask Sunny's variable `SPA_ENGAGEMENT_APPROVED_SENDERS`. |
+| `REPORTING_APPROVED_SENDERS` | **Done by the Reviewer** (the two exact sender addresses above). |
+| `REPORTING_SALES_TOTALS_SENDERS` | **Done by the Reviewer** (the same two addresses). |
+| `REPORTING_SPA_ENGAGEMENT_SENDERS` | **Done by the Reviewer** (Ask Sunny's own spa list). |
 | `REPORTING_SHOW` | Leave empty until step 10. |
 
 Optional, only if something asks for it: `REPORTING_EXPECTED_RECIPIENT` (the fallback address), `REPORTING_ATTACHMENT_HOSTS` (once the real
 download host is seen in a delivery), `REPORTING_INGEST_DB_CA` (only if the first smoke test says the database certificate is not trusted).
 
 The sender addresses are copied by you from Ask Sunny's settings into the Hub's settings. Do not paste them into chat or documents.
+
+The rules an automation must follow (sender, subject words, one attachment, repeats and corrections) are in `docs/reporting-inbound-contract.md`.
 
 ## If you want it off again
 
