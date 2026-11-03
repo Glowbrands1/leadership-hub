@@ -19,7 +19,7 @@ the report emails) must keep to this; the route itself is stable and will not ch
 ## What the Hub answers (so an automation can read the outcome)
 
 `200 {status: "processed", results: [...]}` with a status per sheet; `200 ignored` with a reason word (nothing stored); `200 failed` with a stage and
-code (the file is refused: layout changed, archive guard); `503 retry` (Resend or the database unavailable: Resend retries on its own, up to about 10 hours);
+code (the file is refused: layout changed, archive guard); `503 retry` (Resend or the database unavailable: Resend retries on its own over roughly a day: after 5 s, 5 min, 30 min, 2 h, 5 h, then twice 10 h);
 `503 not_configured`; `401`. Nothing in an answer contains data from the file.
 
 ## Repeats, corrections, cadence

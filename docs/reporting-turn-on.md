@@ -15,7 +15,7 @@ Who does what: **You** = Paulyne. **Reviewer** = the QA session / whoever approv
 | # | Step | Who | What you click or do | What you should see |
 |---|---|---|---|---|
 | 1 | **Tell Resend to notify the Hub too** (10 min) | You | In the Resend website: Webhooks, Add Webhook, event `email.received`, URL = the Hub's Preview address the Builder gives you (`https://<preview>/api/reporting/inbound-email`). Copy the signing secret Resend shows. Send one test email through your normal forward. | Both webhooks (Ask Sunny's and the Hub's) list a delivery for that email. If only Sunny's does: tell the Builder, there is a fallback (forward to a second address). |
-| 2 | **Give the Builder the three plain facts below** | You | Send them in chat (none is a secret). | Builder confirms they are in the checklist. |
+| 2 | **Give the Builder the two facts below** | You | Send them in chat (none is a secret). | Builder confirms they are in the checklist. |
 | 3 | **Salon list: APPROVED by Paulyne on 2026-11-02** (15 Sun Tan City salons) | Reviewer | Nothing for you to do. The Reviewer re-runs the read-only STEP 1 query in `docs/reporting-salon-map-seed.sql` as a final check just before loading the rows (they already verified all 15 codes exist and the names match Sunny's). | The query lists every one of the 15 codes. |
 | 4 | **Database changes: APPROVED and APPLIED to production on 2026-11-02** | Reviewer | Done, with the checks and a rolled-back made-up test. The 15 salons are loaded. | Nothing to do. |
 | 5 | **Set the database password** | You | In the Supabase dashboard, Database, Roles: set a password for the role `reporting_ingest`. Copy the connection string it gives (pooler form). | You hold a connection string. Do not paste it anywhere except step 6. |
