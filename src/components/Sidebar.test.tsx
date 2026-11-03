@@ -11,7 +11,7 @@ describe("Sidebar", () => {
   it("shows the whole navigation by default (admins and existing roles), without the old big Ask Sunny / Ask Bubbles buttons", () => {
     render(<Sidebar />);
     expect(screen.getAllByRole("navigation", { name: "Primary" })[0]).toBeTruthy();
-    expect(links()).toEqual(expect.arrayContaining(["Home", "Meetings", "Business Plan", "Tracker", "Org Chart", "Salon Details", "Leases", "Financials"]));
+    expect(links()).toEqual(expect.arrayContaining(["Home", "Meetings", "Business Plan", "Reference", "Quarterly Tracker", "Org Chart", "Salon Details", "Leases", "Financials"]));
     expect(links()).not.toContain("Ask Sunny");
     expect(links()).not.toContain("Ask Bubbles");
   });
