@@ -12,6 +12,9 @@
  *   REPORTING_SPA_ENGAGEMENT_SENDERS      ... for Spa Engagement
  *   REPORTING_EXPECTED_RECIPIENT      optional (fallback A2): ignore mail not addressed to this address
  *   REPORTING_ATTACHMENT_HOSTS        optional strict allow-list of attachment download hosts (exact, or ".suffix"); set it once the real host is known
+ *   REPORTING_COMP_REPORT_SUBJECTS       optional, per family (also REPORTING_SALES_TOTALS_SUBJECTS, REPORTING_SPA_ENGAGEMENT_SUBJECTS): comma-separated
+ *                                         extra subject fragments (3-80 characters, "contains", case/spacing ignored) ADDED to the built-in ones, never replacing
+ *                                         them; an invalid list makes the whole route answer "not configured"
  *   REPORTING_INGEST_DB_CA            optional PEM of the database's certificate authority, if its certificate is not publicly trusted
  */
 export type InboundFamily = "comp_report" | "sales_totals" | "spa_engagement";
@@ -23,6 +26,12 @@ const SENDER_ENV: Record<InboundFamily, string> = {
   spa_engagement: "REPORTING_SPA_ENGAGEMENT_SENDERS",
 };
 
+const SUBJECTS_ENV: Record<InboundFamily, string> = {
+  comp_report: "REPORTING_COMP_REPORT_SUBJECTS",
+  sales_totals: "REPORTING_SALES_TOTALS_SUBJECTS",
+  spa_engagement: "REPORTING_SPA_ENGAGEMENT_SUBJECTS",
+};
+
 export interface InboundConfig {
   webhookSecrets: string[];
   resendApiKey: string;
@@ -32,6 +41,21 @@ export interface InboundConfig {
   expectedRecipient: string | null;
   attachmentHosts: string[];
   ingestDbCa: string | null;
+  /** Extra subject fragments per family (lower-case, spacing collapsed). Added to the built-in defaults in gates.ts. */
+  extraSubjects: Record<InboundFamily, readonly string[]>;
+}
+
+/** Comma/semicolon/newline separated fragments; null if any is out of bounds (3-80 characters after trimming, no control characters). */
+function parseSubjects(raw: string | undefined): string[] | null {
+  const out: string[] = [];
+  for (const part of (raw ?? "").split(/[,;\n]/)) {
+    if (/[\u0000-\u001f\u007f]/.test(part.replace(/\n/g, ""))) return null;
+    const fragment = part.replace(/\s+/g, " ").trim().toLowerCase();
+    if (!fragment) continue;
+    if (fragment.length < 3 || fragment.length > 80) return null;
+    out.push(fragment);
+  }
+  return out;
 }
 
 const list = (raw: string | undefined) => (raw ?? "").split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
@@ -61,5 +85,11 @@ export function loadInboundConfig(env: Record<string, string | undefined>): Inbo
   if (ca && !/^-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----$/.test(ca)) return null; // a CA setting that is not a certificate is a misconfiguration
   const attachmentHosts = list(env.REPORTING_ATTACHMENT_HOSTS).map((h) => h.toLowerCase());
   if (attachmentHosts.some((h) => !/^\.?[a-z0-9.-]+\.[a-z]{2,}$/.test(h))) return null;
-  return { webhookSecrets, resendApiKey, ingestDbUrl, families, senders, expectedRecipient: recipientRaw || null, attachmentHosts, ingestDbCa: ca || null };
+  const extraSubjects = {} as Record<InboundFamily, readonly string[]>;
+  for (const family of INBOUND_FAMILIES) {
+    const parsed = parseSubjects(env[SUBJECTS_ENV[family]]);
+    if (parsed === null) return null; // a malformed subject list is a misconfiguration, not something to guess around
+    extraSubjects[family] = parsed;
+  }
+  return { webhookSecrets, resendApiKey, ingestDbUrl, families, senders, expectedRecipient: recipientRaw || null, attachmentHosts, ingestDbCa: ca || null, extraSubjects };
 }
