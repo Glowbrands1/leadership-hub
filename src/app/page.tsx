@@ -1,12 +1,15 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { HomeView } from "./_home/HomeView";
+import { chainRevenue, STC_SALON_CODES } from "@/lib/figures/comp";
+import { loadFigures, loadLeaseDates } from "@/lib/figures/data.server";
+import { businessDate } from "@/lib/meetings/dueStatus";
 import { loadHomeReporting } from "@/lib/reporting/data.server";
 
 /**
- * Home. The shell and the fallback are exactly today's Home (sample key numbers, dashes for what is not connected). Only when Reporting is
- * switched on (REPORTING_SHOW=on), the person may read it and a Sales Totals report has arrived does the streamed part replace Revenue
- * with the real month-to-date figure, add Tans and two table columns. Any other case renders the same HomeView with no figures.
+ * Home. The shell and the fallback show the locations table with no figures. The streamed part adds the two year-to-date revenue cards (people who may
+ * read reporting only), the lease expiration flags (people who may read Salon Details only) and, when Reporting is switched on (REPORTING_SHOW=on) and a
+ * Sales Totals report has arrived, the two month-to-date columns.
  */
 export default function HomePage() {
   return (
@@ -18,10 +21,15 @@ export default function HomePage() {
 
 async function HomeWithReporting() {
   await connection();
-  const reporting = await loadHomeReporting();
+  const [reporting, figures, leases] = await Promise.all([loadHomeReporting(), loadFigures(), loadLeaseDates()]);
+  // The year-to-date revenue cards exist only for people who may read reporting; for everyone else Home simply has no cards.
+  const cards =
+    figures.state === "hidden"
+      ? null
+      : { stc: figures.state === "ready" ? chainRevenue(figures.ytd?.rows ?? [], STC_SALON_CODES) : ({ state: "unavailable", reason: "The figures could not be loaded just now." } as const), synthetic: figures.state === "ready" && figures.synthetic };
   return (
     <Suspense>
-      <HomeView reporting={reporting} todayIso={reporting ? new Date().toISOString().slice(0, 10) : null} />
+      <HomeView reporting={reporting} todayIso={businessDate()} figures={cards} leases={leases} />
     </Suspense>
   );
 }

@@ -1,0 +1,112 @@
+import "server-only";
+
+import { cookies } from "next/headers";
+import { reportingFixtureMode } from "@/lib/reporting/show";
+import type { CompRow, CompSheet } from "@/lib/reporting/view-model";
+import { loadSalonDataset } from "@/lib/salon/data.server";
+import { GATE_COOKIE, salonAccess } from "@/lib/salon/gate.server";
+import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
+import { STC_SALON_CODES, type Descriptors } from "./comp";
+import { fixtureDescriptors, fixtureSheets } from "./fixture";
+
+/**
+ * Real Sun Tan City comp figures for Home and Financials, read through the public.reporting_read_* functions AS THE SIGNED-IN PERSON. The
+ * database decides who gets rows (hub_admin, or reporting_viewer); a person without the right gets none, and the pages then show nothing.
+ * This is deliberately NOT tied to REPORTING_SHOW (that switch only hides the Reporting tab).
+ */
+export interface SheetData {
+  periodEnd: string;
+  rows: CompRow[];
+}
+export type FiguresData =
+  | { state: "hidden" }
+  | { state: "unavailable" }
+  | { state: "ready"; synthetic: boolean; ytd: SheetData | null; rolling: SheetData | null; mtd: SheetData | null; descriptors: Record<string, Descriptors> };
+
+const SHEETS: CompSheet[] = ["ytd", "rolling", "mtd"];
+/** How many older report dates are searched for a sheet the newest date does not carry (the vs-2024 MTD sheet stops earlier). */
+const MAX_OLDER_DATES = 14;
+
+/** hub_admin or reporting_viewer. Anything unclear is "no". (The database enforces; this only decides whether to show the figures at all.) */
+export async function viewerMayReadFigures(): Promise<boolean> {
+  if (reportingFixtureMode(process.env)) return (await cookies()).get("fixture-viewer")?.value !== "manager";
+  const config = supabaseConfig(process.env);
+  if (!config) return false;
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("hub_my_roles");
+  return !error && Array.isArray(data) && (data as string[]).some((r) => r === "hub_admin" || r === "reporting_viewer");
+}
+
+const onlyStc = (rows: CompRow[]) => rows.filter((r) => STC_SALON_CODES.includes(r.salon_code));
+
+export async function loadFigures(): Promise<FiguresData> {
+  try {
+    if (!(await viewerMayReadFigures())) return { state: "hidden" };
+    if (reportingFixtureMode(process.env)) {
+      const s = fixtureSheets();
+      return { state: "ready", synthetic: true, ytd: s.ytd, rolling: s.rolling, mtd: s.mtd, descriptors: fixtureDescriptors() };
+    }
+    const config = supabaseConfig(process.env);
+    if (!config) return { state: "unavailable" };
+    const supabase = await createRequestClient(config);
+    const dates = await supabase.rpc("reporting_read_report_dates", { p_family: "comp_report" });
+    if (dates.error || !Array.isArray(dates.data)) return { state: "unavailable" };
+    // Newest first (as_of is an ISO date, so a string sort is a date sort).
+    const asOf = (dates.data as { as_of: string }[]).map((d) => d.as_of).sort().reverse();
+    const found: Partial<Record<CompSheet, SheetData>> = {};
+    let descriptorsDate: string | null = null;
+
+    for (const date of asOf.slice(0, 1 + MAX_OLDER_DATES)) {
+      if (SHEETS.every((s) => found[s])) break;
+      const read = await supabase.rpc("reporting_read_comp", { p_period_end: date });
+      if (read.error || !Array.isArray(read.data)) return { state: "unavailable" };
+      const rows = onlyStc(read.data as CompRow[]);
+      for (const sheet of SHEETS) {
+        if (found[sheet]) continue;
+        const mine = rows.filter((r) => r.sheet === sheet);
+        if (mine.length) {
+          found[sheet] = { periodEnd: date, rows: mine };
+          if (sheet === "rolling" && descriptorsDate === null) descriptorsDate = date;
+        }
+      }
+    }
+
+    const descriptors: Record<string, Descriptors> = {};
+    const dateForDescriptors = descriptorsDate ?? found.ytd?.periodEnd ?? null;
+    if (dateForDescriptors) {
+      const d = await supabase.rpc("reporting_read_comp_descriptors", { p_period_end: dateForDescriptors });
+      if (!d.error && Array.isArray(d.data)) {
+        for (const row of d.data as { salon_code: string; descriptors: Record<string, unknown> | null }[]) {
+          const rank = Number(row.descriptors?.revenue_rank);
+          const q = row.descriptors?.quintile_group;
+          descriptors[row.salon_code] = { rank: Number.isFinite(rank) ? rank : null, quintile: q === undefined || q === null ? null : String(q) };
+        }
+      }
+    }
+    return { state: "ready", synthetic: false, ytd: found.ytd ?? null, rolling: found.rolling ?? null, mtd: found.mtd ?? null, descriptors };
+  } catch {
+    return { state: "unavailable" };
+  }
+}
+
+/**
+ * Lease end dates by Salon Details code, for the Home lease flag. Only when the person may read Salon Details (the same password check and
+ * database role the Salon Details page uses); anything else is an empty list, and Home then shows a dash.
+ */
+export async function loadLeaseDates(): Promise<Record<string, string>> {
+  try {
+    if (reportingFixtureMode(process.env)) return { "KS-LAW": "2026-04-30", "NE-L27": "2029-09-30", "NE-LO": "2028-01-31", "MO-WOR": "TBD" };
+    const access = salonAccess(process.env, (await cookies()).get(GATE_COOKIE)?.value);
+    if (access.status !== "open") return {};
+    const result = await loadSalonDataset();
+    if (result.status !== "ok") return {};
+    const out: Record<string, string> = {};
+    for (const [code, lease] of Object.entries(result.data.LEASES ?? {})) {
+      const expires = (lease as { expires?: unknown }).expires;
+      if (typeof expires === "string") out[code] = expires;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
