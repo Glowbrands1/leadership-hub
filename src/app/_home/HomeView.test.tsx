@@ -77,3 +77,60 @@ describe("Home", () => {
     expect(within(convo).getByText(/Sunny isn't connected to this preview yet/)).toBeInTheDocument();
   });
 });
+
+describe("Home with real Sales Totals figures", () => {
+  const reporting = {
+    asOf: "2026-11-01", receivedAt: "2026-11-02T13:05:00Z", synthetic: true,
+    byLocation: { "stc-0468": { revenue: 52_700, tans: 1_420 }, "stc-0476": { revenue: 56_600, tans: 1_510 } },
+  };
+
+  it("is exactly today's Home when there are no figures (sample Revenue, no extra columns, no banner)", () => {
+    render(<HomeView reporting={null} />);
+    expect(screen.getByTestId("kpi-revenue")).toHaveTextContent("Sample figures");
+    expect(screen.queryByTestId("kpi-tans-real")).toBeNull();
+    expect(screen.queryByTestId("reporting-asof")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "MTD REVENUE" })).toBeNull();
+  });
+
+  it("replaces Revenue with the real month-to-date sum and says how many locations it covers; EBITDA, COGS and Labor stay sample figures", () => {
+    render(<HomeView reporting={reporting} todayIso="2026-11-02" />);
+    const revenue = screen.getByTestId("kpi-revenue-real");
+    expect(revenue).toHaveTextContent("$109,300");
+    expect(revenue).toHaveTextContent("MTD · 2 of 22 locations");
+    expect(screen.getByTestId("kpi-tans-real")).toHaveTextContent("2,930");
+    expect(screen.queryByTestId("kpi-revenue")).toBeNull();
+    for (const id of ["kpi-ebitda", "kpi-cogs", "kpi-labor"]) expect(screen.getByTestId(id)).toHaveTextContent("Sample figures");
+    expect(screen.getByTestId("reporting-asof")).toHaveTextContent("as of Nov 1, 2026");
+    expect(screen.getByTestId("reporting-synthetic")).toBeInTheDocument();
+    expect(screen.queryByTestId("reporting-stale")).toBeNull();
+  });
+
+  it("adds month-to-date columns: real figures for placed locations, dashes for the rest", () => {
+    render(<HomeView reporting={reporting} />);
+    const table = screen.getByRole("table", { name: "Locations" });
+    expect(within(table).getByRole("columnheader", { name: "MTD REVENUE" })).toBeInTheDocument();
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(22);
+    const lawrence = rows.find((r) => within(r).queryByText("Lawrence"))!;
+    expect(within(lawrence).getByText("$52,700")).toBeInTheDocument();
+    expect(within(lawrence).getByText("1,420")).toBeInTheDocument();
+    const kearneyBcs = rows.find((r) => within(r).queryByText("Woven 66"))!;
+    expect(within(kearneyBcs).getAllByLabelText("No data").length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("the sums follow the company and region filters", async () => {
+    const user = userEvent.setup();
+    render(<HomeView reporting={reporting} />);
+    await user.selectOptions(screen.getByLabelText("Region"), "KS");
+    expect(screen.getByTestId("kpi-revenue-real")).toHaveTextContent("$109,300");
+    expect(screen.getByTestId("kpi-revenue-real")).toHaveTextContent("2 of 4 locations");
+    await user.selectOptions(screen.getByLabelText("Company"), "buff-city-soap");
+    expect(screen.getByTestId("kpi-revenue-real")).toHaveTextContent("—");
+  });
+
+  it("flags figures older than a few days", () => {
+    render(<HomeView reporting={reporting} todayIso="2026-11-09" />);
+    expect(screen.getByTestId("reporting-stale")).toHaveTextContent("8 days old");
+  });
+});
+

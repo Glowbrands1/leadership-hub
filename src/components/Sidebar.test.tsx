@@ -34,6 +34,21 @@ describe("Sidebar", () => {
     expect(container.innerHTML).toBe("");
     path = "/meetings";
   });
+
+  it("has no Reporting link unless it is switched on for the person (navigation exactly as before)", () => {
+    render(<Sidebar />);
+    expect(screen.queryByRole("link", { name: "Reporting" })).toBeNull();
+  });
+  it("shows Reporting just before Financials when switched on, never to a meetings-only person", () => {
+    const { unmount } = render(<Sidebar showReporting />);
+    const nav = screen.getAllByRole("navigation", { name: "Primary" })[0];
+    const labels = Array.from(nav.querySelectorAll("a")).map((a) => a.textContent);
+    expect(labels.indexOf("Reporting")).toBe(labels.indexOf("Financials") - 1);
+    expect(nav.querySelector('a[href="/reporting"]')).toBeTruthy();
+    unmount();
+    render(<Sidebar mode="managers" showReporting />);
+    expect(screen.queryByRole("link", { name: "Reporting" })).toBeNull();
+  });
 });
 
 describe("Sidebar inside a meeting", () => {
