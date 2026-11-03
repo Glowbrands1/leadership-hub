@@ -11,7 +11,8 @@ export const NAV_ITEMS = [
   { href: "/", label: "Home" },
   { href: "/meetings", label: "Meetings" },
   { href: "/business-plan", label: "Business Plan" },
-  { href: "/meetings/tracker", label: "Tracker" },
+  { href: "/business-plan/reference", label: "Reference", sub: true },
+  { href: "/meetings/tracker", label: "Quarterly Tracker" },
   { href: "/org-chart", label: "Org Chart" },
   { href: "/salon", label: "Salon Details" },
   { href: "/leases", label: "Leases" },
@@ -22,7 +23,7 @@ export const NAV_ITEMS = [
  * `mode` "managers" is for meetings-only people: just Meetings, no app switcher. "pending" is the
  * brand alone, shown for a moment while the person's roles load.
  */
-type NavItem = { href: string; label: string };
+type NavItem = { href: string; label: string; /** A page under the one above it: indented. */ sub?: boolean };
 const ALL_ITEMS: readonly NavItem[] = NAV_ITEMS;
 const REPORTING_ITEM: NavItem = { href: "/reporting", label: "Reporting" };
 
@@ -38,7 +39,7 @@ const navItems = (mode: "full" | "managers" | "pending", showReporting: boolean)
 
 /** /meetings/<one of the five meetings>, not the picker, recaps or org chart. */
 const NAV_GROUPS = [
-  { label: "Overview", hrefs: ["/", "/meetings", "/business-plan", "/meetings/tracker"] },
+  { label: "Overview", hrefs: ["/", "/meetings", "/business-plan", "/business-plan/reference", "/meetings/tracker"] },
   { label: "Operations", hrefs: ["/org-chart", "/salon", "/leases", "/reporting", "/financials"] },
 ];
 
@@ -113,6 +114,7 @@ export function Sidebar({ footer, mode = "full", passwordLink = false, bell, sho
                   aria-current={active ? "page" : undefined}
                   className={cx(
                     "flex min-h-11 items-center rounded-xl px-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bronze",
+                    item.sub && "ml-4",
                     active ? "bg-ink/90 font-semibold text-gold-head" : "font-medium text-ink hover:bg-white/60",
                   )}
                 >
