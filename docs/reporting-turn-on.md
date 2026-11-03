@@ -69,6 +69,10 @@ Sunny's own. The addresses themselves are in Vercel only, not in these documents
 Optional, only if something asks for it: `REPORTING_EXPECTED_RECIPIENT` (the fallback address), `REPORTING_ATTACHMENT_HOSTS` (once the real
 download host is seen in a delivery), `REPORTING_INGEST_DB_CA` (only if the first smoke test says the database certificate is not trusted).
 
+**If a report is renamed** (its email subject changes): add the new words to `REPORTING_COMP_REPORT_SUBJECTS`, `REPORTING_SALES_TOTALS_SUBJECTS` or
+`REPORTING_SPA_ENGAGEMENT_SUBJECTS` in Vercel (comma-separated, 3 to 80 characters each, case and spacing ignored), then redeploy. They are added to the built-in
+words, never replace them, so the old name keeps working. A malformed list makes the route answer "not configured" until it is fixed.
+
 The sender addresses are copied by you from Ask Sunny's settings into the Hub's settings. Do not paste them into chat or documents.
 
 The rules an automation must follow (sender, subject words, one attachment, repeats and corrections) are in `docs/reporting-inbound-contract.md`.

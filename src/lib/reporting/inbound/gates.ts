@@ -10,7 +10,8 @@ export function extractAddress(from: unknown): string | null {
 
 const normalise = (s: unknown) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().toLowerCase() : "");
 
-/** Public constants (the same fragments Ask Sunny routes on). A subject line is somebody else's text: it only selects, never trusts. */
+/** Public constants (the same fragments Ask Sunny routes on). Settings can ADD fragments per family (config.extraSubjects), never replace these.
+ *  A subject line is somebody else's text: it only selects, never trusts. */
 const SUBJECT_FRAGMENTS: Record<InboundFamily, readonly string[]> = {
   comp_report: ["comp report"],
   sales_totals: ["sales totals"],
@@ -33,7 +34,7 @@ export function admitDelivery(config: InboundConfig, input: { from: unknown; sub
   let matchedSubject = false;
   let sawFamilyOff = false;
   for (const family of Object.keys(SUBJECT_FRAGMENTS) as InboundFamily[]) {
-    if (!SUBJECT_FRAGMENTS[family].some((fragment) => subject.includes(fragment))) continue;
+    if (![...SUBJECT_FRAGMENTS[family], ...config.extraSubjects[family]].some((fragment) => subject.includes(fragment))) continue;
     matchedSubject = true;
     if (!config.families.has(family)) { sawFamilyOff = true; continue; }
     if (sender && config.senders[family].has(sender)) return { admitted: true, family };

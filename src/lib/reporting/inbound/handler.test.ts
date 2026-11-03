@@ -97,6 +97,9 @@ describe("fail closed on settings", () => {
     ["REPORTING_INGEST_DB_URL", "postgresql://u:p@h:5432/postgres"], // no TLS requirement
     ["REPORTING_INGEST_DB_URL", "https://example.test/x?sslmode=require"], // not a postgres URL
     ["REPORTING_FAMILIES_ENABLED", "comp_report,bed_usage"], // a family that stays off
+    ["REPORTING_SALES_TOTALS_SUBJECTS", "ok words, ab"], // fragment too short
+    ["REPORTING_COMP_REPORT_SUBJECTS", "x".repeat(81)], // fragment too long
+    ["REPORTING_SPA_ENGAGEMENT_SUBJECTS", "fine words, bad\u0007bell"], // control character
   ];
   it.each(cases)("%s = %j: answers 503 and ingests nothing, even for a correctly signed request", async (name, value) => {
     const h = harness(await compFile(), { env: { ...ENV, [name]: value } });
@@ -105,6 +108,23 @@ describe("fail closed on settings", () => {
     expect(await body(res)).toEqual({ error: "not_configured" });
     expect(h.payloads).toHaveLength(0);
     expect(h.calls).toHaveLength(0);
+  });
+  it("subject overrides are optional, trimmed, lower-cased and ADDED to the built-in words", () => {
+    const none = loadInboundConfig(ENV)!;
+    expect(none.extraSubjects).toEqual({ comp_report: [], sales_totals: [], spa_engagement: [] });
+    const config = loadInboundConfig({ ...ENV, REPORTING_SALES_TOTALS_SUBJECTS: " Daily  Sales Summary , ,Store Sales Recap" })!;
+    expect(config.extraSubjects.sales_totals).toEqual(["daily sales summary", "store sales recap"]);
+    const sender = { from: "sales@example.test", to: [] };
+    expect(admitDelivery(config, { ...sender, subject: "Sales Totals" })).toEqual({ admitted: true, family: "sales_totals" }); // default still works
+    expect(admitDelivery(config, { ...sender, subject: "FW: Daily Sales  Summary - Nov 2" })).toEqual({ admitted: true, family: "sales_totals" });
+    expect(admitDelivery(none, { ...sender, subject: "Daily Sales Summary" })).toMatchObject({ admitted: false, reason: "no_matching_subject" });
+  });
+  it("an added subject never lets a sender file another family's report", () => {
+    const config = loadInboundConfig({ ...ENV, REPORTING_SALES_TOTALS_SUBJECTS: "daily sales summary" })!;
+    // the Comp Report sender (not approved for Sales Totals) using the new Sales Totals words is refused
+    expect(admitDelivery(config, { from: "comp@example.test", subject: "Daily Sales Summary", to: [] })).toMatchObject({ admitted: false, reason: "unknown_sender" });
+    // and a Sales Totals sender with a Comp Report subject cannot file a Comp Report
+    expect(admitDelivery(config, { from: "sales@example.test", subject: "Comp Report", to: [] })).toMatchObject({ admitted: false, reason: "unknown_sender" });
   });
   it("a family left out of REPORTING_FAMILIES_ENABLED does not need senders", () => {
     expect(loadInboundConfig({ ...ENV, REPORTING_FAMILIES_ENABLED: "sales_totals", REPORTING_APPROVED_SENDERS: undefined, REPORTING_SPA_ENGAGEMENT_SENDERS: undefined })).not.toBeNull();
