@@ -14,6 +14,8 @@ export interface FinancialsData {
   rolling: { periodEnd: string; rows: CompRow[] } | null;
   mtd: { periodEnd: string; rows: CompRow[] } | null;
   descriptors: Record<string, Descriptors>;
+  /** The report date the rank and quintile come from; it is not the year-to-date date and is always shown beside them. */
+  descriptorsDate: string | null;
 }
 
 type Brand = "stc" | "bcs";
@@ -44,10 +46,6 @@ function Table({ t, storeName, title }: { t: StoreCompTable; storeName: string; 
                 CHANGE (%)
               </th>
             )}
-            <th scope="col" className={numClass}>
-              RANK
-            </th>
-            <th scope="col">QUINTILE</th>
           </tr>
         </thead>
         <tbody>
@@ -59,8 +57,6 @@ function Table({ t, storeName, title }: { t: StoreCompTable; storeName: string; 
               <td className={numClass}>{formatCompValue(l.current, l.unit)}</td>
               {t.priorYear !== null && <td className={numClass}>{formatCompValue(l.prior, l.unit)}</td>}
               {t.priorYear !== null && <td className={numClass}>{formatCompChange(l.change)}</td>}
-              <td className={numClass}>{t.rank === null ? "Unavailable" : `#${t.rank}`}</td>
-              <td>{t.quintile === null ? "Unavailable" : <span className="rounded-full bg-cream px-2 py-0.5 text-xs font-semibold">{t.quintile}</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -81,6 +77,17 @@ function Section({ title, subtitle, children }: { title: string; subtitle?: stri
   );
 }
 
+/** The store's revenue rank and quintile, once, with the date of the report they come from (never implied to be the year-to-date date). */
+function RankLine({ d, date }: { d: Descriptors | undefined; date: string | null }) {
+  const has = d && (d.rank !== null || d.quintile !== null);
+  return (
+    <p className="m-0 rounded-lg bg-cream px-4 py-3 text-sm" data-testid="rank-line">
+      <strong>Revenue rank:</strong> {has && d.rank !== null ? `#${d.rank}` : "Unavailable"} · <strong>Quintile:</strong> {has && d.quintile !== null ? d.quintile : "Unavailable"}
+      {has && date ? <span className="text-muted"> · as of the {formatLongDate(date)} report (the source&apos;s own ranking, not tied to the dates of the tables below)</span> : null}
+    </p>
+  );
+}
+
 const Note = ({ children, testId }: { children: React.ReactNode; testId?: string }) => (
   <p className="m-0 rounded-lg bg-cream px-4 py-3 text-sm" data-testid={testId}>
     {children}
@@ -94,13 +101,13 @@ export function FinancialsView({ data }: { data: FinancialsData }) {
   const y = Number(year);
   const salon = STC_SALONS.find((s) => s.code === store);
 
-  const ytd = useMemo(() => (salon && data.ytd ? storeCompTable(data.ytd.rows, salon.code, "ytd", y, data.descriptors[salon.code] ?? null) : null), [data.ytd, data.descriptors, salon, y]);
+  const ytd = useMemo(() => (salon && data.ytd ? storeCompTable(data.ytd.rows, salon.code, "ytd", y) : null), [data.ytd, salon, y]);
   // Month to date: the current-year-vs-2025 sheet for 2026 and 2025; the vs-2024 sheet when 2024 is chosen (it shows 2026 against 2024).
   const mtdSheet: CompSheet = y === 2024 ? "mtd" : "rolling";
   const mtdData = y === 2024 ? data.mtd : data.rolling;
   const mtd = useMemo(
-    () => (salon && mtdData ? storeCompTable(mtdData.rows, salon.code, mtdSheet, y === 2024 ? 2026 : y, data.descriptors[salon.code] ?? null) : null),
-    [mtdData, mtdSheet, data.descriptors, salon, y],
+    () => (salon && mtdData ? storeCompTable(mtdData.rows, salon.code, mtdSheet, y === 2024 ? 2026 : y) : null),
+    [mtdData, mtdSheet, salon, y],
   );
 
   const storeOptions = [{ value: "", label: "Select a store" }, ...STC_SALONS.map((s) => ({ value: s.code, label: `${s.storeNumber} ${s.name}` }))];
@@ -126,6 +133,7 @@ export function FinancialsView({ data }: { data: FinancialsData }) {
         </Section>
       ) : (
         <>
+          <RankLine d={data.descriptors[salon.code]} date={data.descriptorsDate} />
           <Section
             title="Year-to-date comp report"
             subtitle={`${salon.storeNumber} ${salon.name}${data.ytd ? ` · through ${formatLongDate(data.ytd.periodEnd)}` : ""}${ytd ? ` · ${ytd.priorYear ? `${ytd.year} vs ${ytd.priorYear}` : `${ytd.year} (reference only: no earlier-year comparison in this report)`}` : ""}`}

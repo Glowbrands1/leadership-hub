@@ -24,7 +24,8 @@ const data = (over: Partial<FinancialsData> = {}): FinancialsData => ({
   ytd,
   rolling: sheet("rolling", "2026-10-31", [2026, 2025], ["eft_revenue", "total_revenue", "total_tans", "unique_tanners"]),
   mtd: null,
-  descriptors: { "KS-LAW": { rank: 4, quintile: "2" } },
+  descriptors: { "KS-LAW": { rank: 194, quintile: "Fourth 20%" } },
+  descriptorsDate: "2026-09-13",
   ...over,
 });
 
@@ -61,12 +62,12 @@ describe("Financials", () => {
     expect(screen.getByText("Select a store to see its year-to-date and month-to-date comp reports.")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Store"), "KS-LAW");
     const table = screen.getByRole("table", { name: "Year-to-date comp report: Lawrence" });
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["MEASURE", "2026", "2025", "CHANGE (%)", "RANK", "QUINTILE"]);
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["MEASURE", "2026", "2025", "CHANGE (%)"]);
     expect(within(table).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("rowheader")[0].textContent)).toEqual(["OTC Revenue", "EFT Revenue", "Total Revenue", "UV Tans", "Sunless Tans", "Spa Sessions", "Unique Tanners", "Total Tans"]);
     const total = within(table).getByRole("row", { name: /Total Revenue/ });
     expect(total).toHaveTextContent("$1,012.00"); // Lawrence is the 13th Sun Tan City salon in the list: 1000 + 12
     expect(total).toHaveTextContent("+5.0%");
-    expect(total).toHaveTextContent("#4");
+    expect(total).not.toHaveTextContent("#194"); // rank is shown once above the tables, not on every row
     const mtd = screen.getByRole("table", { name: "Month-to-date comp report: Lawrence" });
     // The month-to-date sheet carries four measures only; a measure it lacks is simply not listed (never a zero).
     expect(within(mtd).getAllByRole("row").slice(1)).toHaveLength(4);
@@ -97,6 +98,33 @@ describe("Financials", () => {
     await user.selectOptions(screen.getByLabelText("Store"), "KS-LAW");
     await user.selectOptions(screen.getByLabelText("Year"), "2025");
     const table = screen.getByRole("table", { name: "Year-to-date comp report: Lawrence" });
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["MEASURE", "2025", "RANK", "QUINTILE"]);
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["MEASURE", "2025"]);
+  });
+
+  it("shows revenue rank and quintile ONCE, above the tables, with the date of the report they come from", async () => {
+    const user = userEvent.setup();
+    render(<FinancialsView data={data()} />);
+    expect(screen.queryByTestId("rank-line")).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Store", { exact: true }), "KS-LAW");
+    const line = screen.getByTestId("rank-line");
+    expect(line).toHaveTextContent("Revenue rank: #194");
+    expect(line).toHaveTextContent("Quintile: Fourth 20%");
+    expect(line).toHaveTextContent("as of the Sep 13, 2026 report");
+    // Neither table repeats it, and the line is not inside either section.
+    for (const table of screen.getAllByRole("table")) {
+      expect(within(table).queryByText("#194")).toBeNull();
+    }
+    expect(screen.getAllByText(/Fourth 20%/)).toHaveLength(1);
+    expect(screen.getAllByText(/#194/)).toHaveLength(1);
+  });
+
+  it("says Unavailable (and implies no date) when the store has no rank or quintile", async () => {
+    const user = userEvent.setup();
+    render(<FinancialsView data={data({ descriptors: {}, descriptorsDate: null })} />);
+    await user.selectOptions(screen.getByLabelText("Store", { exact: true }), "KS-LAW");
+    const line = screen.getByTestId("rank-line");
+    expect(line).toHaveTextContent("Revenue rank: Unavailable");
+    expect(line).toHaveTextContent("Quintile: Unavailable");
+    expect(line).not.toHaveTextContent("as of");
   });
 });

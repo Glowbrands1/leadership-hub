@@ -73,10 +73,10 @@ describe("storeCompTable", () => {
       row("KS-LAW", sheet, `${m}_pct_change`, years[1], 0.1 + i / 100, periodEnd),
     ]);
   it("lists Ask Sunny's measures in its order and naming, with this year, the comparison year and the source's own change", () => {
-    const t = storeCompTable(store("ytd", [2026, 2025]), "KS-LAW", "ytd", 2026, { rank: 4, quintile: "2" })!;
+    const t = storeCompTable(store("ytd", [2026, 2025]), "KS-LAW", "ytd", 2026)!;
     expect(t.lines.map((l) => l.code)).toEqual([...MEASURE_ORDER]);
     expect(t.lines.map((l) => l.label)).toEqual(["OTC Revenue", "EFT Revenue", "Total Revenue", "UV Tans", "Sunless Tans", "Spa Sessions", "Unique Tanners", "Total Tans"]);
-    expect(t).toMatchObject({ year: 2026, priorYear: 2025, periodEnd: "2026-10-31", rank: 4, quintile: "2" });
+    expect(t).toMatchObject({ year: 2026, priorYear: 2025, periodEnd: "2026-10-31" });
     expect(t.lines[2]).toMatchObject({ current: 1002, prior: 902 });
     expect(t.lines[2].change).toBeCloseTo(0.12, 10);
     expect(t.lines[0].unit).toBe("currency");
@@ -84,22 +84,22 @@ describe("storeCompTable", () => {
   });
   it("shows an earlier year as reference only, with nothing to compare it with, and never derives a year the sheet lacks", () => {
     const rows = store("ytd", [2026, 2025]);
-    const t = storeCompTable(rows, "KS-LAW", "ytd", 2025, null)!;
+    const t = storeCompTable(rows, "KS-LAW", "ytd", 2025)!;
     expect(t.priorYear).toBeNull();
     expect(t.lines[0]).toMatchObject({ current: 900, prior: null, change: null });
-    expect(storeCompTable(rows, "KS-LAW", "ytd", 2024, null)).toBeNull();
+    expect(storeCompTable(rows, "KS-LAW", "ytd", 2024)).toBeNull();
   });
   it("keeps an absent figure null (Unavailable), never zero, and drops measures the store has nothing for", () => {
     const rows = store("ytd", [2026, 2025]).filter((r) => !(r.metric_code === "uv_tans_pct_change") && !r.metric_code.startsWith("spa_sessions"));
-    const t = storeCompTable(rows, "KS-LAW", "ytd", 2026, null)!;
+    const t = storeCompTable(rows, "KS-LAW", "ytd", 2026)!;
     expect(t.lines.find((l) => l.code === "uv_tans")).toMatchObject({ current: 1003, change: null });
     expect(t.lines.some((l) => l.code === "spa_sessions")).toBe(false);
   });
   it("reads the vs-2024 sheet as 2026 against 2024, and is null for a store or sheet with no rows", () => {
     const rows = store("mtd", [2026, 2024], "2026-09-17");
     expect(sheetYears(rows, "mtd")).toEqual([2026, 2024]);
-    expect(storeCompTable(rows, "KS-LAW", "mtd", 2026, null)).toMatchObject({ priorYear: 2024, periodEnd: "2026-09-17" });
-    expect(storeCompTable(rows, "NE-GI", "mtd", 2026, null)).toBeNull();
-    expect(storeCompTable(rows, "KS-LAW", "ytd", 2026, null)).toBeNull();
+    expect(storeCompTable(rows, "KS-LAW", "mtd", 2026)).toMatchObject({ priorYear: 2024, periodEnd: "2026-09-17" });
+    expect(storeCompTable(rows, "NE-GI", "mtd", 2026)).toBeNull();
+    expect(storeCompTable(rows, "KS-LAW", "ytd", 2026)).toBeNull();
   });
 });
