@@ -8,6 +8,11 @@
  *   node tools/reporting-backfill.mjs            # DRY RUN: everything happens in one transaction that is ROLLED BACK
  *   REPORTING_BACKFILL_APPROVED=yes ... node tools/reporting-backfill.mjs --apply     # commits (only after Paulyne's approval)
  *
+ * Load only some sheets/dates (e.g. the two sets not applied yet), each one whole, in one ingest call apiece:
+ *   node tools/reporting-backfill.mjs --only rolling:2026-10-31,mtd:2026-09-17            # dry run
+ *   REPORTING_BACKFILL_APPROVED=yes node tools/reporting-backfill.mjs --only rolling:2026-10-31,mtd:2026-09-17 --apply
+ * Anything already in the hub is reported as already_ingested and left alone; a selector that matches nothing is an error.
+ *
  * Both connection strings come from the environment only; they are never printed. The Ask Sunny session is opened READ ONLY and only the
  * SELECT between the markers of docs/reporting-backfill-from-sunny.sql runs there. Output is counts and fixed words only: no figure,
  * salon name or number is printed. Exit code 0 only if every payload was ingested (or was already ingested).
@@ -29,6 +34,13 @@ if (apply && process.env.REPORTING_BACKFILL_APPROVED !== "yes") {
   process.exit(2);
 }
 
+const onlyIdx = process.argv.indexOf("--only");
+const only = onlyIdx >= 0 ? (process.argv[onlyIdx + 1] ?? "").split(",").filter(Boolean) : null;
+if (only && (only.length === 0 || !only.every((x) => /^(mtd|rolling|ytd):\d{4}-\d{2}-\d{2}$/.test(x)))) {
+  console.error("--only takes sheet:date pairs, e.g. --only rolling:2026-10-31,mtd:2026-09-17 (sheet is mtd, rolling or ytd).");
+  process.exit(2);
+}
+
 const here = dirname(fileURLToPath(import.meta.url));
 const file = readFileSync(join(here, "..", "docs", "reporting-backfill-from-sunny.sql"), "utf8");
 const from = file.indexOf("-- ===== BEGIN PAYLOAD QUERY =====");
@@ -42,12 +54,17 @@ if (/\b(insert|update|delete|drop|alter|create|truncate|grant)\b/i.test(query.re
 const sunny = new pg.Client({ connectionString: sunnyUrl, application_name: "hub-backfill-read" });
 const hub = new pg.Client({ connectionString: hubUrl, application_name: "hub-backfill-ingest" });
 let failures = 0;
+let hubConnected = false;
 try {
   await sunny.connect();
   await sunny.query("begin read only");
-  const { rows } = await sunny.query(query);
+  const { rows: allRows } = await sunny.query(query);
   await sunny.query("rollback");
+  const keyOf = (r) => `${r.sheet}:${new Date(r.period_end).toISOString().slice(0, 10)}`;
+  const rows = only ? allRows.filter((r) => only.includes(keyOf(r))) : allRows;
+  if (only && only.some((k) => !rows.some((r) => keyOf(r) === k))) throw new Error("a --only selector matched nothing");
   await hub.connect();
+  hubConnected = true;
   await hub.query("begin");
   const totals = { payloads: 0, rows_in: 0, rows_written: 0, unmapped: 0, already: 0 };
   for (const row of rows) {
@@ -75,7 +92,7 @@ try {
 } catch {
   failures += 1;
   console.error("The backfill stopped on an error (no details are printed because they could contain connection settings). Nothing was committed.");
-  await hub.query("rollback").catch(() => undefined);
+  if (hubConnected) await hub.query("rollback").catch(() => undefined);
 } finally {
   await sunny.end().catch(() => undefined);
   await hub.end().catch(() => undefined);

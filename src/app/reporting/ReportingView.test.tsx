@@ -87,4 +87,19 @@ describe("ReportingView", () => {
     render(<ReportingView {...base} synthetic />);
     expect(screen.getByTestId("synthetic-banner")).toHaveTextContent("not real figures");
   });
+
+  it("Comp Report opens on a sheet that has data and says so when the asked-for sheet is empty", () => {
+    const rows = fixtureComp().filter((r) => r.sheet !== "mtd");
+    render(<ReportingView {...base} tab="comp" rows={rows} sheet="mtd" />);
+    expect(screen.getByLabelText("Sheet")).toHaveValue("ytd");
+    expect(screen.getByTestId("sheet-fallback")).toBeInTheDocument();
+    expect(within(screen.getByLabelText("Sheet")).queryAllByRole("option")).toHaveLength(2);
+  });
+
+  it("Comp Report with no sheet asked for shows the first sheet that has data (YTD here), without a notice", () => {
+    const rows = fixtureComp().filter((r) => r.sheet !== "mtd");
+    render(<ReportingView {...base} tab="comp" rows={rows} sheet={null} />);
+    expect(screen.getByLabelText("Sheet")).toHaveValue("ytd");
+    expect(screen.queryByTestId("sheet-fallback")).toBeNull();
+  });
 });

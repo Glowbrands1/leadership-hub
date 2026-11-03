@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { buildCompWorkbook } from "./comp-workbook";
 
 /** Synthetic Comp Report YTD and rolling-window sheets, and a combined workbook holding all three sheets. Invented only. */
 
@@ -74,5 +75,14 @@ export async function buildYtdWorkbook(options: { marker?: string | null } = {})
 export async function buildRollingWorkbook(options: { marker?: string | null } = {}): Promise<Uint8Array> {
   const workbook = new ExcelJS.Workbook();
   writeSheet(workbook, "CompReport(MTD)", options.marker === undefined ? "MTD 08/30/2026" : options.marker, ROLLING_FIXTURE_HEADERS);
+  return toBytes(workbook);
+}
+
+/** One workbook holding all three Comp Report sheets, as Ask Sunny's real file does (month-to-date vs 2024, rolling, year to date). */
+export async function buildCombinedWorkbook(): Promise<Uint8Array> {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load((await buildCompWorkbook()) as unknown as ArrayBuffer);
+  writeSheet(workbook, "CompReport(MTD)", "MTD 08/30/2026", ROLLING_FIXTURE_HEADERS);
+  writeSheet(workbook, "CompReport(YTD)", "YTD 07 2026", YTD_FIXTURE_HEADERS);
   return toBytes(workbook);
 }

@@ -37,6 +37,17 @@ later email for the same date and sheet **supersedes** the copied rows (marks th
 2. Expect the totals in "Dry-run result" below, `unmapped=0`, `failures=0`.
 3. Apply: the same with `REPORTING_BACKFILL_APPROVED=yes ... --apply` (one transaction: all 29 payloads or none).
 
+### Loading only the sets not applied yet (rolling 2026-10-31, mtd 2026-09-17)
+
+Simplest safe way: one run by someone who holds both connection strings (read-only Ask Sunny role + the `reporting_ingest` hub role), using `--only`:
+
+```
+SUNNY_DB_URL=... REPORTING_INGEST_DB_URL=... node tools/reporting-backfill.mjs --only rolling:2026-10-31,mtd:2026-09-17     # dry run, rolled back
+REPORTING_BACKFILL_APPROVED=yes SUNNY_DB_URL=... REPORTING_INGEST_DB_URL=... node tools/reporting-backfill.mjs --only rolling:2026-10-31,mtd:2026-09-17 --apply
+```
+
+Each selected set goes through `reporting.ingest_report` whole, in one transaction (both sets or neither). The already-applied YTD 2026-10-31 is not selected and is never touched (it would only report `already_ingested`). A selector that matches nothing stops the run. The run prints counts only. Expect 540 and 352 facts.
+
 ## Dry-run result (read-only SELECTs on Ask Sunny, 2026-11-03; counts only, no figures were copied anywhere)
 
 | Hub sheet | Report dates (payloads) | First to last | Facts |

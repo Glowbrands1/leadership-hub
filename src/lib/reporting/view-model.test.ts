@@ -131,3 +131,23 @@ describe("Home figures", () => {
     expect(homeFigures([], COMPANY_LOCATIONS)).toBeNull();
   });
 });
+
+import { compSheetsPresent, pickCompSheet } from "./view-model";
+describe("Comp sheet default", () => {
+  const all = fixtureComp();
+  const only = (sheet: string) => all.filter((r) => r.sheet === sheet);
+  it("keeps the asked-for sheet when it has data", () => {
+    expect(pickCompSheet(all, "ytd")).toBe("ytd");
+    expect(pickCompSheet(all, null)).toBe("mtd");
+  });
+  it("falls back to the first sheet with data when the newest date has no MTD (e.g. only rolling + YTD)", () => {
+    const rows = all.filter((r) => r.sheet !== "mtd");
+    expect(compSheetsPresent(rows)).toEqual(["ytd", "rolling"]);
+    expect(pickCompSheet(rows, null)).toBe("ytd");
+    expect(pickCompSheet(rows, "mtd")).toBe("ytd");
+  });
+  it("a date with a single sheet opens on it; no data at all stays on MTD", () => {
+    expect(pickCompSheet(only("ytd"), null)).toBe("ytd");
+    expect(pickCompSheet([], null)).toBe("mtd");
+  });
+});

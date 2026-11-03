@@ -140,6 +140,13 @@ export async function handleInboundEmail(request: Request, deps: InboundDeps): P
           }
         }
         if (read === 0) return failed("parse", "unsupported_workbook");
+        // The month-to-date sheets of one email describe the same salons on the same date: send the descriptors once (on the first payload).
+        const seen = new Set<string>();
+        for (const payload of payloads as { as_of: string; descriptors: unknown[] }[]) {
+          if (payload.descriptors.length === 0) continue;
+          if (seen.has(payload.as_of)) payload.descriptors = [];
+          else seen.add(payload.as_of);
+        }
       } else {
         payloads.push(spaPayload(await withBudget(parseSpaEngagementFile(bytes), PARSE_TIME_BUDGET_MS), meta));
       }

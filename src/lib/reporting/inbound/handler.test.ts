@@ -10,7 +10,7 @@ import { checkDownloadUrl } from "./safe-download";
 import { IngestUnavailableError } from "./ingest-client";
 import { neutralizeText } from "./payload";
 import { buildCompWorkbook } from "../__fixtures__/comp-workbook";
-import { buildRollingWorkbook, buildYtdWorkbook } from "../__fixtures__/comp-ytd-rolling-workbooks";
+import { buildCombinedWorkbook, buildRollingWorkbook, buildYtdWorkbook } from "../__fixtures__/comp-ytd-rolling-workbooks";
 import { salesFixtureBytes } from "../__fixtures__/sales-totals-html";
 import { buildSpaWorkbook } from "../__fixtures__/spa-workbook";
 import { MACRO_CONTENT_TYPES, makeZip } from "../__fixtures__/zip";
@@ -254,6 +254,26 @@ describe("families", () => {
       const rows = h.payloads[0].rows as { window: string }[];
       expect(new Set(rows.map((r) => r.window))).toEqual(new Set([window]));
     }
+  });
+
+  it("Rank/Quintile-style descriptors ride with the rolling sheet too (Sunny's newer workbook has only that one) and never with YTD", async () => {
+    const roll = harness({ bytes: await buildRollingWorkbook(), filename: "Comp Report.xlsx", contentType: XLSX });
+    await handleInboundEmail(signedRequest(eventFor()), roll.deps);
+    const rolling = roll.payloads[0] as { descriptors: { salon_number: string; values: Record<string, unknown> }[] };
+    expect(rolling.descriptors.map((d) => d.salon_number).sort()).toEqual(["0033", "0468", "1207"]);
+    expect(Object.keys(rolling.descriptors[0].values).every((k) => !["district", "region", "manager"].includes(k))).toBe(true);
+    const ytd = harness({ bytes: await buildYtdWorkbook(), filename: "Comp Report.xlsx", contentType: XLSX });
+    await handleInboundEmail(signedRequest(eventFor()), ytd.deps);
+    expect((ytd.payloads[0] as { descriptors: unknown[] }).descriptors).toEqual([]);
+  });
+
+  it("a workbook with all three sheets: three ingestions, descriptors sent once for the date (on the first), none on YTD", async () => {
+    const h = harness({ bytes: await buildCombinedWorkbook(), filename: "Comp Report.xlsx", contentType: XLSX });
+    const out = await body(await handleInboundEmail(signedRequest(eventFor()), h.deps));
+    expect(out.status).toBe("processed");
+    const payloads = h.payloads as { parser_key: string; as_of: string; descriptors: unknown[]; rows: { window: string }[] }[];
+    expect(payloads.map((p) => p.rows[0].window)).toEqual(["mtd", "rolling", "ytd"]);
+    expect(payloads.map((p) => p.descriptors.length > 0)).toEqual([true, false, false]); // mtd and rolling share the date: sent once
   });
 
   it("Sales Totals (HTML as .xls): daily and mtd rows, summary groups with counts, salon names only as match keys", async () => {
