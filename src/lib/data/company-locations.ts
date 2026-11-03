@@ -88,4 +88,4 @@ export const COMPANY_OPTIONS: { value: CompanyFilter; label: string }[] = [{ val
 export const STATE_OPTIONS: { value: StateFilter; label: string }[] = [{ value: "ALL", label: "All regions" }, ...STATES.map((s) => ({ value: s.code as StateFilter, label: s.name }))];
 
 /** Where Home links to a Sun Tan City salon's HVAC and floorplan pages in Salon Details. */
-export const salonLink = (code: string, tab: "hvac" | "plan") => `/salon/details?salon=${encodeURIComponent(code)}&tab=${tab}`;
+export const salonLink = (code: string, tab: "hvac" | "plan" | "lease") => `/salon/details?salon=${encodeURIComponent(code)}&tab=${tab}`;
