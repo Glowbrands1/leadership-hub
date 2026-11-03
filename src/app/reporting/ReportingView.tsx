@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Badge, Card, CardTitle, PageHeader, cardClass, cx, tableHeadClass } from "@/components/ui";
 import { formatDate, formatLongDate } from "@/lib/format";
 import {
-  COMP_SHEETS, STALE_AFTER_DAYS, TAB_FAMILY, TAB_LABEL, compStemLabel, compStems, compTable, daysOld, formatValue, salesTable, spaTable,
+  COMP_SHEETS, STALE_AFTER_DAYS, TAB_FAMILY, TAB_LABEL, compStemLabel, compSheetsPresent, compStems, compTable, daysOld, pickCompSheet, formatValue, salesTable, spaTable,
   type CompRow, type CompSheet, type Rejection, type ReportingTab, type SalesRow, type SpaRow, type StatusRow, type Table,
 } from "@/lib/reporting/view-model";
 
@@ -16,7 +16,8 @@ export interface ReportingViewProps {
   rows: CompRow[] | SalesRow[] | SpaRow[];
   rejections: Rejection[];
   receivedAt: string | null;
-  sheet: CompSheet;
+  /** The sheet asked for (null = none asked): the view shows it if it has rows for this date, otherwise the first sheet that does. */
+  sheet: CompSheet | null;
   stem: string | null;
   company: string | null;
   todayIso: string;
@@ -41,10 +42,13 @@ export function ReportingView(props: ReportingViewProps) {
   const family = TAB_FAMILY[tab];
   const familyStatus = status.find((s) => s.family === family);
   const compRows = props.rows as CompRow[];
-  const stems = tab === "comp" ? compStems(props.sheet, compRows) : [];
+  const sheet = pickCompSheet(compRows, props.sheet);
+  const sheetsPresent = compSheetsPresent(compRows);
+  const sheetFellBack = tab === "comp" && props.sheet !== null && props.sheet !== sheet;
+  const stems = tab === "comp" ? compStems(sheet, compRows) : [];
   const stem = tab === "comp" ? (props.stem && stems.includes(props.stem) ? props.stem : stems[0] ?? "total_revenue") : null;
   const table: Table =
-    tab === "comp" ? compTable(compRows, props.sheet, stem!, company)
+    tab === "comp" ? compTable(compRows, sheet, stem!, company)
     : tab === "sales" ? salesTable(props.rows as SalesRow[], company)
     : spaTable(props.rows as SpaRow[], company);
   const age = asOf ? daysOld(asOf, todayIso) : null;
@@ -93,8 +97,8 @@ export function ReportingView(props: ReportingViewProps) {
             {tab === "comp" && (
               <>
                 <label className="flex flex-col gap-1 text-xs font-semibold text-muted">Sheet
-                  <select name="sheet" defaultValue={props.sheet} className="min-h-11 rounded-lg border border-line bg-white px-3 text-sm text-ink">
-                    {COMP_SHEETS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                  <select name="sheet" defaultValue={sheet} className="min-h-11 rounded-lg border border-line bg-white px-3 text-sm text-ink">
+                    {COMP_SHEETS.filter((s) => sheetsPresent.length === 0 || sheetsPresent.includes(s.value)).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
                   </select>
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-semibold text-muted">Measure
@@ -114,6 +118,12 @@ export function ReportingView(props: ReportingViewProps) {
             )}
             <button type="submit" className="min-h-11 rounded-lg bg-ink px-4 text-sm font-semibold text-white">Apply</button>
           </form>
+
+          {sheetFellBack && (
+            <p role="status" className="m-0 text-[13px] text-muted" data-testid="sheet-fallback">
+              There are no {COMP_SHEETS.find((s) => s.value === props.sheet)?.label.toLowerCase()} figures for this date, so the {COMP_SHEETS.find((s) => s.value === sheet)?.label.toLowerCase()} sheet is shown.
+            </p>
+          )}
 
           <section aria-label={`${TAB_LABEL[tab]} by salon`} className={cx(cardClass, "overflow-x-auto")}>
             {table.rows.length === 0 ? (

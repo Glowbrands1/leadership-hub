@@ -58,8 +58,10 @@ export function compPayload(report: ParsedReport, meta: FileMeta) {
   }));
   // A fingerprint of which source column each metric was read from: a moved column changes it (template drift signal).
   const fingerprint = createHash("sha256").update([...new Set(report.facts.map((f) => `${f.metricCode}|${f.basisYear}|${f.sourceColumn}`))].sort().join("\n")).digest("hex");
-  // Descriptors ride only with the MTD sheet; district/region (a manager's name in the source) are not among the keys.
-  const descriptors = window !== "mtd" ? [] : report.salonPeriodAttributes.map((attr) => {
+  // Descriptors (Rank, Quintile ...) ride with the month-to-date sheets: "vs 2024" AND the rolling sheet (Ask Sunny's newer workbook has only the
+  // rolling one). Not with YTD (a different period). The handler keeps them on the first payload per date. district/region (a manager's name in the
+  // source) are not among the keys.
+  const descriptors = window === "ytd" ? [] : report.salonPeriodAttributes.map((attr) => {
     const values: Record<string, string | number | boolean> = {};
     for (const [from, to] of DESCRIPTOR_KEYS) {
       const v = attr[from];

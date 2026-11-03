@@ -88,6 +88,19 @@ export type CompSheet = "mtd" | "ytd" | "rolling";
 export const COMP_SHEETS: { value: CompSheet; label: string }[] = [
   { value: "mtd", label: "Month to date" }, { value: "ytd", label: "Year to date" }, { value: "rolling", label: "Rolling 3 / 6 / 9 / 12 months" },
 ];
+/** The sheets that actually hold rows for the date being shown, in reading order. */
+export function compSheetsPresent(rows: CompRow[]): CompSheet[] {
+  const present = new Set(rows.map((r) => r.sheet));
+  return COMP_SHEETS.map((s) => s.value).filter((v) => present.has(v));
+}
+
+/** The requested sheet if it has rows for this date, otherwise the first sheet that does (so the tab never opens empty when other sheets have data). */
+export function pickCompSheet(rows: CompRow[], requested: CompSheet | null): CompSheet {
+  const present = compSheetsPresent(rows);
+  if (requested && present.includes(requested)) return requested;
+  return present[0] ?? requested ?? "mtd";
+}
+
 const BASE_STEMS = ["total_revenue", "otc_revenue", "eft_revenue", "uv_tans", "sunless_tans", "spa_sessions", "unique_tanners", "total_tans"];
 const ROLLING_STEMS = ["total_revenue", "total_tans"];
 const ROLLING_WINDOWS = [3, 6, 9, 12];

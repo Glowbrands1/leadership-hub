@@ -30,7 +30,8 @@ async function ReportingContent({ searchParams }: { searchParams: PageProps<"/re
   const tab: ReportingTab = TABS.includes(tabParam as ReportingTab) ? (tabParam as ReportingTab) : "comp";
   const dateParam = one(sp.date);
   const sheetParam = one(sp.sheet);
-  const sheet: CompSheet = SHEETS.includes(sheetParam as CompSheet) ? (sheetParam as CompSheet) : "mtd";
+  // No sheet asked for (or an unknown one): null, and the view opens on the first sheet that has data for the date.
+  const sheet: CompSheet | null = SHEETS.includes(sheetParam as CompSheet) ? (sheetParam as CompSheet) : null;
 
   const data = await loadReporting(tab, dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : null);
   // REPORTING_SHOW off (the default): the page does not exist for anyone.
