@@ -5,7 +5,7 @@ const SECTIONS = [
   { nav: "Meetings", path: "/meetings", heading: "Meetings" },
   { nav: "Business Plan", path: "/business-plan", heading: /Business Plan/ },
   { nav: "Tracker", path: "/meetings/tracker", heading: "Quarterly Tracker" },
-  { nav: "Org Chart", path: "/org-chart", heading: "Accountability chart" },
+  { nav: "Org Chart", path: "/org-chart", heading: "Org Chart" },
   { nav: "Salon Details", path: "/salon", heading: "Omaha West" },
   { nav: "Leases", path: "/leases", heading: "Lease portfolio" },
   { nav: "Financials", path: "/financials", heading: "Financials" },
