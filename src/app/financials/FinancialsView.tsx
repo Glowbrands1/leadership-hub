@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CardTitle, ChipSelect, EmptyState, PageHeader, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
+import { SalesTotalsPanel } from "./SalesTotalsPanel";
+import { CardTitle, ChipSelect, EmptyState, PageHeader, PillTabs, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
 import { RevenueCards } from "@/components/RevenueCards";
 import { MEASURE_ORDER, STC_SALONS, allStoresTable, formatCompChange, formatCompValue, storeCompTable, type AllStoresTable, type Descriptors, type RevenueCard, type StoreCompTable } from "@/lib/figures/comp";
-import type { DateSheets } from "@/lib/figures/data.server";
+import type { DateSheets, SalesLoad } from "@/lib/figures/data.server";
 import { formatLongDate } from "@/lib/format";
 import { compStemLabel, type CompRow, type CompSheet } from "@/lib/reporting/view-model";
 
@@ -142,7 +143,8 @@ const ALL = "all";
 
 type Picked = { date: string; sheets: DateSheets };
 
-export function FinancialsView({ data, loadDate }: { data: FinancialsData; loadDate?: (date: string) => Promise<{ ok: true; sheets: DateSheets } | { ok: false }> }) {
+export function FinancialsView({ data, loadDate, loadSales }: { data: FinancialsData; loadDate?: (date: string) => Promise<{ ok: true; sheets: DateSheets } | { ok: false }>; loadSales?: (date: string | null) => Promise<SalesLoad> }) {
+  const [tab, setTab] = useState<"comp" | "sales">("comp");
   const [brand, setBrand] = useState<Brand>("stc");
   const [store, setStore] = useState("");
   const [year, setYear] = useState("2026");
@@ -190,16 +192,33 @@ export function FinancialsView({ data, loadDate }: { data: FinancialsData; loadD
   return (
     <>
       <PageHeader eyebrow="FINANCIALS" title="Financials">
-        <ChipSelect label="Brand" value={brand} options={BRAND_OPTIONS} onChange={(b) => (setBrand(b), setStore(""))} />
-        <ChipSelect label="Store" value={brand === "stc" ? store : ""} options={brand === "stc" ? storeOptions : [{ value: "", label: "Not connected yet" }]} onChange={setStore} />
-        {brand === "stc" && <ChipSelect label="Report date" value={date} options={dateOptions} onChange={chooseDate} />}
-        {brand === "stc" && isAll && <ChipSelect label="Measure" value={measure} options={MEASURE_OPTIONS} onChange={setMeasure} />}
-        <ChipSelect label="Year" value={year} options={YEAR_OPTIONS} onChange={setYear} />
+        {tab === "comp" && <ChipSelect label="Brand" value={brand} options={BRAND_OPTIONS} onChange={(b) => (setBrand(b), setStore(""))} />}
+        {tab === "comp" && <ChipSelect label="Store" value={brand === "stc" ? store : ""} options={brand === "stc" ? storeOptions : [{ value: "", label: "Not connected yet" }]} onChange={setStore} />}
+        {tab === "comp" && brand === "stc" && <ChipSelect label="Report date" value={date} options={dateOptions} onChange={chooseDate} />}
+        {tab === "comp" && brand === "stc" && isAll && <ChipSelect label="Measure" value={measure} options={MEASURE_OPTIONS} onChange={setMeasure} />}
+        {tab === "comp" && <ChipSelect label="Year" value={year} options={YEAR_OPTIONS} onChange={setYear} />}
       </PageHeader>
 
       {/* Always this year's year-to-date against last year, whichever year is chosen below. */}
       <RevenueCards stc={data.stc} mtd={data.mtdCard} months={data.months} loadDate={loadDate} synthetic={data.synthetic} />
 
+      {loadSales && (
+        <PillTabs
+          tabs={[
+            { id: "comp", label: "Comp Report" },
+            { id: "sales", label: "Sales Totals" },
+          ]}
+          value={tab}
+          onChange={setTab}
+          label="Financials views"
+          idPrefix="fin"
+        />
+      )}
+
+      {tab === "sales" && loadSales ? (
+        <SalesTotalsPanel load={loadSales} />
+      ) : (
+      <>
       {dateStatus !== "idle" && (
         <p role="status" className="m-0 text-sm text-muted" data-testid="date-status">
           {dateStatus === "loading" ? "Loading that report date…" : "That report date could not be loaded just now. Showing the latest report instead; try again in a minute."}
@@ -273,6 +292,8 @@ export function FinancialsView({ data, loadDate }: { data: FinancialsData; loadD
             )}
           </Section>
         </>
+      )}
+      </>
       )}
     </>
   );
