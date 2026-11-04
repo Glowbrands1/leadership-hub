@@ -32,6 +32,8 @@ export type RevenueCard =
       expected: number;
       /** The report date these figures are as of (ISO). */
       periodEnd: string;
+      /** Which period: year to date (the 'ytd' sheet) or month to date (the 'rolling' sheet). */
+      period: "ytd" | "mtd";
     }
   | { state: "unavailable"; reason: string };
 
@@ -40,9 +42,11 @@ export type RevenueCard =
  * each year; the % change is (current - prior) / prior of those two sums (never an average of store percents). Rows come from the
  * 'ytd' sheet at one period end. A store missing either year is left out of both sums, so the two totals always cover the same stores.
  */
-export function chainRevenue(rows: CompRow[], salonCodes: readonly string[]): RevenueCard {
-  const ytd = rows.filter((r) => r.sheet === "ytd" && r.metric_code === "total_revenue" && salonCodes.includes(r.salon_code) && r.basis_year !== null);
-  if (ytd.length === 0) return { state: "unavailable", reason: "No year-to-date comp report has been received yet." };
+export function chainRevenue(rows: CompRow[], salonCodes: readonly string[], period: "ytd" | "mtd" = "ytd"): RevenueCard {
+  const sheet = period === "ytd" ? "ytd" : "rolling";
+  const word = period === "ytd" ? "year-to-date" : "month-to-date";
+  const ytd = rows.filter((r) => r.sheet === sheet && r.metric_code === "total_revenue" && salonCodes.includes(r.salon_code) && r.basis_year !== null);
+  if (ytd.length === 0) return { state: "unavailable", reason: `No ${word} comp report has been received for this date.` };
   const periodEnd = ytd.reduce((max, r) => (r.period_end > max ? r.period_end : max), "");
   const here = ytd.filter((r) => r.period_end === periodEnd);
   const year = Math.max(...here.map((r) => r.basis_year!));
@@ -63,9 +67,9 @@ export function chainRevenue(rows: CompRow[], salonCodes: readonly string[]): Re
     prior += e.prior;
     stores++;
   }
-  if (stores === 0) return { state: "unavailable", reason: `No store has both ${year} and ${priorYear} year-to-date revenue yet.` };
+  if (stores === 0) return { state: "unavailable", reason: `No store has both ${year} and ${priorYear} ${word} revenue yet.` };
   const change = current - prior;
-  return { state: "ok", year, priorYear, current, prior, change, pct: prior !== 0 ? change / prior : null, stores, expected: salonCodes.length, periodEnd };
+  return { state: "ok", year, priorYear, current, prior, change, pct: prior !== 0 ? change / prior : null, stores, expected: salonCodes.length, periodEnd, period };
 }
 
 export type Direction = "up" | "down" | "flat";
@@ -148,3 +152,61 @@ export function storeCompTable(rows: CompRow[], salonCode: string, sheet: CompSh
 
 export const formatCompValue = (v: number | null, unit: Unit) => (v === null ? "Unavailable" : formatValue(v, unit));
 export const formatCompChange = (v: number | null) => (v === null ? "Unavailable" : formatPctChange(v));
+
+/* ── All stores for one measure ────────────────────────────────────────── */
+
+export interface AllStoresLine {
+  code: string;
+  storeNumber: string;
+  name: string;
+  current: number | null;
+  prior: number | null;
+  /** The source's own % change (a fraction), never recomputed. */
+  change: number | null;
+}
+export interface AllStoresTable {
+  sheet: CompSheet;
+  periodEnd: string;
+  year: number;
+  priorYear: number | null;
+  measure: string;
+  unit: Unit;
+  lines: AllStoresLine[];
+  /** Worked out from the stores above, only over stores that carry both years (null for a reference-only year). */
+  total: { current: number; prior: number; change: number | null; stores: number } | null;
+}
+
+/** Every Sun Tan City store for one measure on one sheet, in the store list's order, as in Ask Sunny's "all locations" view. */
+export function allStoresTable(rows: CompRow[], sheet: CompSheet, year: number, measure: string): AllStoresTable | null {
+  const per = STC_SALONS.map((s) => ({ s, t: storeCompTable(rows, s.code, sheet, year) }));
+  const found = per.filter((x) => x.t);
+  if (found.length === 0) return null;
+  const first = found[0].t!;
+  const lines: AllStoresLine[] = per.map(({ s, t }) => {
+    const l = t?.lines.find((x) => x.code === measure);
+    return { code: s.code, storeNumber: s.storeNumber, name: s.name, current: l?.current ?? null, prior: l?.prior ?? null, change: l?.change ?? null };
+  });
+  if (lines.every((l) => l.current === null && l.prior === null)) return null;
+  let total: AllStoresTable["total"] = null;
+  if (first.priorYear !== null) {
+    const both = lines.filter((l) => l.current !== null && l.prior !== null);
+    if (both.length) {
+      const current = both.reduce((a, l) => a + l.current!, 0);
+      const prior = both.reduce((a, l) => a + l.prior!, 0);
+      total = { current, prior, change: prior !== 0 ? (current - prior) / prior : null, stores: both.length };
+    }
+  }
+  return { sheet, periodEnd: first.periodEnd, year, priorYear: first.priorYear, measure, unit: unitFor(measure), lines, total };
+}
+
+/** One entry per month that has a comp report: the newest report date in that month ("October 2026"), newest month first. */
+export function monthChoices(dates: readonly string[]): { value: string; label: string }[] {
+  const newest = new Map<string, string>();
+  for (const d of dates) {
+    const m = d.slice(0, 7);
+    if (!newest.has(m) || d > newest.get(m)!) newest.set(m, d);
+  }
+  return [...newest.entries()]
+    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+    .map(([m, d]) => ({ value: d, label: new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) }));
+}

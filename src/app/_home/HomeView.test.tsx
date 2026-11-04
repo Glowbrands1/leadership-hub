@@ -107,7 +107,7 @@ describe("Home with real Sales Totals figures", () => {
 });
 
 describe("Home year-to-date revenue cards", () => {
-  const ok = { state: "ok", year: 2026, priorYear: 2025, current: 8_934_088, prior: 8_446_515, change: 487_573, pct: 487_573 / 8_446_515, stores: 15, expected: 15, periodEnd: "2026-10-31" } as const;
+  const ok = { state: "ok", year: 2026, priorYear: 2025, current: 8_934_088, prior: 8_446_515, change: 487_573, pct: 487_573 / 8_446_515, stores: 15, expected: 15, periodEnd: "2026-10-31", period: "ytd" } as const;
 
   it("shows no cards at all when the person may not read reporting (figures is null)", () => {
     render(<HomeView figures={null} />);

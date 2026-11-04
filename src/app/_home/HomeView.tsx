@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AssistantPanel } from "./AssistantPanel";
 import { Card, CardTitle, ChipSelect, EmptyState, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
-import { RevenueCards } from "@/components/RevenueCards";
+import { RevenueCards, type LoadDateFn } from "@/components/RevenueCards";
 import type { RevenueCard } from "@/lib/figures/comp";
 import { leaseFlag } from "@/lib/figures/lease";
 import { MEETING_TIME } from "@/lib/clock";
@@ -20,6 +20,10 @@ const NO_DATA = "—";
 export interface HomeFigures {
   stc: RevenueCard;
   synthetic: boolean;
+  /** Month-to-date card, the months to pick from, and the loader for a chosen month. */
+  mtd?: RevenueCard;
+  months?: { value: string; label: string }[];
+  loadDate?: LoadDateFn;
 }
 
 /**
@@ -56,7 +60,7 @@ export function HomeView({ reporting = null, todayIso = null, figures = null, le
         </p>
       )}
 
-      {figures && <RevenueCards stc={figures.stc} synthetic={figures.synthetic} />}
+      {figures && <RevenueCards stc={figures.stc} mtd={figures.mtd} months={figures.months} loadDate={figures.loadDate} synthetic={figures.synthetic} />}
 
       <section aria-label="Locations" className={cx(cardClass, "overflow-hidden")}>
         <div className="px-5 py-4">

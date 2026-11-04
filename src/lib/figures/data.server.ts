@@ -7,7 +7,7 @@ import { loadSalonDataset } from "@/lib/salon/data.server";
 import { GATE_COOKIE, salonAccess } from "@/lib/salon/gate.server";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { STC_SALON_CODES, type Descriptors } from "./comp";
-import { fixtureDescriptors, fixtureSheets } from "./fixture";
+import { FIXTURE_DATES, fixtureDescriptors, fixtureSheets } from "./fixture";
 
 /**
  * Real Sun Tan City comp figures for Home and Financials, read through the public.reporting_read_* functions AS THE SIGNED-IN PERSON. The
@@ -21,7 +21,7 @@ export interface SheetData {
 export type FiguresData =
   | { state: "hidden" }
   | { state: "unavailable" }
-  | { state: "ready"; synthetic: boolean; ytd: SheetData | null; rolling: SheetData | null; mtd: SheetData | null; descriptors: Record<string, Descriptors>; /** The report date the rank and quintile belong to (NOT the year-to-date date). */ descriptorsDate: string | null };
+  | { state: "ready"; synthetic: boolean; ytd: SheetData | null; rolling: SheetData | null; mtd: SheetData | null; descriptors: Record<string, Descriptors>; /** Every comp report date received, newest first. */ dates: string[]; /** The report date the rank and quintile belong to (NOT the year-to-date date). */ descriptorsDate: string | null };
 
 const SHEETS: CompSheet[] = ["ytd", "rolling", "mtd"];
 /** How many older report dates are searched for a sheet the newest date does not carry (the vs-2024 MTD sheet stops earlier). */
@@ -44,7 +44,7 @@ export async function loadFigures(): Promise<FiguresData> {
     if (!(await viewerMayReadFigures())) return { state: "hidden" };
     if (reportingFixtureMode(process.env)) {
       const s = fixtureSheets();
-      return { state: "ready", synthetic: true, ytd: s.ytd, rolling: s.rolling, mtd: s.mtd, descriptors: fixtureDescriptors(), descriptorsDate: "2026-09-13" };
+      return { state: "ready", synthetic: true, ytd: s.ytd, rolling: s.rolling, mtd: s.mtd, descriptors: fixtureDescriptors(), dates: [...FIXTURE_DATES], descriptorsDate: "2026-09-13" };
     }
     const config = supabaseConfig(process.env);
     if (!config) return { state: "unavailable" };
@@ -83,7 +83,7 @@ export async function loadFigures(): Promise<FiguresData> {
         }
       }
     }
-    return { state: "ready", synthetic: false, ytd: found.ytd ?? null, rolling: found.rolling ?? null, mtd: found.mtd ?? null, descriptors, descriptorsDate: Object.keys(descriptors).length ? dateForDescriptors : null };
+    return { state: "ready", synthetic: false, ytd: found.ytd ?? null, rolling: found.rolling ?? null, mtd: found.mtd ?? null, descriptors, dates: asOf, descriptorsDate: Object.keys(descriptors).length ? dateForDescriptors : null };
   } catch {
     return { state: "unavailable" };
   }
@@ -108,5 +108,32 @@ export async function loadLeaseDates(): Promise<Record<string, string>> {
     return out;
   } catch {
     return {};
+  }
+}
+
+/** The three comp sheets as of one report date (an older or newer date than the latest), for the report-date selector. */
+export type DateSheets = { ytd: SheetData | null; rolling: SheetData | null; mtd: SheetData | null };
+
+export async function loadCompForDate(date: string): Promise<{ ok: true; sheets: DateSheets } | { ok: false }> {
+  try {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(await viewerMayReadFigures())) return { ok: false };
+    if (reportingFixtureMode(process.env)) {
+      const s = fixtureSheets();
+      const at = (x: SheetData) => (x.periodEnd === date ? x : null);
+      return { ok: true, sheets: { ytd: at(s.ytd), rolling: at(s.rolling), mtd: at(s.mtd) } };
+    }
+    const config = supabaseConfig(process.env);
+    if (!config) return { ok: false };
+    const supabase = await createRequestClient(config);
+    const read = await supabase.rpc("reporting_read_comp", { p_period_end: date });
+    if (read.error || !Array.isArray(read.data)) return { ok: false };
+    const rows = onlyStc(read.data as CompRow[]);
+    const sheet = (name: CompSheet): SheetData | null => {
+      const mine = rows.filter((r) => r.sheet === name);
+      return mine.length ? { periodEnd: date, rows: mine } : null;
+    };
+    return { ok: true, sheets: { ytd: sheet("ytd"), rolling: sheet("rolling"), mtd: sheet("mtd") } };
+  } catch {
+    return { ok: false };
   }
 }
