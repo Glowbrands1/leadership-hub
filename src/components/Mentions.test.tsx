@@ -118,4 +118,17 @@ describe("read-only meeting view", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(screen.getByTestId("read").querySelector("[data-mention]")?.textContent).toBe("@Pat Example");
   });
+
+  it("draws the list in its own layer on the page, so a box with hidden overflow around the field cannot cut the names off", async () => {
+    render(
+      <div style={{ overflow: "hidden", height: 40 }} data-testid="clip">
+        <Harness />
+      </div>,
+    );
+    await userEvent.type(screen.getByRole("combobox", { name: "Note" }), "@");
+    const list = screen.getByRole("listbox", { name: "People you can mention" });
+    expect(list.parentElement).toBe(document.body);
+    expect(screen.getByTestId("clip").contains(list)).toBe(false);
+    expect(within(list).getAllByRole("option")).toHaveLength(2);
+  });
 });

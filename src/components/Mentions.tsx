@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { cx, inputClass } from "@/components/ui";
 import { activeTrigger, filterPeople, fromDisplay, makeToken, mentionsToText, splitMentions, toDisplay, type Person } from "@/lib/mentions/mentions";
@@ -63,6 +64,9 @@ export function MentionField({ value, onChange, multiline = false, people, class
   const [trigger, setTrigger] = useState<{ start: number; query: string } | null>(null);
   const [active, setActive] = useState(-1);
   const [lift, setLift] = useState(0);
+  // Where the list sits on a computer: just under the field (or above it when there is more room there), in a layer of its own so no
+  // card, table or panel around the field can clip it (rocks sit inside boxes that hide anything outside them).
+  const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
 
   const display = toDisplay(value, roster);
   const matches = trigger && roster.length ? filterPeople(roster, trigger.query) : [];
@@ -88,6 +92,25 @@ export function MentionField({ value, onChange, multiline = false, people, class
       vv.removeEventListener("scroll", update);
     };
   }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const el = ref.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const below = window.innerHeight - r.bottom;
+      const above = r.top;
+      setPlace(below < 240 && above > below ? { left: r.left, width: r.width, bottom: window.innerHeight - r.top + 4 } : { left: r.left, width: r.width, top: r.bottom + 4 });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
+  }, [open, display]);
 
   const close = () => {
     setTrigger(null);
@@ -168,32 +191,42 @@ export function MentionField({ value, onChange, multiline = false, people, class
       ) : (
         <input {...rest} {...common} onChange={(e) => handleChange(e.target.value, e.target.selectionStart ?? e.target.value.length)} />
       )}
-      {open && (
-        <ul
-          id={listId}
-          role="listbox"
-          data-bottom-sheet
-          aria-label="People you can mention"
-          style={{ bottom: lift ? `${lift}px` : undefined }}
-          className="absolute left-0 z-30 m-0 mt-1 max-h-56 w-full min-w-[220px] list-none overflow-auto rounded-[10px] border border-line bg-white p-1 shadow-lg max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:mt-0 max-sm:max-h-[50vh] max-sm:rounded-b-none max-sm:rounded-t-xl max-sm:p-2"
-        >
-          {matches.map((p, i) => (
-            <li
-              key={p.id}
-              id={`${listId}-${i}`}
-              role="option"
-              aria-selected={i === active}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                pick(p);
-              }}
-              className={cx("flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm", i === active ? "bg-ink text-gold" : "hover:bg-cream")}
-            >
-              {p.name}
-            </li>
-          ))}
-        </ul>
-      )}
+      {open && typeof document !== "undefined" &&
+        createPortal(
+          <ul
+            id={listId}
+            role="listbox"
+            data-bottom-sheet
+            aria-label="People you can mention"
+            style={
+              {
+                bottom: lift ? `${lift}px` : undefined,
+                "--mx-left": `${place?.left ?? 0}px`,
+                "--mx-width": `${Math.max(place?.width ?? 0, 220)}px`,
+                "--mx-top": place?.top !== undefined ? `${place.top}px` : "auto",
+                "--mx-bottom": place?.bottom !== undefined ? `${place.bottom}px` : "auto",
+              } as React.CSSProperties
+            }
+            className="fixed z-50 m-0 max-h-56 list-none overflow-auto rounded-[10px] border border-line bg-white p-1 shadow-lg sm:top-[var(--mx-top)] sm:bottom-[var(--mx-bottom)] sm:left-[var(--mx-left)] sm:w-[var(--mx-width)] max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[50vh] max-sm:rounded-b-none max-sm:rounded-t-xl max-sm:p-2"
+          >
+            {matches.map((p, i) => (
+              <li
+                key={p.id}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={i === active}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pick(p);
+                }}
+                className={cx("flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm", i === active ? "bg-ink text-gold" : "hover:bg-cream")}
+              >
+                {p.name}
+              </li>
+            ))}
+          </ul>,
+          document.body,
+        )}
       <span className="sr-only" role="status" aria-live="polite">
         {trigger && roster.length ? (matches.length ? `${matches.length} ${matches.length === 1 ? "person matches" : "people match"}` : "No one matches") : ""}
       </span>
