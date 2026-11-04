@@ -22,7 +22,7 @@ export default function HomePage() {
 
 async function HomeWithReporting() {
   await connection();
-  const [reporting, figures, leases] = await Promise.all([loadHomeReporting(), loadFigures(), loadLeaseDates()]);
+  const [reporting, figures, leases] = await Promise.all([loadHomeReporting(), loadFigures({ sheets: ["ytd", "rolling"], descriptors: false }), loadLeaseDates()]);
   // The year-to-date revenue cards exist only for people who may read reporting; for everyone else Home simply has no cards.
   const cards =
     figures.state === "hidden"

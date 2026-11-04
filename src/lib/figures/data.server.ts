@@ -39,7 +39,16 @@ export async function viewerMayReadFigures(): Promise<boolean> {
 
 const onlyStc = (rows: CompRow[]) => rows.filter((r) => STC_SALON_CODES.includes(r.salon_code));
 
-export async function loadFigures(): Promise<FiguresData> {
+export interface FigureOptions {
+  /** Which sheets are needed (default all). Home needs only the two that feed its cards, so it never searches older dates for the vs-2024 sheet. */
+  sheets?: CompSheet[];
+  /** Whether the rank/quintile descriptors are needed (default yes; Home does not show them). */
+  descriptors?: boolean;
+}
+
+export async function loadFigures(opts: FigureOptions = {}): Promise<FiguresData> {
+  const wanted = opts.sheets ?? SHEETS;
+  const withDescriptors = opts.descriptors ?? true;
   try {
     if (!(await viewerMayReadFigures())) return { state: "hidden" };
     if (reportingFixtureMode(process.env)) {
@@ -56,12 +65,12 @@ export async function loadFigures(): Promise<FiguresData> {
     const found: Partial<Record<CompSheet, SheetData>> = {};
     let descriptorsDate: string | null = null;
 
-    for (const date of asOf.slice(0, 1 + MAX_OLDER_DATES)) {
-      if (SHEETS.every((s) => found[s])) break;
+    const readDate = async (date: string): Promise<CompRow[] | null> => {
       const read = await supabase.rpc("reporting_read_comp", { p_period_end: date });
-      if (read.error || !Array.isArray(read.data)) return { state: "unavailable" };
-      const rows = onlyStc(read.data as CompRow[]);
-      for (const sheet of SHEETS) {
+      return read.error || !Array.isArray(read.data) ? null : onlyStc(read.data as CompRow[]);
+    };
+    const absorb = (date: string, rows: CompRow[]) => {
+      for (const sheet of wanted) {
         if (found[sheet]) continue;
         const mine = rows.filter((r) => r.sheet === sheet);
         if (mine.length) {
@@ -69,19 +78,41 @@ export async function loadFigures(): Promise<FiguresData> {
           if (sheet === "rolling" && descriptorsDate === null) descriptorsDate = date;
         }
       }
-    }
-
-    const descriptors: Record<string, Descriptors> = {};
-    const dateForDescriptors = descriptorsDate ?? found.ytd?.periodEnd ?? null;
-    if (dateForDescriptors) {
-      const d = await supabase.rpc("reporting_read_comp_descriptors", { p_period_end: dateForDescriptors });
+    };
+    const readDescriptors = async (date: string): Promise<Record<string, Descriptors>> => {
+      const out: Record<string, Descriptors> = {};
+      const d = await supabase.rpc("reporting_read_comp_descriptors", { p_period_end: date });
       if (!d.error && Array.isArray(d.data)) {
         for (const row of d.data as { salon_code: string; descriptors: Record<string, unknown> | null }[]) {
           const rank = Number(row.descriptors?.revenue_rank);
           const q = row.descriptors?.quintile_group;
-          descriptors[row.salon_code] = { rank: Number.isFinite(rank) ? rank : null, quintile: q === undefined || q === null ? null : String(q) };
+          out[row.salon_code] = { rank: Number.isFinite(rank) ? rank : null, quintile: q === undefined || q === null ? null : String(q) };
         }
       }
+      return out;
+    };
+
+    // The newest report date almost always carries the sheets that matter: read it alone first.
+    const newest = asOf[0];
+    if (newest) {
+      const rows = await readDate(newest);
+      if (!rows) return { state: "unavailable" };
+      absorb(newest, rows);
+    }
+    // Older dates are searched only for a sheet still missing (the vs-2024 sheet stops earlier), and all at once rather than one after another.
+    // The descriptors (rank, quintile) are read at the same time as that search.
+    const older = wanted.every((s) => found[s]) ? [] : asOf.slice(1, 1 + MAX_OLDER_DATES);
+    const descriptorGuess = withDescriptors ? (descriptorsDate ?? newest ?? null) : null;
+    const [olderRows, earlyDescriptors] = await Promise.all([Promise.all(older.map(readDate)), descriptorGuess ? readDescriptors(descriptorGuess) : Promise.resolve(null)]);
+    if (olderRows.some((r) => r === null)) return { state: "unavailable" };
+    older.forEach((date, i) => absorb(date, olderRows[i]!));
+
+    let descriptors: Record<string, Descriptors> = {};
+    let dateForDescriptors: string | null = null;
+    if (withDescriptors) {
+      dateForDescriptors = descriptorsDate ?? found.ytd?.periodEnd ?? null;
+      // The guess is right whenever the rolling sheet is on the newest date (the normal case); otherwise read the right date.
+      descriptors = dateForDescriptors === descriptorGuess && earlyDescriptors ? earlyDescriptors : dateForDescriptors ? await readDescriptors(dateForDescriptors) : {};
     }
     return { state: "ready", synthetic: false, ytd: found.ytd ?? null, rolling: found.rolling ?? null, mtd: found.mtd ?? null, descriptors, dates: asOf, descriptorsDate: Object.keys(descriptors).length ? dateForDescriptors : null };
   } catch {
