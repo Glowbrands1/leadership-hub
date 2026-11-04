@@ -2,12 +2,12 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { reportingFixtureMode } from "@/lib/reporting/show";
-import type { CompRow, CompSheet } from "@/lib/reporting/view-model";
+import type { CompRow, CompSheet, SalesRow } from "@/lib/reporting/view-model";
 import { loadSalonDataset } from "@/lib/salon/data.server";
 import { GATE_COOKIE, salonAccess } from "@/lib/salon/gate.server";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { STC_SALON_CODES, type Descriptors } from "./comp";
-import { FIXTURE_DATES, fixtureDescriptors, fixtureSheets } from "./fixture";
+import { FIXTURE_DATES, FIXTURE_SALES_DATES, fixtureDescriptors, fixtureSales, fixtureSheets } from "./fixture";
 
 /**
  * Real Sun Tan City comp figures for Home and Financials, read through the public.reporting_read_* functions AS THE SIGNED-IN PERSON. The
@@ -133,6 +133,35 @@ export async function loadCompForDate(date: string): Promise<{ ok: true; sheets:
       return mine.length ? { periodEnd: date, rows: mine } : null;
     };
     return { ok: true, sheets: { ytd: sheet("ytd"), rolling: sheet("rolling"), mtd: sheet("mtd") } };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/** The Sales Totals report as of one date (the newest when none is given), with every date received: Financials' Sales Totals view. */
+export type SalesLoad = { ok: true; dates: string[]; asOf: string | null; rows: SalesRow[] } | { ok: false };
+
+export async function loadSalesTotals(date: string | null): Promise<SalesLoad> {
+  try {
+    if ((date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) || !(await viewerMayReadFigures())) return { ok: false };
+    if (reportingFixtureMode(process.env)) {
+      const dates: string[] = [...FIXTURE_SALES_DATES];
+      const asOf = date && dates.includes(date) ? date : dates[0];
+      return { ok: true, dates, asOf, rows: fixtureSales(asOf) };
+    }
+    const config = supabaseConfig(process.env);
+    if (!config) return { ok: false };
+    const supabase = await createRequestClient(config);
+    const dates = await supabase.rpc("reporting_read_report_dates", { p_family: "sales_totals" });
+    if (dates.error || !Array.isArray(dates.data)) return { ok: false };
+    const list = (dates.data as { as_of: string }[]).map((d) => d.as_of).sort().reverse();
+    const asOf = date && list.includes(date) ? date : (list[0] ?? null);
+    if (!asOf) return { ok: true, dates: list, asOf: null, rows: [] };
+    const read = await supabase.rpc("reporting_read_sales", { p_report_date: asOf });
+    if (read.error || !Array.isArray(read.data)) return { ok: false };
+    // Only the 15 Sun Tan City salons and the chain summary rows; nothing else leaves the server.
+    const rows = (read.data as SalesRow[]).filter((r) => r.group_code !== null || (r.salon_code !== null && STC_SALON_CODES.includes(r.salon_code)));
+    return { ok: true, dates: list, asOf, rows };
   } catch {
     return { ok: false };
   }

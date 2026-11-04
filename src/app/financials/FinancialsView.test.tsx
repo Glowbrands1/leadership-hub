@@ -161,4 +161,18 @@ describe("Financials", () => {
     await user.selectOptions(sel, "");
     expect(screen.getByRole("table", { name: "Year-to-date comp report: Lawrence" })).toBeInTheDocument();
   });
+
+  it("offers Comp Report and Sales Totals views only when Sales Totals can be loaded", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<FinancialsView data={data()} />);
+    expect(screen.queryByRole("tab", { name: "Sales Totals" })).toBeNull();
+    unmount();
+    const loadSales = async () => ({ ok: true as const, dates: ["2026-11-02"], asOf: "2026-11-02", rows: [] });
+    render(<FinancialsView data={data()} loadSales={loadSales} />);
+    await user.click(screen.getByRole("tab", { name: "Sales Totals" }));
+    expect(await screen.findByTestId("sales-totals-panel")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Brand")).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Comp Report" }));
+    expect(screen.getByLabelText("Brand")).toBeInTheDocument();
+  });
 });

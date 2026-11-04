@@ -1,4 +1,4 @@
-import type { CompRow } from "@/lib/reporting/view-model";
+import type { CompRow, SalesRow } from "@/lib/reporting/view-model";
 import { MEASURE_ORDER, STC_SALONS, type Descriptors } from "./comp";
 import type { SheetData } from "./data.server";
 
@@ -48,3 +48,23 @@ export function fixtureDescriptors(): Record<string, Descriptors> {
 
 /** The report dates the synthetic data carries (newest first). */
 export const FIXTURE_DATES = ["2026-10-31", "2026-09-17"] as const;
+
+export const FIXTURE_SALES_DATES = ["2026-11-02", "2026-11-01"] as const;
+/** SYNTHETIC Sales Totals rows for the 15 STC stores plus the three chain summary rows (invented numbers). */
+export function fixtureSales(date: string): SalesRow[] {
+  const out: SalesRow[] = [];
+  const day = Number(date.slice(-2));
+  const measures = ["grand_total", "ppta", "tans", "efts", "new_customers", "sunless_sessions"];
+  STC_SALONS.forEach((s, i) => {
+    measures.forEach((m, k) => {
+      for (const win of ["daily", "mtd"]) {
+        const unit = m === "grand_total" ? 600 : m === "ppta" ? 1.4 : 12;
+        out.push({ salon_code: s.code, salon_name: s.name, company: "Sun Tan City", group_code: null, salon_count: null, report_date: date, win, metric_code: m, value: (unit + i * 14 + k) * (win === "mtd" ? day : 1), received_at: RECEIVED });
+      }
+    });
+  });
+  for (const [g, n] of [["all_salons", 249], ["stc_consolidated", 98], ["stc_franchisees", 151]] as const) {
+    for (const m of measures) for (const win of ["daily", "mtd"]) out.push({ salon_code: null, salon_name: null, company: null, group_code: g, salon_count: n, report_date: date, win, metric_code: m, value: (m === "ppta" ? 1.6 : m === "grand_total" ? 700 : 20) * (win === "mtd" ? day : 1), received_at: RECEIVED });
+  }
+  return out;
+}
