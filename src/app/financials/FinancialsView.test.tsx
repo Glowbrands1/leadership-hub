@@ -25,6 +25,7 @@ const data = (over: Partial<FinancialsData> = {}): FinancialsData => ({
   rolling: sheet("rolling", "2026-10-31", [2026, 2025], ["eft_revenue", "total_revenue", "total_tans", "unique_tanners"]),
   mtd: null,
   descriptors: { "KS-LAW": { rank: 194, quintile: "Fourth 20%" } },
+  dates: ["2026-10-31", "2026-10-29"],
   descriptorsDate: "2026-09-13",
   ...over,
 });
@@ -34,7 +35,7 @@ describe("Financials", () => {
     render(<FinancialsView data={data()} />);
     expect(screen.getByTestId("stc-ytd-revenue")).toBeInTheDocument();
     expect(screen.getByTestId("bcs-not-connected")).toHaveTextContent("Not connected yet");
-    for (const label of ["Brand", "Store", "Year"]) expect(screen.getByLabelText(label)).toBeInTheDocument();
+    for (const label of ["Brand", "Store", "Report date", "Year"]) expect(screen.getByLabelText(label)).toBeInTheDocument();
     for (const gone of [/Profit and loss/, /EBITDA/, /COGS/, /Labor/, /Revenue trend/]) expect(screen.queryByText(gone)).toBeNull();
     expect(screen.queryByLabelText("Period")).toBeNull();
     expect(screen.queryByLabelText("Region")).toBeNull();
@@ -59,7 +60,7 @@ describe("Financials", () => {
   it("after choosing a store shows its YTD and MTD comp reports with Ask Sunny's columns, order and names", async () => {
     const user = userEvent.setup();
     render(<FinancialsView data={data()} />);
-    expect(screen.getByText("Select a store to see its year-to-date and month-to-date comp reports.")).toBeInTheDocument();
+    expect(screen.getByText(/Select a store to see its year-to-date and month-to-date comp reports/)).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Store"), "KS-LAW");
     const table = screen.getByRole("table", { name: "Year-to-date comp report: Lawrence" });
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["MEASURE", "2026", "2025", "CHANGE (%)"]);
@@ -126,5 +127,38 @@ describe("Financials", () => {
     expect(line).toHaveTextContent("Revenue rank: Unavailable");
     expect(line).toHaveTextContent("Quintile: Unavailable");
     expect(line).not.toHaveTextContent("as of");
+  });
+
+  it("All stores: one row per store for the chosen measure, an added-up total row, and a measure selector", async () => {
+    const user = userEvent.setup();
+    render(<FinancialsView data={data()} />);
+    expect(screen.queryByLabelText("Measure")).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Store", { exact: true }), "all");
+    const measure = screen.getByLabelText("Measure") as HTMLSelectElement;
+    expect(measure.value).toBe("total_revenue");
+    const table = screen.getByRole("table", { name: "Year-to-date comp report: all stores" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["STORE", "2026", "2025", "CHANGE (%)"]);
+    // 15 stores plus the total row.
+    expect(within(table).getAllByRole("row")).toHaveLength(1 + 15 + 1);
+    expect(screen.getAllByTestId("all-stores-total")[0]).toHaveTextContent("All stores (15)");
+    await user.selectOptions(measure, "uv_tans");
+    expect(screen.getByRole("table", { name: "Year-to-date comp report: all stores" })).toBeInTheDocument();
+    // The month-to-date sheet carries four measures; one it lacks says so instead of showing zeros.
+    expect(screen.getByText(/No store has this measure in the month-to-date report/)).toBeInTheDocument();
+  });
+
+  it("the report-date selector lists the dates received, loads the chosen date, and says what that date did not carry", async () => {
+    const user = userEvent.setup();
+    const loadDate = async (d: string) => ({ ok: true as const, sheets: { ytd: null, rolling: sheet("rolling", d, [2026, 2025], ["total_revenue"]), mtd: null } });
+    render(<FinancialsView data={data()} loadDate={loadDate} />);
+    const sel = screen.getByLabelText("Report date") as HTMLSelectElement;
+    expect(within(sel).getAllByRole("option").map((o) => o.textContent)).toEqual(["Latest report", "Oct 31, 2026", "Oct 29, 2026"]);
+    await user.selectOptions(screen.getByLabelText("Store", { exact: true }), "KS-LAW");
+    await user.selectOptions(sel, "2026-10-29");
+    expect(await screen.findByTestId("ytd-not-loaded")).toHaveTextContent("was not received for this report date");
+    expect(screen.getByRole("table", { name: "Month-to-date comp report: Lawrence" })).toBeInTheDocument();
+    expect(screen.getByText(/as of Oct 29, 2026/)).toBeInTheDocument();
+    await user.selectOptions(sel, "");
+    expect(screen.getByRole("table", { name: "Year-to-date comp report: Lawrence" })).toBeInTheDocument();
   });
 });

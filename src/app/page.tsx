@@ -1,7 +1,8 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { HomeView } from "./_home/HomeView";
-import { chainRevenue, STC_SALON_CODES } from "@/lib/figures/comp";
+import { loadCompDateAction } from "@/app/financials/actions";
+import { chainRevenue, monthChoices, STC_SALON_CODES } from "@/lib/figures/comp";
 import { loadFigures, loadLeaseDates } from "@/lib/figures/data.server";
 import { businessDate } from "@/lib/meetings/dueStatus";
 import { loadHomeReporting } from "@/lib/reporting/data.server";
@@ -26,7 +27,7 @@ async function HomeWithReporting() {
   const cards =
     figures.state === "hidden"
       ? null
-      : { stc: figures.state === "ready" ? chainRevenue(figures.ytd?.rows ?? [], STC_SALON_CODES) : ({ state: "unavailable", reason: "The figures could not be loaded just now." } as const), synthetic: figures.state === "ready" && figures.synthetic };
+      : { stc: figures.state === "ready" ? chainRevenue(figures.ytd?.rows ?? [], STC_SALON_CODES) : ({ state: "unavailable", reason: "The figures could not be loaded just now." } as const), synthetic: figures.state === "ready" && figures.synthetic, mtd: figures.state === "ready" ? chainRevenue(figures.rolling?.rows ?? [], STC_SALON_CODES, "mtd") : undefined, months: figures.state === "ready" ? monthChoices(figures.dates) : [], loadDate: loadCompDateAction };
   return (
     <Suspense>
       <HomeView reporting={reporting} todayIso={businessDate()} figures={cards} leases={leases} />

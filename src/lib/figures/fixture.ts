@@ -45,3 +45,6 @@ export function fixtureSheets(): { ytd: SheetData; rolling: SheetData; mtd: Shee
 export function fixtureDescriptors(): Record<string, Descriptors> {
   return Object.fromEntries(STC_SALONS.map((s, i) => [s.code, { rank: i + 1, quintile: String(Math.floor(i / 3) + 1) }]));
 }
+
+/** The report dates the synthetic data carries (newest first). */
+export const FIXTURE_DATES = ["2026-10-31", "2026-09-17"] as const;

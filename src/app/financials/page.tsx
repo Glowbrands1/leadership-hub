@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card, PageHeader } from "@/components/ui";
-import { chainRevenue, STC_SALON_CODES } from "@/lib/figures/comp";
+import { chainRevenue, monthChoices, STC_SALON_CODES } from "@/lib/figures/comp";
 import { loadFigures } from "@/lib/figures/data.server";
+import { loadCompDateAction } from "./actions";
 import { FinancialsView } from "./FinancialsView";
 
 export const metadata: Metadata = { title: "Financials" };
@@ -33,5 +34,6 @@ async function Financials() {
     );
   }
   const stc = chainRevenue(figures.ytd?.rows ?? [], STC_SALON_CODES);
-  return <FinancialsView data={{ stc, synthetic: figures.synthetic, ytd: figures.ytd, rolling: figures.rolling, mtd: figures.mtd, descriptors: figures.descriptors, descriptorsDate: figures.descriptorsDate }} />;
+  const mtdCard = chainRevenue(figures.rolling?.rows ?? [], STC_SALON_CODES, "mtd");
+  return <FinancialsView loadDate={loadCompDateAction} data={{ stc, mtdCard, months: monthChoices(figures.dates), synthetic: figures.synthetic, ytd: figures.ytd, rolling: figures.rolling, mtd: figures.mtd, descriptors: figures.descriptors, dates: figures.dates, descriptorsDate: figures.descriptorsDate }} />;
 }
