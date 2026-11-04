@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button, cx, inputClass } from "@/components/ui";
-import { MentionField } from "@/components/Mentions";
+import { MentionField, useMentionPlain } from "@/components/Mentions";
 import { StatusBadge } from "@/components/StatusBadge";
 import { milestoneState, rockState } from "@/lib/meetings/dueStatus";
 import { duplicateRock, newItemId, ROCK_STATUS_LABEL, ROCK_STATUS_ORDER, rockSections } from "@/lib/meetings/doc";
@@ -13,6 +13,7 @@ const STATUS_TONE: Record<RockStatus, string> = { "on-track": "bg-ok text-ink", 
 function RockCard({ rock, owners, today, onChange, onDuplicate, onDelete }: { rock: Rock; owners: string[]; today: string; onChange: (r: Rock) => void; onDuplicate: (owner: string) => void; onDelete: () => void }) {
   const [open, setOpen] = useState(false);
   const [newMs, setNewMs] = useState("");
+  const plain = useMentionPlain();
   const done = rock.milestones.filter((m) => m.done).length;
   const patch = (p: Partial<Rock>) => onChange({ ...rock, ...p });
   const setMs = (id: string, p: Partial<Milestone>) => patch({ milestones: rock.milestones.map((m) => (m.id === id ? { ...m, ...p } : m)) });
@@ -80,18 +81,18 @@ function RockCard({ rock, owners, today, onChange, onDuplicate, onDelete }: { ro
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
               {rock.milestones.map((m) => (
                 <li key={m.id} className="flex flex-wrap items-center gap-2">
-                  <input type="checkbox" aria-label={`Milestone done: ${m.text}`} checked={m.done} onChange={() => setMs(m.id, { done: !m.done })} className="size-[18px] accent-bronze" />
-                  <input aria-label="Milestone text" value={m.text} onChange={(e) => setMs(m.id, { text: e.target.value })} className={cx(inputClass, "min-w-[200px] flex-1", m.done && "text-muted line-through")} />
-                  <input type="date" aria-label={`Milestone due date: ${m.text}`} value={m.dueDate ?? ""} onChange={(e) => setMs(m.id, { dueDate: e.target.value || undefined })} className={cx(inputClass, "w-40", milestoneState(m, today) === "overdue" && "border-[#8a1c1c]")} />
+                  <input type="checkbox" aria-label={`Milestone done: ${plain(m.text)}`} checked={m.done} onChange={() => setMs(m.id, { done: !m.done })} className="size-[18px] accent-bronze" />
+                  <MentionField aria-label="Milestone text" value={m.text} onChange={(v) => setMs(m.id, { text: v })} wrapperClassName="min-w-[200px] flex-1" className={cx(m.done && "text-muted line-through")} />
+                  <input type="date" aria-label={`Milestone due date: ${plain(m.text)}`} value={m.dueDate ?? ""} onChange={(e) => setMs(m.id, { dueDate: e.target.value || undefined })} className={cx(inputClass, "w-40", milestoneState(m, today) === "overdue" && "border-[#8a1c1c]")} />
                   {milestoneState(m, today) !== "none" && <StatusBadge state={milestoneState(m, today) as "done" | "overdue" | "soon"} />}
-                  <button type="button" aria-label={`Delete milestone ${m.text}`} className="text-xs text-muted hover:text-[#8a1c1c]" onClick={() => patch({ milestones: rock.milestones.filter((x) => x.id !== m.id) })}>
+                  <button type="button" aria-label={`Delete milestone ${plain(m.text)}`} className="text-xs text-muted hover:text-[#8a1c1c]" onClick={() => patch({ milestones: rock.milestones.filter((x) => x.id !== m.id) })}>
                     ✕
                   </button>
                 </li>
               ))}
             </ul>
             <div className="mt-2 flex gap-2">
-              <input aria-label="Add milestone" value={newMs} onChange={(e) => setNewMs(e.target.value)} placeholder="Add milestone…" onKeyDown={(e) => e.key === "Enter" && newMs.trim() && (patch({ milestones: [...rock.milestones, { id: newItemId(), text: newMs.trim(), done: false }] }), setNewMs(""))} className={cx(inputClass, "flex-1")} />
+              <MentionField aria-label="Add milestone" value={newMs} onChange={setNewMs} placeholder="Add milestone… try @Marissa" onKeyDown={(e) => e.key === "Enter" && newMs.trim() && (patch({ milestones: [...rock.milestones, { id: newItemId(), text: newMs.trim(), done: false }] }), setNewMs(""))} wrapperClassName="flex-1" />
               <Button variant="outline" disabled={!newMs.trim()} onClick={() => (patch({ milestones: [...rock.milestones, { id: newItemId(), text: newMs.trim(), done: false }] }), setNewMs(""))}>
                 Add milestone
               </Button>
@@ -99,7 +100,7 @@ function RockCard({ rock, owners, today, onChange, onDuplicate, onDelete }: { ro
           </div>
           <label className="flex flex-col gap-1 text-xs font-bold text-muted">
             Notes
-            <MentionField multiline aria-label={`Notes for ${rock.title}`} value={rock.notes ?? ""} onChange={(v) => patch({ notes: v })} placeholder="Context, blockers, updates…" className="min-h-20 py-2" />
+            <MentionField multiline aria-label={`Notes for ${rock.title}`} value={rock.notes ?? ""} onChange={(v) => patch({ notes: v })} placeholder="Context, blockers, updates… try @Marissa" className="min-h-20 py-2" />
           </label>
           <div className="flex flex-wrap items-center gap-2">
             <select aria-label={`Duplicate ${rock.title} to`} value="" onChange={(e) => e.target.value && onDuplicate(e.target.value)} className={cx(inputClass, "w-56")}>
