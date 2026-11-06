@@ -63,17 +63,16 @@ export function collectCitations(parts: readonly PartLike[]): Citations {
   return { reports: [...reports.values()], web: [...web.values()] };
 }
 
-/** "Looking at Leases…", "Searching the web…", "Reading example.com…" */
+/** "Looking at Salon Details…", "Searching the web…", "Reading example.com…" */
 export function toolLabel(toolName: string, args: unknown, done: boolean): string {
   const a = (args ?? {}) as Record<string, unknown>;
   const REPORT: Record<string, string> = {
-    getLeases: "Leases",
-    getL10: "L10",
-    getHvac: "HVAC",
-    getBusinessPlan: "Business Plan",
-    getLocations: "Locations",
-    getOrgChart: "Org Chart",
+    getMeeting: "the meeting",
+    getMeetingRecaps: "past meetings",
+    getSalonDetails: "Salon Details",
+    getTracker: "the Quarterly Tracker",
   };
+
   if (toolName === "getSalonReports") {
     const which = a.report === "comp" ? "Comp Report" : a.report === "sales" ? "Sales Totals" : "Reporting";
     return done ? `Looked at ${which}` : `Looking at ${which}…`;

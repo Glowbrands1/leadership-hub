@@ -34,7 +34,8 @@ describe("collectCitations", () => {
 
 describe("labels and artifacts", () => {
   it("tool chips", () => {
-    expect(toolLabel("getLeases", {}, false)).toBe("Looking at Leases…");
+    expect(toolLabel("getSalonDetails", {}, false)).toBe("Looking at Salon Details…");
+    expect(toolLabel("getMeetingRecaps", {}, true)).toBe("Looked at past meetings");
     expect(toolLabel("getSalonReports", { report: "comp" }, true)).toBe("Looked at Comp Report");
     expect(toolLabel("web_search", {}, false)).toBe("Searching the web…");
     expect(toolLabel("web_fetch", { url: "https://www.icsc.org/x" }, false)).toBe("Reading icsc.org…");

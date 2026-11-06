@@ -72,23 +72,24 @@ test("lease question: thinking streams then collapses, tool chips, report + web 
   const thinking = dialog.getByTestId("thinking-block");
   await expect(thinking).toHaveAttribute("data-open", "true");
   await expect(thinking).toContainText("Thinking…");
-  await expect(dialog.getByTestId("tool-chip").filter({ hasText: "Looking at Leases…" })).toBeVisible();
+  await expect(dialog.getByTestId("tool-chip").filter({ hasText: "Looking at Salon Details…" })).toBeVisible();
 
   // The answer arrives: thinking collapses and shows a duration.
   await expect(dialog.getByText("Lincoln South", { exact: false }).first()).toBeVisible();
   await expect(thinking).toHaveAttribute("data-open", "false");
   await expect(thinking).toContainText(/Thought for/);
-  await expect(dialog.getByTestId("tool-chip").filter({ hasText: "Looked at Leases" })).toBeVisible();
+  await expect(dialog.getByTestId("tool-chip").filter({ hasText: "Looked at Salon Details" })).toBeVisible();
   await expect(dialog.getByTestId("tool-chip").filter({ hasText: "Searched the web" })).toBeVisible();
 
   const cites = dialog.getByTestId("citations");
   // A report pill opens what the assistant read inside the chat; "Open page" still links to the page.
-  const report = cites.getByRole("button", { name: /Leases · All locations/ });
+  const report = cites.getByRole("button", { name: /Salon Details · Leases/ });
   await report.click();
   await expect(report).toHaveAttribute("aria-expanded", "true");
   const viewer = dialog.getByTestId("source-viewer");
-  await expect(viewer).toContainText("What I read: Leases · All locations");
-  await expect(viewer.getByRole("link", { name: "Open page" })).toHaveAttribute("href", "/leases");
+  await expect(viewer).toContainText("What I read: Salon Details · Leases");
+  await expect(viewer.getByRole("link", { name: "Open page" })).toHaveAttribute("href", "/salon/details");
+  await expect(viewer).toContainText("Lincoln South");
   await viewer.getByRole("button", { name: "Close" }).click();
   await expect(viewer).toBeHidden();
   const web = cites.getByRole("link", { name: /icsc\.org/ });
