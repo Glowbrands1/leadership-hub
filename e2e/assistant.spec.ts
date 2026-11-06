@@ -173,6 +173,11 @@ test("attachments: image and PDF chips are sent as file parts; bad types are ref
 
   await send(page, "What does this say?");
   await expect(page.getByText("You said: What does this say?")).toBeVisible();
+  // Sent file names sit on the light panel: they must have a solid dark chip, not white text on cream.
+  const sent = dialog.getByTestId("sent-attachment").filter({ hasText: "lease-summary.pdf" });
+  await expect(sent).toBeVisible();
+  const bg = await sent.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(bg).not.toMatch(/rgba\(\d+, \d+, \d+, 0(\.[0-3]\d*)?\)|transparent/);
   const parts = mock.bodies.at(-1)!.messages.at(-1).parts as { type: string; mediaType?: string; filename?: string }[];
   const files = parts.filter((p) => p.type === "file");
   expect(files.map((f) => f.mediaType).sort()).toEqual(["application/pdf", "image/png"]);
