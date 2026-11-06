@@ -288,7 +288,7 @@ export function getOrgChart(): ReportResult {
 
 export const reportTools = {
   getFinancials: tool({
-    description: "Read the Financials report: KPIs, P&L vs budget and prior year, revenue trend, COGS purchases vs target. Use for any question about revenue, EBITDA, labor, COGS or budget variance.",
+    description: "SAMPLE data only (not real figures): the demo Financials report: KPIs, P&L vs budget and prior year, revenue trend, COGS purchases vs target. For real salon sales or comps use getSalonReports instead.",
     inputSchema: z.object({
       location: locationInput,
       period: z.enum(PERIODS).optional().describe("week | mtd (default) | lastMonth | qtd | ytd"),

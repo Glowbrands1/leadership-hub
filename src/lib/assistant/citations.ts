@@ -68,6 +68,10 @@ export function toolLabel(toolName: string, args: unknown, done: boolean): strin
     getLocations: "Locations",
     getOrgChart: "Org Chart",
   };
+  if (toolName === "getSalonReports") {
+    const which = a.report === "comp" ? "Comp Report" : a.report === "sales" ? "Sales Totals" : "Reporting";
+    return done ? `Looked at ${which}` : `Looking at ${which}…`;
+  }
   if (REPORT[toolName]) return done ? `Looked at ${REPORT[toolName]}` : `Looking at ${REPORT[toolName]}…`;
   if (toolName === "web_search") return done ? "Searched the web" : "Searching the web…";
   if (toolName === "web_fetch") {
