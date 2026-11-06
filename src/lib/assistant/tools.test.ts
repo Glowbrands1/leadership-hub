@@ -7,28 +7,13 @@ import { estimateCost, resolveModel } from "./config";
 import { ISSUES, MEASURABLES, PAST_MEETINGS, ROCKS, TODOS } from "../data/l10";
 import { LOCATIONS } from "../data/locations";
 import { ORG_ROLES } from "../data/org";
-import { getBusinessPlan, getFinancials, getHvac, getL10, getLeases, getLocations, getOrgChart, reportTools } from "./tools";
+import { getBusinessPlan, getHvac, getL10, getLeases, getLocations, getOrgChart, reportTools } from "./tools";
 
 type Result = { source: string; href: string; data: any };
 const exec = (name: keyof typeof reportTools, input: unknown) =>
   (reportTools[name].execute as (i: unknown, o: unknown) => Promise<Result>)(input, { toolCallId: "t", messages: [] });
 
 describe("report tools return { source, href, data }", () => {
-  it("getFinancials: location + period", () => {
-    const r = getFinancials({ location: "Omaha West", period: "ytd" });
-    expect(r.source).toBe("Financials · Omaha West, Year to date");
-    expect(r.href).toBe("/financials?period=ytd");
-    expect(r.data).toMatchObject({ scope: "Omaha West", period: "Year to date" });
-    expect((r.data as any).kpis.revenue).toMatch(/^\$/);
-    expect((r.data as any).revenueTrendLast6CompleteMonths).toHaveLength(6);
-  });
-
-  it("getFinancials: region code and unknown location", () => {
-    expect(getFinancials({ location: "KS" }).source).toContain("KS region");
-    const bad = getFinancials({ location: "Atlantis" });
-    expect((bad.data as any).error).toMatch(/No location matches/);
-  });
-
   it("getLeases: notice within 60 days finds Lincoln South only", () => {
     const r = getLeases({ noticeWithinDays: 60 });
     const leases = (r.data as any).leases;
@@ -79,7 +64,7 @@ describe("report tools return { source, href, data }", () => {
 describe("assistant is read-only", () => {
   it("exposes only get* tools: no write, update, delete, email or notify", () => {
     const names = Object.keys(reportTools);
-    expect(names.sort()).toEqual(["getBusinessPlan", "getFinancials", "getHvac", "getL10", "getLeases", "getLocations", "getOrgChart"]);
+    expect(names.sort()).toEqual(["getBusinessPlan", "getHvac", "getL10", "getLeases", "getLocations", "getOrgChart"]);
     for (const n of names) expect(n).not.toMatch(/write|update|set|add|create|delete|remove|send|email|notify|save|mutate/i);
   });
 
@@ -106,6 +91,10 @@ describe("assistant is read-only", () => {
     const src = readFileSync(join(process.cwd(), "src/app/api/assistant/route.ts"), "utf8");
     expect(src).toMatch(/instructions: system,/);
     expect(src).not.toMatch(/messages: \[system/);
+  });
+
+  it("the demo Financials (budget, COGS, P&L) is not available to the assistant", () => {
+    expect(Object.keys(reportTools)).not.toContain("getFinancials");
   });
 
   it("route registers the real Reporting lookup through the Reporting page's own loader", () => {

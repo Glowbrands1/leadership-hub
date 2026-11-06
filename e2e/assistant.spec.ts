@@ -82,8 +82,15 @@ test("lease question: thinking streams then collapses, tool chips, report + web 
   await expect(dialog.getByTestId("tool-chip").filter({ hasText: "Searched the web" })).toBeVisible();
 
   const cites = dialog.getByTestId("citations");
-  const report = cites.getByRole("link", { name: /Leases · All locations/ });
-  await expect(report).toHaveAttribute("href", "/leases");
+  // A report pill opens what the assistant read inside the chat; "Open page" still links to the page.
+  const report = cites.getByRole("button", { name: /Leases · All locations/ });
+  await report.click();
+  await expect(report).toHaveAttribute("aria-expanded", "true");
+  const viewer = dialog.getByTestId("source-viewer");
+  await expect(viewer).toContainText("What I read: Leases · All locations");
+  await expect(viewer.getByRole("link", { name: "Open page" })).toHaveAttribute("href", "/leases");
+  await viewer.getByRole("button", { name: "Close" }).click();
+  await expect(viewer).toBeHidden();
   const web = cites.getByRole("link", { name: /icsc\.org/ });
   await expect(web).toHaveAttribute("target", "_blank");
   await expect(web).toHaveAttribute("rel", /noopener/);
@@ -136,6 +143,16 @@ test("long answer opens as a document with Copy and Download .md", async ({ page
 
   await pane.getByRole("button", { name: "Close document" }).click();
   await expect(pane).toBeHidden();
+
+  // Regression: with a document open the panel is wide, and Shrink must actually shrink it (it used to do nothing).
+  if (!test.info().project.name.includes("mobile")) {
+    await dialog.getByRole("button", { name: "Open as document" }).click();
+    await expect(pane).toBeVisible();
+    await expect(page.getByTestId("assistant-panel")).toHaveAttribute("data-wide", "true");
+    await dialog.getByRole("button", { name: "Shrink panel" }).click();
+    await expect(page.getByTestId("assistant-panel")).toHaveAttribute("data-wide", "false");
+    await expect(pane).toBeHidden();
+  }
 });
 
 test("attachments: image and PDF chips are sent as file parts; bad types are refused", async ({ page }) => {

@@ -6,18 +6,7 @@ import { LEASES } from "../data/leases";
 import { LOCATIONS } from "../data/locations";
 import { ORG_ROLES } from "../data/org";
 import { BUSINESS_PLAN } from "../data/plan";
-import {
-  PERIOD_LABELS,
-  cogsPurchaseTargets,
-  ebitda,
-  grossProfit,
-  kpis,
-  locationIdsForRegion,
-  revenueTrend,
-  summarize,
-  variancePct,
-  type Period,
-} from "../data/financials";
+import { locationIdsForRegion } from "../data/financials";
 import { daysBetween, formatCompactCurrency, formatCurrency, formatDate } from "../format";
 import { hvacNextDue, hvacStatus, leaseStatus, measurableOnTrack, worstHvacStatus } from "../status";
 import type { Location, RegionCode } from "../types";
@@ -68,50 +57,6 @@ function scopeFor(input?: string): Scope {
 }
 
 const locationInput = z.string().optional().describe('Location name or id (e.g. "Omaha West"), or a region code NE / KS / MO. Omit for all locations.');
-
-// ── Financials ────────────────────────────────────────────────
-
-const PERIODS = ["week", "mtd", "lastMonth", "qtd", "ytd"] as const;
-
-export function getFinancials({ location, period = "mtd" }: { location?: string; period?: Period }): ReportResult {
-  const scope = scopeFor(location);
-  const label = PERIOD_LABELS[period];
-  const href = `/financials?period=${period}${location && regionFor(location) ? `&region=${regionFor(location)}` : ""}`;
-  if (scope.error) return { source: `Financials · ${label}`, href, data: { error: scope.error } };
-  const { actual, budget, prior } = summarize(period, scope.ids);
-  const k = kpis({ actual, budget, prior });
-  const line = (key: keyof typeof actual) => ({
-    actual: formatCurrency(actual[key]),
-    budget: formatCurrency(budget[key]),
-    priorYear: formatCurrency(prior[key]),
-    varianceVsBudgetPct: Number(variancePct(actual[key], budget[key]).toFixed(1)),
-  });
-  return {
-    source: `Financials · ${scope.label}, ${label}`,
-    href,
-    data: {
-      note: NOTE,
-      scope: scope.label,
-      period: label,
-      kpis: {
-        revenue: formatCompactCurrency(k.revenue),
-        ebitda: formatCompactCurrency(k.ebitda),
-        ebitdaMarginPct: Number((k.revenue ? (k.ebitda / k.revenue) * 100 : 0).toFixed(1)),
-        grossProfit: formatCompactCurrency(grossProfit(actual)),
-        laborPctOfRevenue: Number(k.laborPct.toFixed(1)),
-        cogsVsTargetPct: Number(k.cogsVsTarget.toFixed(1)),
-      },
-      pnl: { revenue: line("revenue"), cogs: line("cogs"), labor: line("labor"), occupancy: line("occupancy"), marketing: line("marketing"), other: line("other") },
-      ebitdaBudget: formatCompactCurrency(ebitda(budget)),
-      revenueTrendLast6CompleteMonths: revenueTrend(scope.ids).map((r) => ({ month: r.month, revenue: formatCurrency(r.revenue) })),
-      cogsPurchasesVsTargetThisMonth: cogsPurchaseTargets(scope.ids).map((c) => ({
-        location: LOCATIONS.find((l) => l.id === c.locationId)?.name,
-        actual: formatCurrency(c.actual),
-        target: formatCurrency(c.target),
-      })),
-    },
-  };
-}
 
 // ── Leases ────────────────────────────────────────────────────
 
@@ -287,14 +232,6 @@ export function getOrgChart(): ReportResult {
 // ── AI SDK tool definitions ───────────────────────────────────
 
 export const reportTools = {
-  getFinancials: tool({
-    description: "SAMPLE data only (not real figures): the demo Financials report: KPIs, P&L vs budget and prior year, revenue trend, COGS purchases vs target. For real salon sales or comps use getSalonReports instead.",
-    inputSchema: z.object({
-      location: locationInput,
-      period: z.enum(PERIODS).optional().describe("week | mtd (default) | lastMonth | qtd | ytd"),
-    }),
-    execute: async (input) => getFinancials(input),
-  }),
   getLeases: tool({
     description: "Read the Leases report: landlord, rent, expiry, notice dates, renewal options, escalations and status for each salon lease.",
     inputSchema: z.object({

@@ -210,8 +210,16 @@ export function LeadershipAssistant({ open, onClose, context }: { open: boolean;
         <button type="button" onClick={() => newChat.current()} aria-label="New chat" title="New chat" className={headerButton}>
           <PlusIcon />
         </button>
-        <button type="button" onClick={() => setExpanded((e) => !e)} aria-label={expanded ? "Shrink panel" : "Expand panel"} aria-pressed={expanded} title={expanded ? "Shrink" : "Expand"} className={cx(headerButton, "max-sm:hidden")}>
-          {expanded ? <CollapseIcon /> : <ExpandIcon />}
+        <button
+          type="button"
+          // An open document also makes the panel wide, so Shrink must close it too or the button would do nothing ("stuck").
+          onClick={() => (wide ? (setExpanded(false), artifact.close()) : setExpanded(true))}
+          aria-label={wide ? "Shrink panel" : "Expand panel"}
+          aria-pressed={wide}
+          title={wide ? "Shrink" : "Expand"}
+          className={cx(headerButton, "max-sm:hidden")}
+        >
+          {wide ? <CollapseIcon /> : <ExpandIcon />}
         </button>
         <button type="button" onClick={onClose} aria-label="Close assistant" title="Close" className={headerButton}>
           <CloseIcon />
