@@ -142,6 +142,14 @@ test("long answer opens as a document with Copy and Download .md", async ({ page
   expect(download.suggestedFilename()).toBe("lease-renewal-plan.md");
   expect(readFileSync((await download.path())!, "utf8")).toBe(LONG_DOC);
 
+  // Word: a .doc that holds the rendered document (headings and the table).
+  const [word] = await Promise.all([page.waitForEvent("download"), pane.getByRole("button", { name: "Download Word" }).click()]);
+  expect(word.suggestedFilename()).toBe("lease-renewal-plan.doc");
+  const html = readFileSync((await word.path())!, "utf8");
+  expect(html).toContain("urn:schemas-microsoft-com:office:word");
+  expect(html).toMatch(/<h2[^>]*>Lease renewal plan<\/h2>/);
+  expect(html).toContain("<table");
+
   await pane.getByRole("button", { name: "Close document" }).click();
   await expect(pane).toBeHidden();
 

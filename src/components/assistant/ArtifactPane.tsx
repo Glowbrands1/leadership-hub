@@ -1,8 +1,8 @@
 "use client";
 
 import Markdown from "react-markdown";
-import { useState } from "react";
-import { artifactFilename } from "@/lib/assistant/citations";
+import { useRef, useState } from "react";
+import { artifactFilename, wordDocument } from "@/lib/assistant/citations";
 import { cx } from "@/components/ui";
 import type { ArtifactDoc } from "./artifact-context";
 import { CheckIcon, ChevronIcon, CloseIcon, CopyIcon, DownloadIcon } from "./icons";
@@ -14,6 +14,7 @@ const btn =
 /** Artifacts-lite: a side/expanded pane showing a long answer as a document. No code execution. */
 export function ArtifactPane({ doc, onClose }: { doc: ArtifactDoc; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
 
   async function copy() {
     try {
@@ -25,16 +26,18 @@ export function ArtifactPane({ doc, onClose }: { doc: ArtifactDoc; onClose: () =
     }
   }
 
-  function download() {
-    const url = URL.createObjectURL(new Blob([doc.markdown], { type: "text/markdown;charset=utf-8" }));
+  function save(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = artifactFilename(doc.title);
+    a.download = filename;
     document.body.append(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
   }
+  const download = () => save(new Blob([doc.markdown], { type: "text/markdown;charset=utf-8" }), artifactFilename(doc.title));
+  const downloadWord = () => save(new Blob([wordDocument(doc.title, body.current?.innerHTML ?? "")], { type: "application/msword" }), artifactFilename(doc.title, "doc"));
 
   return (
     <section aria-label={`Document: ${doc.title}`} data-testid="artifact-pane" className="flex min-h-0 min-w-0 flex-1 flex-col bg-white/45 max-sm:absolute max-sm:inset-0 max-sm:z-10 max-sm:bg-cream sm:border-l sm:border-white/70">
@@ -48,16 +51,20 @@ export function ArtifactPane({ doc, onClose }: { doc: ArtifactDoc; onClose: () =
           {copied ? <CheckIcon width={16} height={16} /> : <CopyIcon width={16} height={16} />}
           <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
         </button>
-        <button type="button" onClick={download} className={btn}>
+        <button type="button" onClick={downloadWord} aria-label="Download Word" title="Download as a Word document" className={btn}>
           <DownloadIcon width={16} height={16} />
-          <span className="max-sm:sr-only">Download .md</span>
+          <span className="max-sm:hidden">Word</span>
+        </button>
+        <button type="button" onClick={download} aria-label="Download .md" title="Download as Markdown" className={btn}>
+          <DownloadIcon width={16} height={16} />
+          <span className="max-sm:hidden">.md</span>
         </button>
         <button type="button" onClick={onClose} aria-label="Close document" className={cx(btn, "max-sm:hidden px-2.5")}>
           <CloseIcon width={16} height={16} />
         </button>
       </header>
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-4">
-        <div className={proseClass}>
+        <div ref={body} className={proseClass}>
           <Markdown remarkPlugins={[remarkGfm]} components={noImages}>{doc.markdown}</Markdown>
         </div>
       </div>

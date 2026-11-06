@@ -78,6 +78,8 @@ export function toolLabel(toolName: string, args: unknown, done: boolean): strin
     return done ? `Looked at ${which}` : `Looking at ${which}…`;
   }
   if (REPORT[toolName]) return done ? `Looked at ${REPORT[toolName]}` : `Looking at ${REPORT[toolName]}…`;
+  // Anthropic's sandbox steps (it filters web results with code). Private to Anthropic: nothing there reaches the person.
+  if (/code_execution|bash_code_execution|text_editor_code_execution/.test(toolName)) return done ? "Worked through the results" : "Working through the results…";
   if (toolName === "web_search") return done ? "Searched the web" : "Searching the web…";
   if (toolName === "web_fetch") {
     const host = typeof a.url === "string" ? domainOf(a.url) : "page";
@@ -101,8 +103,15 @@ export function artifactTitle(text: string): string {
   return base.slice(0, 60) || "Document";
 }
 
-export function artifactFilename(title: string): string {
-  return `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "document"}.md`;
+export function artifactFilename(title: string, ext: "md" | "doc" = "md"): string {
+  return `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "document"}.${ext}`;
+}
+
+const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** A Word-openable document (.doc) from the HTML the document pane already rendered. No code runs; images were never rendered. */
+export function wordDocument(title: string, bodyHtml: string): string {
+  return `<!doctype html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.4}table{border-collapse:collapse}th,td{border:1px solid #999;padding:4px 8px;text-align:left}th{background:#f2efe6}</style></head><body>${bodyHtml}</body></html>`;
 }
 
 export function formatDuration(seconds: number): string {

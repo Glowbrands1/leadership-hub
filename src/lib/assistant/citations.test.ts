@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artifactFilename, artifactTitle, cellText, collectCitations, flattenRow, humanKey, domainOf, formatDuration, isArtifactWorthy, isInternalHref, toolLabel } from "./citations";
+import { artifactFilename, artifactTitle, wordDocument, cellText, collectCitations, flattenRow, humanKey, domainOf, formatDuration, isArtifactWorthy, isInternalHref, toolLabel } from "./citations";
 import { suggestionsFor } from "./suggestions";
 
 describe("collectCitations", () => {
@@ -53,6 +53,11 @@ describe("labels and artifacts", () => {
     expect(artifactTitle("## Lease renewal plan\nbody")).toBe("Lease renewal plan");
     expect(artifactFilename("Lease renewal plan!")).toBe("lease-renewal-plan.md");
     expect(artifactFilename("")).toBe("document.md");
+    expect(artifactFilename("Q4 Leadership Focus", "doc")).toBe("q4-leadership-focus.doc");
+    const doc = wordDocument("A <b> & C", "<h1>Hi</h1>");
+    expect(doc).toContain("<title>A &lt;b&gt; &amp; C</title>");
+    expect(doc).toContain("<body><h1>Hi</h1></body>");
+    expect(toolLabel("code_execution", {}, true)).toBe("Worked through the results");
   });
 
   it("helpers", () => {
