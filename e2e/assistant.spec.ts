@@ -206,6 +206,14 @@ test("conversation survives reload and navigation; New chat clears it", async ({
   await send(page, "remember this");
   await expect(dialog.getByText("You said: remember this").last()).toBeVisible();
 
+  // The launcher hides and shows the chat; the conversation is untouched.
+  await page.getByRole("button", { name: "Hide Leadership Assistant" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Open Leadership Assistant" }).click();
+  await expect(dialog.getByText("You said: remember this").last()).toBeVisible();
+
+  // Moving between tabs keeps it too (hidden or open).
+  await page.getByRole("button", { name: "Hide Leadership Assistant" }).click();
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Leases" }).click();
   await expect(page).toHaveURL(/\/leases/);
   await page.getByRole("button", { name: "Open Leadership Assistant" }).click();
