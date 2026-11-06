@@ -130,7 +130,7 @@ export function summarizeReporting(input: ReportingInput, data: ReportingData, t
 export function makeReportingTool(load: ReportingLoader, today: () => string = () => new Date().toISOString().slice(0, 10)) {
   return tool({
     description:
-      "Read the REAL Reporting tab: Ask Sunny's emailed Sun Tan City reports. report='sales' is Sales Totals (previous day and month to date per salon: Grand Total revenue, PPTA, Tans, EFTs, New Customers, Sunless Sessions, plus network per-salon averages). report='comp' is the Comp Report (this year vs prior years and % change per salon: revenue, OTC, EFT, UV/sunless tans, spa sessions, unique tanners; sheets mtd, ytd or rolling 3/6/9/12 months). Use this, not getFinancials, for any question about actual salon sales, revenue, tans, comps or growth. Defaults to the newest report.",
+      "Read the REAL Reporting tab: Ask Sunny's emailed Sun Tan City reports. report='sales' is Sales Totals (previous day and month to date per salon: Grand Total revenue, PPTA, Tans, EFTs, New Customers, Sunless Sessions, plus network per-salon averages). report='comp' is the Comp Report (this year vs prior years and % change per salon: revenue, OTC, EFT, UV/sunless tans, spa sessions, unique tanners; sheets mtd, ytd or rolling 3/6/9/12 months). Use this for any question about actual salon sales, revenue, tans, comps or growth. Defaults to the newest report.",
     inputSchema: z.object({
       report: z.enum(["sales", "comp"]),
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Report date (YYYY-MM-DD). Omit for the newest; the result lists other available dates."),

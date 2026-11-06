@@ -4,12 +4,12 @@ import { AssistantRuntimeProvider, useAui } from "@assistant-ui/react";
 import { AssistantChatTransport, useChatRuntime } from "@assistant-ui/react-ai-sdk";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { offlineAnswer } from "@/app/_home/AssistantPanel";
-import { clearConversation, loadConversation, saveConversation } from "@/lib/assistant/storage";
+import { currentChatId, deleteFromHistory, listHistory, loadConversation, openFromHistory, saveConversation, saveToHistory, startNewChat, type ChatSummary } from "@/lib/assistant/storage";
 import { cx, inputClass } from "@/components/ui";
 import { ArtifactContext, type ArtifactDoc } from "./artifact-context";
 import { ArtifactPane } from "./ArtifactPane";
 import { assistantAttachmentAdapter } from "./attachments";
-import { CloseIcon, CollapseIcon, ExpandIcon, PlusIcon, SendIcon, SparkleIcon } from "./icons";
+import { CloseIcon, CollapseIcon, ExpandIcon, HistoryIcon, PlusIcon, SendIcon, SparkleIcon } from "./icons";
 import { Thread } from "./Thread";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze";
@@ -38,6 +38,7 @@ function OnlineChat({ context, deep, onDeepChange, artifact, onNewChat }: { cont
   });
   const [sessionId] = useState(() => crypto.randomUUID().slice(0, 12));
   const [initial] = useState(() => loadConversation());
+  const [chatId] = useState(() => currentChatId());
   // `body` is read lazily at send time, so the ref always holds the latest page context and Deep think state.
   /* eslint-disable react-hooks/refs */
   const transport = useMemo(
@@ -53,7 +54,10 @@ function OnlineChat({ context, deep, onDeepChange, artifact, onNewChat }: { cont
     transport,
     messages: initial,
     adapters: { attachments: assistantAttachmentAdapter },
-    onFinish: ({ messages }) => saveConversation(messages),
+    onFinish: ({ messages }) => {
+      saveConversation(messages);
+      saveToHistory(chatId, messages);
+    },
   });
 
   return (
@@ -69,7 +73,7 @@ function NewChatBinder({ onNewChat, onReset }: { onNewChat: (fn: () => void) => 
   useEffect(() => {
     onNewChat(() => {
       aui.thread().reset();
-      clearConversation();
+      startNewChat(); // the chat that was on screen stays in History
       onReset();
     });
   }, [aui, onNewChat, onReset]);
@@ -115,6 +119,55 @@ function OfflineChat() {
   );
 }
 
+/* ── Chat history ──────────────────────────────────────────── */
+
+function when(iso: string) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function HistoryList({ onOpen, onClose }: { onOpen: (id: string) => void; onClose: () => void }) {
+  const [chats, setChats] = useState<ChatSummary[]>(() => listHistory());
+  const current = currentChatId();
+  return (
+    <section aria-label="Chat history" data-testid="assistant-history" className="absolute inset-0 z-20 flex flex-col bg-cream/95 backdrop-blur-xl">
+      <header className="flex items-center gap-2 border-b border-line/40 px-4 py-2">
+        <h3 className="m-0 flex-1 text-sm font-bold">Chat history</h3>
+        <button type="button" onClick={onClose} className={cx("rounded-lg px-2.5 py-1.5 text-sm font-semibold hover:bg-white/70", focusRing)}>
+          Back to chat
+        </button>
+      </header>
+      {chats.length === 0 ? (
+        <p className="m-4 text-sm text-muted">No saved chats yet. Each conversation is saved here (in this browser) after the assistant answers.</p>
+      ) : (
+        <ul className="m-0 min-h-0 flex-1 list-none overflow-y-auto overscroll-contain p-2">
+          {chats.map((c) => (
+            <li key={c.id} className="flex items-center gap-1 rounded-xl hover:bg-white/70">
+              <button type="button" onClick={() => onOpen(c.id)} className={cx("min-w-0 flex-1 rounded-xl px-3 py-2 text-left", focusRing)}>
+                <span className="block truncate text-sm font-semibold">{c.title}</span>
+                <span className="block text-xs text-muted">
+                  {when(c.updatedAt)} · {c.count} messages{c.id === current ? " · on screen" : ""}
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label={`Delete chat: ${c.title}`}
+                onClick={() => {
+                  deleteFromHistory(c.id);
+                  setChats(listHistory());
+                }}
+                className={cx("mr-1 rounded-lg px-2 py-1 text-xs font-semibold text-muted hover:text-ink", focusRing)}
+              >
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /* ── Panel shell ───────────────────────────────────────────── */
 
 function useArtifactState() {
@@ -132,6 +185,7 @@ export function LeadershipAssistant({ open, onClose, context }: { open: boolean;
   const artifact = useArtifactState();
   const newChat = useRef<() => void>(() => {});
   const [chatKey, setChatKey] = useState(0);
+  const [showHistory, setShowHistory] = useState(false);
 
   // Is an API key configured? (No secrets cross the wire: just a boolean.)
   useEffect(() => {
@@ -163,6 +217,7 @@ export function LeadershipAssistant({ open, onClose, context }: { open: boolean;
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key === "Escape" && !e.defaultPrevented) {
       e.stopPropagation();
+      if (showHistory) return setShowHistory(false); // Esc leaves History first, then hides the panel
       onClose();
       return;
     }
@@ -207,11 +262,33 @@ export function LeadershipAssistant({ open, onClose, context }: { open: boolean;
         <h2 id="assistant-title" className="m-0 min-w-0 flex-1 truncate text-[15px] font-bold tracking-tight">
           Leadership Assistant
         </h2>
-        <button type="button" onClick={() => newChat.current()} aria-label="New chat" title="New chat" className={headerButton}>
+        {status === "online" && (
+          <button type="button" onClick={() => setShowHistory((v) => !v)} aria-label="Chat history" aria-pressed={showHistory} title="Chat history" className={headerButton}>
+            <HistoryIcon />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            setShowHistory(false);
+            newChat.current();
+          }}
+          aria-label="New chat"
+          title="New chat"
+          className={headerButton}
+        >
           <PlusIcon />
         </button>
-        <button type="button" onClick={() => setExpanded((e) => !e)} aria-label={expanded ? "Shrink panel" : "Expand panel"} aria-pressed={expanded} title={expanded ? "Shrink" : "Expand"} className={cx(headerButton, "max-sm:hidden")}>
-          {expanded ? <CollapseIcon /> : <ExpandIcon />}
+        <button
+          type="button"
+          // An open document also makes the panel wide, so Shrink must close it too or the button would do nothing ("stuck").
+          onClick={() => (wide ? (setExpanded(false), artifact.close()) : setExpanded(true))}
+          aria-label={wide ? "Shrink panel" : "Expand panel"}
+          aria-pressed={wide}
+          title={wide ? "Shrink" : "Expand"}
+          className={cx(headerButton, "max-sm:hidden")}
+        >
+          {wide ? <CollapseIcon /> : <ExpandIcon />}
         </button>
         <button type="button" onClick={onClose} aria-label="Close assistant" title="Close" className={headerButton}>
           <CloseIcon />
@@ -244,6 +321,18 @@ export function LeadershipAssistant({ open, onClose, context }: { open: boolean;
           )}
         </div>
         {artifact.doc && <ArtifactPane doc={artifact.doc} onClose={artifact.close} />}
+        {showHistory && (
+          <HistoryList
+            onClose={() => setShowHistory(false)}
+            onOpen={(id) => {
+              if (openFromHistory(id)) {
+                artifact.close();
+                setChatKey((k) => k + 1); // remount the chat so it loads the chosen conversation
+              }
+              setShowHistory(false);
+            }}
+          />
+        )}
       </div>
     </div>
   );

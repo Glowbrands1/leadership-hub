@@ -72,18 +72,26 @@ test("lease question: thinking streams then collapses, tool chips, report + web 
   const thinking = dialog.getByTestId("thinking-block");
   await expect(thinking).toHaveAttribute("data-open", "true");
   await expect(thinking).toContainText("Thinking…");
-  await expect(dialog.getByTestId("tool-chip").filter({ hasText: "Looking at Leases…" })).toBeVisible();
+  await expect(dialog.getByTestId("tool-chip").filter({ hasText: "Looking at Salon Details…" })).toBeVisible();
 
   // The answer arrives: thinking collapses and shows a duration.
   await expect(dialog.getByText("Lincoln South", { exact: false }).first()).toBeVisible();
   await expect(thinking).toHaveAttribute("data-open", "false");
   await expect(thinking).toContainText(/Thought for/);
-  await expect(dialog.getByTestId("tool-chip").filter({ hasText: "Looked at Leases" })).toBeVisible();
+  await expect(dialog.getByTestId("tool-chip").filter({ hasText: "Looked at Salon Details" })).toBeVisible();
   await expect(dialog.getByTestId("tool-chip").filter({ hasText: "Searched the web" })).toBeVisible();
 
   const cites = dialog.getByTestId("citations");
-  const report = cites.getByRole("link", { name: /Leases · All locations/ });
-  await expect(report).toHaveAttribute("href", "/leases");
+  // A report pill opens what the assistant read inside the chat; "Open page" still links to the page.
+  const report = cites.getByRole("button", { name: /Salon Details · Leases/ });
+  await report.click();
+  await expect(report).toHaveAttribute("aria-expanded", "true");
+  const viewer = dialog.getByTestId("source-viewer");
+  await expect(viewer).toContainText("What I read: Salon Details · Leases");
+  await expect(viewer.getByRole("link", { name: "Open page" })).toHaveAttribute("href", "/salon/details");
+  await expect(viewer).toContainText("Lincoln South");
+  await viewer.getByRole("button", { name: "Close" }).click();
+  await expect(viewer).toBeHidden();
   const web = cites.getByRole("link", { name: /icsc\.org/ });
   await expect(web).toHaveAttribute("target", "_blank");
   await expect(web).toHaveAttribute("rel", /noopener/);
@@ -136,6 +144,16 @@ test("long answer opens as a document with Copy and Download .md", async ({ page
 
   await pane.getByRole("button", { name: "Close document" }).click();
   await expect(pane).toBeHidden();
+
+  // Regression: with a document open the panel is wide, and Shrink must actually shrink it (it used to do nothing).
+  if (!test.info().project.name.includes("mobile")) {
+    await dialog.getByRole("button", { name: "Open as document" }).click();
+    await expect(pane).toBeVisible();
+    await expect(page.getByTestId("assistant-panel")).toHaveAttribute("data-wide", "true");
+    await dialog.getByRole("button", { name: "Shrink panel" }).click();
+    await expect(page.getByTestId("assistant-panel")).toHaveAttribute("data-wide", "false");
+    await expect(pane).toBeHidden();
+  }
 });
 
 test("attachments: image and PDF chips are sent as file parts; bad types are refused", async ({ page }) => {
@@ -188,6 +206,14 @@ test("conversation survives reload and navigation; New chat clears it", async ({
   await send(page, "remember this");
   await expect(dialog.getByText("You said: remember this").last()).toBeVisible();
 
+  // The launcher hides and shows the chat; the conversation is untouched.
+  await page.getByRole("button", { name: "Hide Leadership Assistant" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Open Leadership Assistant" }).click();
+  await expect(dialog.getByText("You said: remember this").last()).toBeVisible();
+
+  // Moving between tabs keeps it too (hidden or open).
+  await page.getByRole("button", { name: "Hide Leadership Assistant" }).click();
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Leases" }).click();
   await expect(page).toHaveURL(/\/leases/);
   await page.getByRole("button", { name: "Open Leadership Assistant" }).click();
@@ -202,6 +228,32 @@ test("conversation survives reload and navigation; New chat clears it", async ({
   await page.reload();
   dialog = await openBubble(page);
   await expect(dialog.getByTestId("assistant-empty")).toBeVisible();
+});
+
+test("chat history: New chat keeps the old one, which can be reopened or deleted", async ({ page }) => {
+  await page.goto("/");
+  const dialog = await openBubble(page);
+  await send(page, "first conversation");
+  await expect(dialog.getByText("You said: first conversation").last()).toBeVisible();
+  await dialog.getByRole("button", { name: "New chat" }).click();
+  await send(page, "second conversation");
+  await expect(dialog.getByText("You said: second conversation").last()).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Chat history" }).click();
+  const history = dialog.getByTestId("assistant-history");
+  await expect(history.getByRole("button", { name: /^second conversation/ })).toBeVisible();
+  await history.getByRole("button", { name: /^first conversation/ }).click();
+  await expect(history).toBeHidden();
+  await expect(dialog.getByText("You said: first conversation").last()).toBeVisible();
+  await expect(dialog.getByText("second conversation")).toHaveCount(0);
+
+  // History survives a reload; deleting removes it.
+  await page.reload();
+  const again = await openBubble(page);
+  await again.getByRole("button", { name: "Chat history" }).click();
+  await again.getByRole("button", { name: "Delete chat: second conversation" }).click();
+  await expect(again.getByTestId("assistant-history").getByRole("button", { name: /^second conversation/ })).toHaveCount(0);
+  await expect(again.getByTestId("assistant-history").getByRole("button", { name: /^first conversation/ })).toBeVisible();
 });
 
 test("without an API key the panel shows the offline fallback", async ({ page }) => {

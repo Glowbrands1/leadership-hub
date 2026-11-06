@@ -1,12 +1,12 @@
 import { anthropic, type AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
 import { convertToModelMessages, isStepCount, streamText, type SystemModelMessage, type UIMessage } from "ai";
-import { AS_OF } from "@/lib/clock";
 import { LOCATIONS } from "@/lib/data/locations";
 import { MAX_FILES_PER_MESSAGE, MAX_FILE_BYTES, MAX_STEPS, RATE_LIMIT, estimateCost, resolveModel } from "@/lib/assistant/config";
 import { rateLimit } from "@/lib/assistant/ratelimit";
 import { buildSystemPrompt } from "@/lib/assistant/system";
 import { makeReportingTool } from "@/lib/assistant/reporting-tool";
-import { reportTools } from "@/lib/assistant/tools";
+import { appLoaders } from "@/lib/assistant/app-loaders.server";
+import { makeAppTools } from "@/lib/assistant/app-tools";
 import { loadReporting } from "@/lib/reporting/data.server";
 
 // Node.js is the default runtime (the `runtime` segment option is not allowed with Cache Components).
@@ -82,7 +82,7 @@ export async function POST(req: Request) {
 
   const system: SystemModelMessage = {
     role: "system",
-    content: buildSystemPrompt({ pathname, location, date, dataAsOf: AS_OF }),
+    content: buildSystemPrompt({ pathname, location, date }),
     // Cache breakpoint: Anthropic caches tools + system as one prefix, so this covers both.
     providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
   };
@@ -92,11 +92,11 @@ export async function POST(req: Request) {
     // AI SDK 7 refuses system messages inside `messages`; the system prompt (with its cache breakpoint) goes in `instructions`.
     instructions: system,
     messages: await convertToModelMessages(messages),
-    // Read-only report tools plus Anthropic's server-side web tools. Nothing here can write.
+    // Read-only tools over the hub's live data (as the signed-in person) plus Anthropic's server-side web tools. Nothing here can write.
     tools: {
       web_search: anthropic.tools.webSearch_20260318({ maxUses: 5 }),
       web_fetch: anthropic.tools.webFetch_20260318({ maxUses: 3, citations: { enabled: true } }),
-      ...reportTools,
+      ...makeAppTools(appLoaders),
       // Real Reporting figures, read as the signed-in person through the Reporting page's own loader (the database decides access).
       getSalonReports: makeReportingTool(loadReporting),
     },

@@ -1,13 +1,13 @@
 "use client";
 
 import { ActionBarPrimitive, AuiIf, ComposerPrimitive, MessagePrimitive, groupPartByType, useAuiState } from "@assistant-ui/react";
-import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { artifactTitle, collectCitations, formatDuration, isArtifactWorthy, toolLabel } from "@/lib/assistant/citations";
 import { cx } from "@/components/ui";
 import { useArtifacts } from "./artifact-context";
 import { BrainIcon, CheckIcon, ChevronIcon, CopyIcon, DocumentIcon, GlobeIcon, PaperclipIcon, PencilIcon, RefreshIcon, ReportIcon } from "./icons";
 import { MarkdownText } from "./Markdown";
+import { SourceViewer } from "./SourceViewer";
 
 const chipBase = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold";
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze";
@@ -110,23 +110,39 @@ function Favicon({ domain }: { domain: string }) {
 
 function Citations() {
   const parts = useAuiState((s) => s.message.parts);
+  const [openSource, setOpenSource] = useState<string | null>(null);
   const { reports, web } = collectCitations(parts as never);
   if (!reports.length && !web.length) return null;
+  const opened = reports.find((r) => r.source === openSource);
   return (
-    <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Sources" role="group" data-testid="citations">
-      {reports.map((r) => (
-        <Link key={r.source} href={r.href} className={cx(chipBase, "bg-sunny text-ink ring-1 ring-gold/60 hover:bg-gold-head/40", focusRing)}>
-          <ReportIcon width={14} height={14} className="shrink-0 text-bronze-deep" />
-          <span className="truncate">{r.source}</span>
-        </Link>
-      ))}
-      {web.map((w) => (
-        <a key={w.url} href={w.url} target="_blank" rel="noopener noreferrer" title={w.title} className={cx(chipBase, "bg-white/65 text-ink ring-1 ring-white/80 hover:bg-white/90", focusRing)}>
-          <Favicon domain={w.domain} />
-          <span className="truncate">{w.domain}</span>
-          <span className="sr-only"> (opens in a new tab)</span>
-        </a>
-      ))}
+    <div className="mt-3">
+      <div className="flex flex-wrap gap-1.5" aria-label="Sources" role="group" data-testid="citations">
+        {reports.map((r) => {
+          const isOpen = r.source === openSource;
+          return (
+            <button
+              key={r.source}
+              type="button"
+              aria-expanded={isOpen}
+              onClick={() => setOpenSource(isOpen ? null : r.source)}
+              title="Show what the assistant read"
+              className={cx(chipBase, "bg-sunny text-ink ring-1 ring-gold/60 hover:bg-gold-head/40", isOpen && "bg-gold-head/60", focusRing)}
+            >
+              <ReportIcon width={14} height={14} className="shrink-0 text-bronze-deep" />
+              <span className="truncate">{r.source}</span>
+              {r.sample ? <span className="shrink-0 font-normal text-muted">· sample</span> : null}
+            </button>
+          );
+        })}
+        {web.map((w) => (
+          <a key={w.url} href={w.url} target="_blank" rel="noopener noreferrer" title={w.title} className={cx(chipBase, "bg-white/65 text-ink ring-1 ring-white/80 hover:bg-white/90", focusRing)}>
+            <Favicon domain={w.domain} />
+            <span className="truncate">{w.domain}</span>
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        ))}
+      </div>
+      {opened ? <SourceViewer citation={opened} onClose={() => setOpenSource(null)} /> : null}
     </div>
   );
 }

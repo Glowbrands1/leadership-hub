@@ -41,9 +41,8 @@ source. It can never write data, send email or notify anyone.
 
 - UI: `src/components/AssistantBubble.tsx` + `src/components/assistant/*` (assistant-ui primitives, Tailwind).
 - Server: `src/app/api/assistant/route.ts` (Vercel AI SDK `streamText`, adaptive thinking, Anthropic web search/fetch, prompt caching, ~8 steps, per-session rate limit, token counts logged without content).
-- Tools: `src/lib/assistant/tools.ts` — `getFinancials`, `getLeases`, `getL10`, `getHvac`, `getBusinessPlan`, `getLocations`, `getOrgChart`. Mock data only. `tools.test.ts` asserts none can mutate.
-- Real figures: `src/lib/assistant/reporting-tool.ts` — `getSalonReports` reads the Reporting tab (Ask Sunny's Comp Report and Sales Totals) through `loadReporting`, as the signed-in person. It needs `REPORTING_SHOW=on`, and the person needs `hub_admin` or `reporting_viewer`; otherwise it says so and gives no figures.
-- Memory (phase 1): the current conversation lives in this browser's `localStorage`; **New chat** clears it. Nothing is stored server-side.
+- Tools (all read the hub's LIVE data as the signed-in person, through the same loaders as the pages): `src/lib/assistant/app-tools.ts` — `getMeeting` (any meeting's scorecard, rocks, to-dos, issues, headlines, business plan, seats), `getMeetingRecaps` (past meetings), `getSalonDetails` (salons, leases, HVAC), `getTracker`; `src/lib/assistant/reporting-tool.ts` — `getSalonReports` (Comp Report and Sales Totals; needs `REPORTING_SHOW=on`). No demo data. `tools.test.ts` asserts none can write.
+- Memory: the conversation and a **Chat history** list (up to 40 chats, reopen or delete) live in this browser's `localStorage`; **New chat** starts a fresh one and keeps the old one in History. Nothing is stored server-side.
 - Without a key the panel says "Assistant not configured" and falls back to the offline `routeQuestion`.
 
 | Name | Purpose |
