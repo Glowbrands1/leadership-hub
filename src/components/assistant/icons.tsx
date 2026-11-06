@@ -102,3 +102,8 @@ export const GlobeIcon = (p: ComponentProps<"svg">) => (
     <path d="M3.5 12h17M12 3.5c2.5 2.4 3.7 5.2 3.7 8.5s-1.2 6.1-3.7 8.5c-2.5-2.4-3.7-5.2-3.7-8.5S9.5 5.9 12 3.5Z" />
   </Svg>
 );
+export const HistoryIcon = (p: ComponentProps<"svg">) => (
+  <Svg {...p}>
+    <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4M12 8v4l3 2" />
+  </Svg>
+);

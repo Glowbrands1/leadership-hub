@@ -230,6 +230,32 @@ test("conversation survives reload and navigation; New chat clears it", async ({
   await expect(dialog.getByTestId("assistant-empty")).toBeVisible();
 });
 
+test("chat history: New chat keeps the old one, which can be reopened or deleted", async ({ page }) => {
+  await page.goto("/");
+  const dialog = await openBubble(page);
+  await send(page, "first conversation");
+  await expect(dialog.getByText("You said: first conversation").last()).toBeVisible();
+  await dialog.getByRole("button", { name: "New chat" }).click();
+  await send(page, "second conversation");
+  await expect(dialog.getByText("You said: second conversation").last()).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Chat history" }).click();
+  const history = dialog.getByTestId("assistant-history");
+  await expect(history.getByRole("button", { name: /^second conversation/ })).toBeVisible();
+  await history.getByRole("button", { name: /^first conversation/ }).click();
+  await expect(history).toBeHidden();
+  await expect(dialog.getByText("You said: first conversation").last()).toBeVisible();
+  await expect(dialog.getByText("second conversation")).toHaveCount(0);
+
+  // History survives a reload; deleting removes it.
+  await page.reload();
+  const again = await openBubble(page);
+  await again.getByRole("button", { name: "Chat history" }).click();
+  await again.getByRole("button", { name: "Delete chat: second conversation" }).click();
+  await expect(again.getByTestId("assistant-history").getByRole("button", { name: /^second conversation/ })).toHaveCount(0);
+  await expect(again.getByTestId("assistant-history").getByRole("button", { name: /^first conversation/ })).toBeVisible();
+});
+
 test("without an API key the panel shows the offline fallback", async ({ page }) => {
   await page.unroute("**/api/assistant");
   await mockAssistantApi(page, mock, { configured: false });
