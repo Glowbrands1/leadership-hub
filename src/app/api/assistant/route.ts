@@ -1,11 +1,13 @@
 import { anthropic, type AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
-import { convertToModelMessages, isStepCount, streamText, type ModelMessage, type UIMessage } from "ai";
+import { convertToModelMessages, isStepCount, streamText, type SystemModelMessage, type UIMessage } from "ai";
 import { AS_OF } from "@/lib/clock";
 import { LOCATIONS } from "@/lib/data/locations";
 import { MAX_FILES_PER_MESSAGE, MAX_FILE_BYTES, MAX_STEPS, RATE_LIMIT, estimateCost, resolveModel } from "@/lib/assistant/config";
 import { rateLimit } from "@/lib/assistant/ratelimit";
 import { buildSystemPrompt } from "@/lib/assistant/system";
+import { makeReportingTool } from "@/lib/assistant/reporting-tool";
 import { reportTools } from "@/lib/assistant/tools";
+import { loadReporting } from "@/lib/reporting/data.server";
 
 // Node.js is the default runtime (the `runtime` segment option is not allowed with Cache Components).
 export const maxDuration = 60;
@@ -78,7 +80,7 @@ export async function POST(req: Request) {
   // Vercel AI Gateway when its key is set; same providerOptions either way.
   const model = gatewayKey ? `anthropic/${modelId}` : anthropic(modelId);
 
-  const system: ModelMessage = {
+  const system: SystemModelMessage = {
     role: "system",
     content: buildSystemPrompt({ pathname, location, date, dataAsOf: AS_OF }),
     // Cache breakpoint: Anthropic caches tools + system as one prefix, so this covers both.
@@ -87,12 +89,16 @@ export async function POST(req: Request) {
 
   const result = streamText({
     model,
-    messages: [system, ...(await convertToModelMessages(messages))],
+    // AI SDK 7 refuses system messages inside `messages`; the system prompt (with its cache breakpoint) goes in `instructions`.
+    instructions: system,
+    messages: await convertToModelMessages(messages),
     // Read-only report tools plus Anthropic's server-side web tools. Nothing here can write.
     tools: {
       web_search: anthropic.tools.webSearch_20260318({ maxUses: 5 }),
       web_fetch: anthropic.tools.webFetch_20260318({ maxUses: 3, citations: { enabled: true } }),
       ...reportTools,
+      // Real Reporting figures, read as the signed-in person through the Reporting page's own loader (the database decides access).
+      getSalonReports: makeReportingTool(loadReporting),
     },
     stopWhen: isStepCount(MAX_STEPS),
     maxOutputTokens: 16_000,

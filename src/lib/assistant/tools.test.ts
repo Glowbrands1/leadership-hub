@@ -101,6 +101,17 @@ describe("assistant is read-only", () => {
     expect(src).toMatch(/\.\.\.reportTools/);
     expect(src.match(/tools: \{[\s\S]*?\n    \},/)![0]).not.toMatch(/write|update|delete|email|notify/i);
   });
+
+  it("system prompt goes in `instructions` (AI SDK 7 rejects system messages in `messages` with AI_InvalidPromptError)", () => {
+    const src = readFileSync(join(process.cwd(), "src/app/api/assistant/route.ts"), "utf8");
+    expect(src).toMatch(/instructions: system,/);
+    expect(src).not.toMatch(/messages: \[system/);
+  });
+
+  it("route registers the real Reporting lookup through the Reporting page's own loader", () => {
+    const src = readFileSync(join(process.cwd(), "src/app/api/assistant/route.ts"), "utf8");
+    expect(src).toMatch(/getSalonReports: makeReportingTool\(loadReporting\)/);
+  });
 });
 
 describe("config + rate limit", () => {
