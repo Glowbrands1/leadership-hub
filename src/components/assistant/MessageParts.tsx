@@ -235,8 +235,9 @@ function AttachmentList() {
   return (
     <MessagePrimitive.Attachments>
       {({ attachment }) => (
-        <span className={cx(chipBase, "bg-white/20 text-white ring-1 ring-white/30")}>
-          <PaperclipIcon width={14} height={14} className="shrink-0" />
+        // Shown above the dark bubble, on the light panel: dark chip with light text so it is always readable.
+        <span data-testid="sent-attachment" className={cx(chipBase, "bg-ink text-white ring-1 ring-ink/20")}>
+          <PaperclipIcon width={14} height={14} className="shrink-0 text-gold-head" />
           <span className="truncate">{attachment.name}</span>
         </span>
       )}
@@ -258,9 +259,12 @@ export function UserMessage() {
           <div className="flex flex-wrap justify-end gap-1.5 empty:hidden">
             <AttachmentList />
           </div>
-          <div className="rounded-2xl rounded-br-md bg-ink px-3.5 py-2.5 text-[15px] leading-relaxed break-words whitespace-pre-wrap text-white">
-            <MessagePrimitive.Parts />
-          </div>
+          {/* A message that is only a file has no text: no empty black bubble. */}
+          <AuiIf condition={(s) => s.message.parts.some((p) => p.type === "text" && p.text.trim() !== "")}>
+            <div className="rounded-2xl rounded-br-md bg-ink px-3.5 py-2.5 text-[15px] leading-relaxed break-words whitespace-pre-wrap text-white">
+              <MessagePrimitive.Parts />
+            </div>
+          </AuiIf>
         </div>
         {canEdit && (
           <ActionBarPrimitive.Root hideWhenRunning className="flex">
