@@ -157,6 +157,18 @@ describe("issues (IDS)", () => {
     await user.click(screen.getByRole("button", { name: "Close notes" }));
     expect(screen.queryByRole("region", { name: "Issue detail" })).toBeNull();
   });
+  it("stamps a new issue with the member's full name from the meeting's list, even when the sign-in has only an email", async () => {
+    const save = vi.fn().mockResolvedValue(ok(4));
+    const user = userEvent.setup();
+    render(
+      <MeetingView info={info} initial={{ version: 3, updatedAt: null, doc: base() }} save={save as unknown as SaveFn} end={vi.fn() as unknown as EndFn} viewer={{ id: "u-ml", label: "ml@example.com", name: "ml@example.com" }} mentionPeople={[{ id: "u-ml", name: "Marissa Lempka" }]} pollMs={0} debounceMs={0} today="2026-11-01" />,
+    );
+    await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
+    await user.type(screen.getByLabelText("Identify a new issue"), "From Marissa{Enter}");
+    await waitFor(() => expect((save.mock.calls.at(-1)![2] as { issues: { addedBy?: string }[] }).issues.at(-1)!.addedBy).toBe("Marissa Lempka"));
+    const row = screen.getByText("From Marissa").closest("li")!;
+    expect(within(row).getByTestId("added-by")).toHaveTextContent("ML");
+  });
   it("shows the initials of whoever added each issue", async () => {
     const { open } = setup({ issues: [{ id: "a", title: "Financial meeting", notes: "", resolved: false, addedBy: "Madeline Patterson" }] });
     await open(/IDS · Issues/);

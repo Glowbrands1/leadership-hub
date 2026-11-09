@@ -78,7 +78,9 @@ test("Top 3: one person's pick moves the issue to the top for everyone; a new is
   await marissa.page.getByLabel("Identify a new issue").fill("Synthetic issue from Marissa");
   await marissa.page.getByRole("button", { name: "Add issue" }).click();
   const row = marissa.page.getByRole("list", { name: "Open issues" }).getByRole("listitem").filter({ hasText: "Synthetic issue from Marissa" });
-  await expect(row.getByTestId("added-by")).toHaveAttribute("title", /^Added by /);
+  await expect(row.getByTestId("added-by")).toHaveText("ML");
+  await expect(row.getByTestId("added-by")).toHaveAttribute("title", "Added by Marissa Lempka");
+  await marissa.page.screenshot({ path: "test-results/ids-initials.png" });
   await expect(marissa.page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
   await curt.context.close();
   await marissa.context.close();

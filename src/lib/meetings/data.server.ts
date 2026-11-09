@@ -166,14 +166,21 @@ export async function deleteRecap(id: string): Promise<DeleteOutcome> {
 }
 
 /** The signed-in person, as the meeting clock identifies the leader. Never used to decide access (the database does). */
-export type Viewer = { id: string; label: string; /** First name for "Signed in as …" (sign-in profile name, else the email). */ name: string };
+export type Viewer = {
+  id: string;
+  label: string;
+  /** First name for "Signed in as …" (sign-in profile name, else the email). */
+  name: string;
+  /** Full name from the sign-in profile, when there is one (for "added by" initials: MP, ML). */
+  fullName?: string;
+};
 
 export async function getViewer(): Promise<Viewer> {
   if (fixtureMode()) {
     // Browser checks can be a second person by setting the fixture-viewer cookie (fixture mode only).
     const who = (await cookies()).get("fixture-viewer")?.value;
     // A member's first name signs in as that member's id from listMeetingPeople, so votes and the member list agree.
-    if (who && who in FULL_NAMES) return { id: fixturePersonId(who), label: `${who}@example.com`, name: who };
+    if (who && who in FULL_NAMES) return { id: fixturePersonId(who), label: `${who}@example.com`, name: who, fullName: FULL_NAMES[who] };
     return who ? { id: `fixture-${who}`, label: `${who}@example.com`, name: who } : { id: "fixture-user", label: "fixture@example.com", name: "fixture" };
   }
   const config = supabaseConfig(process.env);
@@ -183,7 +190,7 @@ export async function getViewer(): Promise<Viewer> {
   const user = data.user;
   if (!user) return { id: "anonymous", label: "Someone", name: "Someone" };
   const full = typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name.trim() : "";
-  return { id: user.id, label: user.email ?? "A teammate", name: full.split(/\s+/)[0] || user.email || "A teammate" };
+  return { id: user.id, label: user.email ?? "A teammate", name: full.split(/\s+/)[0] || user.email || "A teammate", ...(full ? { fullName: full } : {}) };
 }
 
 /** Fixture mode only: a made-up id per member, the same in every meeting (like a real sign-in id). */

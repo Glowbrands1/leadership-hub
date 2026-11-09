@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Button, cx, inputClass } from "@/components/ui";
-import { MentionField, MentionText, useMentionPlain } from "@/components/Mentions";
+import { MentionField, MentionText, useMentionPlain, useMentionRoster } from "@/components/Mentions";
+import { FULL_NAMES } from "@/lib/meetings/config";
 import { SharedFiles } from "./SharedFiles";
 import { canPick, movePick, newItemId, removeIssue, searchIssues, sortIssues, togglePick, toggleSolved, topThree } from "@/lib/meetings/doc";
 import type { Headline, Issue, MeetingDoc, Rock, Todo } from "@/lib/meetings/types";
@@ -19,6 +20,21 @@ export const initials = (name?: string) =>
     .toUpperCase();
 
 /**
+ * The full name to show for an issue's "added by". A first name on its own (older issues stored "Marissa") is matched to
+ * the one member of this meeting with that first name, else to the hub's known full names, so Marissa and Maddie read
+ * ML and MP rather than both "M". Anything that cannot be matched is shown as stored.
+ */
+export function authorName(addedBy: string, people: readonly { name: string }[] = []): string {
+  const name = addedBy.trim();
+  if (!name || /\s/.test(name) || name.includes("@")) return name;
+  const first = name.toLowerCase();
+  const matches = people.filter((p) => p.name.trim().split(/\s+/)[0]?.toLowerCase() === first && /\s/.test(p.name.trim()));
+  if (matches.length === 1) return matches[0].name.trim();
+  if (matches.length === 0 && FULL_NAMES[name]?.includes(" ")) return FULL_NAMES[name];
+  return name;
+}
+
+/**
  * Identify, Discuss, Solve. Pick the room's Top 3 (they move to the head of the list in 1, 2, 3 order), open an issue to
  * see its discussion notes right under it, solve, edit, delete, and convert to a to-do, rock or headline. Every new
  * issue carries the initials of the person who added it.
@@ -28,16 +44,17 @@ export function Ids({
   edit,
   session,
   meetingKey,
-  author = { name: "" },
+  author,
 }: {
   doc: MeetingDoc;
   edit: (fn: (d: MeetingDoc) => MeetingDoc) => void;
   session: string;
   meetingKey?: string;
-  /** The signed-in person: a new issue is stamped as added by them. */
-  author?: { name: string };
+  /** The signed-in person: a new issue is stamped as added by them (full name, so initials read MP, ML). */
+  author?: { id?: string; name: string };
 }) {
   const plain = useMentionPlain();
+  const roster = useMentionRoster();
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [showSolved, setShowSolved] = useState(false);
@@ -56,7 +73,8 @@ export function Ids({
   const add = () => {
     const t = text.trim();
     if (!t) return;
-    const by = author.name.trim();
+    // The meeting's member list has the full name even when the sign-in profile only has an email.
+    const by = authorName((author?.id && roster.find((p) => p.id === author.id)?.name) || author?.name || "", roster);
     setIssues((xs) => [...xs, { id: newItemId(), title: t, notes: "", resolved: false, ...(by ? { addedBy: by } : {}) }]);
     setText("");
   };
@@ -101,7 +119,7 @@ export function Ids({
     <section aria-label="Issue detail" className="flex flex-col gap-3 border-t border-rule pt-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <MentionField aria-label="Issue title" value={active.title} onChange={(v) => patch(active.id, { title: v })} className="min-w-[220px] flex-1 text-lg font-bold" />
-        {active.addedBy && <span className="self-center text-xs text-muted">Added by {active.addedBy}</span>}
+        {active.addedBy && <span className="self-center text-xs text-muted">Added by {authorName(active.addedBy, roster)}</span>}
       </div>
       <MentionField multiline autoFocus aria-label="Discussion notes" value={active.notes ?? ""} onChange={(v) => patch(active.id, { notes: v })} placeholder="Discussion notes: root cause, proposed solution, decisions…" className="min-h-[160px] py-2" />
       <SharedFiles
@@ -145,8 +163,13 @@ export function Ids({
             {(i.files?.length ?? 0) > 0 && <span className="ml-2 text-xs text-muted">📎 {i.files!.length}</span>}
           </button>
           {i.addedBy && (
-            <span title={`Added by ${i.addedBy}`} aria-label={`Added by ${i.addedBy}`} data-testid="added-by" className="flex h-7 min-w-7 flex-none items-center justify-center rounded-full border border-line bg-cream px-1.5 text-[11px] font-bold">
-              {initials(i.addedBy)}
+            <span
+              title={`Added by ${authorName(i.addedBy, roster)}`}
+              aria-label={`Added by ${authorName(i.addedBy, roster)}`}
+              data-testid="added-by"
+              className="flex h-8 min-w-8 flex-none items-center justify-center rounded-full border-2 border-bronze bg-sunny px-1.5 text-xs font-extrabold tracking-wide text-ink"
+            >
+              {initials(authorName(i.addedBy, roster))}
             </span>
           )}
           {n && (

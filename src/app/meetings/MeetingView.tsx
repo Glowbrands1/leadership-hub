@@ -56,7 +56,7 @@ export function MeetingView({
   save?: SaveFn;
   end?: EndFn;
   load?: LoadFn;
-  viewer: { id: string; label: string; name?: string };
+  viewer: { id: string; label: string; name?: string; fullName?: string };
   /** Today, e.g. "Sun, Nov 1", for the header. */
   dateLabel?: string;
   /** Sign-in is on, so the header offers Sign out. */
@@ -529,7 +529,7 @@ export function MeetingView({
             {view === "rocks" && <Rocks rocks={doc.rocks} onChange={(rocks) => edit((d) => ({ ...d, rocks }))} people={people} today={today} />}
             {view === "headlines" && <Headlines headlines={doc.headlines} onChange={(headlines) => edit((d) => ({ ...d, headlines }))} author={people[0] ?? ""} />}
             {view === "todos" && <Todos todos={doc.todos} onChange={(todos) => edit((d) => ({ ...d, todos }))} people={people} today={today} />}
-            {view === "ids" && <Ids doc={doc} edit={edit} session={timer.sessionId ?? "pending"} meetingKey={info.key} author={{ name: viewer.id === "anonymous" ? "" : viewer.name || viewer.label }} />}
+            {view === "ids" && <Ids doc={doc} edit={edit} session={timer.sessionId ?? "pending"} meetingKey={info.key} author={viewer.id === "anonymous" ? undefined : { id: viewer.id, name: viewer.fullName || viewer.name || viewer.label }} />}
             {view === "conclude" && (
               <Conclude
                 meetingKey={info.key}
