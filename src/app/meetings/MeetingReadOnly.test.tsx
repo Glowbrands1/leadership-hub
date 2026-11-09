@@ -105,8 +105,8 @@ describe("MeetingView, read-only: due-status colours", () => {
   });
 });
 
-describe("MeetingView, read-only: issue ranks saved before per-person ranking", () => {
-  it("an old version with only the shared issue.rank still shows that order, and its rank buttons cannot be used", async () => {
+describe("MeetingView, read-only: a saved Top 3", () => {
+  it("an old version shows its Top 3 in order, and the Top 3 buttons cannot be used", async () => {
     const doc = initial().doc;
     doc.issues = [
       { id: "i1", title: "Old second", notes: "", resolved: false, rank: 2 },
@@ -116,9 +116,10 @@ describe("MeetingView, read-only: issue ranks saved before per-person ranking", 
     const user = userEvent.setup();
     render(<MeetingView info={info} initial={{ version: 2, updatedAt: null, doc }} viewer={viewer} pollMs={0} today="2026-10-26" readOnly={{ version: 2, savedAtLabel: "x", historyHref: "/h" }} />);
     await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
-    expect(screen.getByTestId("rank-previous")).toHaveTextContent("Until someone ranks, the previous shared order is used: 1 Old first · 2 Old second");
+    const top = within(screen.getByRole("list", { name: "Top 3 issues" })).getAllByRole("listitem");
+    expect(top.map((r) => r.textContent)).toEqual([expect.stringMatching(/^#1Old first/), expect.stringMatching(/^#2Old second/)]);
     // Shown as they were, inside the read-only (disabled) form.
-    for (const b of screen.getAllByRole("button", { name: /^Rank by you/ })) expect(b).toBeDisabled();
+    for (const b of screen.getAllByRole("button", { name: /Top 3/ })) expect(b).toBeDisabled();
   });
 });
 

@@ -3,7 +3,7 @@ import { agendaFor } from "./config";
 import { mergeThreeWay } from "./merge";
 import {
   buildRecap, markRecapped, formatDuration, formatHeld,
-  addWeek, canVote, cellTone, duplicateRock, groupRanks, myRank, previousOrder, tallyVotes, toggleVote, usesPreviousOrder, effectiveAttendees, formatValue, newestFirst, nextWeekEnding, parseCell, parseMention,
+  addWeek, canPick, cellTone, compactPicks, duplicateRock, movePick, removeIssue, togglePick, topThree, effectiveAttendees, formatValue, newestFirst, nextWeekEnding, parseCell, parseMention,
   readDoc, rockSections, searchIssues, setCell, shortDate, sortIssues, sortTodos, toggleSolved,
 } from "./doc";
 import type { Issue, Rock, ScorecardRow } from "./types";
@@ -132,87 +132,53 @@ describe("issues", () => {
     const list = [issue("a"), issue("b", { rank: 2 }), issue("c", { resolved: true }), issue("d", { rank: 1 })];
     expect(sortIssues(list).map((i) => i.id)).toEqual(["d", "b", "a", "c"]);
   });
-  // Per-person ranking: each person their own 1, 2, 3; the room's order is the tally.
-  const curt = { id: "u-curt", name: "Curt" };
-  const marissa = { id: "u-marissa", name: "Marissa" };
-  const madeline = { id: "u-madeline", name: "Madeline" };
-  it("a press gives the person's lowest free number; a fourth does nothing; it never cycles 1 -> 2 -> 3", () => {
+  const ranks = (l: Issue[]) => l.map((i) => i.rank);
+  it("a Top 3 press gives the next free place; a fourth does nothing; pressing again takes it out and the rest move up", () => {
     let l = [issue("a"), issue("b"), issue("c"), issue("d")];
-    for (const id of ["a", "b", "c"]) l = toggleVote(l, id, curt);
-    expect(l.map((i) => myRank(i, curt.id))).toEqual([1, 2, 3, undefined]);
-    expect(toggleVote(l, "d", curt)).toEqual(l);
-    expect(canVote(l, "d", curt.id)).toBe(false);
-    expect(canVote(l, "a", curt.id)).toBe(true);
-    // Pressing a ranked issue again clears it (does not move it to 2 or 3).
-    l = toggleVote(l, "a", curt);
-    expect(myRank(l[0], curt.id)).toBeUndefined();
-    expect(l[0].votes).toBeUndefined();
-    // The freed number is the next one given out.
-    l = toggleVote(l, "d", curt);
-    expect(myRank(l[3], curt.id)).toBe(1);
+    for (const id of ["c", "a", "b"]) l = togglePick(l, id);
+    expect([...topThree(l)]).toEqual([["c", 1], ["a", 2], ["b", 3]]);
+    expect(sortIssues(l).map((i) => i.id)).toEqual(["c", "a", "b", "d"]);
+    expect(canPick(l, "d")).toBe(false);
+    expect(togglePick(l, "d")).toEqual(l);
+    l = togglePick(l, "c");
+    expect(ranks(l)).toEqual([1, 2, undefined, undefined]);
+    expect("rank" in l[2]).toBe(false);
+    l = togglePick(l, "d");
+    expect([...topThree(l)]).toEqual([["a", 1], ["b", 2], ["d", 3]]);
   });
-  it("each person has their own 1, 2, 3; another person's press never changes yours", () => {
-    let l = [issue("a"), issue("b")];
-    l = toggleVote(l, "a", curt); // Curt: a = 1
-    l = toggleVote(l, "a", marissa); // Marissa: a = 1 as well
-    l = toggleVote(l, "b", marissa); // Marissa: b = 2
-    expect(l[0].votes).toEqual({ "u-curt": { rank: 1, name: "Curt" }, "u-marissa": { rank: 1, name: "Marissa" } });
-    expect(myRank(l[1], marissa.id)).toBe(2);
-    expect(myRank(l[1], curt.id)).toBeUndefined();
-    l = toggleVote(l, "a", marissa); // Marissa clears hers
-    expect(l[0].votes).toEqual({ "u-curt": { rank: 1, name: "Curt" } });
-    for (const who of [curt, marissa]) for (const n of [1, 2, 3]) expect(l.filter((i) => myRank(i, who.id) === n).length).toBeLessThanOrEqual(1);
-  });
-  it("tallies the room: most #1, then #2, then #3, then title; names per number", () => {
-    let l = [issue("a", { title: "Alpha" }), issue("b", { title: "Bravo" }), issue("c", { title: "Charlie" }), issue("d", { title: "Delta" })];
-    l = toggleVote(l, "b", curt); // Curt: b1
-    l = toggleVote(l, "c", curt); // Curt: c2
-    l = toggleVote(l, "b", marissa); // Marissa: b1
-    l = toggleVote(l, "a", marissa); // Marissa: a2
-    l = toggleVote(l, "c", madeline); // Madeline: c1
-    const t = tallyVotes(l);
-    expect(t.map((r) => r.issue.id)).toEqual(["b", "c", "a"]);
-    expect(t[0].names).toEqual({ 1: ["Curt", "Marissa"], 2: [], 3: [] });
-    expect(t[1]).toMatchObject({ names: { 1: ["Madeline"], 2: ["Curt"], 3: [] }, total: 2 });
-    expect([...groupRanks(l)]).toEqual([["b", 1], ["c", 2], ["a", 3]]);
-    expect(sortIssues(l).map((i) => i.id)).toEqual(["b", "c", "a", "d"]);
-    // A tie on every count falls back to the title.
-    const tie = tallyVotes([issue("y", { title: "Yes", votes: { u1: { rank: 1, name: "A" } } }), issue("x", { title: "Ex", votes: { u2: { rank: 1, name: "B" } } })]);
-    expect(tie.map((r) => r.issue.id)).toEqual(["x", "y"]);
-  });
-  it("solving or deleting an issue releases its votes", () => {
-    let l = [issue("a"), issue("b")];
-    l = toggleVote(l, "a", curt);
+  it("solving #1 moves #2 and #3 up; deleting does too; a solved issue cannot be picked", () => {
+    let l = [issue("a", { rank: 1 }), issue("b", { rank: 2 }), issue("c", { rank: 3 })];
     l = toggleSolved(l, "a", "S1");
-    expect(l[0].votes).toBeUndefined();
-    expect(tallyVotes(l)).toEqual([]);
-    // The released number is free again for that person.
-    l = toggleVote(l, "b", curt);
-    expect(myRank(l[1], curt.id)).toBe(1);
-    // A solved issue cannot be ranked.
-    expect(canVote(l, "a", curt.id)).toBe(false);
-    expect(toggleVote(l, "a", curt)).toEqual(l);
+    expect(ranks(l)).toEqual([undefined, 1, 2]);
+    expect(canPick(l, "a")).toBe(false);
+    l = removeIssue(l, "b");
+    expect(ranks(l)).toEqual([undefined, 1]);
   });
-  it("keeps the old shared ranks: they order the list until someone votes, and are never removed by voting", () => {
-    let l = [issue("a"), issue("b", { rank: 2 }), issue("c", { rank: 1 }), issue("d", { rank: 3 })];
-    expect(usesPreviousOrder(l)).toBe(true);
-    expect([...groupRanks(l)]).toEqual([["b", 2], ["c", 1], ["d", 3]]);
-    expect(sortIssues(l).map((i) => i.id)).toEqual(["c", "b", "d", "a"]);
-    expect(previousOrder(l).map((i) => i.id)).toEqual(["c", "b", "d"]);
-    l = toggleVote(l, "a", curt);
-    expect(usesPreviousOrder(l)).toBe(false);
-    expect([...groupRanks(l)]).toEqual([["a", 1]]);
-    expect(l.map((i) => i.rank)).toEqual([undefined, 2, 1, 3]); // still stored
+  it("moves a pick up or down among the three", () => {
+    let l = [issue("a", { rank: 1 }), issue("b", { rank: 2 }), issue("c", { rank: 3 })];
+    l = movePick(l, "c", -1);
+    expect([...topThree(l)].map(([id]) => id)).toEqual(["a", "c", "b"]);
+    expect(movePick(l, "a", -1)).toEqual(l);
+    expect(movePick(l, "b", 1)).toEqual(l);
   });
-  it("two people voting at the same moment both keep their votes (stale-save merge)", () => {
-    const base = { issues: [issue("a"), issue("b")] };
-    const mine = { issues: toggleVote(base.issues, "a", curt) };
-    const theirs = { issues: toggleVote(toggleVote(base.issues, "a", marissa), "b", marissa) };
+  it("closes gaps and drops extras from older saves (ranks 2 and 3 only, or two issues at 1)", () => {
+    expect(ranks(compactPicks([issue("a", { rank: 3 }), issue("b", { rank: 2 })]))).toEqual([2, 1]);
+    const l = compactPicks([issue("a", { rank: 1 }), issue("b", { rank: 1 }), issue("c", { rank: 2 }), issue("d", { rank: 3 }), issue("e", { rank: 1, resolved: true })]);
+    expect(ranks(l)).toEqual([1, 2, 3, undefined, undefined]);
+  });
+  it("earlier per-person votes stay stored but no longer order the list", () => {
+    const l = [issue("a", { votes: { u1: { rank: 1, name: "Pat" } } }), issue("b", { rank: 1 })];
+    expect(sortIssues(l).map((i) => i.id)).toEqual(["b", "a"]);
+    expect(l[0].votes).toEqual({ u1: { rank: 1, name: "Pat" } });
+  });
+  it("two people picking different issues at the same moment both keep their pick (stale-save merge)", () => {
+    const base = { issues: [issue("a", { rank: 1 }), issue("b"), issue("c")] };
+    const mine = { issues: togglePick(base.issues, "b") };
+    const theirs = { issues: togglePick(base.issues, "c") };
     const { merged, conflicts } = mergeThreeWay(base, mine, theirs, "", "remote");
     expect(conflicts).toEqual([]);
-    const issues = (merged as { issues: Issue[] }).issues;
-    expect(issues[0].votes).toEqual({ "u-marissa": { rank: 1, name: "Marissa" }, "u-curt": { rank: 1, name: "Curt" } });
-    expect(myRank(issues[1], marissa.id)).toBe(2);
+    // Both landed on #2; the list still reads 1, 2, 3 and the next press tidies the stored numbers.
+    expect([...topThree((merged as { issues: Issue[] }).issues)]).toEqual([["a", 1], ["b", 2], ["c", 3]]);
   });
   it("solving clears the rank and stamps the meeting session; reopening undoes it", () => {
     const solved = toggleSolved([issue("a", { rank: 1 })], "a", "S1")[0];

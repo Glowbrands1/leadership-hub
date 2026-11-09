@@ -115,7 +115,7 @@ export const SECTION_HINTS: Record<AgendaKey, string> = {
   rocks: "Quarterly rocks by owner: status, milestones and notes.",
   headlines: "Customer and employee headlines to share with the team.",
   todos: "Weekly commitments. Open to-dos carry forward.",
-  ids: "Identify, Discuss, Solve. Rank your top three, then work them in order.",
+  ids: "Identify, Discuss, Solve. Pick your Top 3, then solve them in order: 1, 2, 3.",
   conclude: "Recap, cascade the message and rate the meeting.",
 };
 

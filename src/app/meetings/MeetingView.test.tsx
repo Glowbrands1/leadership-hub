@@ -135,20 +135,20 @@ describe("MeetingView", () => {
     expect(save.mock.calls[1][1]).toBe(4);
   });
 
-  it("ranks the top three, solves, and converts an issue", async () => {
+  it("picks the Top 3, solves, and converts an issue", async () => {
     const save = vi.fn().mockResolvedValue(ok(4));
     const user = setup(save);
     await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
-    await user.click(screen.getByRole("button", { name: "Rank by you: none: Second issue" }));
-    const open = within(screen.getByRole("list", { name: "Open issues" }));
-    expect(open.getAllByRole("listitem")[0]).toHaveTextContent("Second issue");
+    await user.click(screen.getByRole("button", { name: "Add to Top 3: Second issue" }));
+    const top = within(screen.getByRole("list", { name: "Top 3 issues" }));
+    expect(top.getAllByRole("listitem")[0]).toHaveTextContent("Second issue");
     await user.click(screen.getByRole("button", { name: "Second issue" }));
     await user.click(within(screen.getByRole("region", { name: "Issue detail" })).getByRole("button", { name: "To-Do" }));
     await waitFor(() => expect(save).toHaveBeenCalled());
-    const sent = save.mock.calls.at(-1)![2] as { todos: { text: string; owner: string }[]; issues: { id: string; votes?: unknown; resolved: boolean }[] };
+    const sent = save.mock.calls.at(-1)![2] as { todos: { text: string; owner: string }[]; issues: { id: string; rank?: number; resolved: boolean }[] };
     expect(sent.todos[0]).toMatchObject({ text: "Second issue", owner: "—" });
-    // The vote is stored under the person; converting does not solve it.
-    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ votes: { u1: { rank: 1, name: "pat@example.com" } }, resolved: false });
+    // The pick is the issue's shared rank; converting does not solve it.
+    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ rank: 1, resolved: false });
   });
 
   it("edits a scorecard cell and adds a week", async () => {

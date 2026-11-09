@@ -42,7 +42,7 @@ test("End meeting & save recap from the prompt, then the recaps list has it", as
   await expect(page.getByTestId("recap-auto-saved")).toHaveCount(0);
 });
 
-test("per-person ranking: two people rank, everyone sees who ranked what; the old shared rank is kept until then", async ({ browser, baseURL }) => {
+test("Top 3: one person's pick moves the issue to the top for everyone; a new issue carries its author's initials", async ({ browser, baseURL }) => {
   const as = async (who: string) => {
     const context = await browser.newContext();
     await context.addCookies([{ name: "fixture-viewer", value: who, url: baseURL! }]);
@@ -59,31 +59,27 @@ test("per-person ranking: two people rank, everyone sees who ranked what; the ol
     await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: /IDS · Issues/ }).click();
     return { page, context };
   };
+  const top = (p: import("@playwright/test").Page) => p.getByRole("list", { name: "Top 3 issues" }).getByRole("listitem");
   const curt = await as("Curt");
-  const overview = (p: typeof curt.page) => p.getByRole("region", { name: "Ranking overview" });
-  // Nobody has voted: the old shared rank 1 still shows.
-  await expect(overview(curt.page).getByTestId("rank-previous")).toContainText("1 Sample open issue two");
-  await curt.page.getByRole("button", { name: "Rank by you: none: Sample open issue one" }).click();
-  await expect(curt.page.getByRole("button", { name: "Rank by you: 1: Sample open issue one" })).toHaveAttribute("aria-pressed", "true");
+  await expect(curt.page.getByRole("region", { name: "Ranking overview" })).toHaveCount(0);
+  // The saved shared rank 1 is the Top 3's #1.
+  await expect(top(curt.page)).toHaveCount(1);
+  await expect(top(curt.page).first()).toContainText("Sample open issue two");
+  await curt.page.getByRole("button", { name: "Add to Top 3: Sample open issue one" }).click();
+  await expect(top(curt.page).nth(1)).toContainText("Sample open issue one");
+  // The notes open inside the clicked row.
+  await top(curt.page).nth(1).getByRole("button", { name: "Sample open issue one", exact: true }).click();
+  await expect(top(curt.page).nth(1).getByLabel("Discussion notes")).toBeVisible();
   await expect(curt.page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
 
   const marissa = await as("Marissa");
-  await expect(overview(marissa.page).getByTestId("rank-row").first()).toContainText("#1 · 1 (Curt)");
-  // Marissa's own control is empty: Curt's vote is not hers.
-  await marissa.page.getByRole("button", { name: "Rank by you: none: Sample open issue one" }).click();
-  await expect(overview(marissa.page).getByTestId("rank-row").first()).toContainText("#1 · 2 (Curt, Marissa)");
-  await expect(overview(marissa.page).getByTestId("rank-row").first()).toContainText("2 votes");
-  await expect(overview(marissa.page).getByTestId("rank-voters")).toContainText("Voted: Curt, Marissa");
+  await expect(top(marissa.page)).toHaveCount(2);
+  await expect(top(marissa.page).nth(1)).toContainText("Sample open issue one");
+  await marissa.page.getByLabel("Identify a new issue").fill("Synthetic issue from Marissa");
+  await marissa.page.getByRole("button", { name: "Add issue" }).click();
+  const row = marissa.page.getByRole("list", { name: "Open issues" }).getByRole("listitem").filter({ hasText: "Synthetic issue from Marissa" });
+  await expect(row.getByTestId("added-by")).toHaveAttribute("title", /^Added by /);
   await expect(marissa.page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
-
-  // Curt reloads: both votes are there, his own pick is still his.
-  await curt.page.reload();
-  await curt.page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: /IDS · Issues/ }).click();
-  await expect(overview(curt.page).getByTestId("rank-row").first()).toContainText("#1 · 2 (Curt, Marissa)");
-  await expect(curt.page.getByRole("button", { name: "Rank by you: 1: Sample open issue one" })).toBeVisible();
-  // Clicking his rank again clears only his vote.
-  await curt.page.getByRole("button", { name: "Rank by you: 1: Sample open issue one" }).click();
-  await expect(overview(curt.page).getByTestId("rank-row").first()).toContainText("#1 · 1 (Marissa)");
   await curt.context.close();
   await marissa.context.close();
 });
