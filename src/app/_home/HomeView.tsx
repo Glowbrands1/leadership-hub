@@ -7,12 +7,11 @@ import { Card, CardTitle, ChipSelect, EmptyState, cardClass, cx, numClass, table
 import { RevenueCards, type LoadDateFn } from "@/components/RevenueCards";
 import type { RevenueCard } from "@/lib/figures/comp";
 import { leaseFlag } from "@/lib/figures/lease";
-import { MEETING_TIME } from "@/lib/clock";
+import { MEETING_DAY, MEETING_TIME, weekdayName } from "@/lib/clock";
 import { COMPANY_OPTIONS, companyName, filterLocations, salonLink, STATE_OPTIONS, type CompanyFilter, type StateFilter } from "@/lib/data/company-locations";
 import { agendaFor } from "@/lib/meetings/config";
-import { formatLongDate, parseIsoDate } from "@/lib/format";
+import { formatLongDate } from "@/lib/format";
 import { STALE_AFTER_DAYS, daysOld, formatValue, type HomeReporting } from "@/lib/reporting/view-model";
-import { nextMeetingDate } from "@/lib/status";
 
 const NO_DATA = "—";
 
@@ -34,7 +33,14 @@ export interface HomeFigures {
 
 const LEADERSHIP_AGENDA = agendaFor("leadership");
 
-export function HomeView({ reporting = null, todayIso = null, figures = null, leases = {} }: { reporting?: HomeReporting | null; todayIso?: string | null; figures?: HomeFigures | null; leases?: Record<string, string> }) {
+/** "Monday, Nov 16 · 9:00 AM CT" when the date is known (from today, in Central time), else "Monday · 9:00 AM CT". */
+export function nextL10Label(nextL10Iso: string | null): string {
+  if (!nextL10Iso) return `${weekdayName(MEETING_DAY)} · ${MEETING_TIME} CT`;
+  const day = new Date(`${nextL10Iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
+  return `${day} · ${MEETING_TIME} CT`;
+}
+
+export function HomeView({ reporting = null, todayIso = null, nextL10 = null, figures = null, leases = {} }: { reporting?: HomeReporting | null; todayIso?: string | null; /** The next Leadership L10's date (YYYY-MM-DD), worked out from today in Central time. */ nextL10?: string | null; figures?: HomeFigures | null; leases?: Record<string, string> }) {
   const [state, setState] = useState<StateFilter>("ALL");
   const [company, setCompany] = useState<CompanyFilter>("ALL");
 
@@ -43,7 +49,6 @@ export function HomeView({ reporting = null, todayIso = null, figures = null, le
   // Real month-to-date Sales Totals figures: only for the locations the report placed. A sum is never shown as a company total.
   const age = reporting && todayIso ? daysOld(reporting.asOf, todayIso) : null;
 
-  const meetingDay = parseIsoDate(nextMeetingDate()).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
 
   return (
     <>
@@ -174,7 +179,7 @@ export function HomeView({ reporting = null, todayIso = null, figures = null, le
         <Card aria-label="Next L10" hover className="flex flex-col gap-2.5">
           <div className="flex items-baseline justify-between">
             <CardTitle>
-              Next L10 · {meetingDay}, {MEETING_TIME} CT
+              Next L10 · {nextL10Label(nextL10)}
             </CardTitle>
             <Link href="/meetings/leadership" className="text-[13px] font-semibold text-bronze-deep hover:underline">
               Open

@@ -145,11 +145,19 @@ describe("Home lease flag", () => {
 
 describe("Home: Next L10 card", () => {
   it("shows the Leadership L10's real agenda (the meeting page's sections and minutes) and opens that meeting", () => {
-    render(<HomeView />);
+    render(<HomeView nextL10="2026-11-16" />);
     const card = within(screen.getByLabelText("Next L10"));
-    expect(card.getByText(/Next L10 · Monday, 9:00 AM CT/)).toBeInTheDocument();
+    expect(card.getByText("Next L10 · Monday, Nov 16 · 9:00 AM CT")).toBeInTheDocument();
     const rows = within(card.getByRole("list", { name: "Leadership L10 agenda" })).getAllByRole("listitem");
     expect(rows.map((r) => r.textContent)).toEqual(["Segue · Business Best5m", "Scorecard5m", "Rock Review5m", "IDS · Issues60m", "Conclude5m"]);
     expect(card.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/meetings/leadership");
+  });
+});
+
+describe("Home: Next L10 date", () => {
+  it("shows the weekday and date; only the weekday while the date is not known yet", async () => {
+    const { nextL10Label } = await import("./HomeView");
+    expect(nextL10Label("2026-11-16")).toBe("Monday, Nov 16 · 9:00 AM CT");
+    expect(nextL10Label(null)).toBe("Monday · 9:00 AM CT");
   });
 });
