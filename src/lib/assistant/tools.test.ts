@@ -168,3 +168,31 @@ describe("draftNote: prepares a note card, never sends", () => {
     expect(r.source).toBeUndefined();
   });
 });
+
+describe("draftNote: someone picked from a store team is filed under a meeting they are in", () => {
+  const byMeeting: Record<string, { id: string; name: string }[]> = {
+    leadership: [{ id: "u-pat", name: "Pat Example" }],
+    "stc-dm": [
+      { id: "u-pat", name: "Pat Example" },
+      { id: "u-dana", name: "Dana Store" },
+    ],
+  };
+  const draft = (input: unknown) =>
+    (makeAppTools(loaders({ listMeetingPeople: async (key) => byMeeting[key] ?? [] })).draftNote.execute as (i: unknown, o: unknown) => Promise<any>)(input, { toolCallId: "t", messages: [] });
+  it("uses the Leadership L10 when everyone is in it", async () => {
+    const r = await draft({ to: ["Pat Example"], message: "hi" });
+    expect(r.meeting.key).toBe("leadership");
+    expect(r.to).toEqual([{ id: "u-pat", name: "Pat Example" }]);
+  });
+  it("otherwise the first of the person's meetings that every recipient is in", async () => {
+    const r = await draft({ to: ["Dana Store", "Pat Example"], message: "hi" });
+    expect(r.meeting.key).toBe("stc-dm");
+    expect(r.to.map((p: { id: string }) => p.id)).toEqual(["u-dana", "u-pat"]);
+    expect(r.unclear).toEqual([]);
+  });
+  it("keeps the named meeting when one is given", async () => {
+    const r = await draft({ to: ["Dana Store"], message: "hi", meeting: "leadership" });
+    expect(r.meeting.key).toBe("leadership");
+    expect(r.unclear).toEqual([{ asked: "Dana Store", options: [] }]);
+  });
+});

@@ -58,6 +58,12 @@ async function pickMeeting(load: AppLoaders, requested?: string) {
   return { meeting: found, available } as const;
 }
 
+/** Every meeting this person can open (empty when the list cannot be read). */
+async function meetingsOf(load: AppLoaders): Promise<MeetingInfo[]> {
+  const mine = await load.listMeetings();
+  return mine.ok ? mine.meetings : [];
+}
+
 /* ── Live meeting document ─────────────────────────────────── */
 
 export function summarizeMeeting(info: MeetingInfo, loaded: LoadedMeeting, part: MeetingPart) {
@@ -278,27 +284,44 @@ export function makeAppTools(load: AppLoaders) {
       description:
         "Prepare a hub notification (a note in the bell) from the person to one or more teammates, for when they ask you to email, message, notify, tell, remind, ping or assign something to someone. This does NOT send anything: it puts a note card in the chat where the person checks the recipients and the text, then presses Send themselves. Recipients are matched to real accounts on the meeting's member list; names that match nobody or several people are left for the person to pick on the card.",
       inputSchema: z.object({
-        to: z.array(z.string().min(1).max(80)).min(1).max(NOTE_MAX_PEOPLE).describe('Who it is for, as the person named them, e.g. ["Curt"], ["Marissa Lempka", "Madeline"].'),
+        to: z
+          .array(z.string().min(1).max(80))
+          .min(1)
+          .max(NOTE_MAX_PEOPLE)
+          .describe('Who it is for, as the person named them, e.g. ["Curt"], ["Marissa Lempka", "Madeline"]. A name the person wrote as "@Full Name" was picked from the people list: pass that full name exactly, without the "@".'),
         message: z
           .string()
           .min(1)
           .max(NOTE_MAX)
           .describe(`The note itself, in the person's voice, plain text, at most ${NOTE_MAX} characters. Self-contained: the reader will not see this chat. Lead with the ask, then the key facts and any date.`),
-        meeting: z.string().max(60).optional().describe("Which meeting's members to send to (key or name). Omit for the Leadership L10."),
+        meeting: z.string().max(60).optional().describe("Which meeting the note is filed under (key or name). Usually omit it: the Leadership L10 is used, or else the first of the person's meetings that every recipient is in."),
       }),
       execute: async ({ to, message, meeting }): Promise<NoteDraft | { error: string; meetingsAvailable?: { key: string; name: string }[] }> => {
         const picked = await pickMeeting(load, meeting);
         if ("error" in picked) return { error: picked.error ?? "No meeting found.", meetingsAvailable: picked.available };
-        const people = await load.listMeetingPeople(picked.meeting.key);
-        if (people.length === 0) return { error: unavailable(`The member list of ${picked.meeting.name} could not be read, so no note card can be made.`) };
-        const { to: matched, unclear } = resolveRecipients(to, people);
+        // No meeting named: the Leadership L10 first, then the person's other meetings; the first where every name
+        // matches exactly one member wins (someone @-picked from a store team is not in the Leadership L10).
+        const order = meeting ? [picked.meeting] : [picked.meeting, ...(await meetingsOf(load)).filter((m) => m.key !== picked.meeting.key)];
+        let chosen: { info: { key: string; name: string }; people: { id: string; name: string }[]; to: NoteDraft["to"]; unclear: NoteDraft["unclear"] } | null = null;
+        for (const info of order) {
+          const people = await load.listMeetingPeople(info.key);
+          if (!people.length) continue;
+          const r = resolveRecipients(to, people);
+          const option = { info, people, ...r };
+          if (!chosen) chosen = option; // the first readable meeting is the fallback
+          if (r.unclear.length === 0 && r.to.length > 0) {
+            chosen = option;
+            break;
+          }
+        }
+        if (!chosen) return { error: unavailable(`The member list of ${picked.meeting.name} could not be read, so no note card can be made.`) };
         return {
           status: "draft_not_sent",
-          meeting: { key: picked.meeting.key, name: picked.meeting.name },
-          to: matched,
-          unclear,
+          meeting: { key: chosen.info.key, name: chosen.info.name },
+          to: chosen.to,
+          unclear: chosen.unclear,
           message: message.trim().slice(0, NOTE_MAX),
-          people: people.map((p) => ({ id: p.id, name: p.name })),
+          people: chosen.people.map((p) => ({ id: p.id, name: p.name })),
         };
       },
     }),

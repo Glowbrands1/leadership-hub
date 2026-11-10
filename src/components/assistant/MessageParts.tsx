@@ -10,6 +10,7 @@ import { useArtifacts } from "./artifact-context";
 import { BrainIcon, CheckIcon, ChevronIcon, CopyIcon, DocumentIcon, GlobeIcon, PaperclipIcon, PencilIcon, RefreshIcon, ReportIcon } from "./icons";
 import { MarkdownText } from "./Markdown";
 import { NoteCard } from "./NoteCard";
+import { ChatMentionText, useChatPeople } from "./MentionPicker";
 import { SourceViewer } from "./SourceViewer";
 
 const chipBase = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold";
@@ -264,6 +265,11 @@ function AttachmentList() {
   );
 }
 
+/** The person's own text, with teammates they picked with "@" as name chips. */
+function UserText({ text }: { text: string }) {
+  return <>{ChatMentionText({ text, people: useChatPeople() })}</>;
+}
+
 export function UserMessage() {
   // Only the most recent user message can be edited and resent.
   const canEdit = useAuiState((s) => {
@@ -281,7 +287,7 @@ export function UserMessage() {
           {/* A message that is only a file has no text: no empty black bubble. */}
           <AuiIf condition={(s) => s.message.parts.some((p) => p.type === "text" && p.text.trim() !== "")}>
             <div className="rounded-2xl rounded-br-md bg-ink px-3.5 py-2.5 text-[15px] leading-relaxed break-words whitespace-pre-wrap text-white">
-              <MessagePrimitive.Parts />
+              <MessagePrimitive.Parts components={{ Text: UserText }} />
             </div>
           </AuiIf>
         </div>

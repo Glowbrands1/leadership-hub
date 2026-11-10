@@ -3,6 +3,7 @@
 import { isPrefKind } from "@/lib/notifications/logic";
 import { getPrefs, listNotifications, markAllRead, markRead, sendNote, setPref, unreadCount } from "@/lib/notifications/data.server";
 import type { AppNotification, NoteResult, NotificationPrefs } from "@/lib/notifications/types";
+import { listPeopleInMyMeetings } from "@/lib/meetings/data.server";
 
 /** Server Functions can be called directly: inputs are checked here, and the database only ever acts for the signed-in person. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,4 +45,9 @@ export async function sendNoteAction(meetingKey: string, recipientIds: string[],
   if (typeof text !== "string" || !text.trim() || text.length > 500) return { ok: false, reason: "invalid" };
   if (typeof ref !== "string" || !/^[A-Za-z0-9_-]{1,60}$/.test(ref)) return { ok: false, reason: "invalid" };
   return sendNote({ meetingKey, recipientIds, text: text.trim(), ref });
+}
+
+/** The people the signed-in person can @-mention in the assistant's chat box (everyone they share a meeting with). */
+export async function mentionablePeopleAction(): Promise<{ id: string; name: string }[]> {
+  return listPeopleInMyMeetings();
 }

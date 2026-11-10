@@ -113,3 +113,25 @@ test("assistant note: Don't send sends nothing", async ({ browser, baseURL }) =>
   await expect(page.getByTestId("note-card-dismissed")).toHaveText("Note not sent.");
   await ctx.close();
 });
+
+test("assistant chat: @ offers teammates from your meetings; Enter picks; the sent message shows the name as a chip", async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext();
+  await signIn(ctx, baseURL!, "Maddie", "toolu_e2e_note3");
+  const page = await ctx.newPage();
+  await page.goto("/meetings/leadership");
+  await page.getByRole("button", { name: "Open Leadership Assistant" }).click();
+  const box = page.getByLabel("Message the Leadership Assistant");
+  await box.pressSequentially("Send @ma");
+  const list = page.getByRole("listbox", { name: "People you can mention" });
+  // Madeline is the one typing, so only Marissa matches "ma".
+  await expect(list.getByRole("option")).toHaveText(["Marissa Lempka"]);
+  await box.press("Enter");
+  await expect(list).toHaveCount(0);
+  await expect(box).toHaveValue("Send @Marissa Lempka ");
+  await box.pressSequentially("a note about the lease");
+  await page.getByRole("button", { name: "Send message" }).click();
+  const sent = page.getByTestId("user-message").last();
+  await expect(sent.locator("[data-mention]")).toHaveText("@Marissa Lempka");
+  await expect(page.getByRole("region", { name: "Note to send" })).toBeVisible();
+  await ctx.close();
+});

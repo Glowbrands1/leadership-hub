@@ -37,6 +37,7 @@ describe("system prompt", () => {
     expect(prompt).toMatch(/presses Send themselves/);
     expect(prompt).toMatch(/Never say a note was sent/);
     expect(prompt).not.toMatch(/cannot change data, send email or notify anyone/);
+    expect(prompt).toMatch(/"@Full Name" in a message means the person picked that teammate/);
   });
   it("dates the day in Central time, not UTC", () => {
     expect(centralToday(new Date("2026-11-10T04:18:00Z"))).toBe("2026-11-09"); // 10:18 PM CT the evening before
