@@ -126,7 +126,7 @@ export function Thread({ pathname, hasLocation, deep, onDeepChange }: { pathname
       </ThreadPrimitive.Viewport>
       <div className="flex flex-col gap-1.5 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-3">
         <Composer deep={deep} onDeepChange={onDeepChange} />
-        <p className="m-0 px-1 text-center text-[11px] text-muted">Read-only: can&apos;t change data or send anything. Questions and answers are saved for the team to read. Check important answers.</p>
+        <p className="m-0 px-1 text-center text-[11px] text-muted">Can&apos;t change data. Notes it drafts go out only when you press Send. Questions and answers are saved for the team to read. Check important answers.</p>
       </div>
     </ThreadPrimitive.Root>
   );

@@ -2,11 +2,13 @@ import { tool } from "ai";
 import { z } from "zod";
 import type { LoadedMeeting, MeetingInfo, RecapRow } from "../meetings/types";
 import type { SalonDataset } from "../salon/types";
+import { NOTE_MAX, NOTE_MAX_PEOPLE, resolveRecipients, type NoteDraft } from "./notes";
 
 /**
  * The Leadership Assistant's read-only window onto the hub's LIVE data: the same loaders the pages use, called as the
  * signed-in person, so the database (and the Salon Details password) decide what the assistant may see, exactly as
- * they decide what that person sees on the page. Nothing here can save, delete, email or notify.
+ * they decide what that person sees on the page. Nothing here can save, delete, email or notify: draftNote only
+ * prepares a note card; the person sends it themselves with the card's Send button.
  *
  * Loaders are injected (the route passes the real `*.server` functions) so this file has no server-only imports and
  * the summaries can be tested with plain data.
@@ -19,6 +21,8 @@ export interface AppLoaders {
   /** Salon Details: null when the person may not read it (locked, no role); the string says why. */
   loadSalons: () => Promise<{ ok: true; data: SalonDataset } | { ok: false; reason: string }>;
   loadTracker: () => Promise<{ ok: true; doc: Record<string, unknown>; updatedAt: string | null } | Fail>;
+  /** The people who can open a meeting (real hub accounts, as the meetings' @-picker lists them). Empty when unreadable. */
+  listMeetingPeople: (key: string) => Promise<{ id: string; name: string }[]>;
 }
 
 export interface ToolResult {
@@ -268,6 +272,34 @@ export function makeAppTools(load: AppLoaders) {
         const res = await load.loadTracker();
         if (!res.ok) return { source: "Quarterly Tracker", href: "/meetings/tracker", data: { error: failText(res.reason) } };
         return { source: "Quarterly Tracker", href: "/meetings/tracker", data: { lastSaved: res.updatedAt, tracker: res.doc, note: "Live data from the hub." } };
+      },
+    }),
+    draftNote: tool({
+      description:
+        "Prepare a hub notification (a note in the bell) from the person to one or more teammates, for when they ask you to email, message, notify, tell, remind, ping or assign something to someone. This does NOT send anything: it puts a note card in the chat where the person checks the recipients and the text, then presses Send themselves. Recipients are matched to real accounts on the meeting's member list; names that match nobody or several people are left for the person to pick on the card.",
+      inputSchema: z.object({
+        to: z.array(z.string().min(1).max(80)).min(1).max(NOTE_MAX_PEOPLE).describe('Who it is for, as the person named them, e.g. ["Curt"], ["Marissa Lempka", "Madeline"].'),
+        message: z
+          .string()
+          .min(1)
+          .max(NOTE_MAX)
+          .describe(`The note itself, in the person's voice, plain text, at most ${NOTE_MAX} characters. Self-contained: the reader will not see this chat. Lead with the ask, then the key facts and any date.`),
+        meeting: z.string().max(60).optional().describe("Which meeting's members to send to (key or name). Omit for the Leadership L10."),
+      }),
+      execute: async ({ to, message, meeting }): Promise<NoteDraft | { error: string; meetingsAvailable?: { key: string; name: string }[] }> => {
+        const picked = await pickMeeting(load, meeting);
+        if ("error" in picked) return { error: picked.error ?? "No meeting found.", meetingsAvailable: picked.available };
+        const people = await load.listMeetingPeople(picked.meeting.key);
+        if (people.length === 0) return { error: unavailable(`The member list of ${picked.meeting.name} could not be read, so no note card can be made.`) };
+        const { to: matched, unclear } = resolveRecipients(to, people);
+        return {
+          status: "draft_not_sent",
+          meeting: { key: picked.meeting.key, name: picked.meeting.name },
+          to: matched,
+          unclear,
+          message: message.trim().slice(0, NOTE_MAX),
+          people: people.map((p) => ({ id: p.id, name: p.name })),
+        };
       },
     }),
   };

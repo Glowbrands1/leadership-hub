@@ -5,7 +5,7 @@ export interface AppNotification {
   meeting_key: string;
   meeting_name: string;
   item_id: string;
-  /** Plain text, at most 140 characters (the database enforces it; the page renders it as text only). */
+  /** Plain text, at most 140 characters (500 for a note; the database enforces it; the page renders it as text only). */
   excerpt: string;
   actor_id: string | null;
   actor_name: string | null;
@@ -17,7 +17,7 @@ export interface AppNotification {
 }
 
 /** Kinds a person can switch on or off. */
-export const PREF_KINDS = ["mention", "todo_assigned", "rock_added", "rock_changed", "issue_added", "issue_solved", "recap_saved", "ai_suggestion", "edited"] as const;
+export const PREF_KINDS = ["mention", "todo_assigned", "rock_added", "rock_changed", "issue_added", "issue_solved", "recap_saved", "ai_suggestion", "edited", "message"] as const;
 export type PrefKind = (typeof PREF_KINDS)[number];
 /** "more" is the "and N more" note that replaces a flood; it has no switch. */
 export type NotificationKind = PrefKind | "more";
@@ -25,3 +25,9 @@ export type NotificationKind = PrefKind | "more";
 export type NotificationPrefs = Record<PrefKind, boolean>;
 
 export type NotificationsResult = { ok: true; notifications: AppNotification[] } | { ok: false; reason: "not-configured" | "unavailable" };
+
+/** What happened to one recipient of a note (public.send_note). */
+export type NoteStatus = "sent" | "already_sent" | "not_in_meeting" | "muted" | "self";
+export type NoteResult =
+  | { ok: true; results: { id: string; name: string; status: NoteStatus }[] }
+  | { ok: false; reason: "limit" | "forbidden" | "invalid" | "unavailable" };

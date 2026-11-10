@@ -1,9 +1,9 @@
 import "server-only";
 
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
-import { fixtureMode, getViewer, listMyMeetings } from "@/lib/meetings/data.server";
+import { fixtureMode, getViewer, listMeetingPeople, listMyMeetings } from "@/lib/meetings/data.server";
 import { DEFAULT_PREFS, parseNotifications, parsePrefs } from "./logic";
-import type { AppNotification, NotificationPrefs, NotificationsResult, PrefKind } from "./types";
+import type { AppNotification, NoteResult, NoteStatus, NotificationPrefs, NotificationsResult, PrefKind } from "./types";
 
 /**
  * In-app notifications, read as the signed-in person through the public.notifications_* functions
@@ -118,4 +118,65 @@ export async function setPref(kind: PrefKind, enabled: boolean): Promise<boolean
   const supabase = await createRequestClient(config);
   const { error } = await supabase.rpc("notification_prefs_set", { p_kind: kind, p_enabled: enabled });
   return !error;
+}
+
+/* ── Notes (kind "message") ────────────────────────────────────────────── */
+
+const NOTE_STATUSES: readonly NoteStatus[] = ["sent", "already_sent", "not_in_meeting", "muted", "self"];
+
+/**
+ * Sends a short note to each recipient as the signed-in person (public.send_note). The database decides everything:
+ * the sender and each recipient must be able to open the meeting, notes are plain text up to 500 characters, at most
+ * 10 people per note and 30 notes an hour, and the same `ref` is never delivered twice to the same person.
+ * Fixture mode (synthetic, never production) applies the same rules to the in-memory store.
+ */
+export async function sendNote(input: { meetingKey: string; recipientIds: string[]; text: string; ref: string }): Promise<NoteResult> {
+  if (fixtureMode()) return fixtureSendNote(input);
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, reason: "unavailable" };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("send_note", { p_meeting_key: input.meetingKey, p_recipients: input.recipientIds, p_text: input.text, p_ref: input.ref });
+  if (error) {
+    if (error.code === "54000") return { ok: false, reason: "limit" };
+    if (error.code === "42501") return { ok: false, reason: "forbidden" };
+    if (error.code === "22023") return { ok: false, reason: "invalid" };
+    return { ok: false, reason: "unavailable" };
+  }
+  if (!Array.isArray(data)) return { ok: false, reason: "unavailable" };
+  const results = data.flatMap((r: unknown) => {
+    const o = r as { recipient?: unknown; name?: unknown; status?: unknown };
+    return typeof o.recipient === "string" && NOTE_STATUSES.includes(o.status as NoteStatus)
+      ? [{ id: o.recipient, name: typeof o.name === "string" ? o.name : "Someone", status: o.status as NoteStatus }]
+      : [];
+  });
+  return { ok: true, results };
+}
+
+async function fixtureSendNote({ meetingKey, recipientIds, text, ref }: { meetingKey: string; recipientIds: string[]; text: string; ref: string }): Promise<NoteResult> {
+  const viewer = await getViewer();
+  const mine = await listMyMeetings();
+  const meeting = mine.ok ? mine.meetings.find((m) => m.key === meetingKey) : undefined;
+  if (!meeting) return { ok: false, reason: "forbidden" };
+  const body = text.replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+  if (!body || body.length > 500 || recipientIds.length === 0 || recipientIds.length > 10) return { ok: false, reason: "invalid" };
+  const people = await listMeetingPeople(meetingKey);
+  const item = `note:${viewer.id}:${ref}`;
+  const s = store();
+  const results = [...new Set(recipientIds)].map((id) => {
+    const person = people.find((p) => p.id === id);
+    const name = person?.name ?? "Someone";
+    if (id === viewer.id) return { id, name, status: "self" as const };
+    if (!person) return { id, name, status: "not_in_meeting" as const };
+    if (!s.notes.has(id)) s.notes.set(id, seed(id));
+    const theirs = s.notes.get(id)!;
+    if (theirs.some((n) => n.kind === "message" && n.item_id === item)) return { id, name, status: "already_sent" as const };
+    if (s.prefs.get(id)?.message === false) return { id, name, status: "muted" as const };
+    const now = new Date().toISOString();
+    theirs.unshift({
+      id: crypto.randomUUID(), kind: "message", meeting_key: meetingKey, meeting_name: meeting.name, item_id: item, excerpt: body,
+      actor_id: viewer.id, actor_name: viewer.name, count: 1, created_at: now, updated_at: now, read_at: null,
+    });
+    return { id, name, status: "sent" as const };
+  });
+  return { ok: true, results };
 }

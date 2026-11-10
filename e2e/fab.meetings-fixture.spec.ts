@@ -74,13 +74,21 @@ test("pages without a floating button keep the bubble in the corner slot", async
   expect(900 - (b.y + b.height)).toBeLessThan(28);
 });
 
-test("desktop: the open Assistant panel sits above the raised bubble", async ({ page }) => {
+test("desktop: the open Assistant panel never covers the raised bubble, expanded (the default) or shrunk", async ({ page }) => {
   await page.setViewportSize({ width: 1360, height: 900 });
   await page.goto("/meetings/stc-dm");
   await page.getByTestId("assistant-launcher").click();
   const panel = page.getByTestId("assistant-panel");
   await expect(panel).toBeVisible();
-  const [p, b] = [(await panel.boundingBox())!, (await page.getByTestId("assistant-launcher").boundingBox())!];
+  const boxes = async () => [(await panel.boundingBox())!, (await page.getByTestId("assistant-launcher").boundingBox())!] as const;
+  // Expanded (the default since the panel opens wide): on screen, and beside the bubble rather than over it.
+  let [p, b] = await boxes();
+  expect(p.y).toBeGreaterThanOrEqual(0);
+  expect(intersects(p, b), "the expanded panel covers the bubble").toBe(false);
+  // Shrunk to the narrow panel: it sits above the bubble.
+  await page.getByRole("button", { name: "Shrink panel" }).click();
+  await expect(page.getByRole("button", { name: "Expand panel" })).toBeVisible();
+  [p, b] = await boxes();
   expect(p.y).toBeGreaterThanOrEqual(0);
   expect(p.y + p.height).toBeLessThanOrEqual(b.y);
 });

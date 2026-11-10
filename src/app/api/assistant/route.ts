@@ -3,7 +3,7 @@ import { convertToModelMessages, isStepCount, streamText, type SystemModelMessag
 import { LOCATIONS } from "@/lib/data/locations";
 import { MAX_FILES_PER_MESSAGE, MAX_FILE_BYTES, MAX_STEPS, RATE_LIMIT, estimateCost, resolveModel } from "@/lib/assistant/config";
 import { rateLimit } from "@/lib/assistant/ratelimit";
-import { buildSystemPrompt, centralToday } from "@/lib/assistant/system";
+import { buildSystemPrompt, centralMinutes, centralToday } from "@/lib/assistant/system";
 import { describeAssistantError } from "@/lib/assistant/errors";
 import { answerText, lastQuestion, type QuestionLogEntry } from "@/lib/assistant/question-log";
 import { saveQuestion } from "@/lib/assistant/question-log.server";
@@ -117,7 +117,7 @@ export async function POST(req: Request) {
 
   const system: SystemModelMessage = {
     role: "system",
-    content: buildSystemPrompt({ pathname, location, date }),
+    content: buildSystemPrompt({ pathname, location, date, minutes: centralMinutes() }),
     // Cache breakpoint: Anthropic caches tools + system as one prefix, so this covers both.
     providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
   };

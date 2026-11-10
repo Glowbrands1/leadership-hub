@@ -22,6 +22,11 @@ const loaders = (over: Partial<AppLoaders> = {}): AppLoaders => ({
   listRecaps: async () => ({ ok: true, recaps: RECAPS }),
   loadSalons: async () => ({ ok: true, data: sample as unknown as SalonDataset }),
   loadTracker: async () => ({ ok: true, doc: { schema: 2, goals: ["Example"] }, updatedAt: null }),
+  listMeetingPeople: async () => [
+    { id: "u-pat", name: "Pat Example" },
+    { id: "u-sam", name: "Sam Sample" },
+    { id: "u-sal", name: "Sally Sample" },
+  ],
   ...over,
 });
 const run = async (tools: ReturnType<typeof makeAppTools>, name: keyof ReturnType<typeof makeAppTools>, input: unknown) =>
@@ -79,9 +84,9 @@ describe("live app tools", () => {
 });
 
 describe("assistant is read-only", () => {
-  it("exposes only get* tools: no write, update, delete, email or notify", () => {
+  it("exposes only get* tools and draftNote (which only drafts): no write, update, delete, email or notify", () => {
     const names = Object.keys(makeAppTools(loaders()));
-    expect(names.sort()).toEqual(["getMeeting", "getMeetingRecaps", "getSalonDetails", "getTracker"]);
+    expect(names.sort()).toEqual(["draftNote", "getMeeting", "getMeetingRecaps", "getSalonDetails", "getTracker"]);
     for (const n of names) expect(n).not.toMatch(/write|update|set|add|create|delete|remove|send|email|notify|save|mutate/i);
   });
 
@@ -90,6 +95,8 @@ describe("assistant is read-only", () => {
     expect(src).not.toMatch(/\b(saveMeeting|saveTracker|deleteRecap|endMeeting|insert|upsert|update)\b|SERVICE_ROLE|service_role/);
     const tools = readFileSync(join(process.cwd(), "src/lib/assistant/app-tools.ts"), "utf8");
     expect(tools).not.toMatch(/\.rpc\(|fetch\(|createClient|SERVICE_ROLE/);
+    // Only the person's Send press on the note card sends a note: the tools cannot reach the send path.
+    expect(tools).not.toMatch(/sendNote|send_note|notifications\/actions|notifications\/data/);
   });
 
   it("route registers only the live read tools, the Reporting lookup and Anthropic web tools", () => {
@@ -135,5 +142,29 @@ describe("config + rate limit", () => {
     expect(rateLimit("a", cfg, 20).ok).toBe(false);
     expect(rateLimit("b", cfg, 20).ok).toBe(true);
     expect(rateLimit("a", cfg, 1500).ok).toBe(true);
+  });
+});
+
+describe("draftNote: prepares a note card, never sends", () => {
+  const draft = (input: unknown, over: Partial<AppLoaders> = {}) =>
+    (makeAppTools(loaders(over)).draftNote.execute as (i: unknown, o: unknown) => Promise<any>)(input, { toolCallId: "t", messages: [] });
+  it("matches names on the meeting's member list and returns an unsent draft with everyone who can receive it", async () => {
+    const r = await draft({ to: ["Pat", "Sample"], message: "  Please review the Lawrence lease before Tuesday.  " });
+    expect(r.status).toBe("draft_not_sent");
+    expect(r.meeting.key).toBe("leadership");
+    expect(r.to).toEqual([{ id: "u-pat", name: "Pat Example" }]);
+    // "Sample" is two people's last name: left for the person to pick, never guessed.
+    expect(r.unclear).toEqual([{ asked: "Sample", options: [{ id: "u-sam", name: "Sam Sample" }, { id: "u-sal", name: "Sally Sample" }] }]);
+    expect(r.message).toBe("Please review the Lawrence lease before Tuesday.");
+    expect(r.people.map((p: { id: string }) => p.id)).toEqual(["u-pat", "u-sam", "u-sal"]);
+  });
+  it("makes no card when the member list cannot be read", async () => {
+    const r = await draft({ to: ["Pat"], message: "hi" }, { listMeetingPeople: async () => [] });
+    expect(r.status).toBeUndefined();
+    expect(r.error).toMatch(/member list/);
+  });
+  it("has no source pill (it is not a report) and is labelled as a draft", async () => {
+    const r = await draft({ to: ["Pat"], message: "hi" });
+    expect(r.source).toBeUndefined();
   });
 });
