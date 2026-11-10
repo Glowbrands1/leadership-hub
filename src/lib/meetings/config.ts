@@ -103,9 +103,13 @@ export const AGENDA: AgendaSection[] = [
   { key: "conclude", title: "Conclude", minutes: 5 },
 ];
 
-/** The leadership meeting has no Headlines and no To-Do List. */
+/**
+ * The leadership meeting has no Headlines and no To-Do List; their 10 minutes go to IDS (70), so it is the 90 minutes
+ * its cadence says ("Mondays · 90 min").
+ */
 export function agendaFor(key: string): AgendaSection[] {
-  return key === "leadership" ? AGENDA.filter((a) => a.key !== "headlines" && a.key !== "todos") : AGENDA;
+  if (key !== "leadership") return AGENDA;
+  return AGENDA.filter((a) => a.key !== "headlines" && a.key !== "todos").map((a) => (a.key === "ids" ? { ...a, minutes: 70 } : a));
 }
 
 /** Lovable's one-line hint under each section title. */
