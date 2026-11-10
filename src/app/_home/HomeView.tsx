@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AssistantPanel } from "./AssistantPanel";
 import { Card, CardTitle, ChipSelect, EmptyState, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
 import { RevenueCards, type LoadDateFn } from "@/components/RevenueCards";
 import type { RevenueCard } from "@/lib/figures/comp";
 import { leaseFlag } from "@/lib/figures/lease";
 import { MEETING_DAY, MEETING_TIME, weekdayName } from "@/lib/clock";
+import { centralMinutes, centralToday, nextL10 as nextL10From } from "@/lib/next-l10";
 import { COMPANY_OPTIONS, companyName, filterLocations, salonLink, STATE_OPTIONS, type CompanyFilter, type StateFilter } from "@/lib/data/company-locations";
 import { agendaFor } from "@/lib/meetings/config";
 import { formatLongDate } from "@/lib/format";
@@ -40,7 +41,29 @@ export function nextL10Label(nextL10Iso: string | null): string {
   return `${day} · ${MEETING_TIME} CT`;
 }
 
-export function HomeView({ reporting = null, todayIso = null, nextL10 = null, figures = null, leases = {} }: { reporting?: HomeReporting | null; todayIso?: string | null; /** The next Leadership L10's date (YYYY-MM-DD), worked out from today in Central time. */ nextL10?: string | null; figures?: HomeFigures | null; leases?: Record<string, string> }) {
+/**
+ * The next L10's date, kept current while the page stays open: it starts from the server's answer and is worked out
+ * again every minute and whenever the tab comes back into view, so at 9:00 AM CT on meeting day it moves to next week
+ * without a reload.
+ */
+export function useNextL10(initial: string | null, refreshMs = 60_000): string | null {
+  const [iso, setIso] = useState(initial);
+  useEffect(() => {
+    const tick = () => setIso(nextL10From(centralToday(), centralMinutes()));
+    const first = setTimeout(tick, 0); // right after mount, then every minute
+    const id = setInterval(tick, refreshMs);
+    const onVisible = () => document.visibilityState === "visible" && tick();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [refreshMs]);
+  return iso;
+}
+
+export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10Initial = null, figures = null, leases = {} }: { reporting?: HomeReporting | null; todayIso?: string | null; /** The next Leadership L10's date (YYYY-MM-DD), worked out from today in Central time. */ nextL10?: string | null; figures?: HomeFigures | null; leases?: Record<string, string> }) {
   const [state, setState] = useState<StateFilter>("ALL");
   const [company, setCompany] = useState<CompanyFilter>("ALL");
 
@@ -48,6 +71,7 @@ export function HomeView({ reporting = null, todayIso = null, nextL10 = null, fi
 
   // Real month-to-date Sales Totals figures: only for the locations the report placed. A sum is never shown as a company total.
   const age = reporting && todayIso ? daysOld(reporting.asOf, todayIso) : null;
+  const nextL10 = useNextL10(nextL10Initial);
 
 
   return (
