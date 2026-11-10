@@ -142,3 +142,14 @@ describe("Home lease flag", () => {
     expect(flag("stc-0307")).toBeNull(); // no lease on file
   });
 });
+
+describe("Home: Next L10 card", () => {
+  it("shows the Leadership L10's real agenda (the meeting page's sections and minutes) and opens that meeting", () => {
+    render(<HomeView />);
+    const card = within(screen.getByLabelText("Next L10"));
+    expect(card.getByText(/Next L10 · Monday, 9:00 AM CT/)).toBeInTheDocument();
+    const rows = within(card.getByRole("list", { name: "Leadership L10 agenda" })).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual(["Segue · Business Best5m", "Scorecard5m", "Rock Review5m", "IDS · Issues60m", "Conclude5m"]);
+    expect(card.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/meetings/leadership");
+  });
+});

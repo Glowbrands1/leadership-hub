@@ -9,7 +9,7 @@ import type { RevenueCard } from "@/lib/figures/comp";
 import { leaseFlag } from "@/lib/figures/lease";
 import { MEETING_TIME } from "@/lib/clock";
 import { COMPANY_OPTIONS, companyName, filterLocations, salonLink, STATE_OPTIONS, type CompanyFilter, type StateFilter } from "@/lib/data/company-locations";
-import { NEXT_L10_PREVIEW } from "@/lib/data/l10";
+import { agendaFor } from "@/lib/meetings/config";
 import { formatLongDate, parseIsoDate } from "@/lib/format";
 import { STALE_AFTER_DAYS, daysOld, formatValue, type HomeReporting } from "@/lib/reporting/view-model";
 import { nextMeetingDate } from "@/lib/status";
@@ -31,6 +31,9 @@ export interface HomeFigures {
  * year-to-date revenue cards) is null unless the person may read reporting; the cards are then simply absent. `leases` maps a Salon Details
  * code to its lease end text, for the expiration flag; empty when the person may not read Salon Details.
  */
+
+const LEADERSHIP_AGENDA = agendaFor("leadership");
+
 export function HomeView({ reporting = null, todayIso = null, figures = null, leases = {} }: { reporting?: HomeReporting | null; todayIso?: string | null; figures?: HomeFigures | null; leases?: Record<string, string> }) {
   const [state, setState] = useState<StateFilter>("ALL");
   const [company, setCompany] = useState<CompanyFilter>("ALL");
@@ -173,16 +176,19 @@ export function HomeView({ reporting = null, todayIso = null, figures = null, le
             <CardTitle>
               Next L10 · {meetingDay}, {MEETING_TIME} CT
             </CardTitle>
-            <Link href="/l10" className="text-[13px] font-semibold text-bronze-deep hover:underline">
+            <Link href="/meetings/leadership" className="text-[13px] font-semibold text-bronze-deep hover:underline">
               Open
             </Link>
           </div>
-          {NEXT_L10_PREVIEW.map((item) => (
-            <div key={item.label} className="flex justify-between border-t border-line/50 py-2.5 text-sm">
-              <span>{item.label}</span>
-              <span className="font-mono text-muted tabular-nums">{item.minutes}m</span>
-            </div>
-          ))}
+          {/* The Leadership L10's own agenda (the meeting page's sections and minutes), so the two never differ. */}
+          <ol className="m-0 flex list-none flex-col p-0" aria-label="Leadership L10 agenda">
+            {LEADERSHIP_AGENDA.map((item) => (
+              <li key={item.key} className="flex justify-between border-t border-line/50 py-2.5 text-sm">
+                <span>{item.title}</span>
+                <span className="font-mono text-muted tabular-nums">{item.minutes}m</span>
+              </li>
+            ))}
+          </ol>
         </Card>
         <AssistantPanel />
       </div>
