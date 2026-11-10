@@ -80,3 +80,35 @@ describe("Sidebar bell", () => {
     expect(screen.queryByText("bell")).toBeNull();
   });
 });
+
+describe("NotificationBell ringing", () => {
+  it("rings while anything is unread, stops while the list is open, and stops once everything is read", async () => {
+    const user = userEvent.setup();
+    let unread = 2;
+    const read = vi.fn().mockImplementation(async () => unread);
+    const list = vi.fn().mockResolvedValue({ ok: true, notifications: [] });
+    render(<NotificationBell read={read} list={list} />);
+    await screen.findByRole("button", { name: "Notifications, 2 unread" });
+    expect(screen.getByTestId("bell-icon").getAttribute("data-ringing")).toBe("true");
+    expect(screen.getByTestId("bell-icon").getAttribute("class")).toBe("bell-ringing");
+    // Open: the person is looking, so it is still.
+    await user.click(screen.getByRole("button", { name: /Notifications/ }));
+    expect(screen.getByTestId("bell-icon").getAttribute("data-ringing")).toBe("false");
+    await user.keyboard("{Escape}");
+    expect(screen.getByTestId("bell-icon").getAttribute("data-ringing")).toBe("true");
+    // "Mark all read" announces the change; the count drops to 0 and the ringing stops.
+    unread = 0;
+    await act(async () => {
+      window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
+    });
+    await screen.findByRole("button", { name: "Notifications" });
+    expect(screen.getByTestId("bell-icon").getAttribute("data-ringing")).toBe("false");
+    expect(screen.getByTestId("bell-icon").getAttribute("class")).toBeNull();
+  });
+
+  it("does not ring with nothing unread", async () => {
+    render(<NotificationBell read={vi.fn().mockResolvedValue(0)} />);
+    await act(async () => {});
+    expect(screen.getByTestId("bell-icon").getAttribute("data-ringing")).toBe("false");
+  });
+});
