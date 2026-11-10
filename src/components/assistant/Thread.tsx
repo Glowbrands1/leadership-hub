@@ -1,6 +1,10 @@
 "use client";
 
-import { AuiIf, ComposerPrimitive, ThreadPrimitive, AttachmentPrimitive, useAuiState } from "@assistant-ui/react";
+import { AuiIf, ComposerPrimitive, ThreadPrimitive, AttachmentPrimitive, useAui, useAuiState } from "@assistant-ui/react";
+import { useEffect, useRef, useState } from "react";
+import { mentionablePeopleAction } from "@/app/notifications/actions";
+import type { Person } from "@/lib/assistant/chat-mentions";
+import { ChatPeople, useChatPeople, useMentionPicker } from "./MentionPicker";
 import { MAX_FILES_PER_MESSAGE } from "@/lib/assistant/config";
 import { suggestionsFor } from "@/lib/assistant/suggestions";
 import { cx } from "@/components/ui";
@@ -61,6 +65,11 @@ function AttachmentChip() {
 function Composer({ deep, onDeepChange }: { deep: boolean; onDeepChange: (v: boolean) => void }) {
   const count = useAuiState((s) => s.composer.attachments.length);
   const full = count >= MAX_FILES_PER_MESSAGE;
+  // "@" offers the people from the signed-in person's meetings; picking writes "@Full Name".
+  const aui = useAui();
+  const text = useAuiState((s) => s.composer.text);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const mention = useMentionPicker({ people: useChatPeople(), text, setText: (t) => aui.composer().setText(t), inputRef });
   return (
     <ComposerPrimitive.AttachmentDropzone className="rounded-2xl data-[dragging=true]:ring-2 data-[dragging=true]:ring-gold">
       <ComposerPrimitive.Root className="glass-tile flex flex-col gap-1.5 p-2 focus-within:ring-2 focus-within:ring-bronze">
@@ -68,14 +77,17 @@ function Composer({ deep, onDeepChange }: { deep: boolean; onDeepChange: (v: boo
           <ComposerPrimitive.Attachments components={{ Attachment: AttachmentChip }} />
         </div>
         <ComposerPrimitive.Input
+          ref={inputRef}
+          {...mention.inputProps}
           aria-label="Message the Leadership Assistant"
           name="message"
           autoComplete="off"
-          placeholder="Ask anything, or drop a PDF or image…"
+          placeholder="Ask anything, @ a teammate, or drop a PDF or image…"
           rows={1}
           maxRows={8}
           className="max-h-48 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-[15px] outline-none placeholder:text-muted"
         />
+        {mention.list}
         <div className="flex items-center justify-between">
           <ComposerPrimitive.AddAttachment
             disabled={full}
@@ -113,8 +125,25 @@ function Composer({ deep, onDeepChange }: { deep: boolean; onDeepChange: (v: boo
   );
 }
 
+/** Loads the people the chat can @-mention once, when the chat opens. Empty (no picker) if they cannot be read. */
+function useMentionablePeople(): readonly Person[] {
+  const [people, setPeople] = useState<readonly Person[]>([]);
+  useEffect(() => {
+    let live = true;
+    mentionablePeopleAction()
+      .then((p) => live && Array.isArray(p) && setPeople(p))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  return people;
+}
+
 export function Thread({ pathname, hasLocation, deep, onDeepChange }: { pathname: string; hasLocation: boolean; deep: boolean; onDeepChange: (v: boolean) => void }) {
+  const people = useMentionablePeople();
   return (
+    <ChatPeople value={people}>
     <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
       <ThreadPrimitive.Viewport className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 sm:px-5" aria-label="Conversation">
         <ThreadPrimitive.Empty>
@@ -129,5 +158,6 @@ export function Thread({ pathname, hasLocation, deep, onDeepChange }: { pathname
         <p className="m-0 px-1 text-center text-[11px] text-muted">Can&apos;t change data. Notes it drafts go out only when you press Send. Questions and answers are saved for the team to read. Check important answers.</p>
       </div>
     </ThreadPrimitive.Root>
+    </ChatPeople>
   );
 }

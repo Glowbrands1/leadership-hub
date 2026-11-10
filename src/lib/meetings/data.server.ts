@@ -211,6 +211,19 @@ export async function listMeetingPeople(key: string): Promise<{ id: string; name
   });
 }
 
+/**
+ * Everyone the signed-in person shares a meeting with (the union of their meetings' member lists), without the person
+ * themselves, by name. For the Leadership Assistant's @-picker. Names only, never emails; empty when unreadable.
+ */
+export async function listPeopleInMyMeetings(): Promise<{ id: string; name: string }[]> {
+  const mine = await listMyMeetings();
+  if (!mine.ok) return [];
+  const [viewer, lists] = await Promise.all([getViewer(), Promise.all(mine.meetings.map((m) => listMeetingPeople(m.key)))]);
+  const byId = new Map<string, { id: string; name: string }>();
+  for (const list of lists) for (const p of list) if (p.id !== viewer.id && !byId.has(p.id)) byId.set(p.id, p);
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /* ── Version history ───────────────────────────────────────────────────── */
 
 export interface HistoryRow {
