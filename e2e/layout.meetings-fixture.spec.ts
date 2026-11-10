@@ -101,3 +101,14 @@ test("org chart page: the Leadership Team diagram from the Leadership L10 above 
   await expect(page).toHaveURL(/\/meetings\/leadership\?view=accountability$/);
   await expect(page.getByRole("heading", { level: 2, name: "Accountability Chart" })).toBeVisible();
 });
+
+test("notification bell: dark ink on the light sidebar, light on the dark meeting bar, unread count in red", async ({ page }) => {
+  await page.goto("/meetings/tracker");
+  const bell = page.getByRole("button", { name: /^Notifications/ }).first();
+  await expect(page.getByTestId("bell-count").first()).toBeVisible();
+  expect(await bell.evaluate((el) => getComputedStyle(el).color)).toBe("rgb(10, 10, 10)");
+  expect(await page.getByTestId("bell-count").first().evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(["rgb(209, 26, 42)", "rgb(255, 255, 255)"]);
+  await page.goto("/meetings/leadership");
+  await expect(page.getByTestId("bell-count").first()).toBeVisible();
+  expect(await page.getByRole("button", { name: /^Notifications/ }).first().evaluate((el) => getComputedStyle(el).color)).toBe("rgb(232, 228, 216)");
+});

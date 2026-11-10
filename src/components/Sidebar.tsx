@@ -94,8 +94,8 @@ export function Sidebar({ footer, mode = "full", passwordLink = false, bell, sho
             <span className="block text-[15px] font-bold tracking-tight">Leadership Hub</span>
           </span>
         </Link>
-        {/* The bell is styled for the dark meeting bar; on the light glass rail it takes ink. */}
-        {bell && <span className="inline-flex [&>a]:text-ink [&>a:hover]:text-bronze-deep">{bell}</span>}
+        {/* The bell is styled for the dark meeting bar; on the light glass rail it takes ink (it is a button). */}
+        {bell && <span className="inline-flex [&>a]:text-ink [&>a:hover]:text-bronze-deep [&>button]:text-ink [&>button:hover]:text-bronze-deep">{bell}</span>}
       </div>
       <nav aria-label="Primary" className="flex flex-col gap-4 text-sm max-[847px]:flex-row max-[847px]:flex-wrap max-[847px]:gap-0.5">
         {groupItems(navItems(mode, showReporting)).map((group) => (
