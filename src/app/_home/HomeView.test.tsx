@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { routeQuestion } from "./AssistantPanel";
 import { HomeView } from "./HomeView";
 
@@ -144,7 +145,9 @@ describe("Home lease flag", () => {
 });
 
 describe("Home: Next L10 card", () => {
+  afterEach(() => vi.useRealTimers());
   it("shows the Leadership L10's real agenda (the meeting page's sections and minutes) and opens that meeting", () => {
+    vi.useFakeTimers({ now: new Date("2026-11-15T18:00:00Z") }); // Sunday noon CT: the next one is Monday the 16th
     render(<HomeView nextL10="2026-11-16" />);
     const card = within(screen.getByLabelText("Next L10"));
     expect(card.getByText("Next L10 · Monday, Nov 16 · 9:00 AM CT")).toBeInTheDocument();
@@ -159,5 +162,26 @@ describe("Home: Next L10 date", () => {
     const { nextL10Label } = await import("./HomeView");
     expect(nextL10Label("2026-11-16")).toBe("Monday, Nov 16 · 9:00 AM CT");
     expect(nextL10Label(null)).toBe("Monday · 9:00 AM CT");
+  });
+});
+
+describe("Home: Next L10 date stays current while the page is open", () => {
+  afterEach(() => vi.useRealTimers());
+  it("moves to next Monday at 9:00 AM CT on meeting day, without a reload", () => {
+    vi.useFakeTimers({ now: new Date("2026-11-16T14:58:30Z") }); // Monday 8:58:30 AM CST
+    render(<HomeView nextL10="2026-11-16" />);
+    const title = () => within(screen.getByLabelText("Next L10")).getByRole("heading").textContent;
+    act(() => void vi.advanceTimersByTime(1));
+    expect(title()).toBe("Next L10 · Monday, Nov 16 · 9:00 AM CT");
+    act(() => void vi.advanceTimersByTime(60_000)); // 8:59:30
+    expect(title()).toBe("Next L10 · Monday, Nov 16 · 9:00 AM CT");
+    act(() => void vi.advanceTimersByTime(60_000)); // 9:00:30
+    expect(title()).toBe("Next L10 · Monday, Nov 23 · 9:00 AM CT");
+  });
+  it("fills in the date when the page started without one", () => {
+    vi.useFakeTimers({ now: new Date("2026-11-18T16:00:00Z") }); // Wednesday
+    render(<HomeView />);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(within(screen.getByLabelText("Next L10")).getByRole("heading").textContent).toBe("Next L10 · Monday, Nov 23 · 9:00 AM CT");
   });
 });
