@@ -119,6 +119,7 @@ export function NotificationBell({
   }, [open]);
 
   const badge = badgeText(count ?? 0);
+  const ringing = (count ?? 0) > 0 && !open;
   const label = count && count > 0 ? `Notifications, ${count} unread` : "Notifications";
   return (
     <>
@@ -134,7 +135,21 @@ export function NotificationBell({
         }}
         className={`relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-paper transition-colors hover:text-gold-hover ${className}`}
       >
-        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        {/* Rings while anything is unread (stops at 0, while the list is open, and for reduced motion). */}
+        <svg
+          aria-hidden="true"
+          data-testid="bell-icon"
+          data-ringing={ringing}
+          className={ringing ? "bell-ringing" : undefined}
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <path d="M6 9a6 6 0 1 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9Z" />
           <path d="M10 19a2 2 0 0 0 4 0" />
         </svg>

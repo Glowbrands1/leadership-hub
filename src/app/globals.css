@@ -175,6 +175,22 @@
   @apply ring-1 ring-white/70 inset-shadow-[0_1px_0_rgb(255_255_255/0.9)];
 }
 
+/* The notification bell rings while there is anything unread: a short swing (about half a second) every 4 seconds,
+   hinged at the top like a real bell. It stops when the count is 0 or the list is open; reduced motion stops it below. */
+@keyframes bell-ring {
+  0%, 15%, 100% { transform: rotate(0deg); }
+  2% { transform: rotate(16deg); }
+  4% { transform: rotate(-14deg); }
+  6% { transform: rotate(11deg); }
+  8% { transform: rotate(-8deg); }
+  10% { transform: rotate(5deg); }
+  12% { transform: rotate(-2deg); }
+}
+.bell-ringing {
+  transform-origin: 50% 10%;
+  animation: bell-ring 4s ease-in-out infinite;
+}
+
 /* Reduced motion: stop loops and movement, keep instant colour/state feedback. */
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -112,3 +112,27 @@ test("notification bell: dark ink on the light sidebar, light on the dark meetin
   await expect(page.getByTestId("bell-count").first()).toBeVisible();
   expect(await page.getByRole("button", { name: /^Notifications/ }).first().evaluate((el) => getComputedStyle(el).color)).toBe("rgb(232, 228, 216)");
 });
+
+test("notification bell rings while anything is unread and stops after Mark all read; still for reduced motion", async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext();
+  // A viewer of their own, so marking everything read does not affect other tests.
+  await ctx.addCookies([{ name: "fixture-viewer", value: "BellTester", url: baseURL! }]);
+  const page = await ctx.newPage();
+  await page.goto("/meetings/tracker");
+  const icon = page.getByTestId("bell-icon").first();
+  await expect(icon).toHaveAttribute("data-ringing", "true");
+  expect(await icon.evaluate((el) => getComputedStyle(el).animationName)).toBe("bell-ring");
+  await page.goto("/notifications");
+  await page.getByRole("button", { name: "Mark all read" }).click();
+  await expect(icon).toHaveAttribute("data-ringing", "false");
+  expect(await icon.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+  await ctx.close();
+
+  const still = await browser.newContext({ reducedMotion: "reduce" });
+  await still.addCookies([{ name: "fixture-viewer", value: "BellStill", url: baseURL! }]);
+  const p2 = await still.newPage();
+  await p2.goto("/meetings/tracker");
+  await expect(p2.getByTestId("bell-icon").first()).toHaveAttribute("data-ringing", "true");
+  expect(await p2.getByTestId("bell-icon").first().evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+  await still.close();
+});
