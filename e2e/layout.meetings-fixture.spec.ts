@@ -54,7 +54,7 @@ test("printed report: every Metrics page after the first repeats the section hea
   }
 });
 
-test("IDS rows: no number circle beside Rank; every row's Rank button lines up, also at 390 and 360", async ({ page }) => {
+test("IDS rows: no number circle beside Rank (the priority tag is in the title); every row's Rank button lines up, also at 390 and 360", async ({ page }) => {
   await page.goto("/meetings/bcs-gm");
   await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: /IDS · Issues/ }).click();
   const field = page.getByRole("textbox", { name: "Identify a new issue" }).or(page.getByRole("combobox", { name: "Identify a new issue" }));
@@ -65,9 +65,9 @@ test("IDS rows: no number circle beside Rank; every row's Rank button lines up, 
   await page.getByRole("button", { name: "Rank by you: none: Example issue two" }).click();
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
   const list = page.getByRole("list", { name: "Open issues" });
-  // The ranked issue is first (the room's order), its rank is read out but nothing is drawn beside Rank.
+  // The ranked issue is first (the room's order), tagged in its title; nothing is drawn beside Rank.
   await expect(list.getByRole("listitem").first()).toContainText("Example issue two");
-  await expect(list.getByTestId("room-rank").first()).toHaveText("Room rank 1");
+  await expect(list.getByTestId("room-rank").first()).toHaveText("Priority 1");
   await expect(list.getByLabel(/Room's rank/)).toHaveCount(0);
   for (const width of [1280, 390, 360]) {
     await page.setViewportSize({ width, height: 900 });

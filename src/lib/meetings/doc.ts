@@ -235,6 +235,29 @@ export function voterIds(issues: Issue[]): Set<string> {
   return ids;
 }
 
+export interface VoterPicks {
+  /** The voter's sign-in id (votes are keyed by it). */
+  id: string;
+  /** The name stored with their votes. */
+  name: string;
+  /** Their own #1, #2 and #3 open issue, where they have used that number. */
+  picks: Partial<Record<Rank, Issue>>;
+}
+
+/** Each person who has ranked an open issue, with their own 1, 2 and 3 (names A–Z). */
+export function picksByVoter(issues: Issue[]): VoterPicks[] {
+  const byId = new Map<string, VoterPicks>();
+  for (const issue of openIssues(issues)) {
+    for (const [id, v] of votesOf(issue)) {
+      if (!v || !RANKS.includes(v.rank)) continue;
+      const row = byId.get(id) ?? { id, name: typeof v.name === "string" && v.name ? v.name : "Someone", picks: {} };
+      row.picks[v.rank] = issue;
+      byId.set(id, row);
+    }
+  }
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** True when nobody has voted yet on any open issue, so the old shared ranks still decide the order. */
 export const usesPreviousOrder = (issues: Issue[]) => tallyVotes(issues).length === 0 && openIssues(issues).some((i) => i.rank);
 
