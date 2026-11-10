@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { KIND_LABEL } from "@/lib/notifications/logic";
-import { PREF_KINDS, type NotificationPrefs, type PrefKind } from "@/lib/notifications/types";
+import { VISIBLE_PREF_KINDS, type NotificationPrefs, type PrefKind } from "@/lib/notifications/types";
 import { setPrefAction } from "../actions";
 
 export type SetPrefFn = (kind: string, enabled: boolean) => Promise<{ ok: boolean }>;
@@ -27,7 +27,7 @@ export function SettingsForm({ initial, setPref = setPrefAction }: { initial: No
     <form className="flex flex-col gap-1" onSubmit={(e) => e.preventDefault()}>
       <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
         <legend className="sr-only">Tell me when</legend>
-        {PREF_KINDS.map((kind) => {
+        {VISIBLE_PREF_KINDS.map((kind) => {
           const id = `pref-${kind}`;
           return (
             <div key={kind} className="flex min-h-11 items-start gap-3 rounded-lg px-1 py-2">

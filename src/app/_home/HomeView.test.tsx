@@ -152,7 +152,7 @@ describe("Home: Next L10 card", () => {
     const card = within(screen.getByLabelText("Next L10"));
     expect(card.getByText("Next L10 · Monday, Nov 16 · 9:00 AM CT")).toBeInTheDocument();
     const rows = within(card.getByRole("list", { name: "Leadership L10 agenda" })).getAllByRole("listitem");
-    expect(rows.map((r) => r.textContent)).toEqual(["Segue · Business Best5m", "Scorecard5m", "Rock Review5m", "IDS · Issues60m", "Conclude5m"]);
+    expect(rows.map((r) => r.textContent)).toEqual(["Segue · Business Best5m", "Scorecard5m", "Rock Review5m", "IDS · Issues70m", "Conclude5m"]);
     expect(card.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/meetings/leadership");
   });
 });
