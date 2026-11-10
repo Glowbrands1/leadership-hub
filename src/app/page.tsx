@@ -5,6 +5,7 @@ import { loadCompDateAction } from "@/app/financials/actions";
 import { chainRevenue, monthChoices, STC_SALON_CODES } from "@/lib/figures/comp";
 import { loadFigures, loadLeaseDates } from "@/lib/figures/data.server";
 import { businessDate } from "@/lib/meetings/dueStatus";
+import { centralMinutes, nextL10 } from "@/lib/assistant/system";
 import { loadHomeReporting } from "@/lib/reporting/data.server";
 
 /**
@@ -30,7 +31,7 @@ async function HomeWithReporting() {
       : { stc: figures.state === "ready" ? chainRevenue(figures.ytd?.rows ?? [], STC_SALON_CODES) : ({ state: "unavailable", reason: "The figures could not be loaded just now." } as const), synthetic: figures.state === "ready" && figures.synthetic, mtd: figures.state === "ready" ? chainRevenue(figures.rolling?.rows ?? [], STC_SALON_CODES, "mtd") : undefined, months: figures.state === "ready" ? monthChoices(figures.dates) : [], loadDate: loadCompDateAction };
   return (
     <Suspense>
-      <HomeView reporting={reporting} todayIso={businessDate()} figures={cards} leases={leases} />
+      <HomeView reporting={reporting} todayIso={businessDate()} nextL10={nextL10(businessDate(), centralMinutes())} figures={cards} leases={leases} />
     </Suspense>
   );
 }
