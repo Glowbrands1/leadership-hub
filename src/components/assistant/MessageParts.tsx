@@ -3,6 +3,7 @@
 import { ActionBarPrimitive, AuiIf, ComposerPrimitive, MessagePrimitive, groupPartByType, useAuiState } from "@assistant-ui/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { artifactTitle, collectCitations, formatDuration, isArtifactWorthy, toolLabel } from "@/lib/assistant/citations";
+import { readableError } from "@/lib/assistant/errors";
 import { cx } from "@/components/ui";
 import { useArtifacts } from "./artifact-context";
 import { BrainIcon, CheckIcon, ChevronIcon, CopyIcon, DocumentIcon, GlobeIcon, PaperclipIcon, PencilIcon, RefreshIcon, ReportIcon } from "./icons";
@@ -39,6 +40,8 @@ interface GroupPartLike {
 /** Collapsible "Thinking…" block: open while streaming, collapses once the answer starts, shows duration. */
 function ThinkingBlock({ part, children }: { part: GroupPartLike; children: ReactNode }) {
   const running = part.status.type === "running";
+  // Normal mode often thinks only briefly or not at all; an empty block would just say "Thought for less than a second".
+  const hasReasoning = useAuiState((s) => s.message.parts.some((p) => p.type === "reasoning" && p.text.trim() !== ""));
   const [override, setOverride] = useState<boolean | null>(null);
   const open = override ?? running;
   const { clock, now } = useThinkingClock(running);
@@ -48,6 +51,9 @@ function ThinkingBlock({ part, children }: { part: GroupPartLike; children: Reac
     : start
       ? ((end ?? now ?? start) - start) / 1000
       : undefined;
+  if (!running && !hasReasoning) return null;
+  // Only a real duration is shown. Under 1 s the summary simply arrived in one piece, so no time is claimed.
+  const label = running ? "Thinking…" : seconds !== undefined && seconds >= 1 ? `Thought for ${formatDuration(seconds)}` : "Show reasoning";
   return (
     <div className="my-1 rounded-2xl bg-white/35 ring-1 ring-white/60" data-testid="thinking-block" data-open={open}>
       <button
@@ -57,7 +63,7 @@ function ThinkingBlock({ part, children }: { part: GroupPartLike; children: Reac
         className={cx("flex min-h-11 w-full items-center gap-2 rounded-2xl px-3 text-left text-sm font-semibold text-muted", focusRing)}
       >
         <BrainIcon width={16} height={16} />
-        <span>{running ? "Thinking…" : seconds !== undefined ? `Thought for ${formatDuration(seconds)}` : "Thought"}</span>
+        <span>{label}</span>
         <ChevronIcon width={16} height={16} className={cx("ml-auto transition-transform", open && "rotate-90")} />
       </button>
       {open && <div className="px-3 pb-3 text-[13px] leading-relaxed whitespace-pre-wrap text-muted">{children}</div>}
@@ -172,6 +178,18 @@ function AnswerText({ text, running }: { text: string; running: boolean }) {
   );
 }
 
+/* ── Errors ───────────────────────────────────────────────── */
+
+/** Says what went wrong (a file the model couldn't read, a timeout, a busy service…) instead of a generic "try again". */
+function ErrorNotice() {
+  const error = useAuiState((s) => (s.message.status?.type === "incomplete" && s.message.status.reason === "error" ? s.message.status.error : undefined));
+  return (
+    <p role="alert" data-testid="assistant-error" className="my-2 rounded-xl bg-warn/70 px-3 py-2 text-sm font-medium text-warn-ink">
+      {readableError(error)}
+    </p>
+  );
+}
+
 /* ── Messages ─────────────────────────────────────────────── */
 
 const groupBy = groupPartByType({ reasoning: ["group-thinking"] });
@@ -208,9 +226,7 @@ export function AssistantMessage() {
           }}
         </MessagePrimitive.GroupedParts>
         <MessagePrimitive.Error>
-          <p role="alert" className="my-2 rounded-xl bg-warn/70 px-3 py-2 text-sm font-medium text-warn-ink">
-            The assistant ran into a problem. Please try again.
-          </p>
+          <ErrorNotice />
         </MessagePrimitive.Error>
       </div>
       <Citations />

@@ -188,7 +188,8 @@ test("attachments: image and PDF chips are sent as file parts; bad types are ref
   expect(bg).not.toMatch(/rgba\(\d+, \d+, \d+, 0(\.[0-3]\d*)?\)|transparent/);
   const parts = mock.bodies.at(-1)!.messages.at(-1).parts as { type: string; mediaType?: string; filename?: string }[];
   const files = parts.filter((p) => p.type === "file");
-  expect(files.map((f) => f.mediaType).sort()).toEqual(["application/pdf", "image/png"]);
+  // Images are re-encoded as JPEG in the browser (a damaged or mislabelled image used to fail with "Could not process image").
+  expect(files.map((f) => f.mediaType).sort()).toEqual(["application/pdf", "image/jpeg"]);
 });
 
 test("edit and resend, regenerate, and stop", async ({ page }) => {

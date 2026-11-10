@@ -54,7 +54,13 @@ export function HomeView({ reporting = null, todayIso = null, figures = null, le
 
       {reporting && (
         <p className={cx(cardClass, "m-0 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm")} data-testid="reporting-asof">
-          <span><strong>The month-to-date columns are real figures from the Sales Totals report, as of {formatLongDate(reporting.asOf)}.</strong></span>
+          <span>
+            <strong>The month-to-date columns are real figures from the Sales Totals report, as of {formatLongDate(reporting.asOf)}.</strong>{" "}
+            <span data-testid="reporting-grand-total-note">
+              MTD sales is the report&apos;s Grand Total: point-of-sale sales only. Recurring EFT membership drafts are not in it, so it is not total revenue
+              (the Comp Report&apos;s revenue includes them).
+            </span>
+          </span>
           {age !== null && age > STALE_AFTER_DAYS.sales && <span className="font-semibold text-warn-ink" data-testid="reporting-stale">May be out of date: {age} days old</span>}
           {reporting.synthetic && <span className="font-semibold" data-testid="reporting-synthetic">Synthetic example data: not real figures.</span>}
         </p>
@@ -78,7 +84,7 @@ export function HomeView({ reporting = null, todayIso = null, figures = null, le
                 <th scope="col">LEASES</th>
                 {reporting && (
                   <th scope="col" className={numClass}>
-                    MTD REVENUE
+                    MTD SALES
                   </th>
                 )}
                 {reporting && (

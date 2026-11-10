@@ -3,14 +3,16 @@ import { convertToModelMessages, isStepCount, streamText, type SystemModelMessag
 import { LOCATIONS } from "@/lib/data/locations";
 import { MAX_FILES_PER_MESSAGE, MAX_FILE_BYTES, MAX_STEPS, RATE_LIMIT, estimateCost, resolveModel } from "@/lib/assistant/config";
 import { rateLimit } from "@/lib/assistant/ratelimit";
-import { buildSystemPrompt } from "@/lib/assistant/system";
+import { buildSystemPrompt, centralToday } from "@/lib/assistant/system";
+import { describeAssistantError } from "@/lib/assistant/errors";
 import { makeReportingTool } from "@/lib/assistant/reporting-tool";
 import { appLoaders } from "@/lib/assistant/app-loaders.server";
 import { makeAppTools } from "@/lib/assistant/app-tools";
 import { loadReporting } from "@/lib/reporting/data.server";
 
 // Node.js is the default runtime (the `runtime` segment option is not allowed with Cache Components).
-export const maxDuration = 60;
+// Deep think answers take 45 to 90 s in testing, so 60 s cut the longest ones off; 300 s is allowed on every Vercel plan.
+export const maxDuration = 300;
 
 interface RequestBody {
   messages?: UIMessage[];
@@ -75,7 +77,7 @@ export async function POST(req: Request) {
   const deep = body.deep === true;
   const modelId = resolveModel(deep);
   const { pathname, location } = cleanContext(body);
-  const date = new Date().toISOString().slice(0, 10);
+  const date = centralToday(); // the business runs on Central time; UTC would say "tomorrow" every evening
 
   // Vercel AI Gateway when its key is set; same providerOptions either way.
   const model = gatewayKey ? `anthropic/${modelId}` : anthropic(modelId);
@@ -103,6 +105,8 @@ export async function POST(req: Request) {
     stopWhen: isStepCount(MAX_STEPS),
     maxOutputTokens: 16_000,
     abortSignal: req.signal,
+    // The SDK's default logs the whole failed request (conversation included); the stream's onError below logs name and status only.
+    onError: () => {},
     providerOptions: {
       anthropic: {
         thinking: { type: "adaptive", display: "summarized" },
@@ -127,8 +131,10 @@ export async function POST(req: Request) {
     sendReasoning: true,
     sendSources: true,
     onError: (error) => {
-      console.error("[assistant] stream error", error instanceof Error ? error.name : "unknown");
-      return "The assistant ran into a problem. Please try again.";
+      // Name and HTTP status only: never the request body, which holds the conversation and attachments.
+      const e = error as { name?: string; statusCode?: number };
+      console.error("[assistant] stream error", JSON.stringify({ name: e?.name ?? "unknown", status: e?.statusCode ?? null, deep }));
+      return describeAssistantError(error);
     },
   });
 }

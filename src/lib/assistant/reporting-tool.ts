@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { centralToday } from "./system";
 import type { ReportingData } from "../reporting/data.server";
 import {
   COMP_SHEETS,
@@ -75,6 +76,8 @@ export function summarizeReporting(input: ReportingInput, data: ReportingData, t
     ? { asOf, receivedAt, daysOld: daysOld(asOf, todayIso), possiblyStale: daysOld(asOf, todayIso) > STALE_AFTER_DAYS[tab] }
     : { asOf: null, receivedAt: null };
   const common = { report: name, ...freshness, otherDatesAvailable: dates.slice(0, DATES_SHOWN), note: "Real figures from Ask Sunny's emailed reports. Values are pre-formatted." };
+  const grandTotalNote =
+    "Grand Total is point-of-sale sales: it does not include recurring EFT membership drafts, so it is well below the Comp Report's total revenue (roughly 30 to 50% of it per salon in October 2026). Call it sales, not total revenue.";
   if (input.date && asOf !== input.date) {
     return { source: `Reporting · ${name}`, href, data: { ...common, error: `No ${name} for ${input.date}. Pick one of otherDatesAvailable.` } };
   }
@@ -100,6 +103,7 @@ export function summarizeReporting(input: ReportingInput, data: ReportingData, t
         salons,
         ...(input.salon && salons.length === 0 ? { error: `No salon in this report matches "${input.salon}".` } : {}),
         networkAverages,
+        grandTotalNote,
         networkAveragesNote: "networkAverages are PER-SALON AVERAGES across the whole network (e.g. 249 salons), never totals, and not the sum of the salons listed. PPTA is a rate: never add it across salons.",
       },
     };
@@ -127,10 +131,10 @@ export function summarizeReporting(input: ReportingInput, data: ReportingData, t
   };
 }
 
-export function makeReportingTool(load: ReportingLoader, today: () => string = () => new Date().toISOString().slice(0, 10)) {
+export function makeReportingTool(load: ReportingLoader, today: () => string = () => centralToday()) {
   return tool({
     description:
-      "Read the REAL Reporting tab: Ask Sunny's emailed Sun Tan City reports. report='sales' is Sales Totals (previous day and month to date per salon: Grand Total revenue, PPTA, Tans, EFTs, New Customers, Sunless Sessions, plus network per-salon averages). report='comp' is the Comp Report (this year vs prior years and % change per salon: revenue, OTC, EFT, UV/sunless tans, spa sessions, unique tanners; sheets mtd, ytd or rolling 3/6/9/12 months). Use this for any question about actual salon sales, revenue, tans, comps or growth. Defaults to the newest report.",
+      "Read the REAL Reporting tab: Ask Sunny's emailed Sun Tan City reports. report='sales' is Sales Totals (previous day and month to date per salon: Grand Total point-of-sale sales, which excludes recurring EFT membership drafts and so is not total revenue, PPTA, Tans, EFTs, New Customers, Sunless Sessions, plus network per-salon averages). report='comp' is the Comp Report (this year vs prior years and % change per salon: revenue, OTC, EFT, UV/sunless tans, spa sessions, unique tanners; sheets mtd, ytd or rolling 3/6/9/12 months). Use this for any question about actual salon sales, revenue, tans, comps or growth. Defaults to the newest report.",
     inputSchema: z.object({
       report: z.enum(["sales", "comp"]),
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Report date (YYYY-MM-DD). Omit for the newest; the result lists other available dates."),

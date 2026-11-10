@@ -81,7 +81,7 @@ describe("Home with real Sales Totals figures", () => {
   it("has no month-to-date columns and no banner without the report", () => {
     render(<HomeView reporting={null} />);
     expect(screen.queryByTestId("reporting-asof")).toBeNull();
-    expect(screen.queryByRole("columnheader", { name: "MTD REVENUE" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "MTD SALES" })).toBeNull();
   });
 
   it("adds month-to-date columns: real figures for placed locations, dashes for the rest, with the as-of banner", () => {
@@ -90,7 +90,7 @@ describe("Home with real Sales Totals figures", () => {
     expect(screen.getByTestId("reporting-synthetic")).toBeInTheDocument();
     expect(screen.queryByTestId("reporting-stale")).toBeNull();
     const table = screen.getByRole("table", { name: "Locations" });
-    expect(within(table).getByRole("columnheader", { name: "MTD REVENUE" })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: "MTD SALES" })).toBeInTheDocument();
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(22);
     const lawrence = rows.find((r) => within(r).queryByText("Lawrence"))!;

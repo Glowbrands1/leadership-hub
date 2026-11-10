@@ -54,7 +54,7 @@ test.describe("Reporting tab (fixture)", () => {
     await expect(page.getByTestId("bcs-not-connected")).toContainText("Not connected yet");
     for (const id of ["kpi-ebitda", "kpi-cogs", "kpi-labor", "kpi-revenue-real"]) await expect(page.getByTestId(id)).toHaveCount(0);
     const table = page.getByRole("table", { name: "Locations" });
-    await expect(table.getByRole("columnheader", { name: "MTD REVENUE" })).toBeVisible();
+    await expect(table.getByRole("columnheader", { name: "MTD SALES" })).toBeVisible();
     await expect(table.getByRole("columnheader", { name: "LEASES" })).toBeVisible();
     await expect(table.getByRole("columnheader", { name: "COGS" })).toHaveCount(0);
     await expect(page.getByTestId("lease-stc-0468").getByTestId("lease-flag")).toContainText("Expired");

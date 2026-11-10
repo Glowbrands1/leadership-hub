@@ -15,6 +15,7 @@ import { Thread } from "./Thread";
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze";
 const headerButton = cx("inline-flex size-11 items-center justify-center rounded-xl text-ink hover:bg-white/70", focusRing);
 const DEEP_KEY = "lh-assistant:deep";
+const WIDE_KEY = "lh-assistant:wide";
 
 export interface AssistantContext {
   pathname: string;
@@ -26,6 +27,15 @@ function readDeep() {
     return window.localStorage.getItem(DEEP_KEY) === "1";
   } catch {
     return false;
+  }
+}
+
+/** Opens expanded unless the person chose the narrow panel before (tables are cramped at 420 px). */
+function readWide() {
+  try {
+    return window.localStorage.getItem(WIDE_KEY) !== "0";
+  } catch {
+    return true;
   }
 }
 
@@ -179,7 +189,7 @@ const FOCUSABLE = 'a[href],button:not([disabled]),textarea:not([disabled]),input
 
 export function LeadershipAssistant({ open, onClose, context }: { open: boolean; onClose: () => void; context: AssistantContext }) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(readWide);
   const [deep, setDeep] = useState(readDeep);
   const [status, setStatus] = useState<"checking" | "online" | "offline">("checking");
   const artifact = useArtifactState();
@@ -198,6 +208,14 @@ export function LeadershipAssistant({ open, onClose, context }: { open: boolean;
       live = false;
     };
   }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(WIDE_KEY, expanded ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  }, [expanded]);
 
   useEffect(() => {
     try {
@@ -251,7 +269,7 @@ export function LeadershipAssistant({ open, onClose, context }: { open: boolean;
         "glass fixed z-50 flex flex-col overflow-hidden overscroll-contain bg-linear-to-b from-white/42 to-white/30 backdrop-blur-3xl backdrop-saturate-180 [&[hidden]]:hidden",
         "max-sm:inset-0 max-sm:h-dvh max-sm:w-full max-sm:rounded-none",
         wide
-          ? "sm:bottom-5 sm:left-1/2 sm:h-[min(760px,calc(100dvh-2.5rem))] sm:w-[min(860px,calc(100vw-2.5rem))] sm:-translate-x-1/2"
+          ? "sm:bottom-5 sm:left-1/2 sm:h-[min(820px,calc(100dvh-2.5rem))] sm:w-[min(960px,calc(100vw-2.5rem))] sm:-translate-x-1/2"
           : "sm:right-(--fab-right) sm:bottom-[calc(var(--assistant-bottom)+var(--assistant-size)+1rem)] sm:h-[min(640px,calc(100dvh-var(--assistant-bottom)-var(--assistant-size)-2.25rem))] sm:w-[420px]",
       )}
     >
