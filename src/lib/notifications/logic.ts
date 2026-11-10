@@ -11,6 +11,7 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   recap_saved: true,
   ai_suggestion: true,
   edited: false,
+  message: true,
 };
 
 export const KIND_LABEL: Record<PrefKind, { title: string; hint: string }> = {
@@ -23,6 +24,7 @@ export const KIND_LABEL: Record<PrefKind, { title: string; hint: string }> = {
   recap_saved: { title: "A recap is saved", hint: "When a meeting you attend ends and its recap is saved." },
   ai_suggestion: { title: "An assistant suggestion is waiting", hint: "Only once assistant suggestions exist; nothing is sent today." },
   edited: { title: "Someone edits something of mine", hint: "Off by default. Not sent yet." },
+  message: { title: "Someone sends me a note", hint: "A short note a teammate sends you, for example through the Leadership Assistant." },
 };
 
 export function isPrefKind(v: unknown): v is PrefKind {
@@ -44,6 +46,7 @@ export function headline(n: Pick<AppNotification, "kind" | "actor_name" | "count
     recap_saved: `A recap was saved`,
     ai_suggestion: `A suggestion is waiting for you`,
     edited: `${who} edited something of yours`,
+    message: `${who} sent you a note`,
     more: `More activity`,
   };
   const text = base[n.kind] ?? "Activity";
@@ -87,7 +90,7 @@ export function parseNotifications(data: unknown): AppNotification[] | null {
       meeting_key: o.meeting_key,
       meeting_name: typeof o.meeting_name === "string" ? o.meeting_name : o.meeting_key,
       item_id: typeof o.item_id === "string" ? o.item_id : "",
-      excerpt: typeof o.excerpt === "string" ? o.excerpt.slice(0, 140) : "",
+      excerpt: typeof o.excerpt === "string" ? o.excerpt.slice(0, o.kind === "message" ? 500 : 140) : "",
       actor_id: typeof o.actor_id === "string" ? o.actor_id : null,
       actor_name: typeof o.actor_name === "string" ? o.actor_name : null,
       count: typeof o.count === "number" && o.count >= 1 ? Math.floor(o.count) : 1,

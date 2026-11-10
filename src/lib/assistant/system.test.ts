@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSystemPrompt, centralToday, nextL10 } from "./system";
+import { buildSystemPrompt, centralMinutes, centralToday, nextL10 } from "./system";
 
 describe("system prompt", () => {
   it("knows the L10 is on Tuesday (the Home footer's slot), never Monday", () => {
@@ -16,6 +16,26 @@ describe("system prompt", () => {
     expect(prompt).toMatch(/Stay inside that set/);
     expect(prompt).toMatch(/Bottom line/);
     expect(prompt).toContain("Grand Total is the money taken at the salon's register. It does not include members' monthly EFT dues.");
+  });
+  it("on meeting day, the next L10 is today until 9:00 AM CT, then next week's", () => {
+    expect(nextL10("2026-11-10", 8 * 60 + 59)).toBe("2026-11-10");
+    expect(nextL10("2026-11-10", 9 * 60)).toBe("2026-11-17");
+    expect(nextL10("2026-11-10", 23 * 60)).toBe("2026-11-17");
+    // Other days are unaffected by the time.
+    expect(nextL10("2026-11-09", 23 * 60)).toBe("2026-11-10");
+    const before = buildSystemPrompt({ pathname: "/", date: "2026-11-10", minutes: 8 * 60 });
+    expect(before).toContain("the next one is Tuesday, November 10, 2026");
+    const after = buildSystemPrompt({ pathname: "/", date: "2026-11-10", minutes: 10 * 60 });
+    expect(after).toContain("today's started at 9:00 AM CT, so the next one is Tuesday, November 17, 2026");
+    expect(centralMinutes(new Date("2026-11-10T15:30:00Z"))).toBe(9 * 60 + 30); // 9:30 AM CST
+    expect(centralMinutes(new Date("2026-07-14T14:30:00Z"))).toBe(9 * 60 + 30); // 9:30 AM CDT
+  });
+  it("drafts notes instead of claiming it cannot notify, and never says a note was sent", () => {
+    const prompt = buildSystemPrompt({ pathname: "/", date: "2026-11-10" });
+    expect(prompt).toMatch(/call draftNote/);
+    expect(prompt).toMatch(/presses Send themselves/);
+    expect(prompt).toMatch(/Never say a note was sent/);
+    expect(prompt).not.toMatch(/cannot change data, send email or notify anyone/);
   });
   it("dates the day in Central time, not UTC", () => {
     expect(centralToday(new Date("2026-11-10T04:18:00Z"))).toBe("2026-11-09"); // 10:18 PM CT the evening before

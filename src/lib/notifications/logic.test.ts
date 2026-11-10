@@ -51,3 +51,17 @@ describe("defaults and parsing", () => {
     expect(parsePrefs([])).toBeNull();
   });
 });
+
+describe("notes (kind message)", () => {
+  it("reads as a note from a person, is on by default and can be switched off", () => {
+    expect(headline({ kind: "message", actor_name: "Pat Example", count: 1 })).toBe("Pat Example sent you a note");
+    expect(DEFAULT_PREFS.message).toBe(true);
+    expect(isPrefKind("message")).toBe(true);
+  });
+  it("keeps up to 500 characters of a note (other kinds stay at 140)", () => {
+    const row = (kind: string) => ({ id: "n1", kind, meeting_key: "leadership", excerpt: "x".repeat(600) });
+    expect(parseNotifications([row("message")])![0].excerpt).toHaveLength(500);
+    expect(parseNotifications([row("mention")])![0].excerpt).toHaveLength(140);
+  });
+});
+

@@ -4,10 +4,12 @@ import { ActionBarPrimitive, AuiIf, ComposerPrimitive, MessagePrimitive, groupPa
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { artifactTitle, collectCitations, formatDuration, isArtifactWorthy, toolLabel } from "@/lib/assistant/citations";
 import { readableError } from "@/lib/assistant/errors";
+import { isNoteDraft } from "@/lib/assistant/notes";
 import { cx } from "@/components/ui";
 import { useArtifacts } from "./artifact-context";
 import { BrainIcon, CheckIcon, ChevronIcon, CopyIcon, DocumentIcon, GlobeIcon, PaperclipIcon, PencilIcon, RefreshIcon, ReportIcon } from "./icons";
 import { MarkdownText } from "./Markdown";
+import { NoteCard } from "./NoteCard";
 import { SourceViewer } from "./SourceViewer";
 
 const chipBase = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold";
@@ -211,7 +213,8 @@ export function AssistantMessage() {
               case "text":
                 return <AnswerText text={part.text} running={part.status.type === "running"} />;
               case "tool-call":
-                return <ToolChip part={part as never} />;
+                // A drafted note is a card the person sends themselves; anything else is a status chip.
+                return part.toolName === "draftNote" && isNoteDraft(part.result) ? <NoteCard part={part} /> : <ToolChip part={part as never} />;
               case "indicator":
                 return (
                   <span role="status" aria-label="Assistant is working" className="my-2 inline-flex gap-1">

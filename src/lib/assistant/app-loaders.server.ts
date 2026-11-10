@@ -1,7 +1,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
-import { listMyMeetings, listRecaps, loadMeeting } from "@/lib/meetings/data.server";
+import { listMeetingPeople, listMyMeetings, listRecaps, loadMeeting } from "@/lib/meetings/data.server";
 import { loadSalonDataset } from "@/lib/salon/data.server";
 import { GATE_COOKIE, salonAccess } from "@/lib/salon/gate.server";
 import { loadTracker } from "@/lib/tracker/data.server";
@@ -13,6 +13,7 @@ import type { AppLoaders } from "./app-tools";
  */
 export const appLoaders: AppLoaders = {
   listMeetings: listMyMeetings,
+  listMeetingPeople,
   loadMeeting,
   listRecaps,
   loadSalons: async () => {
