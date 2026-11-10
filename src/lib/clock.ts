@@ -5,7 +5,7 @@
  */
 export const AS_OF = "2026-10-21";
 
-export const MEETING_DAY = 2; // Tuesday (0 = Sunday)
+export const MEETING_DAY = 1; // Monday (0 = Sunday): the Leadership L10 is "Mondays · 90 min" (meetings config)
 export const MEETING_TIME = "9:00 AM";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

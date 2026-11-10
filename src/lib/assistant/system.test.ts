@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { buildSystemPrompt, centralMinutes, centralToday, nextL10 } from "./system";
 
 describe("system prompt", () => {
-  it("knows the L10 is on Tuesday (the Home footer's slot), never Monday", () => {
-    expect(nextL10("2026-11-10")).toBe("2026-11-10"); // a Tuesday
-    expect(nextL10("2026-11-09")).toBe("2026-11-10"); // Monday → the next day
-    expect(nextL10("2026-11-11")).toBe("2026-11-17");
-    const prompt = buildSystemPrompt({ pathname: "/", date: "2026-11-09" });
-    expect(prompt).toContain("every Tuesday at 9:00 AM CT; the next one is Tuesday, November 10, 2026");
-    expect(prompt).toContain("Today: Monday, November 9, 2026");
+  it("knows the Leadership L10 is on Monday (its meeting page says Mondays), the same slot the Home card shows", () => {
+    expect(nextL10("2026-11-16")).toBe("2026-11-16"); // a Monday
+    expect(nextL10("2026-11-15")).toBe("2026-11-16"); // Sunday → the next day
+    expect(nextL10("2026-11-10")).toBe("2026-11-16"); // Tuesday → next Monday
+    const prompt = buildSystemPrompt({ pathname: "/", date: "2026-11-10" });
+    expect(prompt).toContain("every Monday at 9:00 AM CT; the next one is Monday, November 16, 2026");
+    expect(prompt).not.toMatch(/every Tuesday/);
+    expect(prompt).toContain("Today: Tuesday, November 10, 2026");
   });
   it("carries the rules from testing: measure behind a ranking, follow-up scope, bottom line, Grand Total meaning", () => {
     const prompt = buildSystemPrompt({ pathname: "/", date: "2026-11-10" });
@@ -18,15 +19,15 @@ describe("system prompt", () => {
     expect(prompt).toContain("Grand Total is the money taken at the salon's register. It does not include members' monthly EFT dues.");
   });
   it("on meeting day, the next L10 is today until 9:00 AM CT, then next week's", () => {
-    expect(nextL10("2026-11-10", 8 * 60 + 59)).toBe("2026-11-10");
-    expect(nextL10("2026-11-10", 9 * 60)).toBe("2026-11-17");
-    expect(nextL10("2026-11-10", 23 * 60)).toBe("2026-11-17");
+    expect(nextL10("2026-11-16", 8 * 60 + 59)).toBe("2026-11-16");
+    expect(nextL10("2026-11-16", 9 * 60)).toBe("2026-11-23");
+    expect(nextL10("2026-11-16", 23 * 60)).toBe("2026-11-23");
     // Other days are unaffected by the time.
-    expect(nextL10("2026-11-09", 23 * 60)).toBe("2026-11-10");
-    const before = buildSystemPrompt({ pathname: "/", date: "2026-11-10", minutes: 8 * 60 });
-    expect(before).toContain("the next one is Tuesday, November 10, 2026");
-    const after = buildSystemPrompt({ pathname: "/", date: "2026-11-10", minutes: 10 * 60 });
-    expect(after).toContain("today's started at 9:00 AM CT, so the next one is Tuesday, November 17, 2026");
+    expect(nextL10("2026-11-15", 23 * 60)).toBe("2026-11-16");
+    const before = buildSystemPrompt({ pathname: "/", date: "2026-11-16", minutes: 8 * 60 });
+    expect(before).toContain("the next one is Monday, November 16, 2026");
+    const after = buildSystemPrompt({ pathname: "/", date: "2026-11-16", minutes: 10 * 60 });
+    expect(after).toContain("today's started at 9:00 AM CT, so the next one is Monday, November 23, 2026");
     expect(centralMinutes(new Date("2026-11-10T15:30:00Z"))).toBe(9 * 60 + 30); // 9:30 AM CST
     expect(centralMinutes(new Date("2026-07-14T14:30:00Z"))).toBe(9 * 60 + 30); // 9:30 AM CDT
   });
