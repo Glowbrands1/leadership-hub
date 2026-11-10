@@ -143,6 +143,9 @@ function HistoryList({ onOpen, onClose }: { onOpen: (id: string) => void; onClos
     <section aria-label="Chat history" data-testid="assistant-history" className="absolute inset-0 z-20 flex flex-col bg-cream/95 backdrop-blur-xl">
       <header className="flex items-center gap-2 border-b border-line/40 px-4 py-2">
         <h3 className="m-0 flex-1 text-sm font-bold">Chat history</h3>
+        <a href="/assistant-questions" className={cx("rounded-lg px-2.5 py-1.5 text-sm font-semibold text-bronze-deep hover:bg-white/70", focusRing)}>
+          Everyone&apos;s questions
+        </a>
         <button type="button" onClick={onClose} className={cx("rounded-lg px-2.5 py-1.5 text-sm font-semibold hover:bg-white/70", focusRing)}>
           Back to chat
         </button>

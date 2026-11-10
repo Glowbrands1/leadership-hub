@@ -5,6 +5,9 @@ import { MAX_FILES_PER_MESSAGE, MAX_FILE_BYTES, MAX_STEPS, RATE_LIMIT, estimateC
 import { rateLimit } from "@/lib/assistant/ratelimit";
 import { buildSystemPrompt, centralToday } from "@/lib/assistant/system";
 import { describeAssistantError } from "@/lib/assistant/errors";
+import { answerText, lastQuestion, type QuestionLogEntry } from "@/lib/assistant/question-log";
+import { saveQuestion } from "@/lib/assistant/question-log.server";
+import { after } from "next/server";
 import { makeReportingTool } from "@/lib/assistant/reporting-tool";
 import { appLoaders } from "@/lib/assistant/app-loaders.server";
 import { makeAppTools } from "@/lib/assistant/app-tools";
@@ -20,6 +23,7 @@ interface RequestBody {
   pathname?: string;
   location?: string;
   sessionId?: string;
+  trigger?: string;
 }
 
 function json(status: number, body: Record<string, unknown>, headers?: HeadersInit) {
@@ -79,6 +83,35 @@ export async function POST(req: Request) {
   const { pathname, location } = cleanContext(body);
   const date = centralToday(); // the business runs on Central time; UTC would say "tomorrow" every evening
 
+  // Team question log (app.assistant_questions): every question is saved once its outcome is known, as the person who
+  // asked. Saved after the response so it never slows the answer; a failed save never affects it.
+  const started = Date.now();
+  const asked = lastQuestion(messages);
+  let endedAt: number | undefined;
+  let settle: (o: Pick<QuestionLogEntry, "answer" | "outcome" | "error">) => void = () => {};
+  const outcome = new Promise<Pick<QuestionLogEntry, "answer" | "outcome" | "error">>((resolve) => {
+    let done = false;
+    settle = (o) => {
+      if (done) return;
+      done = true;
+      endedAt = Date.now();
+      resolve(o);
+    };
+  });
+  after(async () => {
+    // The stream normally settles first; the timer only covers a request that ended without any callback.
+    const o = await Promise.race([outcome, new Promise<null>((r) => setTimeout(() => r(null), 10_000))]);
+    await saveQuestion({
+      ...asked,
+      ...(o ?? { answer: null, outcome: "error", error: "No answer was recorded." }),
+      deep,
+      model: modelId,
+      page: location ? `${pathname} (${location})` : pathname,
+      regenerated: body.trigger === "regenerate-message",
+      seconds: ((endedAt ?? Date.now()) - started) / 1000,
+    });
+  });
+
   // Vercel AI Gateway when its key is set; same providerOptions either way.
   const model = gatewayKey ? `anthropic/${modelId}` : anthropic(modelId);
 
@@ -113,7 +146,9 @@ export async function POST(req: Request) {
         effort: deep ? "high" : "medium",
       } satisfies AnthropicLanguageModelOptions,
     },
+    onAbort: ({ steps }) => settle({ answer: answerText(steps) || null, outcome: "stopped", error: null }),
     onFinish: ({ totalUsage, steps }) => {
+      settle({ answer: answerText(steps), outcome: "answered", error: null });
       const cacheRead = totalUsage.inputTokenDetails?.cacheReadTokens ?? 0;
       const cacheWrite = totalUsage.inputTokenDetails?.cacheWriteTokens ?? 0;
       const counts = {
@@ -134,7 +169,9 @@ export async function POST(req: Request) {
       // Name and HTTP status only: never the request body, which holds the conversation and attachments.
       const e = error as { name?: string; statusCode?: number };
       console.error("[assistant] stream error", JSON.stringify({ name: e?.name ?? "unknown", status: e?.statusCode ?? null, deep }));
-      return describeAssistantError(error);
+      const message = describeAssistantError(error);
+      settle({ answer: null, outcome: "error", error: message });
+      return message;
     },
   });
 }
