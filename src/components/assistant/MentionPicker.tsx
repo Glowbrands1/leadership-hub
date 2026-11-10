@@ -42,7 +42,8 @@ export function useMentionPicker({
   });
 
   const update = (el: HTMLTextAreaElement) => {
-    setTrigger(people.length ? activeTrigger(el.value, el.selectionStart ?? el.value.length) : null);
+    // Tracked even before the people have loaded, so an "@" typed straight away opens the list as soon as they arrive.
+    setTrigger(activeTrigger(el.value, el.selectionStart ?? el.value.length));
     setActive(0);
   };
   const close = () => setTrigger(null);
