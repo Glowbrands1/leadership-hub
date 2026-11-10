@@ -126,13 +126,21 @@ function Composer({ deep, onDeepChange }: { deep: boolean; onDeepChange: (v: boo
 }
 
 /** Loads the people the chat can @-mention once, when the chat opens. Empty (no picker) if they cannot be read. */
+// Loaded once per visit and shared, so reopening the chat (or a new chat) has the list at once.
+let peopleOnce: Promise<readonly Person[]> | null = null;
+const loadPeople = () =>
+  (peopleOnce ??= mentionablePeopleAction()
+    .then((p) => (Array.isArray(p) ? p : []))
+    .catch(() => {
+      peopleOnce = null; // try again next time the chat opens
+      return [];
+    }));
+
 function useMentionablePeople(): readonly Person[] {
   const [people, setPeople] = useState<readonly Person[]>([]);
   useEffect(() => {
     let live = true;
-    mentionablePeopleAction()
-      .then((p) => live && Array.isArray(p) && setPeople(p))
-      .catch(() => {});
+    loadPeople().then((p) => live && setPeople(p));
     return () => {
       live = false;
     };

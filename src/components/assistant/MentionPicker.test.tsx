@@ -81,3 +81,25 @@ describe("chat @-picker", () => {
     expect(screen.getByText("@Curt Bowen")).toHaveAttribute("data-mention");
   });
 });
+
+describe("chat @-picker before the people have loaded", () => {
+  function Late({ people }: { people: { id: string; name: string }[] }) {
+    const [text, setText] = useState("");
+    const ref = useRef<HTMLTextAreaElement>(null);
+    const m = useMentionPicker({ people, text, setText, inputRef: ref });
+    return (
+      <>
+        <textarea ref={ref} aria-label="Message" value={text} {...m.inputProps} onChange={(e) => (setText(e.target.value), m.inputProps.onChange(e))} />
+        {m.list}
+      </>
+    );
+  }
+  it("an @ typed straight away opens the list as soon as the people arrive", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Late people={[]} />);
+    await user.type(screen.getByLabelText("Message"), "@cu");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    rerender(<Late people={people} />);
+    expect(within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Curt Bowen"]);
+  });
+});
