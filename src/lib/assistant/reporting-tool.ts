@@ -77,7 +77,7 @@ export function summarizeReporting(input: ReportingInput, data: ReportingData, t
     : { asOf: null, receivedAt: null };
   const common = { report: name, ...freshness, otherDatesAvailable: dates.slice(0, DATES_SHOWN), note: "Real figures from Ask Sunny's emailed reports. Values are pre-formatted." };
   const grandTotalNote =
-    "Grand Total is point-of-sale sales: it does not include recurring EFT membership drafts, so it is well below the Comp Report's total revenue (roughly 30 to 50% of it per salon in October 2026). Call it sales, not total revenue.";
+    "Grand Total is the money taken at the salon's register. It does not include members' monthly EFT dues. Include that note whenever you mention Grand Total. Dues are drafted on the 1st outside the register, so Grand Total is well below the Comp Report's total revenue (roughly 30 to 50% of it per salon in October 2026). Call it sales, not total revenue.";
   if (input.date && asOf !== input.date) {
     return { source: `Reporting · ${name}`, href, data: { ...common, error: `No ${name} for ${input.date}. Pick one of otherDatesAvailable.` } };
   }

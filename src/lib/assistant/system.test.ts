@@ -15,7 +15,7 @@ describe("system prompt", () => {
     expect(prompt).toMatch(/name the exact measure, window and report date/);
     expect(prompt).toMatch(/Stay inside that set/);
     expect(prompt).toMatch(/Bottom line/);
-    expect(prompt).toMatch(/does not include recurring EFT membership drafts/);
+    expect(prompt).toContain("Grand Total is the money taken at the salon's register. It does not include members' monthly EFT dues.");
   });
   it("dates the day in Central time, not UTC", () => {
     expect(centralToday(new Date("2026-11-10T04:18:00Z"))).toBe("2026-11-09"); // 10:18 PM CT the evening before

@@ -57,8 +57,8 @@ export function HomeView({ reporting = null, todayIso = null, figures = null, le
           <span>
             <strong>The month-to-date columns are real figures from the Sales Totals report, as of {formatLongDate(reporting.asOf)}.</strong>{" "}
             <span data-testid="reporting-grand-total-note">
-              MTD sales is the report&apos;s Grand Total: point-of-sale sales only. Recurring EFT membership drafts are not in it, so it is not total revenue
-              (the Comp Report&apos;s revenue includes them).
+              MTD sales is the report&apos;s Grand Total. Grand Total is the money taken at the salon&apos;s register. It does not include members&apos; monthly EFT
+              dues, so it is not total revenue.
             </span>
           </span>
           {age !== null && age > STALE_AFTER_DAYS.sales && <span className="font-semibold text-warn-ink" data-testid="reporting-stale">May be out of date: {age} days old</span>}
