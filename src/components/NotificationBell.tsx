@@ -134,12 +134,12 @@ export function NotificationBell({
         }}
         className={`relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-paper transition-colors hover:text-gold-hover ${className}`}
       >
-        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M6 9a6 6 0 1 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9Z" />
           <path d="M10 19a2 2 0 0 0 4 0" />
         </svg>
         {badge && (
-          <span aria-hidden="true" data-testid="bell-count" className="absolute right-0.5 top-0.5 min-w-[18px] rounded-full bg-gold px-1 text-center text-[11px] font-bold leading-[18px] text-[#111111]">
+          <span aria-hidden="true" data-testid="bell-count" className="absolute right-0 top-0 min-w-[19px] rounded-full bg-[#d11a2a] px-1 text-center text-[11px] font-bold leading-[19px] text-white ring-2 ring-paper">
             {badge}
           </span>
         )}
