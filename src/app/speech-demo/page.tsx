@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Dictaphone from "@/components/Dictaphone";
+import Dictaphone from "./DictaphoneClient";
 
 export const metadata: Metadata = { title: "Speech demo" };
 
