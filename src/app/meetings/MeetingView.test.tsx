@@ -142,7 +142,10 @@ describe("MeetingView", () => {
     await user.click(screen.getByRole("button", { name: "Rank by you: none: Second issue" }));
     const open = within(screen.getByRole("list", { name: "Open issues" }));
     expect(open.getAllByRole("listitem")[0]).toHaveTextContent("Second issue");
-    await user.click(screen.getByRole("button", { name: "Second issue" }));
+    // The room's #1 moves to the top and says so.
+    await user.click(screen.getByRole("button", { name: "Priority 1 Second issue" }));
+    // The notes open inside that issue's row, not at the bottom of the page.
+    expect(within(open.getAllByRole("listitem")[0]).getByRole("region", { name: "Issue detail" })).toBeInTheDocument();
     await user.click(within(screen.getByRole("region", { name: "Issue detail" })).getByRole("button", { name: "To-Do" }));
     await waitFor(() => expect(save).toHaveBeenCalled());
     const sent = save.mock.calls.at(-1)![2] as { todos: { text: string; owner: string }[]; issues: { id: string; votes?: unknown; resolved: boolean }[] };

@@ -19,16 +19,55 @@ import type { LoadedTracker } from "./tracker";
 type FixtureTracker = { current: (LoadedTracker & { savedBy: string | null }) | null; history: (LoadedTracker & { savedBy: string | null })[] };
 const g = globalThis as unknown as { __trackerFixture?: FixtureTracker };
 
+/** Synthetic tracker in the Quarterly Tracker app's shape ("Example …" only; never real data). */
 const FIXTURE_DOC = {
-  rockStandardPct: 80,
-  measurables: [
-    { id: "fx-a", name: "Example measurable A", unit: "currency", kind: "ytd", higherIsBetter: true, baselineYear: 2025, baseline: 1000, year: 2026, annualTarget: 1200, longTargetYear: 2028, longTarget: 2000, footnote: "Synthetic example row.", actuals: { Q1: { value: 280, asOf: "2026-03-31" }, Q2: { value: 560, asOf: "2026-06-30" }, Q3: { value: 820, asOf: "2026-09-30" } } },
-    { id: "fx-b", name: "Example measurable B", unit: "number", kind: "level", higherIsBetter: true, baselineYear: 2025, baseline: 10, year: 2026, annualTarget: 20, longTargetYear: 2028, longTarget: 40, footnote: "", actuals: { Q1: { value: 11, asOf: "2026-03-31" }, Q2: { value: 12, asOf: "2026-06-30" }, Q3: { value: 13, asOf: "2026-09-30" } } },
+  schema: 2,
+  settings: { currentQuarter: "2026-Q3", year: 2026 },
+  quarters: [
+    { id: "2026-Q2", label: "Q2 2026", meetingDate: "2026-07-01", notes: "", order: 1, period: "Apr–Jun", year: 2026 },
+    { id: "2026-Q3", label: "Q3 2026", meetingDate: "2026-10-01", notes: "Synthetic quarter note.", order: 2, period: "Jul–Sep", year: 2026 },
   ],
-  pulses: [
-    { id: "fx-p1", date: "2026-07-15", scores: { trust: 3.4, conflict: 2.9, commitment: 3.6, accountability: 3.1, results: 3.5 }, behaviors: [], facilitatorNotes: "" },
-    { id: "fx-p2", date: "2026-10-15", scores: { trust: 3.8, conflict: 3.0, commitment: 3.7, accountability: 2.9, results: 3.6 }, behaviors: [{ id: "fx-b1", text: "Example behavior one", score: 2.4, owner: "Pat Example", note: "Synthetic note." }, { id: "fx-b2", text: "Example behavior two", score: 2.8, owner: "", note: "" }], facilitatorNotes: "Synthetic facilitator note." },
+  rocks: [
+    { id: "fx-r1", company: true, owner: "Pat Example", quarter: "2026-Q3", status: "on", title: "Example company rock", notes: "", order: 1 },
+    { id: "fx-r2", company: false, owner: "Pat Example", quarter: "2026-Q3", status: "done", title: "Example rock one", notes: "Synthetic note.", order: 2 },
+    { id: "fx-r3", company: false, owner: "Sam Sample", quarter: "2026-Q3", status: "off", title: "Example rock two", notes: "", order: 3 },
+    { id: "fx-r4", company: false, owner: "Sam Sample", quarter: "2026-Q2", status: "done", title: "Example older rock", notes: "", order: 1 },
   ],
+  goals: [
+    { id: "fx-g1", year: 2026, num: 1, owner: "Pat Example", text: "Example annual goal one", notes: "", status: "on", checkins: { "2026-Q2": { status: "on", note: "Synthetic check-in." }, "2026-Q3": { status: "off", note: "" } } },
+    { id: "fx-g2", year: 2026, num: 2, owner: "Sam Sample", text: "Example annual goal two", notes: "", status: "done", checkins: {} },
+  ],
+  years: [
+    {
+      year: 2026,
+      futureDate: "",
+      revenue: "$1.2M",
+      notes: "",
+      measurables: [
+        { id: "fx-m1", label: "Example measurable A", baseline: "$1.0M", target: "$1.2M", q: { "1": "$0.28M YTD", "2": "$0.56M YTD", "3": "$0.82M YTD", "4": "" }, goal: 1, note: "Synthetic example row." },
+        { id: "fx-m2", label: "Example measurable B", baseline: "10", target: "20", q: { "1": "11", "2": "12", "3": "13", "4": "" }, goal: null, note: "" },
+      ],
+    },
+  ],
+  teamhealth: [
+    { id: "fx-p1", date: "2026-07-15", overall: 66, notes: "", scores: { trust: 3.4, conflict: 2.9, commitment: 3.6, accountability: 3.1, results: 3.5 }, pcts: {}, behaviors: [] },
+    { id: "fx-p2", date: "2026-10-15", overall: 68, notes: "Synthetic facilitator note.", scores: { trust: 3.8, conflict: 3.0, commitment: 3.7, accountability: 2.9, results: 3.6 }, pcts: {}, behaviors: [{ comp: "trust", n: 1, owners: "Pat Example", score: 2.4, text: "Example behavior one" }, { comp: "results", n: 2, owners: "", score: 2.8, text: "Example behavior two" }] },
+  ],
+  issues: [{ id: "fx-i1", text: "Example long-term issue", owner: "Sam Sample", quarter: "2026-Q3", added: "2026-08-01", status: "open", notes: "" }],
+  plan: {
+    threeyear: { futureDate: "Dec 31, 2028", revenue: "$3M", notes: "", measurables: [{ label: "Example locations", baseline: "10", target: "40", actual: "21", asOf: "2026-09-30" }], looksLike: [{ text: "Example picture of success", status: "on" }] },
+    reference: {
+      flywheels: [{ brand: "Example Brand", title: "Example flywheel", stages: [{ name: "Attract", drivers: ["Example driver one"] }, { name: "Delight", drivers: ["Example driver two"] }] }],
+      swott: { date: "2026-01-15", subtitle: "Example session", strengths: ["Example strength"], weaknesses: ["Example weakness"], opportunities: [], threats: [], trends: ["Example trend"] },
+      people: [
+        { name: "Pat Example", cv: 8.5, perf: 8, pot: 6.5, ra: 8, note: "Synthetic note." },
+        { name: "Sam Sample", cv: 6, perf: 5.5, pot: 3, ra: 5, note: "" },
+        { name: "Alex Example", cv: 6, perf: 7.5, pot: 8, ra: 5, note: "" },
+      ],
+      peopleDate: "2026-09-01",
+      peopleNote: "",
+    },
+  },
 };
 
 function fixture(): FixtureTracker {

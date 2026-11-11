@@ -112,8 +112,27 @@ export interface VtoItem {
   text: string;
 }
 
+/** One brand's marketing strategy (the Quarterly Tracker's "Marketing by brand"). */
+export interface BrandCard {
+  id: string;
+  brand: string;
+  /** Who we're for. */
+  target: string;
+  /** Why us: usually four. */
+  differentiators: string[];
+  /** Proven process. */
+  process: string;
+  /** Our guarantee. */
+  guarantee: string;
+}
+
 export interface Vto {
+  vision?: string;
+  /** Shown as "Mission (purpose)". */
   purpose?: string;
+  /** When the plan was last revised (YYYY-MM-DD or as typed). */
+  revised?: string;
+  brands?: BrandCard[];
   niche?: string;
   tenYear?: string;
   marketingStrategy?: string;

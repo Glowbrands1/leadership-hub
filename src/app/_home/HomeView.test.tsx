@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { routeQuestion } from "./AssistantPanel";
 import { HomeView } from "./HomeView";
 
@@ -36,32 +37,26 @@ describe("Home", () => {
     expect(grand.map((r) => within(r).getAllByRole("cell").slice(1, 3).map((c) => c.textContent))).toEqual([["Sun Tan City", "NE"], ["Buff City Soap", "NE"]]);
   });
 
-  it("links Sun Tan City salons to their HVAC and floorplan pages; Buff City Soap stores and missing data show a dash, never numbers", () => {
+  // CHANGED with the Home/Financials build: the COGS and L10 ITEMS columns, the sample key-number cards, the Period chip and the real-MTD
+  // Revenue/Tans cards are gone; Home now has the two year-to-date revenue cards and a Leases column.
+  it("links Sun Tan City salons to their HVAC, floorplan and lease pages; Buff City Soap rows show a dash, never numbers", () => {
     render(<HomeView />);
     const lawrence = screen.getByRole("row", { name: /Lawrence/ });
     expect(within(lawrence).getByRole("link", { name: "HVAC records for Lawrence" })).toHaveAttribute("href", "/salon/details?salon=KS-LAW&tab=hvac");
     expect(within(lawrence).getByRole("link", { name: "Floorplan for Lawrence" })).toHaveAttribute("href", "/salon/details?salon=KS-LAW&tab=plan");
+    expect(within(lawrence).getByRole("link", { name: "Lease for Lawrence" })).toHaveAttribute("href", "/salon/details?salon=KS-LAW&tab=lease");
     const sioux = screen.getByRole("row", { name: /Sioux Falls/ });
     expect(within(sioux).queryByRole("link")).toBeNull();
-    for (const row of screen.getAllByRole("row").slice(1)) {
-      const cells = within(row).getAllByRole("cell");
-      expect(cells[5]).toHaveTextContent("—"); // COGS
-      expect(cells[6]).toHaveTextContent("—"); // L10 items
-      expect(cells[5].textContent).not.toMatch(/\d/);
-    }
+    expect(within(sioux).getAllByLabelText("No data")).toHaveLength(3); // HVAC, Floorplan, Leases
   });
 
-  it("labels the four key numbers as sample figures and still filters them by period", async () => {
-    const user = userEvent.setup();
+  it("has no COGS or L10 ITEMS column, no sample key numbers and no Period chip", () => {
     render(<HomeView />);
-    for (const id of ["kpi-revenue", "kpi-ebitda", "kpi-cogs", "kpi-labor"]) expect(within(screen.getByTestId(id)).getByText("Sample figures")).toBeInTheDocument();
-    const weekRevenue = screen.getByTestId("kpi-revenue").textContent;
-    await user.selectOptions(screen.getByLabelText("Region"), "MO");
-    expect(screen.getByTestId("kpi-revenue").textContent).not.toBe(weekRevenue);
-    await user.selectOptions(screen.getByLabelText("Period"), "ytd");
-    expect(screen.getByTestId("kpi-revenue")).toHaveTextContent(/\$\d/);
-    await user.selectOptions(screen.getByLabelText("Region"), "SD");
-    expect(screen.getByTestId("kpi-revenue")).toHaveTextContent("—"); // no sample data for South Dakota
+    const table = screen.getByRole("table", { name: "Locations" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["LOCATION", "COMPANY", "STATE", "HVAC", "FLOORPLAN", "LEASES"]);
+    for (const id of ["kpi-revenue", "kpi-ebitda", "kpi-cogs", "kpi-labor"]) expect(screen.queryByTestId(id)).toBeNull();
+    expect(screen.queryByLabelText("Period")).toBeNull();
+    expect(screen.queryByText("Sample figures")).toBeNull();
   });
 
   it("routes assistant questions to Sunny or Bubbles", async () => {
@@ -75,5 +70,118 @@ describe("Home", () => {
     const convo = screen.getByRole("list", { name: "Conversation" });
     expect(within(convo).getByText("Pull last week's ops report")).toBeInTheDocument();
     expect(within(convo).getByText(/Sunny isn't connected to this preview yet/)).toBeInTheDocument();
+  });
+});
+
+describe("Home with real Sales Totals figures", () => {
+  const reporting = {
+    asOf: "2026-11-01", receivedAt: "2026-11-02T13:05:00Z", synthetic: true,
+    byLocation: { "stc-0468": { revenue: 52_700, tans: 1_420 }, "stc-0476": { revenue: 56_600, tans: 1_510 } },
+  };
+
+  it("has no month-to-date columns and no banner without the report", () => {
+    render(<HomeView reporting={null} />);
+    expect(screen.queryByTestId("reporting-asof")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "MTD SALES" })).toBeNull();
+  });
+
+  it("adds month-to-date columns: real figures for placed locations, dashes for the rest, with the as-of banner", () => {
+    render(<HomeView reporting={reporting} todayIso="2026-11-02" />);
+    expect(screen.getByTestId("reporting-asof")).toHaveTextContent("as of Nov 1, 2026");
+    expect(screen.getByTestId("reporting-synthetic")).toBeInTheDocument();
+    expect(screen.queryByTestId("reporting-stale")).toBeNull();
+    const table = screen.getByRole("table", { name: "Locations" });
+    expect(within(table).getByRole("columnheader", { name: "MTD SALES" })).toBeInTheDocument();
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(22);
+    const lawrence = rows.find((r) => within(r).queryByText("Lawrence"))!;
+    expect(within(lawrence).getByText("$52,700")).toBeInTheDocument();
+    expect(within(lawrence).getByText("1,420")).toBeInTheDocument();
+    const kearneyBcs = rows.find((r) => within(r).queryByText("Woven 66"))!;
+    expect(within(kearneyBcs).getAllByLabelText("No data").length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("flags figures older than a few days", () => {
+    render(<HomeView reporting={reporting} todayIso="2026-11-09" />);
+    expect(screen.getByTestId("reporting-stale")).toHaveTextContent("8 days old");
+  });
+});
+
+describe("Home year-to-date revenue cards", () => {
+  const ok = { state: "ok", year: 2026, priorYear: 2025, current: 8_934_088, prior: 8_446_515, change: 487_573, pct: 487_573 / 8_446_515, stores: 15, expected: 15, periodEnd: "2026-10-31", period: "ytd" } as const;
+
+  it("shows no cards at all when the person may not read reporting (figures is null)", () => {
+    render(<HomeView figures={null} />);
+    expect(screen.queryByTestId("revenue-cards")).toBeNull();
+  });
+
+  it("shows STC YTD Revenue with the dollar and percent change and an honest Not connected yet for BCS", () => {
+    render(<HomeView figures={{ stc: ok, synthetic: false }} />);
+    const stc = screen.getByTestId("stc-ytd-revenue");
+    expect(within(stc).getByTestId("stc-ytd-value")).toHaveTextContent("$8,934,088");
+    const change = within(stc).getByTestId("stc-ytd-change");
+    expect(change).toHaveTextContent("Up");
+    expect(change).toHaveTextContent("+$487,573");
+    expect(change).toHaveTextContent("+5.8%");
+    expect(change).toHaveTextContent("vs 2025");
+    expect(stc).toHaveTextContent("through Oct 31, 2026");
+    const bcs = screen.getByTestId("bcs-ytd-revenue");
+    expect(within(bcs).getByTestId("bcs-not-connected")).toHaveTextContent("Not connected yet");
+    expect(bcs.textContent).not.toMatch(/\$\d/);
+  });
+});
+
+describe("Home lease flag", () => {
+  it("shows days left once a real lease end date is on file, neutral until a warning window is set; nothing for text that is not a date", () => {
+    render(<HomeView todayIso="2026-11-03" leases={{ "KS-LAW": "2026-04-30", "NE-L27": "2029-09-30", "MO-WOR": "TBD", "NE-LO": "" }} />);
+    const flag = (id: string) => within(screen.getByTestId(`lease-${id}`)).queryByTestId("lease-flag");
+    expect(flag("stc-0468")).toHaveTextContent("Expired 187 days ago");
+    expect(flag("stc-0468")).toHaveAttribute("data-warning", "false");
+    expect(flag("stc-0310")).toHaveTextContent("days left");
+    expect(flag("stc-0306")).toBeNull(); // "TBD"
+    expect(flag("stc-0311")).toBeNull(); // empty
+    expect(flag("stc-0307")).toBeNull(); // no lease on file
+  });
+});
+
+describe("Home: Next L10 card", () => {
+  afterEach(() => vi.useRealTimers());
+  it("shows the Leadership L10's real agenda (the meeting page's sections and minutes) and opens that meeting", () => {
+    vi.useFakeTimers({ now: new Date("2026-11-15T18:00:00Z") }); // Sunday noon CT: the next one is Monday the 16th
+    render(<HomeView nextL10="2026-11-16" />);
+    const card = within(screen.getByLabelText("Next L10"));
+    expect(card.getByText("Next L10 · Monday, Nov 16 · 9:00 AM CT")).toBeInTheDocument();
+    const rows = within(card.getByRole("list", { name: "Leadership L10 agenda" })).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual(["Segue · Business Best5m", "Scorecard5m", "Rock Review5m", "IDS · Issues70m", "Conclude5m"]);
+    expect(card.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/meetings/leadership");
+  });
+});
+
+describe("Home: Next L10 date", () => {
+  it("shows the weekday and date; only the weekday while the date is not known yet", async () => {
+    const { nextL10Label } = await import("./HomeView");
+    expect(nextL10Label("2026-11-16")).toBe("Monday, Nov 16 · 9:00 AM CT");
+    expect(nextL10Label(null)).toBe("Monday · 9:00 AM CT");
+  });
+});
+
+describe("Home: Next L10 date stays current while the page is open", () => {
+  afterEach(() => vi.useRealTimers());
+  it("moves to next Monday at 9:00 AM CT on meeting day, without a reload", () => {
+    vi.useFakeTimers({ now: new Date("2026-11-16T14:58:30Z") }); // Monday 8:58:30 AM CST
+    render(<HomeView nextL10="2026-11-16" />);
+    const title = () => within(screen.getByLabelText("Next L10")).getByRole("heading").textContent;
+    act(() => void vi.advanceTimersByTime(1));
+    expect(title()).toBe("Next L10 · Monday, Nov 16 · 9:00 AM CT");
+    act(() => void vi.advanceTimersByTime(60_000)); // 8:59:30
+    expect(title()).toBe("Next L10 · Monday, Nov 16 · 9:00 AM CT");
+    act(() => void vi.advanceTimersByTime(60_000)); // 9:00:30
+    expect(title()).toBe("Next L10 · Monday, Nov 23 · 9:00 AM CT");
+  });
+  it("fills in the date when the page started without one", () => {
+    vi.useFakeTimers({ now: new Date("2026-11-18T16:00:00Z") }); // Wednesday
+    render(<HomeView />);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(within(screen.getByLabelText("Next L10")).getByRole("heading").textContent).toBe("Next L10 · Monday, Nov 23 · 9:00 AM CT");
   });
 });

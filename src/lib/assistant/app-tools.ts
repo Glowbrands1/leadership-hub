@@ -1,0 +1,331 @@
+import { tool } from "ai";
+import { z } from "zod";
+import type { LoadedMeeting, MeetingInfo, RecapRow } from "../meetings/types";
+import type { SalonDataset } from "../salon/types";
+import { NOTE_MAX, NOTE_MAX_PEOPLE, resolveRecipients, type NoteDraft } from "./notes";
+
+/**
+ * The Leadership Assistant's read-only window onto the hub's LIVE data: the same loaders the pages use, called as the
+ * signed-in person, so the database (and the Salon Details password) decide what the assistant may see, exactly as
+ * they decide what that person sees on the page. Nothing here can save, delete, email or notify: draftNote only
+ * prepares a note card; the person sends it themselves with the card's Send button.
+ *
+ * Loaders are injected (the route passes the real `*.server` functions) so this file has no server-only imports and
+ * the summaries can be tested with plain data.
+ */
+type Fail = { ok: false; reason: string };
+export interface AppLoaders {
+  listMeetings: () => Promise<{ ok: true; meetings: MeetingInfo[] } | Fail>;
+  loadMeeting: (key: string) => Promise<{ ok: true; loaded: LoadedMeeting } | Fail>;
+  listRecaps: (key: string | null) => Promise<{ ok: true; recaps: RecapRow[] } | Fail>;
+  /** Salon Details: null when the person may not read it (locked, no role); the string says why. */
+  loadSalons: () => Promise<{ ok: true; data: SalonDataset } | { ok: false; reason: string }>;
+  loadTracker: () => Promise<{ ok: true; doc: Record<string, unknown>; updatedAt: string | null } | Fail>;
+  /** The people who can open a meeting (real hub accounts, as the meetings' @-picker lists them). Empty when unreadable. */
+  listMeetingPeople: (key: string) => Promise<{ id: string; name: string }[]>;
+}
+
+export interface ToolResult {
+  source: string;
+  href: string;
+  data: unknown;
+}
+
+const MEETING_PARTS = ["overview", "scorecard", "rocks", "todos", "issues", "headlines", "plan", "seats"] as const;
+type MeetingPart = (typeof MEETING_PARTS)[number];
+const SCORECARD_WEEKS = 8;
+
+const arr = <T = Record<string, unknown>>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const unavailable = (why: string) => `${why} Do not guess; tell the person and point them to the page.`;
+
+function failText(reason: string) {
+  if (reason === "not-configured") return unavailable("The hub database is not connected on this deployment.");
+  if (reason === "forbidden") return unavailable("This person's account does not have access to this.");
+  return unavailable("It could not be loaded just now.");
+}
+
+/** Which meetings this person can open, so the model can pick a key. */
+async function pickMeeting(load: AppLoaders, requested?: string) {
+  const mine = await load.listMeetings();
+  if (!mine.ok) return { error: failText(mine.reason) } as const;
+  const q = requested?.trim().toLowerCase();
+  const found = q
+    ? mine.meetings.find((m) => m.key === q || m.name.toLowerCase() === q) ?? mine.meetings.find((m) => m.name.toLowerCase().includes(q) || m.team.toLowerCase().includes(q))
+    : mine.meetings.find((m) => m.key === "leadership") ?? mine.meetings[0];
+  const available = mine.meetings.map((m) => ({ key: m.key, name: m.name }));
+  if (!found) return { error: q ? `No meeting this person can open matches "${requested}".` : "This person cannot open any meetings.", available } as const;
+  return { meeting: found, available } as const;
+}
+
+/** Every meeting this person can open (empty when the list cannot be read). */
+async function meetingsOf(load: AppLoaders): Promise<MeetingInfo[]> {
+  const mine = await load.listMeetings();
+  return mine.ok ? mine.meetings : [];
+}
+
+/* ── Live meeting document ─────────────────────────────────── */
+
+export function summarizeMeeting(info: MeetingInfo, loaded: LoadedMeeting, part: MeetingPart) {
+  const d = loaded.doc;
+  const weekEndings = arr<string>(d.weekEndings);
+  const lastWeeks = weekEndings.slice(-SCORECARD_WEEKS);
+  const scorecard = () =>
+    arr(d.scorecard).map((r) => {
+      const weeks = arr<number | null>(r.weeks).slice(-SCORECARD_WEEKS);
+      return {
+        measurable: str(r.metric),
+        owner: str(r.owner),
+        goal: str(r.goal),
+        higherIsBetter: r.higherIsBetter !== false,
+        format: str(r.format),
+        byWeekEnding: Object.fromEntries(lastWeeks.map((w, i) => [w, weeks[weeks.length - lastWeeks.length + i] ?? null])),
+      };
+    });
+  const rocks = () =>
+    arr(d.rocks)
+      .filter((r) => r.archived !== true)
+      .map((r) => {
+        const ms = arr(r.milestones);
+        return {
+          rock: str(r.title),
+          owner: str(r.owner),
+          status: str(r.status),
+          due: str(r.dueDate),
+          milestonesDone: `${ms.filter((m) => m.done === true).length} of ${ms.length}`,
+          openMilestones: ms.filter((m) => m.done !== true).map((m) => ({ text: str(m.text), due: str(m.dueDate) })),
+          notes: str(r.notes).slice(0, 400),
+        };
+      });
+  const todos = () => {
+    const all = arr(d.todos);
+    return {
+      open: all.filter((t) => t.done !== true).map((t) => ({ todo: str(t.text), owner: str(t.owner), due: str(t.dueDate) || str(t.due), carriedOver: t.carryCount ?? 0 })),
+      doneCount: all.filter((t) => t.done === true).length,
+    };
+  };
+  const issues = () => {
+    const all = arr(d.issues);
+    return {
+      open: all
+        .filter((i) => i.resolved !== true)
+        .map((i) => ({ issue: str(i.title), notes: str(i.notes).slice(0, 400), addedBy: str(i.addedBy), votes: Object.values((i.votes ?? {}) as Record<string, { rank: number; name: string }>).map((v) => `${v.name}: #${v.rank}`) })),
+      resolvedCount: all.filter((i) => i.resolved === true).length,
+    };
+  };
+  const headlines = () => arr(d.headlines).map((h) => ({ kind: str(h.kind), headline: str(h.text), by: str(h.author) }));
+  const plan = () => (typeof d.vto === "object" && d.vto ? d.vto : {});
+  const seats = () => arr(d.seats);
+
+  const base = { meeting: info.name, team: info.team, cadence: info.cadence, lastSaved: loaded.updatedAt, note: "Live data from the hub (what the meeting page shows now)." };
+  const href = part === "plan" ? "/business-plan" : part === "seats" ? "/org-chart" : `/meetings/${info.key}`;
+  const label = { overview: "Overview", scorecard: `Scorecard, last ${SCORECARD_WEEKS} weeks`, rocks: "Rocks", todos: "To-dos", issues: "Issues", headlines: "Headlines", plan: "Business plan", seats: "Seats" }[part];
+  let data: Record<string, unknown>;
+  switch (part) {
+    case "scorecard": data = { ...base, weekEndings: lastWeeks, scorecard: scorecard() }; break;
+    case "rocks": data = { ...base, rocks: rocks() }; break;
+    case "todos": data = { ...base, ...todos() }; break;
+    case "issues": data = { ...base, ...issues() }; break;
+    case "headlines": data = { ...base, headlines: headlines() }; break;
+    case "plan": data = { ...base, businessPlan: plan() }; break;
+    case "seats": data = { ...base, seats: seats() }; break;
+    default: {
+      const t = todos();
+      const i = issues();
+      data = { ...base, rocks: rocks().map(({ rock, owner, status, due }) => ({ rock, owner, status, due })), openTodos: t.open, openIssues: i.open.map(({ issue, addedBy }) => ({ issue, addedBy })), headlines: headlines(), latestWeekEnding: weekEndings.at(-1) ?? null };
+    }
+  }
+  return { source: `${info.name} · ${label}`, href, data };
+}
+
+/* ── Past meeting recaps ───────────────────────────────────── */
+
+export function summarizeRecaps(recaps: RecapRow[], opts: { date?: string; limit: number }) {
+  const sorted = [...recaps].filter((r) => !r.deleted_at).sort((a, b) => b.held_at.localeCompare(a.held_at));
+  const picked = opts.date ? sorted.filter((r) => r.held_at.slice(0, 10) === opts.date) : sorted.slice(0, opts.limit);
+  return picked.map((r) => ({
+    held: r.held_at,
+    meeting: r.meeting_key,
+    rating: r.rating_avg,
+    minutes: Math.round(r.duration_seconds / 60),
+    attendees: r.attendees.map((a) => `${a.name}${a.rating === null ? "" : ` (${a.rating})`}`),
+    issuesSolved: r.resolved_issues,
+    openTodos: r.open_todos.map((t) => `${t.text ?? ""}${t.owner ? ` (${t.owner})` : ""}${t.dueDate || t.due ? `, due ${t.dueDate || t.due}` : ""}`),
+    cascadingMessage: r.cascade,
+    autoSaved: r.auto_saved === true,
+  }));
+}
+
+/* ── Salon Details ─────────────────────────────────────────── */
+
+const SALON_PARTS = ["overview", "leases", "hvac"] as const;
+type SalonPart = (typeof SALON_PARTS)[number];
+
+export function summarizeSalons(ds: SalonDataset, part: SalonPart, salon?: string) {
+  const q = salon?.trim().toLowerCase();
+  const salons = Object.values(ds.SALONS ?? {}).filter((s) => !q || s.code.toLowerCase() === q || s.name.toLowerCase().includes(q) || s.address.toLowerCase().includes(q));
+  const leaseOf = (code: string) => ds.LEASES?.[code];
+  if (part === "leases") {
+    return salons.map((s) => {
+      const l = leaseOf(s.code);
+      if (!l) return { salon: s.name, code: s.code, lease: null };
+      return {
+        salon: s.name,
+        code: s.code,
+        landlord: l.landlordFull || l.landlord,
+        expires: l.expires,
+        noticeDeadline: l.noticeDeadline,
+        options: l.options,
+        status: l.status,
+        requiredAction: l.requiredAction,
+        owner: l.owner,
+        termNote: l.termNote,
+        ...(q ? { hvacResponsibility: l.hvacLease, cam: l.cam, quickAnswers: l.quick, documents: l.documents } : { hvac: l.quick?.service, replacement: l.quick?.replacement }),
+      };
+    });
+  }
+  if (part === "hvac") {
+    return salons.map((s) => ({
+      salon: s.name,
+      code: s.code,
+      units: s.hvac.filter((u) => !u.retired).map((u) => ({ tag: u.tag, where: u.where || u.pos, make: u.make, model: u.model, tons: u.tons, type: u.type, fuel: u.fuel, manufactured: u.mfg, ageYears: u.age, installed: u.installed })),
+      retiredUnits: s.hvac.filter((u) => u.retired).length,
+      leaseMinimumTons: s.leaseMinTons?.tons ?? null,
+    }));
+  }
+  return salons.map((s) => ({
+    salon: s.name,
+    code: s.code,
+    brand: s.brandCode,
+    state: s.state,
+    address: s.address,
+    phone: s.phone,
+    sqft: s.sqft,
+    rooms: s.rooms.length,
+    hvacUnits: s.hvac.filter((u) => !u.retired).length,
+    leaseExpires: leaseOf(s.code)?.expires ?? null,
+    dataGaps: s.gaps.length,
+    asOf: s.asOf,
+  }));
+}
+
+/* ── AI SDK tool definitions ───────────────────────────────── */
+
+export function makeAppTools(load: AppLoaders) {
+  return {
+    getMeeting: tool({
+      description:
+        "Read a meeting's LIVE page in the hub (Leadership L10, STC DM, BCS DM, BCS GM, Maintenance): scorecard by week, rocks and milestones, open to-dos, open issues with votes, headlines, the business plan (vision, purpose, niche, 10/3/1-year targets, core values, marketing by brand) or the seats (accountability/org chart). Defaults to the Leadership meeting. For what happened at a meeting that already took place, use getMeetingRecaps.",
+      inputSchema: z.object({
+        meeting: z.string().max(60).optional().describe('Meeting key or name, e.g. "leadership", "stc-dm", "BCS DM". Omit for Leadership.'),
+        part: z.enum(MEETING_PARTS).optional().describe("overview (default) | scorecard | rocks | todos | issues | headlines | plan | seats"),
+      }),
+      execute: async ({ meeting, part = "overview" }): Promise<ToolResult> => {
+        const picked = await pickMeeting(load, meeting);
+        if ("error" in picked) return { source: "Meetings", href: "/meetings", data: { error: picked.error, meetingsAvailable: picked.available } };
+        const loaded = await load.loadMeeting(picked.meeting.key);
+        if (!loaded.ok) return { source: picked.meeting.name, href: `/meetings/${picked.meeting.key}`, data: { error: failText(loaded.reason) } };
+        const r = summarizeMeeting(picked.meeting, loaded.loaded, part);
+        return { ...r, data: { ...(r.data as object), meetingsAvailable: picked.available } };
+      },
+    }),
+    getMeetingRecaps: tool({
+      description:
+        "Read the saved recaps of meetings that already happened (Past meetings): date, rating, attendees and their ratings, length, issues solved, open to-dos and the cascading message. Use for 'takeaways from the Nov 2 L10', 'what did we solve last week', trends across meetings.",
+      inputSchema: z.object({
+        meeting: z.string().max(60).optional().describe("Meeting key or name. Omit for Leadership."),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Only the recap(s) held on this date (YYYY-MM-DD)."),
+        limit: z.number().int().min(1).max(30).optional().describe("How many recent recaps (default 6)."),
+      }),
+      execute: async ({ meeting, date, limit = 6 }): Promise<ToolResult> => {
+        const picked = await pickMeeting(load, meeting);
+        if ("error" in picked) return { source: "Past meetings", href: "/meetings/recaps", data: { error: picked.error, meetingsAvailable: picked.available } };
+        const href = `/meetings/recaps?meeting=${picked.meeting.key}`;
+        const res = await load.listRecaps(picked.meeting.key);
+        if (!res.ok) return { source: `${picked.meeting.name} · Past meetings`, href, data: { error: failText(res.reason) } };
+        const recaps = summarizeRecaps(res.recaps, { date, limit });
+        const dates = res.recaps.filter((r) => !r.deleted_at).map((r) => r.held_at.slice(0, 10));
+        return {
+          source: `${picked.meeting.name} · Past meetings${date ? `, ${date}` : ""}`,
+          href,
+          data: { meeting: picked.meeting.name, recaps, ...(recaps.length === 0 ? { error: date ? `No recap saved for ${date}.` : "No recaps saved yet." } : {}), recapDatesAvailable: [...new Set(dates)].slice(0, 30), note: "Live data from the hub." },
+        };
+      },
+    }),
+    getSalonDetails: tool({
+      description:
+        "Read Salon Details (live): every salon's address, size, rooms and data gaps; the real lease terms (landlord, expiry, notice deadline, options, required action, HVAC and CAM responsibilities); or the HVAC units (make, model, tons, age). Pass a salon name or code for full detail on one salon.",
+      inputSchema: z.object({
+        part: z.enum(SALON_PARTS).optional().describe("overview (default) | leases | hvac"),
+        salon: z.string().max(80).optional().describe("Salon name, code or part of the address. Omit for all salons."),
+      }),
+      execute: async ({ part = "overview", salon }): Promise<ToolResult> => {
+        const label = { overview: "Salons", leases: "Leases", hvac: "HVAC" }[part];
+        const res = await load.loadSalons();
+        if (!res.ok) return { source: `Salon Details · ${label}`, href: "/salon/details", data: { error: unavailable(res.reason) } };
+        const rows = summarizeSalons(res.data, part, salon);
+        return {
+          source: `Salon Details · ${label}${salon ? `, ${salon}` : ""}`,
+          href: "/salon/details",
+          data: { [part === "overview" ? "salons" : part]: rows, ...(rows.length === 0 ? { error: `No salon matches "${salon}".` } : {}), note: "Live data from Salon Details." },
+        };
+      },
+    }),
+    getTracker: tool({
+      description: "Read the Quarterly Tracker (live): the company's quarterly plan, rock standard, goals and marketing by brand, as the tracker page shows it.",
+      inputSchema: z.object({}),
+      execute: async (): Promise<ToolResult> => {
+        const res = await load.loadTracker();
+        if (!res.ok) return { source: "Quarterly Tracker", href: "/meetings/tracker", data: { error: failText(res.reason) } };
+        return { source: "Quarterly Tracker", href: "/meetings/tracker", data: { lastSaved: res.updatedAt, tracker: res.doc, note: "Live data from the hub." } };
+      },
+    }),
+    draftNote: tool({
+      description:
+        "Prepare a hub notification (a note in the bell) from the person to one or more teammates, for when they ask you to email, message, notify, tell, remind, ping or assign something to someone. This does NOT send anything: it puts a note card in the chat where the person checks the recipients and the text, then presses Send themselves. Recipients are matched to real accounts on the meeting's member list; names that match nobody or several people are left for the person to pick on the card.",
+      inputSchema: z.object({
+        to: z
+          .array(z.string().min(1).max(80))
+          .min(1)
+          .max(NOTE_MAX_PEOPLE)
+          .describe('Who it is for, as the person named them, e.g. ["Curt"], ["Marissa Lempka", "Madeline"]. A name the person wrote as "@Full Name" was picked from the people list: pass that full name exactly, without the "@".'),
+        message: z
+          .string()
+          .min(1)
+          .max(NOTE_MAX)
+          .describe(`The note itself, in the person's voice, plain text, at most ${NOTE_MAX} characters. Self-contained: the reader will not see this chat. Lead with the ask, then the key facts and any date.`),
+        meeting: z.string().max(60).optional().describe("Which meeting the note is filed under (key or name). Usually omit it: the Leadership L10 is used, or else the first of the person's meetings that every recipient is in."),
+      }),
+      execute: async ({ to, message, meeting }): Promise<NoteDraft | { error: string; meetingsAvailable?: { key: string; name: string }[] }> => {
+        const picked = await pickMeeting(load, meeting);
+        if ("error" in picked) return { error: picked.error ?? "No meeting found.", meetingsAvailable: picked.available };
+        // No meeting named: the Leadership L10 first, then the person's other meetings; the first where every name
+        // matches exactly one member wins (someone @-picked from a store team is not in the Leadership L10).
+        const order = meeting ? [picked.meeting] : [picked.meeting, ...(await meetingsOf(load)).filter((m) => m.key !== picked.meeting.key)];
+        let chosen: { info: { key: string; name: string }; people: { id: string; name: string }[]; to: NoteDraft["to"]; unclear: NoteDraft["unclear"] } | null = null;
+        for (const info of order) {
+          const people = await load.listMeetingPeople(info.key);
+          if (!people.length) continue;
+          const r = resolveRecipients(to, people);
+          const option = { info, people, ...r };
+          if (!chosen) chosen = option; // the first readable meeting is the fallback
+          if (r.unclear.length === 0 && r.to.length > 0) {
+            chosen = option;
+            break;
+          }
+        }
+        if (!chosen) return { error: unavailable(`The member list of ${picked.meeting.name} could not be read, so no note card can be made.`) };
+        return {
+          status: "draft_not_sent",
+          meeting: { key: chosen.info.key, name: chosen.info.name },
+          to: chosen.to,
+          unclear: chosen.unclear,
+          message: message.trim().slice(0, NOTE_MAX),
+          people: chosen.people.map((p) => ({ id: p.id, name: p.name })),
+        };
+      },
+    }),
+  };
+}
+
+export type AppToolName = keyof ReturnType<typeof makeAppTools>;

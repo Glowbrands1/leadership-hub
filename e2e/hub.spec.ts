@@ -4,11 +4,11 @@ const SECTIONS = [
   { nav: "Home", path: "/", heading: "Leadership overview" },
   { nav: "Meetings", path: "/meetings", heading: "Meetings" },
   { nav: "Business Plan", path: "/business-plan", heading: /Business Plan/ },
-  { nav: "Tracker", path: "/meetings/tracker", heading: "Quarterly Tracker" },
-  { nav: "Org Chart", path: "/org-chart", heading: "Accountability chart" },
+  { nav: "Quarterly Tracker", path: "/meetings/tracker", heading: "Quarterly Tracker" },
+  { nav: "Org Chart", path: "/org-chart", heading: "Org Chart" },
   { nav: "Salon Details", path: "/salon", heading: "Omaha West" },
   { nav: "Leases", path: "/leases", heading: "Lease portfolio" },
-  { nav: "Financials", path: "/financials", heading: /Executive financials/ },
+  { nav: "Financials", path: "/financials", heading: "Financials" },
 ];
 
 function trackErrors(page: Page) {
@@ -76,15 +76,22 @@ test("leases row selection drives key terms and documents", async ({ page }) => 
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("financial filters change the P&L", async ({ page }) => {
+// CHANGED with the Home/Financials build: the mock P&L, KPI cards, trend and COGS blocks are gone. Real figures need reporting access, which
+// this default run has not got, so the page says so plainly (the figures themselves are checked in reporting.spec.ts with fixture data).
+test("financials shows a plain message without reporting access", async ({ page }) => {
   await page.goto("/financials");
-  const revenue = page.getByTestId("fin-revenue");
-  const mtd = await revenue.textContent();
-  await page.getByLabel("Period").selectOption("ytd");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/YTD 2026/);
-  await expect(revenue).not.toHaveText(mtd!);
-  await page.getByLabel("Region").selectOption("NE");
-  await expect(page.getByRole("region", { name: "COGS targets" }).getByText("Kansas City Plaza")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Financials");
+  await expect(page.getByTestId("financials-unavailable")).toContainText("available to Leadership Hub administrators");
+  await expect(page.getByTestId("revenue-cards")).toHaveCount(0);
+});
+
+test("home has no revenue cards without reporting access, and a Leases column", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("revenue-cards")).toHaveCount(0);
+  const table = page.getByRole("table", { name: "Locations" });
+  await expect(table.getByRole("columnheader", { name: "LEASES" })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "COGS" })).toHaveCount(0);
+  await expect(table.getByRole("link", { name: "Lease for Lawrence" })).toHaveAttribute("href", "/salon/details?salon=KS-LAW&tab=lease");
 });
 
 test("pages fit a phone screen without horizontal scroll @mobile", async ({ page }) => {

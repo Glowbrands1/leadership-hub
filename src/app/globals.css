@@ -50,11 +50,40 @@
 }
 
 :root {
+  /*
+   * The bottom-right floating stack. The Leadership Assistant bubble (every route) and a page's own floating action
+   * button share one corner: the page button takes the bottom slot, and the bubble moves one slot up whenever a page
+   * renders one (any element marked [data-page-fab]), so the bubble never covers a page button's label.
+   */
+  --fab-right: 1.25rem;
+  --fab-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  --fab-h: 2.75rem;
+  --fab-gap: 0.75rem;
+  --assistant-size: 3.5rem;
+  --assistant-bottom: var(--fab-bottom);
   --bg-hub:
     radial-gradient(60% 50% at 10% 0%, rgb(201 162 39 / 0.28), transparent 70%),
     radial-gradient(50% 45% at 95% 20%, rgb(10 10 10 / 0.14), transparent 70%),
     radial-gradient(55% 50% at 50% 100%, #fbf3d5, transparent 70%),
     linear-gradient(160deg, #f1eee3 0%, #e9e5d8 55%, #e3dcc4 100%);
+}
+
+@media (max-width: 39.999rem) {
+  :root {
+    --fab-right: 1rem;
+    --fab-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* On a phone the mention picker is a bottom sheet: the bubble steps aside while it is open. */
+@media (max-width: 39.999rem) {
+  :root:has([data-bottom-sheet]) [data-testid="assistant-launcher"] {
+    visibility: hidden;
+  }
+}
+
+:root:has([data-page-fab]) {
+  --assistant-bottom: calc(var(--fab-bottom) + var(--fab-h) + var(--fab-gap));
 }
 
 @layer base {
@@ -144,6 +173,22 @@
   border-radius: var(--radius-2xl);
   background-color: rgb(255 255 255 / 0.55);
   @apply ring-1 ring-white/70 inset-shadow-[0_1px_0_rgb(255_255_255/0.9)];
+}
+
+/* The notification bell rings while there is anything unread: a short swing (about half a second) every 4 seconds,
+   hinged at the top like a real bell. It stops when the count is 0 or the list is open; reduced motion stops it below. */
+@keyframes bell-ring {
+  0%, 15%, 100% { transform: rotate(0deg); }
+  2% { transform: rotate(16deg); }
+  4% { transform: rotate(-14deg); }
+  6% { transform: rotate(11deg); }
+  8% { transform: rotate(-8deg); }
+  10% { transform: rotate(5deg); }
+  12% { transform: rotate(-2deg); }
+}
+.bell-ringing {
+  transform-origin: 50% 10%;
+  animation: bell-ring 4s ease-in-out infinite;
 }
 
 /* Reduced motion: stop loops and movement, keep instant colour/state feedback. */

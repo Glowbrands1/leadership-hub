@@ -1,14 +1,21 @@
 import { anthropic, type AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
-import { convertToModelMessages, isStepCount, streamText, type ModelMessage, type UIMessage } from "ai";
-import { AS_OF } from "@/lib/clock";
+import { convertToModelMessages, isStepCount, streamText, type SystemModelMessage, type UIMessage } from "ai";
 import { LOCATIONS } from "@/lib/data/locations";
 import { MAX_FILES_PER_MESSAGE, MAX_FILE_BYTES, MAX_STEPS, RATE_LIMIT, estimateCost, resolveModel } from "@/lib/assistant/config";
 import { rateLimit } from "@/lib/assistant/ratelimit";
-import { buildSystemPrompt } from "@/lib/assistant/system";
-import { reportTools } from "@/lib/assistant/tools";
+import { buildSystemPrompt, centralMinutes, centralToday } from "@/lib/assistant/system";
+import { describeAssistantError } from "@/lib/assistant/errors";
+import { answerText, lastQuestion, type QuestionLogEntry } from "@/lib/assistant/question-log";
+import { saveQuestion } from "@/lib/assistant/question-log.server";
+import { after } from "next/server";
+import { makeReportingTool } from "@/lib/assistant/reporting-tool";
+import { appLoaders } from "@/lib/assistant/app-loaders.server";
+import { makeAppTools } from "@/lib/assistant/app-tools";
+import { loadReporting } from "@/lib/reporting/data.server";
 
 // Node.js is the default runtime (the `runtime` segment option is not allowed with Cache Components).
-export const maxDuration = 60;
+// Deep think answers take 45 to 90 s in testing, so 60 s cut the longest ones off; 300 s is allowed on every Vercel plan.
+export const maxDuration = 300;
 
 interface RequestBody {
   messages?: UIMessage[];
@@ -16,6 +23,7 @@ interface RequestBody {
   pathname?: string;
   location?: string;
   sessionId?: string;
+  trigger?: string;
 }
 
 function json(status: number, body: Record<string, unknown>, headers?: HeadersInit) {
@@ -73,37 +81,74 @@ export async function POST(req: Request) {
   const deep = body.deep === true;
   const modelId = resolveModel(deep);
   const { pathname, location } = cleanContext(body);
-  const date = new Date().toISOString().slice(0, 10);
+  const date = centralToday(); // the business runs on Central time; UTC would say "tomorrow" every evening
+
+  // Team question log (app.assistant_questions): every question is saved once its outcome is known, as the person who
+  // asked. Saved after the response so it never slows the answer; a failed save never affects it.
+  const started = Date.now();
+  const asked = lastQuestion(messages);
+  let endedAt: number | undefined;
+  let settle: (o: Pick<QuestionLogEntry, "answer" | "outcome" | "error">) => void = () => {};
+  const outcome = new Promise<Pick<QuestionLogEntry, "answer" | "outcome" | "error">>((resolve) => {
+    let done = false;
+    settle = (o) => {
+      if (done) return;
+      done = true;
+      endedAt = Date.now();
+      resolve(o);
+    };
+  });
+  after(async () => {
+    // The stream normally settles first; the timer only covers a request that ended without any callback.
+    const o = await Promise.race([outcome, new Promise<null>((r) => setTimeout(() => r(null), 10_000))]);
+    await saveQuestion({
+      ...asked,
+      ...(o ?? { answer: null, outcome: "error", error: "No answer was recorded." }),
+      deep,
+      model: modelId,
+      page: location ? `${pathname} (${location})` : pathname,
+      regenerated: body.trigger === "regenerate-message",
+      seconds: ((endedAt ?? Date.now()) - started) / 1000,
+    });
+  });
 
   // Vercel AI Gateway when its key is set; same providerOptions either way.
   const model = gatewayKey ? `anthropic/${modelId}` : anthropic(modelId);
 
-  const system: ModelMessage = {
+  const system: SystemModelMessage = {
     role: "system",
-    content: buildSystemPrompt({ pathname, location, date, dataAsOf: AS_OF }),
+    content: buildSystemPrompt({ pathname, location, date, minutes: centralMinutes() }),
     // Cache breakpoint: Anthropic caches tools + system as one prefix, so this covers both.
     providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
   };
 
   const result = streamText({
     model,
-    messages: [system, ...(await convertToModelMessages(messages))],
-    // Read-only report tools plus Anthropic's server-side web tools. Nothing here can write.
+    // AI SDK 7 refuses system messages inside `messages`; the system prompt (with its cache breakpoint) goes in `instructions`.
+    instructions: system,
+    messages: await convertToModelMessages(messages),
+    // Read-only tools over the hub's live data (as the signed-in person) plus Anthropic's server-side web tools. Nothing here can write.
     tools: {
       web_search: anthropic.tools.webSearch_20260318({ maxUses: 5 }),
       web_fetch: anthropic.tools.webFetch_20260318({ maxUses: 3, citations: { enabled: true } }),
-      ...reportTools,
+      ...makeAppTools(appLoaders),
+      // Real Reporting figures, read as the signed-in person through the Reporting page's own loader (the database decides access).
+      getSalonReports: makeReportingTool(loadReporting),
     },
     stopWhen: isStepCount(MAX_STEPS),
     maxOutputTokens: 16_000,
     abortSignal: req.signal,
+    // The SDK's default logs the whole failed request (conversation included); the stream's onError below logs name and status only.
+    onError: () => {},
     providerOptions: {
       anthropic: {
         thinking: { type: "adaptive", display: "summarized" },
         effort: deep ? "high" : "medium",
       } satisfies AnthropicLanguageModelOptions,
     },
+    onAbort: ({ steps }) => settle({ answer: answerText(steps) || null, outcome: "stopped", error: null }),
     onFinish: ({ totalUsage, steps }) => {
+      settle({ answer: answerText(steps), outcome: "answered", error: null });
       const cacheRead = totalUsage.inputTokenDetails?.cacheReadTokens ?? 0;
       const cacheWrite = totalUsage.inputTokenDetails?.cacheWriteTokens ?? 0;
       const counts = {
@@ -121,8 +166,12 @@ export async function POST(req: Request) {
     sendReasoning: true,
     sendSources: true,
     onError: (error) => {
-      console.error("[assistant] stream error", error instanceof Error ? error.name : "unknown");
-      return "The assistant ran into a problem. Please try again.";
+      // Name and HTTP status only: never the request body, which holds the conversation and attachments.
+      const e = error as { name?: string; statusCode?: number };
+      console.error("[assistant] stream error", JSON.stringify({ name: e?.name ?? "unknown", status: e?.statusCode ?? null, deep }));
+      const message = describeAssistantError(error);
+      settle({ answer: null, outcome: "error", error: message });
+      return message;
     },
   });
 }

@@ -17,12 +17,17 @@ export function NotificationsView({
   now,
   markRead = markReadAction,
   markAll = markAllReadAction,
+  compact = false,
+  onNavigate,
 }: {
   initial: AppNotification[];
   /** The server's time when the page was rendered. */
   now: number;
   markRead?: MarkReadFn;
   markAll?: MarkAllFn;
+  /** Inside the bell's pop-up: tighter, with a link to the full page, and the pop-up closes when a note or link is followed. */
+  compact?: boolean;
+  onNavigate?: () => void;
 }) {
   const [notes, setNotes] = useState(initial);
   const [error, setError] = useState("");
@@ -71,7 +76,12 @@ export function NotificationsView({
         <Button type="button" onClick={readAll} disabled={unread === 0 || pending} className="ml-auto">
           Mark all read
         </Button>
-        <Link href="/notifications/settings" className="inline-flex min-h-11 items-center text-[13px] font-semibold text-bronze-deep hover:underline">
+        {compact && (
+          <Link href="/notifications" onClick={onNavigate} className="inline-flex min-h-11 items-center text-[13px] font-semibold text-bronze-deep hover:underline">
+            See all
+          </Link>
+        )}
+        <Link href="/notifications/settings" onClick={onNavigate} className="inline-flex min-h-11 items-center text-[13px] font-semibold text-bronze-deep hover:underline">
           Settings
         </Link>
       </div>
@@ -90,7 +100,7 @@ export function NotificationsView({
             <li key={n.id}>
               <Link
                 href={noteHref(n)}
-                onClick={() => read([n.id])}
+                onClick={() => (read([n.id]), onNavigate?.())}
                 className={cx(
                   "flex min-h-11 flex-col gap-0.5 rounded-[10px] border px-4 py-3 text-ink no-underline transition-colors hover:border-gold-hover",
                   n.read_at ? "border-line bg-white" : "border-gold bg-[#fff9e8]",

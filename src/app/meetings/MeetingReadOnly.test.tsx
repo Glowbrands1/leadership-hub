@@ -116,8 +116,18 @@ describe("MeetingView, read-only: issue ranks saved before per-person ranking", 
     const user = userEvent.setup();
     render(<MeetingView info={info} initial={{ version: 2, updatedAt: null, doc }} viewer={viewer} pollMs={0} today="2026-10-26" readOnly={{ version: 2, savedAtLabel: "x", historyHref: "/h" }} />);
     await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
-    expect(screen.getByTestId("rank-previous")).toHaveTextContent("Until someone ranks, the previous shared order is used: 1 Old first · 2 Old second");
+    expect(screen.getByTestId("rank-previous")).toHaveTextContent("Until someone ranks, the top of the list keeps the order from before per-person ranking.");
+    const open = within(screen.getByRole("list", { name: "Open issues" })).getAllByRole("listitem");
+    expect(open.map((li) => li.querySelector("[data-testid=room-rank]")?.textContent ?? "")).toEqual(["Priority 1", "Priority 2", ""]);
+    expect(open[0]).toHaveTextContent("Old first");
     // Shown as they were, inside the read-only (disabled) form.
     for (const b of screen.getAllByRole("button", { name: /^Rank by you/ })) expect(b).toBeDisabled();
+  });
+});
+
+describe("MeetingView: opening on a reference view", () => {
+  it("initialView=accountability opens the Accountability Chart (the org chart page's edit link)", () => {
+    render(<MeetingView info={info} initial={initial()} viewer={viewer} pollMs={0} today="2026-10-26" initialView="accountability" />);
+    expect(screen.getByRole("heading", { level: 2, name: "Accountability Chart" })).toBeInTheDocument();
   });
 });

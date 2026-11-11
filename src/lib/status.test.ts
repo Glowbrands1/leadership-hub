@@ -45,8 +45,8 @@ describe("scorecard goals", () => {
 });
 
 describe("next meeting", () => {
-  it("finds the next Tuesday", () => {
-    expect(nextMeetingDate("2026-10-21")).toBe("2026-10-27"); // Wednesday -> Tuesday
-    expect(nextMeetingDate("2026-10-27")).toBe("2026-10-27"); // meeting day itself
+  it("finds the next Monday (the Leadership L10 meets Mondays)", () => {
+    expect(nextMeetingDate("2026-10-21")).toBe("2026-10-26"); // Wednesday -> Monday
+    expect(nextMeetingDate("2026-10-26")).toBe("2026-10-26"); // meeting day itself
   });
 });

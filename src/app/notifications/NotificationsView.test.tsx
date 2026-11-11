@@ -54,7 +54,12 @@ describe("SettingsForm", () => {
   it("shows every kind with its default and saves a change", async () => {
     const setPref = vi.fn().mockResolvedValue({ ok: true });
     render(<SettingsForm initial={DEFAULT_PREFS} setPref={setPref} />);
-    expect(screen.getAllByRole("checkbox")).toHaveLength(9);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(8);
+    // Kinds the hub never sends are not offered.
+    expect(screen.queryByLabelText(/An assistant suggestion is waiting/)).toBeNull();
+    expect(screen.queryByLabelText(/Someone edits something of mine/)).toBeNull();
+    // Notes sent through the assistant: on by default, and each person can switch them off.
+    expect((screen.getByLabelText(/Someone sends me a note/) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText(/An issue is added/) as HTMLInputElement).checked).toBe(false);
     await userEvent.click(screen.getByLabelText(/An issue is added/));
     expect(setPref).toHaveBeenCalledWith("issue_added", true);

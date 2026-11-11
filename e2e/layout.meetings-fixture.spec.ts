@@ -54,7 +54,7 @@ test("printed report: every Metrics page after the first repeats the section hea
   }
 });
 
-test("IDS rows: no number circle beside Rank; every row's Rank button lines up, also at 390 and 360", async ({ page }) => {
+test("IDS rows: no number circle beside Rank (the priority tag is in the title); every row's Rank button lines up, also at 390 and 360", async ({ page }) => {
   await page.goto("/meetings/bcs-gm");
   await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: /IDS · Issues/ }).click();
   const field = page.getByRole("textbox", { name: "Identify a new issue" }).or(page.getByRole("combobox", { name: "Identify a new issue" }));
@@ -65,9 +65,9 @@ test("IDS rows: no number circle beside Rank; every row's Rank button lines up, 
   await page.getByRole("button", { name: "Rank by you: none: Example issue two" }).click();
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
   const list = page.getByRole("list", { name: "Open issues" });
-  // The ranked issue is first (the room's order), its rank is read out but nothing is drawn beside Rank.
+  // The ranked issue is first (the room's order), tagged in its title; nothing is drawn beside Rank.
   await expect(list.getByRole("listitem").first()).toContainText("Example issue two");
-  await expect(list.getByTestId("room-rank").first()).toHaveText("Room rank 1");
+  await expect(list.getByTestId("room-rank").first()).toHaveText("Priority 1");
   await expect(list.getByLabel(/Room's rank/)).toHaveCount(0);
   for (const width of [1280, 390, 360]) {
     await page.setViewportSize({ width, height: 900 });
@@ -79,4 +79,60 @@ test("IDS rows: no number circle beside Rank; every row's Rank button lines up, 
     expect(new Set(titles).size).toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   }
+});
+
+test("org chart page: the Leadership Team diagram from the Leadership L10 above the company tree; its edit link opens the Accountability Chart", async ({ page }) => {
+  await page.goto("/meetings/org-chart");
+  const team = page.getByTestId("leadership-team");
+  await expect(team).toBeVisible();
+  await expect(team.getByTestId("leadership-seat")).toHaveCount(3);
+  await expect(team).toContainText("Example Visionary");
+  await expect(team).toContainText("Open");
+  // The company tree is still on the page, below it.
+  await expect(page.getByText(/43 seats · 25 open/)).toBeVisible();
+  const teamBox = (await team.boundingBox())!;
+  const treeBox = (await page.getByText(/43 seats · 25 open/).boundingBox())!;
+  expect(teamBox.y).toBeLessThan(treeBox.y);
+  // Phone: no sideways scroll.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await team.getByRole("link", { name: "Edit in the Leadership Accountability Chart" }).click();
+  await expect(page).toHaveURL(/\/meetings\/leadership\?view=accountability$/);
+  await expect(page.getByRole("heading", { level: 2, name: "Accountability Chart" })).toBeVisible();
+});
+
+test("notification bell: dark ink on the light sidebar, light on the dark meeting bar, unread count in red", async ({ page }) => {
+  await page.goto("/meetings/tracker");
+  const bell = page.getByRole("button", { name: /^Notifications/ }).first();
+  await expect(page.getByTestId("bell-count").first()).toBeVisible();
+  expect(await bell.evaluate((el) => getComputedStyle(el).color)).toBe("rgb(10, 10, 10)");
+  expect(await page.getByTestId("bell-count").first().evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(["rgb(209, 26, 42)", "rgb(255, 255, 255)"]);
+  await page.goto("/meetings/leadership");
+  await expect(page.getByTestId("bell-count").first()).toBeVisible();
+  expect(await page.getByRole("button", { name: /^Notifications/ }).first().evaluate((el) => getComputedStyle(el).color)).toBe("rgb(232, 228, 216)");
+});
+
+test("notification bell rings while anything is unread and stops after Mark all read; still for reduced motion", async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext();
+  // A viewer of their own, so marking everything read does not affect other tests.
+  await ctx.addCookies([{ name: "fixture-viewer", value: "BellTester", url: baseURL! }]);
+  const page = await ctx.newPage();
+  await page.goto("/meetings/tracker");
+  const icon = page.getByTestId("bell-icon").first();
+  await expect(icon).toHaveAttribute("data-ringing", "true");
+  expect(await icon.evaluate((el) => getComputedStyle(el).animationName)).toBe("bell-ring");
+  await page.goto("/notifications");
+  await page.getByRole("button", { name: "Mark all read" }).click();
+  await expect(icon).toHaveAttribute("data-ringing", "false");
+  expect(await icon.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+  await ctx.close();
+
+  const still = await browser.newContext({ reducedMotion: "reduce" });
+  await still.addCookies([{ name: "fixture-viewer", value: "BellStill", url: baseURL! }]);
+  const p2 = await still.newPage();
+  await p2.goto("/meetings/tracker");
+  await expect(p2.getByTestId("bell-icon").first()).toHaveAttribute("data-ringing", "true");
+  expect(await p2.getByTestId("bell-icon").first().evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+  await still.close();
 });

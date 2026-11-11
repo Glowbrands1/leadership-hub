@@ -1,13 +1,17 @@
 "use client";
 
 import { ActionBarPrimitive, AuiIf, ComposerPrimitive, MessagePrimitive, groupPartByType, useAuiState } from "@assistant-ui/react";
-import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { artifactTitle, collectCitations, formatDuration, isArtifactWorthy, toolLabel } from "@/lib/assistant/citations";
+import { readableError } from "@/lib/assistant/errors";
+import { isNoteDraft } from "@/lib/assistant/notes";
 import { cx } from "@/components/ui";
 import { useArtifacts } from "./artifact-context";
 import { BrainIcon, CheckIcon, ChevronIcon, CopyIcon, DocumentIcon, GlobeIcon, PaperclipIcon, PencilIcon, RefreshIcon, ReportIcon } from "./icons";
 import { MarkdownText } from "./Markdown";
+import { NoteCard } from "./NoteCard";
+import { ChatMentionText, useChatPeople } from "./MentionPicker";
+import { SourceViewer } from "./SourceViewer";
 
 const chipBase = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold";
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze";
@@ -39,6 +43,8 @@ interface GroupPartLike {
 /** Collapsible "Thinking…" block: open while streaming, collapses once the answer starts, shows duration. */
 function ThinkingBlock({ part, children }: { part: GroupPartLike; children: ReactNode }) {
   const running = part.status.type === "running";
+  // Normal mode often thinks only briefly or not at all; an empty block would just say "Thought for less than a second".
+  const hasReasoning = useAuiState((s) => s.message.parts.some((p) => p.type === "reasoning" && p.text.trim() !== ""));
   const [override, setOverride] = useState<boolean | null>(null);
   const open = override ?? running;
   const { clock, now } = useThinkingClock(running);
@@ -48,6 +54,9 @@ function ThinkingBlock({ part, children }: { part: GroupPartLike; children: Reac
     : start
       ? ((end ?? now ?? start) - start) / 1000
       : undefined;
+  if (!running && !hasReasoning) return null;
+  // Only a real duration is shown. Under 1 s the summary simply arrived in one piece, so no time is claimed.
+  const label = running ? "Thinking…" : seconds !== undefined && seconds >= 1 ? `Thought for ${formatDuration(seconds)}` : "Show reasoning";
   return (
     <div className="my-1 rounded-2xl bg-white/35 ring-1 ring-white/60" data-testid="thinking-block" data-open={open}>
       <button
@@ -57,7 +66,7 @@ function ThinkingBlock({ part, children }: { part: GroupPartLike; children: Reac
         className={cx("flex min-h-11 w-full items-center gap-2 rounded-2xl px-3 text-left text-sm font-semibold text-muted", focusRing)}
       >
         <BrainIcon width={16} height={16} />
-        <span>{running ? "Thinking…" : seconds !== undefined ? `Thought for ${formatDuration(seconds)}` : "Thought"}</span>
+        <span>{label}</span>
         <ChevronIcon width={16} height={16} className={cx("ml-auto transition-transform", open && "rotate-90")} />
       </button>
       {open && <div className="px-3 pb-3 text-[13px] leading-relaxed whitespace-pre-wrap text-muted">{children}</div>}
@@ -110,23 +119,39 @@ function Favicon({ domain }: { domain: string }) {
 
 function Citations() {
   const parts = useAuiState((s) => s.message.parts);
+  const [openSource, setOpenSource] = useState<string | null>(null);
   const { reports, web } = collectCitations(parts as never);
   if (!reports.length && !web.length) return null;
+  const opened = reports.find((r) => r.source === openSource);
   return (
-    <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Sources" role="group" data-testid="citations">
-      {reports.map((r) => (
-        <Link key={r.source} href={r.href} className={cx(chipBase, "bg-sunny text-ink ring-1 ring-gold/60 hover:bg-gold-head/40", focusRing)}>
-          <ReportIcon width={14} height={14} className="shrink-0 text-bronze-deep" />
-          <span className="truncate">{r.source}</span>
-        </Link>
-      ))}
-      {web.map((w) => (
-        <a key={w.url} href={w.url} target="_blank" rel="noopener noreferrer" title={w.title} className={cx(chipBase, "bg-white/65 text-ink ring-1 ring-white/80 hover:bg-white/90", focusRing)}>
-          <Favicon domain={w.domain} />
-          <span className="truncate">{w.domain}</span>
-          <span className="sr-only"> (opens in a new tab)</span>
-        </a>
-      ))}
+    <div className="mt-3">
+      <div className="flex flex-wrap gap-1.5" aria-label="Sources" role="group" data-testid="citations">
+        {reports.map((r) => {
+          const isOpen = r.source === openSource;
+          return (
+            <button
+              key={r.source}
+              type="button"
+              aria-expanded={isOpen}
+              onClick={() => setOpenSource(isOpen ? null : r.source)}
+              title="Show what the assistant read"
+              className={cx(chipBase, "bg-sunny text-ink ring-1 ring-gold/60 hover:bg-gold-head/40", isOpen && "bg-gold-head/60", focusRing)}
+            >
+              <ReportIcon width={14} height={14} className="shrink-0 text-bronze-deep" />
+              <span className="truncate">{r.source}</span>
+              {r.sample ? <span className="shrink-0 font-normal text-muted">· sample</span> : null}
+            </button>
+          );
+        })}
+        {web.map((w) => (
+          <a key={w.url} href={w.url} target="_blank" rel="noopener noreferrer" title={w.title} className={cx(chipBase, "bg-white/65 text-ink ring-1 ring-white/80 hover:bg-white/90", focusRing)}>
+            <Favicon domain={w.domain} />
+            <span className="truncate">{w.domain}</span>
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        ))}
+      </div>
+      {opened ? <SourceViewer citation={opened} onClose={() => setOpenSource(null)} /> : null}
     </div>
   );
 }
@@ -156,6 +181,18 @@ function AnswerText({ text, running }: { text: string; running: boolean }) {
   );
 }
 
+/* ── Errors ───────────────────────────────────────────────── */
+
+/** Says what went wrong (a file the model couldn't read, a timeout, a busy service…) instead of a generic "try again". */
+function ErrorNotice() {
+  const error = useAuiState((s) => (s.message.status?.type === "incomplete" && s.message.status.reason === "error" ? s.message.status.error : undefined));
+  return (
+    <p role="alert" data-testid="assistant-error" className="my-2 rounded-xl bg-warn/70 px-3 py-2 text-sm font-medium text-warn-ink">
+      {readableError(error)}
+    </p>
+  );
+}
+
 /* ── Messages ─────────────────────────────────────────────── */
 
 const groupBy = groupPartByType({ reasoning: ["group-thinking"] });
@@ -177,7 +214,8 @@ export function AssistantMessage() {
               case "text":
                 return <AnswerText text={part.text} running={part.status.type === "running"} />;
               case "tool-call":
-                return <ToolChip part={part as never} />;
+                // A drafted note is a card the person sends themselves; anything else is a status chip.
+                return part.toolName === "draftNote" && isNoteDraft(part.result) ? <NoteCard part={part} /> : <ToolChip part={part as never} />;
               case "indicator":
                 return (
                   <span role="status" aria-label="Assistant is working" className="my-2 inline-flex gap-1">
@@ -192,9 +230,7 @@ export function AssistantMessage() {
           }}
         </MessagePrimitive.GroupedParts>
         <MessagePrimitive.Error>
-          <p role="alert" className="my-2 rounded-xl bg-warn/70 px-3 py-2 text-sm font-medium text-warn-ink">
-            The assistant ran into a problem. Please try again.
-          </p>
+          <ErrorNotice />
         </MessagePrimitive.Error>
       </div>
       <Citations />
@@ -219,13 +255,19 @@ function AttachmentList() {
   return (
     <MessagePrimitive.Attachments>
       {({ attachment }) => (
-        <span className={cx(chipBase, "bg-white/20 text-white ring-1 ring-white/30")}>
-          <PaperclipIcon width={14} height={14} className="shrink-0" />
+        // Shown above the dark bubble, on the light panel: dark chip with light text so it is always readable.
+        <span data-testid="sent-attachment" className={cx(chipBase, "bg-ink text-white ring-1 ring-ink/20")}>
+          <PaperclipIcon width={14} height={14} className="shrink-0 text-gold-head" />
           <span className="truncate">{attachment.name}</span>
         </span>
       )}
     </MessagePrimitive.Attachments>
   );
+}
+
+/** The person's own text, with teammates they picked with "@" as name chips. */
+function UserText({ text }: { text: string }) {
+  return <>{ChatMentionText({ text, people: useChatPeople() })}</>;
 }
 
 export function UserMessage() {
@@ -242,9 +284,12 @@ export function UserMessage() {
           <div className="flex flex-wrap justify-end gap-1.5 empty:hidden">
             <AttachmentList />
           </div>
-          <div className="rounded-2xl rounded-br-md bg-ink px-3.5 py-2.5 text-[15px] leading-relaxed break-words whitespace-pre-wrap text-white">
-            <MessagePrimitive.Parts />
-          </div>
+          {/* A message that is only a file has no text: no empty black bubble. */}
+          <AuiIf condition={(s) => s.message.parts.some((p) => p.type === "text" && p.text.trim() !== "")}>
+            <div className="rounded-2xl rounded-br-md bg-ink px-3.5 py-2.5 text-[15px] leading-relaxed break-words whitespace-pre-wrap text-white">
+              <MessagePrimitive.Parts components={{ Text: UserText }} />
+            </div>
+          </AuiIf>
         </div>
         {canEdit && (
           <ActionBarPrimitive.Root hideWhenRunning className="flex">

@@ -44,9 +44,12 @@ export function MeetingView({
   canSignOut = false,
   mentionPeople = [],
   readOnly,
+  initialView,
   debounceMs,
   pollMs,
 }: {
+  /** Open on a reference view (from a link such as ?view=accountability). */
+  initialView?: "accountability" | "business-plan";
   info: MeetingInfo;
   initial: LoadedMeeting;
   /** Not needed (and never called) for a read-only old version. */
@@ -70,7 +73,7 @@ export function MeetingView({
 }) {
   const key = info.key as MeetingKey;
   const agenda = agendaFor(key);
-  const [view, setViewLocal] = useState<View>(agenda[0].key);
+  const [view, setViewLocal] = useState<View>(initialView ?? agenda[0].key);
   // An old version can never save or end a meeting: whatever happens, these refuse.
   const refuse = { ok: false as const, kind: "forbidden" as const, message: "This is an old version and cannot be changed." };
   const saveFn: SaveFn = readOnly || !save ? async () => refuse : save;

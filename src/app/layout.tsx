@@ -7,6 +7,8 @@ import { ChangePasswordLink } from "@/components/ChangePasswordLink";
 import { SignOutForm } from "@/components/SignOutForm";
 import { viewerIsManagerOnly } from "@/lib/access.server";
 import { hubAuthEnabled } from "@/lib/hub-auth";
+import { viewerMayReadReporting } from "@/lib/reporting/data.server";
+import { reportingShow } from "@/lib/reporting/show";
 import { fixtureMode } from "@/lib/meetings/data.server";
 import { jetBrainsMono, publicSans } from "./fonts";
 import "./globals.css";
@@ -36,9 +38,20 @@ async function Navigation() {
       {auth ? <SignOutForm /> : null}
     </>
   ) : null;
-  if (!account) return <Sidebar footer={footer} />;
+  const reporting = reportingShow(process.env);
+  if (!account && !reporting) return <Sidebar footer={footer} />;
   const managers = await viewerIsManagerOnly();
-  return <Sidebar footer={footer} mode={managers ? "managers" : "full"} passwordLink bell={<NotificationBell />} />;
+  // REPORTING_SHOW off (the default): the navigation is exactly as before.
+  const showReporting = !managers && reporting && (await viewerMayReadReporting());
+  return (
+    <Sidebar
+      footer={footer}
+      mode={managers ? "managers" : "full"}
+      passwordLink={account}
+      bell={account ? <NotificationBell /> : undefined}
+      showReporting={showReporting}
+    />
+  );
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

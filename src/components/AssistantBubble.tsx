@@ -34,12 +34,14 @@ export function AssistantBubble() {
       <button
         ref={launcher}
         type="button"
-        aria-label="Open Leadership Assistant"
+        aria-label={open ? "Hide Leadership Assistant" : "Open Leadership Assistant"}
+        title={open ? "Hide the chat (it stays as it is)" : "Open the Leadership Assistant"}
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={openPanel}
+        // A toggle: hiding keeps the conversation exactly as it was, across pages, until New chat.
+        onClick={() => (open ? close() : openPanel())}
         data-testid="assistant-launcher"
-        className="fixed right-5 bottom-5 z-50 inline-flex size-14 items-center justify-center rounded-full bg-ink text-gold-head shadow-float transition-[translate,box-shadow] hover:shadow-float-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze motion-safe:hover:-translate-y-0.5 max-sm:right-4 max-sm:bottom-4 [&[aria-expanded=true]]:max-sm:hidden"
+        className="fixed right-(--fab-right) bottom-(--assistant-bottom) z-50 inline-flex size-14 items-center justify-center rounded-full bg-ink text-gold-head shadow-float transition-[translate,box-shadow] hover:shadow-float-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze motion-safe:hover:-translate-y-0.5 [&[aria-expanded=true]]:max-sm:hidden"
       >
         <SparkleIcon width={26} height={26} />
       </button>

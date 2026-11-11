@@ -12,14 +12,6 @@ export const AGENDA = [
 
 export const AGENDA_TOTAL_MIN = AGENDA.reduce((sum, a) => sum + a.minutes, 0);
 
-/** Home page "Next L10" preview groups the agenda the way the design does. */
-export const NEXT_L10_PREVIEW = [
-  { label: "Scorecard", minutes: 5 },
-  { label: "Rock review", minutes: 5 },
-  { label: "Headlines + to-dos", minutes: 10 },
-  { label: "IDS", minutes: 60 },
-];
-
 export const MEASURABLES: Measurable[] = [
   { id: "m-1", name: "STC Revenue Comps", owner: "Madeline Patterson", goal: 7, goalText: "≥ 7%", direction: "atLeast", unit: "percent", weeks: [2.66, 3, -1.53, -2.96, -3.34, -4.76, -4.31, -2.45, -1.05, 1.32, 1.73, 7.05, 6.3, 5.87] },
   { id: "m-2", name: "STC Total Tans % Change", owner: "Madeline Patterson", goal: 3, goalText: "≥ 3%", direction: "atLeast", unit: "percent", weeks: [4.3, 6.2, -2.3, 4, 5.3, 4.3, -0.6, -1.7, 2.7, 7.5, 8.4, 8.7, 6.8, 5.2] },

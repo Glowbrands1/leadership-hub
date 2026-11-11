@@ -1,7 +1,7 @@
 /** Three suggested prompts per route: a mix of "our data" and "thought partner". */
 export const SUGGESTIONS: Record<string, string[]> = {
   "/": [
-    "Summarize how we're tracking against budget this month.",
+    "How are sales tracking month to date, and which salons are behind?",
     "What should leadership focus on in Q4, and what are we likely to miss?",
     "Which salons need attention first, and why?",
   ],
@@ -31,9 +31,9 @@ export const SUGGESTIONS: Record<string, string[]> = {
     "Compare our rent per square foot across salons.",
   ],
   "/financials": [
-    "Where are we over or under budget this month?",
+    "Which salons are up or down vs last year on the comp report?",
     "Why might labor % be creeping up, and what levers do we have?",
-    "How do specialty retail peers benchmark COGS and labor?",
+    "How do specialty retail peers usually benchmark labor?",
   ],
 };
 

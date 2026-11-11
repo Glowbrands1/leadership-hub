@@ -4,102 +4,121 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { rateLimit, resetRateLimit } from "./ratelimit";
 import { estimateCost, resolveModel } from "./config";
-import { ISSUES, MEASURABLES, PAST_MEETINGS, ROCKS, TODOS } from "../data/l10";
-import { LOCATIONS } from "../data/locations";
-import { ORG_ROLES } from "../data/org";
-import { getBusinessPlan, getFinancials, getHvac, getL10, getLeases, getLocations, getOrgChart, reportTools } from "./tools";
+import { FIXTURE_MEETINGS, fixtureDoc } from "../meetings/fixture";
+import type { RecapRow } from "../meetings/types";
+import sample from "../salon/sample-dataset.json";
+import type { SalonDataset } from "../salon/types";
+import { makeAppTools, summarizeRecaps, summarizeSalons, type AppLoaders } from "./app-tools";
 
-type Result = { source: string; href: string; data: any };
-const exec = (name: keyof typeof reportTools, input: unknown) =>
-  (reportTools[name].execute as (i: unknown, o: unknown) => Promise<Result>)(input, { toolCallId: "t", messages: [] });
+const RECAPS: RecapRow[] = [
+  { id: "a", meeting_key: "leadership", session_id: "s1", held_at: "2026-11-02T15:00:00Z", rating_avg: 10, attendee_count: 3, duration_seconds: 4560, cascade: "Cascade A", attendees: [{ name: "Curt Bowen", rating: 10 }], open_todos: [{ text: "Call landlord", owner: "Marissa", dueDate: "2026-11-09" }], resolved_issues: ["company rocks?", "Tiffany AI"] },
+  { id: "b", meeting_key: "leadership", session_id: "s2", held_at: "2026-10-26T15:00:00Z", rating_avg: 10, attendee_count: 3, duration_seconds: 3600, cascade: null, attendees: [], open_todos: [], resolved_issues: ["Chat Renewal"] },
+  { id: "c", meeting_key: "leadership", session_id: "s3", held_at: "2026-10-19T15:00:00Z", rating_avg: 9, attendee_count: 3, duration_seconds: 3600, cascade: null, attendees: [], open_todos: [], resolved_issues: [], deleted_at: "2026-10-20T00:00:00Z" },
+];
 
-describe("report tools return { source, href, data }", () => {
-  it("getFinancials: location + period", () => {
-    const r = getFinancials({ location: "Omaha West", period: "ytd" });
-    expect(r.source).toBe("Financials · Omaha West, Year to date");
-    expect(r.href).toBe("/financials?period=ytd");
-    expect(r.data).toMatchObject({ scope: "Omaha West", period: "Year to date" });
-    expect((r.data as any).kpis.revenue).toMatch(/^\$/);
-    expect((r.data as any).revenueTrendLast6CompleteMonths).toHaveLength(6);
+const loaders = (over: Partial<AppLoaders> = {}): AppLoaders => ({
+  listMeetings: async () => ({ ok: true, meetings: FIXTURE_MEETINGS }),
+  loadMeeting: async (key) => ({ ok: true, loaded: { version: 3, updatedAt: "2026-11-05T10:00:00Z", doc: fixtureDoc(key) ?? {} } }),
+  listRecaps: async () => ({ ok: true, recaps: RECAPS }),
+  loadSalons: async () => ({ ok: true, data: sample as unknown as SalonDataset }),
+  loadTracker: async () => ({ ok: true, doc: { schema: 2, goals: ["Example"] }, updatedAt: null }),
+  listMeetingPeople: async () => [
+    { id: "u-pat", name: "Pat Example" },
+    { id: "u-sam", name: "Sam Sample" },
+    { id: "u-sal", name: "Sally Sample" },
+  ],
+  ...over,
+});
+const run = async (tools: ReturnType<typeof makeAppTools>, name: keyof ReturnType<typeof makeAppTools>, input: unknown) =>
+  (tools[name].execute as (i: unknown, o: unknown) => Promise<{ source: string; href: string; data: any }>)(input, { toolCallId: "t", messages: [] });
+
+describe("live app tools", () => {
+  it("getMeeting defaults to Leadership and reads every part from the live document", async () => {
+    const t = makeAppTools(loaders());
+    const overview = await run(t, "getMeeting", {});
+    expect(overview.href).toBe("/meetings/leadership");
+    expect(overview.data.meeting).toBe(FIXTURE_MEETINGS.find((m) => m.key === "leadership")!.name);
+    expect(overview.data.meetingsAvailable.length).toBe(FIXTURE_MEETINGS.length);
+    for (const part of ["scorecard", "rocks", "todos", "issues", "headlines", "plan", "seats"]) {
+      const r = await run(t, "getMeeting", { part });
+      expect(r.data.error).toBeUndefined();
+    }
+    expect((await run(t, "getMeeting", { part: "plan" })).href).toBe("/business-plan");
+    expect((await run(t, "getMeeting", { part: "seats" })).href).toBe("/org-chart");
   });
 
-  it("getFinancials: region code and unknown location", () => {
-    expect(getFinancials({ location: "KS" }).source).toContain("KS region");
-    const bad = getFinancials({ location: "Atlantis" });
-    expect((bad.data as any).error).toMatch(/No location matches/);
+  it("getMeeting finds a meeting by name and reports unknown or forbidden ones", async () => {
+    const t = makeAppTools(loaders());
+    expect((await run(t, "getMeeting", { meeting: "stc-dm" })).href).toBe("/meetings/stc-dm");
+    expect((await run(t, "getMeeting", { meeting: "Atlantis" })).data.error).toMatch(/No meeting/);
+    const denied = makeAppTools(loaders({ loadMeeting: async () => ({ ok: false, reason: "unavailable" }) }));
+    expect((await run(denied, "getMeeting", {})).data.error).toMatch(/could not be loaded/);
   });
 
-  it("getLeases: notice within 60 days finds Lincoln South only", () => {
-    const r = getLeases({ noticeWithinDays: 60 });
-    const leases = (r.data as any).leases;
-    expect(leases).toHaveLength(1);
-    expect(leases[0]).toMatchObject({ location: "Lincoln South", status: "Notice soon", daysToNotice: 40 });
-    expect(r.href).toBe("/leases");
+  it("getMeetingRecaps: newest first, a date picks that meeting, deleted recaps never show", async () => {
+    const t = makeAppTools(loaders());
+    const nov2 = await run(t, "getMeetingRecaps", { date: "2026-11-02" });
+    expect(nov2.data.recaps).toHaveLength(1);
+    expect(nov2.data.recaps[0]).toMatchObject({ rating: 10, minutes: 76, issuesSolved: ["company rocks?", "Tiffany AI"] });
+    expect(nov2.data.recaps[0].openTodos[0]).toBe("Call landlord (Marissa), due 2026-11-09");
+    expect(nov2.href).toBe("/meetings/recaps?meeting=leadership");
+    expect(summarizeRecaps(RECAPS, { limit: 10 }).map((r) => r.held.slice(0, 10))).toEqual(["2026-11-02", "2026-10-26"]);
+    expect((await run(t, "getMeetingRecaps", { date: "2020-01-01" })).data.error).toMatch(/No recap saved for 2020-01-01/);
   });
 
-  it("getLeases: location scope and status filter", () => {
-    const r = getLeases({ location: "wichita-east" });
-    expect(r.href).toBe("/leases?location=wichita-east");
-    expect((r.data as any).leases[0].landlord).toBe("Eastgate Development Co.");
-    expect((getLeases({ status: "Active" }).data as any).count).toBeGreaterThan(0);
+  it("getSalonDetails: overview, leases and HVAC from the dataset, one salon in full", async () => {
+    const ds = sample as unknown as SalonDataset;
+    const code = Object.keys(ds.SALONS)[0];
+    expect(summarizeSalons(ds, "overview")).toHaveLength(Object.keys(ds.SALONS).length);
+    const one = summarizeSalons(ds, "leases", code) as any[];
+    expect(one).toHaveLength(1);
+    expect(summarizeSalons(ds, "hvac", code)[0]).toHaveProperty("units");
+    const t = makeAppTools(loaders({ loadSalons: async () => ({ ok: false, reason: "Salon Details is locked for this person." }) }));
+    expect((await run(t, "getSalonDetails", { part: "leases" })).data.error).toMatch(/locked/);
   });
 
-  it("getL10: every part", () => {
-    expect((getL10({ part: "scorecard" }).data as any).measurables).toHaveLength(MEASURABLES.length);
-    expect((getL10({ part: "rocks" }).data as any).rocks).toHaveLength(ROCKS.length);
-    expect((getL10({ part: "todos" }).data as any).todos).toHaveLength(TODOS.length);
-    expect((getL10({ part: "issues" }).data as any).issues).toHaveLength(ISSUES.length);
-    const recaps = getL10({ part: "recaps" });
-    expect((recaps.data as any).meetings).toHaveLength(PAST_MEETINGS.length);
-    expect(recaps.source).toBe("L10 · Past meeting recaps");
-  });
-
-  it("getHvac: Overland Park is overdue and links to the HVAC tab", () => {
-    const r = getHvac({ location: "Overland Park" });
-    expect(r.href).toBe("/salon?location=overland-park&tab=hvac");
-    expect((r.data as any).locations[0].worstStatus).toBe("Overdue");
-  });
-
-  it("getBusinessPlan, getLocations, getOrgChart", () => {
-    expect(getBusinessPlan()).toMatchObject({ href: "/business-plan", source: "Business Plan · 2026" });
-    expect((getLocations().data as any).locations).toHaveLength(LOCATIONS.length);
-    const org = getOrgChart();
-    expect(org.href).toBe("/org-chart");
-    expect((org.data as any).openSeats).toBe(ORG_ROLES.filter((r) => r.name === null).length);
-  });
-
-  it("tool wrappers execute and validate input", async () => {
-    expect((await exec("getL10", { part: "rocks" })).source).toBe("L10 · Rocks, Q4 2026");
-    expect((await exec("getLocations", {})).href).toBe("/salon");
-    const schema = (reportTools.getL10.inputSchema as any)["~standard"];
-    expect((await schema.validate({ part: "bogus" })).issues).toBeDefined();
+  it("getTracker returns the live tracker document", async () => {
+    const r = await run(makeAppTools(loaders()), "getTracker", {});
+    expect(r).toMatchObject({ source: "Quarterly Tracker", href: "/meetings/tracker", data: { tracker: { schema: 2 } } });
   });
 });
 
 describe("assistant is read-only", () => {
-  it("exposes only get* tools: no write, update, delete, email or notify", () => {
-    const names = Object.keys(reportTools);
-    expect(names.sort()).toEqual(["getBusinessPlan", "getFinancials", "getHvac", "getL10", "getLeases", "getLocations", "getOrgChart"]);
+  it("exposes only get* tools and draftNote (which only drafts): no write, update, delete, email or notify", () => {
+    const names = Object.keys(makeAppTools(loaders()));
+    expect(names.sort()).toEqual(["draftNote", "getMeeting", "getMeetingRecaps", "getSalonDetails", "getTracker"]);
     for (const n of names) expect(n).not.toMatch(/write|update|set|add|create|delete|remove|send|email|notify|save|mutate/i);
   });
 
-  it("tool code never touches storage, network or mutating APIs", () => {
-    const src = readFileSync(join(process.cwd(), "src/lib/assistant/tools.ts"), "utf8");
-    expect(src).not.toMatch(/localStorage|fetch\(|\.push\(|\.splice\(|\.sort\(|delete |usePersistentState|setItem|nodemailer|resend|sendMail/);
+  it("the live loaders are read functions only", () => {
+    const src = readFileSync(join(process.cwd(), "src/lib/assistant/app-loaders.server.ts"), "utf8");
+    expect(src).not.toMatch(/\b(saveMeeting|saveTracker|deleteRecap|endMeeting|insert|upsert|update)\b|SERVICE_ROLE|service_role/);
+    const tools = readFileSync(join(process.cwd(), "src/lib/assistant/app-tools.ts"), "utf8");
+    expect(tools).not.toMatch(/\.rpc\(|fetch\(|createClient|SERVICE_ROLE/);
+    // Only the person's Send press on the note card sends a note: the tools cannot reach the send path.
+    expect(tools).not.toMatch(/sendNote|send_note|notifications\/actions|notifications\/data/);
   });
 
-  it("data returned is a copy: running tools does not change the mock data", async () => {
-    const { LEASES } = await import("../data/leases");
-    const before = JSON.stringify(LEASES);
-    getLeases({});
-    getOrgChart();
-    expect(JSON.stringify(LEASES)).toBe(before);
-  });
-
-  it("route registers only the report tools plus Anthropic web tools", () => {
+  it("route registers only the live read tools, the Reporting lookup and Anthropic web tools", () => {
     const src = readFileSync(join(process.cwd(), "src/app/api/assistant/route.ts"), "utf8");
-    expect(src).toMatch(/\.\.\.reportTools/);
+    expect(src).toMatch(/\.\.\.makeAppTools\(appLoaders\)/);
     expect(src.match(/tools: \{[\s\S]*?\n    \},/)![0]).not.toMatch(/write|update|delete|email|notify/i);
+  });
+
+  it("no demo data: the old mock report tools are gone", () => {
+    const src = readFileSync(join(process.cwd(), "src/app/api/assistant/route.ts"), "utf8");
+    expect(src).not.toMatch(/reportTools|lib\/assistant\/tools/);
+  });
+
+  it("system prompt goes in `instructions` (AI SDK 7 rejects system messages in `messages` with AI_InvalidPromptError)", () => {
+    const src = readFileSync(join(process.cwd(), "src/app/api/assistant/route.ts"), "utf8");
+    expect(src).toMatch(/instructions: system,/);
+    expect(src).not.toMatch(/messages: \[system/);
+  });
+
+  it("route registers the real Reporting lookup through the Reporting page's own loader", () => {
+    const src = readFileSync(join(process.cwd(), "src/app/api/assistant/route.ts"), "utf8");
+    expect(src).toMatch(/getSalonReports: makeReportingTool\(loadReporting\)/);
   });
 });
 
@@ -123,5 +142,57 @@ describe("config + rate limit", () => {
     expect(rateLimit("a", cfg, 20).ok).toBe(false);
     expect(rateLimit("b", cfg, 20).ok).toBe(true);
     expect(rateLimit("a", cfg, 1500).ok).toBe(true);
+  });
+});
+
+describe("draftNote: prepares a note card, never sends", () => {
+  const draft = (input: unknown, over: Partial<AppLoaders> = {}) =>
+    (makeAppTools(loaders(over)).draftNote.execute as (i: unknown, o: unknown) => Promise<any>)(input, { toolCallId: "t", messages: [] });
+  it("matches names on the meeting's member list and returns an unsent draft with everyone who can receive it", async () => {
+    const r = await draft({ to: ["Pat", "Sample"], message: "  Please review the Lawrence lease before Tuesday.  " });
+    expect(r.status).toBe("draft_not_sent");
+    expect(r.meeting.key).toBe("leadership");
+    expect(r.to).toEqual([{ id: "u-pat", name: "Pat Example" }]);
+    // "Sample" is two people's last name: left for the person to pick, never guessed.
+    expect(r.unclear).toEqual([{ asked: "Sample", options: [{ id: "u-sam", name: "Sam Sample" }, { id: "u-sal", name: "Sally Sample" }] }]);
+    expect(r.message).toBe("Please review the Lawrence lease before Tuesday.");
+    expect(r.people.map((p: { id: string }) => p.id)).toEqual(["u-pat", "u-sam", "u-sal"]);
+  });
+  it("makes no card when the member list cannot be read", async () => {
+    const r = await draft({ to: ["Pat"], message: "hi" }, { listMeetingPeople: async () => [] });
+    expect(r.status).toBeUndefined();
+    expect(r.error).toMatch(/member list/);
+  });
+  it("has no source pill (it is not a report) and is labelled as a draft", async () => {
+    const r = await draft({ to: ["Pat"], message: "hi" });
+    expect(r.source).toBeUndefined();
+  });
+});
+
+describe("draftNote: someone picked from a store team is filed under a meeting they are in", () => {
+  const byMeeting: Record<string, { id: string; name: string }[]> = {
+    leadership: [{ id: "u-pat", name: "Pat Example" }],
+    "stc-dm": [
+      { id: "u-pat", name: "Pat Example" },
+      { id: "u-dana", name: "Dana Store" },
+    ],
+  };
+  const draft = (input: unknown) =>
+    (makeAppTools(loaders({ listMeetingPeople: async (key) => byMeeting[key] ?? [] })).draftNote.execute as (i: unknown, o: unknown) => Promise<any>)(input, { toolCallId: "t", messages: [] });
+  it("uses the Leadership L10 when everyone is in it", async () => {
+    const r = await draft({ to: ["Pat Example"], message: "hi" });
+    expect(r.meeting.key).toBe("leadership");
+    expect(r.to).toEqual([{ id: "u-pat", name: "Pat Example" }]);
+  });
+  it("otherwise the first of the person's meetings that every recipient is in", async () => {
+    const r = await draft({ to: ["Dana Store", "Pat Example"], message: "hi" });
+    expect(r.meeting.key).toBe("stc-dm");
+    expect(r.to.map((p: { id: string }) => p.id)).toEqual(["u-dana", "u-pat"]);
+    expect(r.unclear).toEqual([]);
+  });
+  it("keeps the named meeting when one is given", async () => {
+    const r = await draft({ to: ["Dana Store"], message: "hi", meeting: "leadership" });
+    expect(r.meeting.key).toBe("leadership");
+    expect(r.unclear).toEqual([{ asked: "Dana Store", options: [] }]);
   });
 });

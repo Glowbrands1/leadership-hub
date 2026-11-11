@@ -1,90 +1,111 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AssistantPanel } from "./AssistantPanel";
-import { Card, CardTitle, ChipSelect, EmptyState, KpiCard, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
-import { MEETING_TIME } from "@/lib/clock";
+import { Card, CardTitle, ChipSelect, EmptyState, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
+import { RevenueCards, type LoadDateFn } from "@/components/RevenueCards";
+import type { RevenueCard } from "@/lib/figures/comp";
+import { leaseFlag } from "@/lib/figures/lease";
+import { MEETING_DAY, MEETING_TIME, weekdayName } from "@/lib/clock";
+import { centralMinutes, centralToday, nextL10 as nextL10From } from "@/lib/next-l10";
 import { COMPANY_OPTIONS, companyName, filterLocations, salonLink, STATE_OPTIONS, type CompanyFilter, type StateFilter } from "@/lib/data/company-locations";
-import { kpiTrend, kpis, locationIdsForRegion, PERIOD_LABELS, summarize, type Period } from "@/lib/data/financials";
-import { NEXT_L10_PREVIEW } from "@/lib/data/l10";
-import { formatCompactCurrency, formatPercent, parseIsoDate } from "@/lib/format";
-import { nextMeetingDate } from "@/lib/status";
-import type { RegionFilter } from "@/lib/types";
-
-const PERIOD_OPTIONS = (["week", "mtd", "qtd", "ytd"] as const).map((p) => ({ value: p, label: PERIOD_LABELS[p] }));
+import { agendaFor } from "@/lib/meetings/config";
+import { formatLongDate } from "@/lib/format";
+import { STALE_AFTER_DAYS, daysOld, formatValue, type HomeReporting } from "@/lib/reporting/view-model";
 
 const NO_DATA = "—";
 
-export function HomeView() {
-  const [period, setPeriod] = useState<Period>("week");
+/** `reporting` is null unless Reporting is switched on, the person may read it, and a Sales Totals report has arrived: then Home is exactly as it always was. */
+export interface HomeFigures {
+  stc: RevenueCard;
+  synthetic: boolean;
+  /** Month-to-date card, the months to pick from, and the loader for a chosen month. */
+  mtd?: RevenueCard;
+  months?: { value: string; label: string }[];
+  loadDate?: LoadDateFn;
+}
+
+/**
+ * `reporting` is null unless Reporting is switched on, the person may read it, and a Sales Totals report has arrived. `figures` (the two
+ * year-to-date revenue cards) is null unless the person may read reporting; the cards are then simply absent. `leases` maps a Salon Details
+ * code to its lease end text, for the expiration flag; empty when the person may not read Salon Details.
+ */
+
+const LEADERSHIP_AGENDA = agendaFor("leadership");
+
+/** "Monday, Nov 16 · 9:00 AM CT" when the date is known (from today, in Central time), else "Monday · 9:00 AM CT". */
+export function nextL10Label(nextL10Iso: string | null): string {
+  if (!nextL10Iso) return `${weekdayName(MEETING_DAY)} · ${MEETING_TIME} CT`;
+  const day = new Date(`${nextL10Iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
+  return `${day} · ${MEETING_TIME} CT`;
+}
+
+/**
+ * The next L10's date, kept current while the page stays open: it starts from the server's answer and is worked out
+ * again every minute and whenever the tab comes back into view, so at 9:00 AM CT on meeting day it moves to next week
+ * without a reload.
+ */
+export function useNextL10(initial: string | null, refreshMs = 60_000): string | null {
+  const [iso, setIso] = useState(initial);
+  useEffect(() => {
+    const tick = () => setIso(nextL10From(centralToday(), centralMinutes()));
+    const first = setTimeout(tick, 0); // right after mount, then every minute
+    const id = setInterval(tick, refreshMs);
+    const onVisible = () => document.visibilityState === "visible" && tick();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [refreshMs]);
+  return iso;
+}
+
+export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10Initial = null, figures = null, leases = {} }: { reporting?: HomeReporting | null; todayIso?: string | null; /** The next Leadership L10's date (YYYY-MM-DD), worked out from today in Central time. */ nextL10?: string | null; figures?: HomeFigures | null; leases?: Record<string, string> }) {
   const [state, setState] = useState<StateFilter>("ALL");
   const [company, setCompany] = useState<CompanyFilter>("ALL");
 
-  // The four key numbers are still the sample figures (no real financial data is connected yet). They follow the region
-  // filter where the sample data has that state; South Dakota has none, so they show a dash.
-  const sampleIds = useMemo(() => locationIdsForRegion(state as RegionFilter), [state]);
-  const k = useMemo(() => kpis(summarize(period, sampleIds)), [period, sampleIds]);
-  const hasSample = sampleIds.length > 0;
-  // Sparklines: the same sample figures, month by month (hidden where the region has no sample data).
-  const trend = useMemo(() => (hasSample ? kpiTrend(sampleIds) : []), [hasSample, sampleIds]);
-  const spark = (pick: (t: (typeof trend)[number]) => number) => (trend.length ? trend.map(pick) : undefined);
   const locations = useMemo(() => filterLocations(company, state), [company, state]);
 
-  const meetingDay = parseIsoDate(nextMeetingDate()).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+  // Real month-to-date Sales Totals figures: only for the locations the report placed. A sum is never shown as a company total.
+  const age = reporting && todayIso ? daysOld(reporting.asOf, todayIso) : null;
+  const nextL10 = useNextL10(nextL10Initial);
+
 
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="m-0 text-[28px] leading-tight font-bold tracking-tight">Leadership overview</h1>
         <div className="flex flex-wrap gap-2">
-          <ChipSelect label="Period" size="sm" value={period} options={PERIOD_OPTIONS} onChange={setPeriod} />
           <ChipSelect label="Company" size="sm" value={company} options={COMPANY_OPTIONS} onChange={setCompany} />
           <ChipSelect label="Region" size="sm" value={state} options={STATE_OPTIONS} onChange={setState} />
         </div>
       </header>
 
-      <section aria-label="Key numbers" className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-4">
-        <KpiCard
-          label="Revenue"
-          value={hasSample ? formatCompactCurrency(k.revenue) : NO_DATA}
-          testId="kpi-revenue"
-          note="Sample figures"
-          sparkline={spark((t) => t.revenue)}
-          sparklineLabel="Revenue, last 6 months"
-        />
-        <KpiCard
-          label="EBITDA"
-          value={hasSample ? formatCompactCurrency(k.ebitda) : NO_DATA}
-          testId="kpi-ebitda"
-          note="Sample figures"
-          sparkline={spark((t) => t.ebitda)}
-          sparklineLabel="EBITDA, last 6 months"
-        />
-        <KpiCard
-          label="COGS vs target"
-          value={hasSample ? formatPercent(k.cogsVsTarget) : NO_DATA}
-          testId="kpi-cogs"
-          note="Sample figures"
-          sparkline={spark((t) => t.cogsVsTarget)}
-          sparklineLabel="COGS vs target, last 6 months"
-        />
-        <KpiCard
-          label="Labor %"
-          value={hasSample ? formatPercent(k.laborPct) : NO_DATA}
-          testId="kpi-labor"
-          note="Sample figures"
-          sparkline={spark((t) => t.laborPct)}
-          sparklineLabel="Labor %, last 6 months"
-        />
-      </section>
+      {reporting && (
+        <p className={cx(cardClass, "m-0 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm")} data-testid="reporting-asof">
+          <span>
+            <strong>The month-to-date columns are real figures from the Sales Totals report, as of {formatLongDate(reporting.asOf)}.</strong>{" "}
+            <span data-testid="reporting-grand-total-note">
+              MTD sales is the report&apos;s Grand Total. Grand Total is the money taken at the salon&apos;s register. It does not include members&apos; monthly EFT
+              dues, so it is not total revenue.
+            </span>
+          </span>
+          {age !== null && age > STALE_AFTER_DAYS.sales && <span className="font-semibold text-warn-ink" data-testid="reporting-stale">May be out of date: {age} days old</span>}
+          {reporting.synthetic && <span className="font-semibold" data-testid="reporting-synthetic">Synthetic example data: not real figures.</span>}
+        </p>
+      )}
+
+      {figures && <RevenueCards stc={figures.stc} mtd={figures.mtd} months={figures.months} loadDate={figures.loadDate} synthetic={figures.synthetic} />}
 
       <section aria-label="Locations" className={cx(cardClass, "overflow-hidden")}>
         <div className="px-5 py-4">
           <CardTitle>Locations</CardTitle>
         </div>
         <div className="overflow-x-auto">
-          <table className={cx(tableClass, "min-w-[860px]")} aria-label="Locations">
+          <table className={cx(tableClass, reporting ? "min-w-[980px]" : "min-w-[760px]")} aria-label="Locations">
             <thead className={tableHeadClass}>
               <tr>
                 <th scope="col">LOCATION</th>
@@ -92,12 +113,17 @@ export function HomeView() {
                 <th scope="col">STATE</th>
                 <th scope="col">HVAC</th>
                 <th scope="col">FLOORPLAN</th>
-                <th scope="col" className={numClass}>
-                  COGS
-                </th>
-                <th scope="col" className={numClass}>
-                  L10 ITEMS
-                </th>
+                <th scope="col">LEASES</th>
+                {reporting && (
+                  <th scope="col" className={numClass}>
+                    MTD SALES
+                  </th>
+                )}
+                {reporting && (
+                  <th scope="col" className={numClass}>
+                    MTD TANS
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -140,17 +166,30 @@ export function HomeView() {
                       </span>
                     )}
                   </td>
-                  <td className={cx(numClass, "text-muted")} aria-label="No data">
-                    {NO_DATA}
+                  <td data-testid={`lease-${loc.id}`}>
+                    {loc.salonCode ? (
+                      <LeaseCell code={loc.salonCode} name={loc.name} expires={leases[loc.salonCode]} todayIso={todayIso} />
+                    ) : (
+                      <span aria-label="No data" className="text-muted">
+                        {NO_DATA}
+                      </span>
+                    )}
                   </td>
-                  <td className={cx(numClass, "text-muted")} aria-label="No data">
-                    {NO_DATA}
-                  </td>
+                  {reporting && (
+                    <td className={numClass} aria-label={reporting.byLocation[loc.id] ? undefined : "No data"}>
+                      {reporting.byLocation[loc.id]?.revenue != null ? formatValue(reporting.byLocation[loc.id].revenue, "currency").replace(/\.\d\d$/, "") : NO_DATA}
+                    </td>
+                  )}
+                  {reporting && (
+                    <td className={numClass} aria-label={reporting.byLocation[loc.id] ? undefined : "No data"}>
+                      {reporting.byLocation[loc.id]?.tans != null ? formatValue(reporting.byLocation[loc.id].tans, "count") : NO_DATA}
+                    </td>
+                  )}
                 </tr>
               ))}
               {locations.length === 0 && (
                 <tr>
-                  <td colSpan={7}>
+                  <td colSpan={reporting ? 8 : 6}>
                     <EmptyState>No locations match these filters.</EmptyState>
                   </td>
                 </tr>
@@ -164,21 +203,46 @@ export function HomeView() {
         <Card aria-label="Next L10" hover className="flex flex-col gap-2.5">
           <div className="flex items-baseline justify-between">
             <CardTitle>
-              Next L10 · {meetingDay}, {MEETING_TIME} CT
+              Next L10 · {nextL10Label(nextL10)}
             </CardTitle>
-            <Link href="/l10" className="text-[13px] font-semibold text-bronze-deep hover:underline">
+            <Link href="/meetings/leadership" className="text-[13px] font-semibold text-bronze-deep hover:underline">
               Open
             </Link>
           </div>
-          {NEXT_L10_PREVIEW.map((item) => (
-            <div key={item.label} className="flex justify-between border-t border-line/50 py-2.5 text-sm">
-              <span>{item.label}</span>
-              <span className="font-mono text-muted tabular-nums">{item.minutes}m</span>
-            </div>
-          ))}
+          {/* The Leadership L10's own agenda (the meeting page's sections and minutes), so the two never differ. */}
+          <ol className="m-0 flex list-none flex-col p-0" aria-label="Leadership L10 agenda">
+            {LEADERSHIP_AGENDA.map((item) => (
+              <li key={item.key} className="flex justify-between border-t border-line/50 py-2.5 text-sm">
+                <span>{item.title}</span>
+                <span className="font-mono text-muted tabular-nums">{item.minutes}m</span>
+              </li>
+            ))}
+          </ol>
         </Card>
         <AssistantPanel />
       </div>
     </>
+  );
+}
+
+/** The Leases column: a link to that salon's lease tab, and the expiration flag once a real lease end date is on file. */
+function LeaseCell({ code, name, expires, todayIso }: { code: string; name: string; expires: string | undefined; todayIso: string | null }) {
+  const flag = leaseFlag(expires, todayIso ?? undefined);
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <Link href={salonLink(code, "lease")} className="font-semibold text-bronze-deep hover:underline" title="View the lease" aria-label={`Lease for ${name}`}>
+        View
+      </Link>
+      {flag.kind === "days" && (
+        <span
+          data-testid="lease-flag"
+          data-warning={flag.warning ? "true" : "false"}
+          title={`Lease ends ${flag.endDate}`}
+          className={cx("rounded-full border px-2 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap", flag.warning ? "border-[#8a4a00] bg-[#fdebd0] text-[#6b3a00]" : "border-line bg-cream text-muted")}
+        >
+          {flag.text}
+        </span>
+      )}
+    </span>
   );
 }

@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { readDoc } from "@/lib/meetings/doc";
 import { businessDate } from "@/lib/meetings/dueStatus";
-import { listMyMeetings, loadMeeting } from "@/lib/meetings/data.server";
 import { loadTracker, viewerCanEditTracker } from "@/lib/tracker/data.server";
-import { saveTrackerAction } from "./actions";
+import { importBusinessPlanAction, saveTrackerAction } from "./actions";
+import { leadershipPlan } from "./plan.server";
 import { TrackerNotice } from "./TrackerNotice";
 import { TrackerView } from "./TrackerView";
 
@@ -37,11 +36,7 @@ async function Tracker() {
       </TrackerNotice>
     );
   }
-  // Rock completion is read from the Leadership meeting itself, with this person's own access.
-  const mine = await listMyMeetings();
-  const leadership = mine.ok && mine.meetings.some((m) => m.key === "leadership") ? await loadMeeting("leadership") : null;
-  const rocks = leadership?.ok ? readDoc(leadership.loaded.doc).rocks : null;
-  const canEdit = await viewerCanEditTracker();
+  const [canEdit, plan] = await Promise.all([viewerCanEditTracker(), leadershipPlan()]);
   // Keyed by version: when newer data arrives from the server (a restore, a refresh), the screen starts from it.
-  return <TrackerView key={loaded.loaded.version} initial={loaded.loaded} rocks={rocks} canEdit={canEdit} save={saveTrackerAction} today={businessDate()} />;
+  return <TrackerView key={loaded.loaded.version} initial={loaded.loaded} canEdit={canEdit} plan={plan} importCore={importBusinessPlanAction} save={saveTrackerAction} today={businessDate()} />;
 }

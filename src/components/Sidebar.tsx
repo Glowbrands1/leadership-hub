@@ -11,7 +11,8 @@ export const NAV_ITEMS = [
   { href: "/", label: "Home" },
   { href: "/meetings", label: "Meetings" },
   { href: "/business-plan", label: "Business Plan" },
-  { href: "/meetings/tracker", label: "Tracker" },
+  { href: "/business-plan/reference", label: "Reference", sub: true },
+  { href: "/meetings/tracker", label: "Quarterly Tracker" },
   { href: "/org-chart", label: "Org Chart" },
   { href: "/salon", label: "Salon Details" },
   { href: "/leases", label: "Leases" },
@@ -22,30 +23,41 @@ export const NAV_ITEMS = [
  * `mode` "managers" is for meetings-only people: just Meetings, no app switcher. "pending" is the
  * brand alone, shown for a moment while the person's roles load.
  */
-const navItems = (mode: "full" | "managers" | "pending") =>
-  mode === "managers" ? NAV_ITEMS.filter((i) => i.href === "/meetings") : mode === "pending" ? [] : NAV_ITEMS;
+type NavItem = { href: string; label: string; /** A page under the one above it: indented. */ sub?: boolean };
+const ALL_ITEMS: readonly NavItem[] = NAV_ITEMS;
+const REPORTING_ITEM: NavItem = { href: "/reporting", label: "Reporting" };
+
+/** Reporting sits before Financials (they are separate tabs) and appears only when it is switched on for a person allowed to read it. */
+const navItems = (mode: "full" | "managers" | "pending", showReporting: boolean): readonly NavItem[] =>
+  mode === "managers"
+    ? ALL_ITEMS.filter((i) => i.href === "/meetings")
+    : mode === "pending"
+      ? []
+      : showReporting
+        ? ALL_ITEMS.flatMap((i) => (i.href === "/financials" ? [REPORTING_ITEM, i] : [i]))
+        : ALL_ITEMS;
 
 /** /meetings/<one of the five meetings>, not the picker, recaps or org chart. */
 const NAV_GROUPS = [
-  { label: "Overview", hrefs: ["/", "/meetings", "/business-plan", "/meetings/tracker"] },
-  { label: "Operations", hrefs: ["/org-chart", "/salon", "/leases", "/financials"] },
+  { label: "Overview", hrefs: ["/", "/meetings", "/business-plan", "/business-plan/reference", "/meetings/tracker"] },
+  { label: "Operations", hrefs: ["/org-chart", "/salon", "/leases", "/reporting", "/financials"] },
 ];
 
 /** The nav items grouped under small headings (desktop only); a single group shows no heading. */
-function groupItems(items: readonly (typeof NAV_ITEMS)[number][]) {
+function groupItems(items: readonly NavItem[]) {
   const groups = NAV_GROUPS.map((g) => ({ label: g.label, items: items.filter((i) => g.hrefs.includes(i.href)) })).filter((g) => g.items.length > 0);
   return groups.length > 1 ? groups : groups.map((g) => ({ ...g, label: null }));
 }
 
 /** The nav item for this page: the longest href the path is under (so /meetings/tracker is Tracker, not Meetings). */
 export function activeHref(pathname: string): string | null {
-  const under = NAV_ITEMS.filter((i) => (i.href === "/" ? pathname === "/" : pathname === i.href || pathname.startsWith(`${i.href}/`)));
+  const under = [...ALL_ITEMS, REPORTING_ITEM].filter((i) => (i.href === "/" ? pathname === "/" : pathname === i.href || pathname.startsWith(`${i.href}/`)));
   return under.sort((a, b) => b.href.length - a.href.length)[0]?.href ?? null;
 }
 
 export const isMeetingPage = (pathname: string) => /^\/meetings\/(leadership|stc-dm|bcs-dm|bcs-gm|maintenance)\/?$/.test(pathname);
 
-export function Sidebar({ footer, mode = "full", passwordLink = false, bell }: { footer?: ReactNode; mode?: "full" | "managers" | "pending"; passwordLink?: boolean; /** The notifications bell (signed-in and fixture viewers only). */ bell?: ReactNode }) {
+export function Sidebar({ footer, mode = "full", passwordLink = false, bell, showReporting = false }: { footer?: ReactNode; mode?: "full" | "managers" | "pending"; passwordLink?: boolean; /** The notifications bell (signed-in and fixture viewers only). */ bell?: ReactNode; showReporting?: boolean }) {
   const pathname = usePathname();
   // Signed-out and no-access visitors get the bare page: no navigation to places they cannot open.
   if (pathname === "/login" || pathname === "/no-access") return null;
@@ -82,11 +94,11 @@ export function Sidebar({ footer, mode = "full", passwordLink = false, bell }: {
             <span className="block text-[15px] font-bold tracking-tight">Leadership Hub</span>
           </span>
         </Link>
-        {/* The bell is styled for the dark meeting bar; on the light glass rail it takes ink. */}
-        {bell && <span className="inline-flex [&>a]:text-ink [&>a:hover]:text-bronze-deep">{bell}</span>}
+        {/* The bell is styled for the dark meeting bar; on the light glass rail it takes ink (it is a button). */}
+        {bell && <span className="inline-flex [&>a]:text-ink [&>a:hover]:text-bronze-deep [&>button]:text-ink [&>button:hover]:text-bronze-deep">{bell}</span>}
       </div>
       <nav aria-label="Primary" className="flex flex-col gap-4 text-sm max-[847px]:flex-row max-[847px]:flex-wrap max-[847px]:gap-0.5">
-        {groupItems(navItems(mode)).map((group) => (
+        {groupItems(navItems(mode, showReporting)).map((group) => (
           <div key={group.label ?? "nav"} className="flex flex-col gap-0.5 max-[847px]:contents">
             {group.label && (
               <div aria-hidden className="px-3 pb-1 text-[11px] font-semibold tracking-[0.14em] text-muted uppercase max-[847px]:hidden">
@@ -102,6 +114,7 @@ export function Sidebar({ footer, mode = "full", passwordLink = false, bell }: {
                   aria-current={active ? "page" : undefined}
                   className={cx(
                     "flex min-h-11 items-center rounded-xl px-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bronze",
+                    item.sub && "ml-4",
                     active ? "bg-ink/90 font-semibold text-gold-head" : "font-medium text-ink hover:bg-white/60",
                   )}
                 >

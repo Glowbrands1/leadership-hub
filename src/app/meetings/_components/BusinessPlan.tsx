@@ -4,7 +4,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { Button, cx, inputClass } from "@/components/ui";
 import { rockState } from "@/lib/meetings/dueStatus";
 import { newItemId } from "@/lib/meetings/doc";
-import type { MeetingDoc, Rock, Vto, VtoItem } from "@/lib/meetings/types";
+import type { BrandCard, MeetingDoc, Rock, Vto, VtoItem } from "@/lib/meetings/types";
 
 function Block({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
@@ -78,12 +78,14 @@ export function BusinessPlan({ meetingName, doc, edit, today }: { meetingName: s
           </div>
         </Block>
 
-        <Block title="Core Focus" subtitle="Purpose, niche, and the long-term target.">
+        <Block title="Core Focus" subtitle="Vision, mission, niche, and the long-term target.">
           <div className="flex flex-col gap-3">
-            <TextField label="Purpose / Cause / Passion" value={vto.purpose} onChange={(v) => patch({ purpose: v })} multiline />
+            <TextField label="Vision" value={vto.vision} onChange={(v) => patch({ vision: v })} multiline />
+            <TextField label="Mission (purpose)" value={vto.purpose} onChange={(v) => patch({ purpose: v })} multiline />
             <TextField label="Niche" value={vto.niche} onChange={(v) => patch({ niche: v })} multiline />
             <TextField label="10-Year Target" value={vto.tenYear} onChange={(v) => patch({ tenYear: v })} />
             <TextField label="Marketing Strategy" value={vto.marketingStrategy} onChange={(v) => patch({ marketingStrategy: v })} multiline />
+            <TextField label="Plan revised" value={vto.revised} onChange={(v) => patch({ revised: v })} />
           </div>
         </Block>
 
@@ -95,6 +97,8 @@ export function BusinessPlan({ meetingName, doc, edit, today }: { meetingName: s
           <ItemList label="1-year" items={vto.oneYear ?? []} placeholder="e.g. Grow revenue 20% YoY" onChange={(oneYear) => patch({ oneYear })} />
         </Block>
       </div>
+
+      <Brands brands={vto.brands ?? []} onChange={(brands) => patch({ brands })} />
 
       <Block title="Quarterly Rocks: Company">
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -114,3 +118,51 @@ export function BusinessPlan({ meetingName, doc, edit, today }: { meetingName: s
     </div>
   );
 }
+
+const emptyBrand = (): BrandCard => ({ id: newItemId(), brand: "", target: "", differentiators: ["", "", "", ""], process: "", guarantee: "" });
+
+/** Marketing by brand: who we're for, why us (four differentiators), the proven process and the guarantee. */
+function Brands({ brands, onChange }: { brands: BrandCard[]; onChange: (next: BrandCard[]) => void }) {
+  const set = (id: string, p: Partial<BrandCard>) => onChange(brands.map((b) => (b.id === id ? { ...b, ...p } : b)));
+  return (
+    <Block title="Marketing by Brand" subtitle="One card per brand: who it is for, why us, the proven process and the guarantee.">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {brands.map((b) => {
+          const name = b.brand || "this brand";
+          const diffs = [...b.differentiators, "", "", "", ""].slice(0, Math.max(4, b.differentiators.length));
+          return (
+            <section key={b.id} aria-label={`Brand ${name}`} className="flex flex-col gap-2.5 rounded-[10px] bg-cream/60 p-4" data-testid="brand-card">
+              <div className="flex items-end gap-2">
+                <div className="flex-1">
+                  <TextField label="Brand" value={b.brand} onChange={(v) => set(b.id, { brand: v })} />
+                </div>
+                <button type="button" aria-label={`Remove brand ${name}`} className="min-h-11 px-2 text-xs text-muted hover:text-[#8a1c1c]" onClick={() => onChange(brands.filter((x) => x.id !== b.id))}>
+                  ✕
+                </button>
+              </div>
+              <TextField label="Who we're for" value={b.target} onChange={(v) => set(b.id, { target: v })} multiline />
+              <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
+                <legend className="mb-1 text-xs font-bold tracking-wide text-muted uppercase">Why us</legend>
+                {diffs.map((d, i) => (
+                  <input
+                    key={i}
+                    aria-label={`Why us ${i + 1} for ${name}`}
+                    value={d}
+                    onChange={(e) => set(b.id, { differentiators: diffs.map((x, j) => (j === i ? e.target.value : x)) })}
+                    className={cx(inputClass, "text-sm")}
+                  />
+                ))}
+              </fieldset>
+              <TextField label="Proven process" value={b.process} onChange={(v) => set(b.id, { process: v })} multiline />
+              <TextField label="Our guarantee" value={b.guarantee} onChange={(v) => set(b.id, { guarantee: v })} multiline />
+            </section>
+          );
+        })}
+      </div>
+      <Button variant="outline" className="mt-3 self-start" onClick={() => onChange([...brands, emptyBrand()])}>
+        Add a brand
+      </Button>
+    </Block>
+  );
+}
+
