@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import confetti from "canvas-confetti";
 import { Button, cx, inputClass } from "@/components/ui";
 import { MentionField, MentionText, useMentionPlain, useMentionRoster } from "@/components/Mentions";
 import { SharedFiles } from "./SharedFiles";
@@ -155,7 +156,10 @@ export function Ids({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <MentionField aria-label="Issue title" value={active.title} onChange={(v) => patch(active.id, { title: v })} wrapperClassName="min-w-[220px]" className="w-full text-lg font-bold" />
         <div className="flex gap-2">
-          <Button variant={active.resolved ? "secondary" : "primary"} onClick={() => setIssues((xs) => toggleSolved(xs, active.id, session))}>
+          <Button variant={active.resolved ? "secondary" : "primary"} onClick={() => {
+            if (!active.resolved) confetti();
+            setIssues((xs) => toggleSolved(xs, active.id, session));
+          }}>
             {active.resolved ? "Reopen" : "Solve"}
           </Button>
           <Button variant="outline" className="text-[#8a1c1c]" onClick={() => remove(active.id)}>
@@ -254,7 +258,10 @@ export function Ids({
             </span>
           ) : (
             <>
-              <Button variant="outline" aria-label={`${i.resolved ? "Reopen" : "Solve"} ${plain(i.title)}`} onClick={() => setIssues((xs) => toggleSolved(xs, i.id, session))}>
+              <Button variant="outline" aria-label={`${i.resolved ? "Reopen" : "Solve"} ${plain(i.title)}`} onClick={() => {
+                if (!i.resolved) confetti();
+                setIssues((xs) => toggleSolved(xs, i.id, session));
+              }}>
                 {i.resolved ? "Reopen" : "Solve"}
               </Button>
               <Button variant="outline" className="text-red-700" aria-label={`Delete ${plain(i.title)}`} onClick={() => setConfirmId(i.id)}>

@@ -12,6 +12,9 @@ vi.mock("next/navigation", () => {
   };
 });
 
+// jsdom has no canvas, so the confetti animation would throw once it starts.
+vi.mock("canvas-confetti", () => ({ default: vi.fn() }));
+
 afterEach(() => {
   cleanup();
   resetPersistentState();
