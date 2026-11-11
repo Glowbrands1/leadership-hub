@@ -60,9 +60,8 @@ source. It can never write data, send email or notify anyone.
 Vercel project `leadership-hub` (team Glo Brands), connected to this repo.
 
 - `preview` branch → **Preview** deployments, built automatically on push.
-- `main` → **Production**. Automatic deployments from `main` are turned off in
-  `vercel.json`, so production only changes when a deployment of `main` is
-  triggered deliberately (Vercel dashboard → Deployments → Redeploy, or the API).
+- `main` → **Production**, built and deployed automatically on every push to
+  `main`.
 - The project's Ignored Build Step only lets two kinds of build through:
   Production builds of `main` and Preview builds of `preview`.
 
