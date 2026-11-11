@@ -60,7 +60,7 @@ describe("MeetingView", () => {
 
   it("segue lists this meeting's own members, not one shared list", () => {
     render(<MeetingView info={info("stc-dm", "S")} initial={loaded(0, {})} save={asSave(vi.fn())} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} today="2026-11-01" />);
-    expect(screen.getAllByRole("button", { pressed: false }).filter((b) => /Wade|Cotton|Dugan|Schildt/.test(b.textContent ?? ""))).toHaveLength(4);
+    expect(screen.getAllByRole("button", { pressed: false }).filter((b) => /Walsh|Cole|Dorsey|Shaw/.test(b.textContent ?? ""))).toHaveLength(4);
   });
 
   it("saves an edit on top of the loaded version and only then says saved", async () => {
@@ -178,8 +178,8 @@ describe("MeetingView", () => {
       await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
       await user.click(screen.getByRole("button", { name: "Solve First issue" }));
       await goToConclude(user);
-      await user.click(screen.getByRole("button", { name: "Curt Bowen: 9" }));
-      await user.click(screen.getByRole("button", { name: "Marissa Lempka: 10" }));
+      await user.click(screen.getByRole("button", { name: "Curran Barrett: 9" }));
+      await user.click(screen.getByRole("button", { name: "Marina Lowe: 10" }));
       expect(screen.getByTestId("rating-average")).toHaveTextContent("9.5");
       await user.type(screen.getByLabelText("Cascading message"), "Great week");
       await user.click(screen.getByRole("button", { name: "End meeting & save recap" }));
@@ -190,7 +190,7 @@ describe("MeetingView", () => {
       expect(input.openTodos).toHaveLength(1);
       expect(input.resolvedIssues).toEqual(["First issue"]);
       expect(input.cascade).toBe("Great week");
-      expect(input.attendees.map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"]);
+      expect(input.attendees.map((a) => a.name)).toEqual(["Curran Barrett", "Marina Lowe", "Madison Pryor"]);
       expect(await screen.findByText(/This meeting was ended and its recap saved/)).toBeInTheDocument();
       // the solved issue is moved to the recap session so it cannot show up in the next recap
       await waitFor(() => {
@@ -204,25 +204,25 @@ describe("MeetingView", () => {
       const end = vi.fn().mockResolvedValue({ ok: true, created: true });
       const user = setup(save, loaded(), "leadership", end);
       await goToConclude(user);
-      const nine = () => screen.getByRole("button", { name: "Curt Bowen: 9" });
+      const nine = () => screen.getByRole("button", { name: "Curran Barrett: 9" });
       await user.click(nine());
       expect(nine()).toHaveAttribute("aria-pressed", "true");
       expect(nine()).toHaveAttribute("title", "Click again to clear");
       expect(screen.getByTestId("rating-average")).toHaveTextContent("9.0");
       expect(screen.getByText("avg · 1/3")).toBeInTheDocument();
       // A different number changes it.
-      await user.click(screen.getByRole("button", { name: "Curt Bowen: 7" }));
+      await user.click(screen.getByRole("button", { name: "Curran Barrett: 7" }));
       expect(screen.getByTestId("rating-average")).toHaveTextContent("7.0");
       // The same number again clears it: back to no rating.
-      await user.click(screen.getByRole("button", { name: "Curt Bowen: 7" }));
-      expect(screen.getByRole("button", { name: "Curt Bowen: 7" })).toHaveAttribute("aria-pressed", "false");
+      await user.click(screen.getByRole("button", { name: "Curran Barrett: 7" }));
+      expect(screen.getByRole("button", { name: "Curran Barrett: 7" })).toHaveAttribute("aria-pressed", "false");
       expect(screen.getByTestId("rating-average")).toHaveTextContent("—");
       expect(screen.getByText("avg · 0/3")).toBeInTheDocument();
-      expect(screen.getByTestId("rating-note")).toHaveTextContent("Rating cleared for Curt Bowen");
+      expect(screen.getByTestId("rating-note")).toHaveTextContent("Rating cleared for Curran Barrett");
       // Saved as cleared (not stuck on 7), and the recap has no rating.
       await waitFor(() => {
         const last = save.mock.calls.at(-1)![2] as { attendees: { name: string; rating: number | null }[] };
-        expect(last.attendees.find((a) => a.name === "Curt Bowen")?.rating).toBeNull();
+        expect(last.attendees.find((a) => a.name === "Curran Barrett")?.rating).toBeNull();
       });
       await user.click(screen.getByRole("button", { name: "End meeting & save recap" }));
       await waitFor(() => expect(end).toHaveBeenCalledTimes(1));
@@ -495,8 +495,8 @@ describe("MeetingView", () => {
 
     it("another person's screen shows who leads and has no clock controls", () => {
       const save = vi.fn();
-      render(<MeetingView info={info("leadership", "T")} initial={withTimer(running({ leader: "someone-else", leaderLabel: "marissa@example.com" }))} save={asSave(save)} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} today="2026-11-01" />);
-      expect(screen.getByText("marissa@example.com is leading")).toBeInTheDocument();
+      render(<MeetingView info={info("leadership", "T")} initial={withTimer(running({ leader: "someone-else", leaderLabel: "marina@example.com" }))} save={asSave(save)} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} today="2026-11-01" />);
+      expect(screen.getByText("marina@example.com is leading")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Pause the meeting clock" })).not.toBeInTheDocument();
     });
 

@@ -28,7 +28,7 @@ vi.mock("./actions", () => ({
 const { SalonDetailsApp } = await import("./SalonDetailsApp");
 
 const IMPORT = "Sheet says 4 × Beam but 3 rooms are listed.";
-const HAND = "Call Marissa about the exit signs.";
+const HAND = "Call Marina about the exit signs.";
 const EDITOR = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 function data(): SalonDataset {
@@ -39,7 +39,7 @@ function data(): SalonDataset {
     settings: { stale_year: "2026" },
     notes: { "KS-TST": [{ id: "n1111111-1111-4111-8111-111111111111", text: "Typed note." }] },
     resolved: { "KS-TST": [{ id: "r1111111-1111-4111-8111-111111111111", gap: "An old finding.", note: "Fixed on site", by: EDITOR, at: "2026-10-30T15:00:00Z" }] },
-    discrepancies: { "L-T1": { note: "Marissa confirmed", by: EDITOR, at: "2026-10-30T15:00:00Z" } },
+    discrepancies: { "L-T1": { note: "Marina confirmed", by: EDITOR, at: "2026-10-30T15:00:00Z" } },
   };
   const fresh = { version: 3, origin: "import" as const, updated_by: null, updated_at: null };
   d.meta = {
@@ -158,7 +158,7 @@ describe("Discrepancy register actions and the stale year", () => {
     await openAll({ canEdit: false });
     expect(screen.getByTestId("register-closed")).toHaveTextContent("Resolved · 1");
     expect(screen.getByTestId("register-L-T1-note")).toHaveTextContent("Confirmed (newer value) by Edie Editor");
-    expect(screen.getByTestId("register-L-T1-note")).toHaveTextContent("Marissa confirmed");
+    expect(screen.getByTestId("register-L-T1-note")).toHaveTextContent("Marina confirmed");
     expect(screen.queryByTestId("register-D-T1-confirm_newer")).toBeNull();
     expect(screen.getByRole("heading", { name: /Awaiting confirmation · 4/ })).toBeInTheDocument();
   });

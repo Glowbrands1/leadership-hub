@@ -932,7 +932,7 @@ function Gaps({ s }: { s: Salon }) {
             ))}
           </ul>
           <div className="note" style={{ maxWidth: 820, marginTop: 14 }}>
-            Send the answers to Marissa so the source sheet can be updated. Anything that needs a walk-through is worth batching with the wiring survey.
+            Send the answers to Marina so the source sheet can be updated. Anything that needs a walk-through is worth batching with the wiring survey.
           </div>
         </>
       ) : (

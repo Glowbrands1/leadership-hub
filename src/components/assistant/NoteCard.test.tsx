@@ -12,7 +12,7 @@ import { NoteCard } from "./NoteCard";
 const people = [
   { id: "00000000-0000-4000-8000-000000000001", name: "Pat Example" },
   { id: "00000000-0000-4000-8000-000000000002", name: "Sam Sample" },
-  { id: "00000000-0000-4000-8000-000000000003", name: "Sally Sample" },
+  { id: "00000000-0000-4000-8000-000000000003", name: "Salome Sample" },
 ];
 const draft = (over: Partial<NoteDraft> = {}): NoteDraft => ({
   status: "draft_not_sent",
@@ -52,7 +52,7 @@ describe("NoteCard: the assistant drafts, the person sends", () => {
     render(<NoteCard part={part(draft())} />);
     await user.click(screen.getByRole("button", { name: "Remove Pat Example" }));
     expect(screen.getByRole("button", { name: /Send notification/ })).toBeDisabled();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Add person" }), "Sally Sample");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Add person" }), "Salome Sample");
     await user.selectOptions(screen.getByRole("combobox", { name: "Add person" }), "Sam Sample");
     const note = screen.getByLabelText("Note");
     await user.clear(note);
@@ -70,9 +70,9 @@ describe("NoteCard: the assistant drafts, the person sends", () => {
     );
     expect(screen.getByRole("button", { name: /Send notification/ })).toBeDisabled();
     expect(screen.getByText(/Nobody named/)).toHaveTextContent("Nobody named “Lawrence” is in Leadership L10.");
-    await user.click(within(screen.getByRole("group", { name: "Who is Sample?" })).getByRole("button", { name: "Sally Sample" }));
+    await user.click(within(screen.getByRole("group", { name: "Who is Sample?" })).getByRole("button", { name: "Salome Sample" }));
     expect(screen.queryByRole("group", { name: "Who is Sample?" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Remove Sally Sample" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove Salome Sample" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Send notification/ })).toBeEnabled();
   });
 

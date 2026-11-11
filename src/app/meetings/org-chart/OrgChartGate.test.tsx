@@ -46,7 +46,7 @@ describe("org chart access gate", () => {
   it("a person with the role gets the chart", async () => {
     allowed.mockResolvedValue(true);
     const html = renderToStaticMarkup(await OrgChartGate());
-    expect(html).toContain("Curt Bowen");
+    expect(html).toContain("Curran Barrett");
     expect(html).not.toContain("Access restricted");
   });
 

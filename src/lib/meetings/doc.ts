@@ -335,7 +335,7 @@ export function duplicateRock(rock: Rock, owner: string, newId: () => string): R
 
 /* ── To-dos ───────────────────────────────────────────────────────────── */
 
-/** "send the deck @Marissa" -> owner Marissa Lempka, text "send the deck". */
+/** "send the deck @Marina" -> owner Marina Lowe, text "send the deck". */
 export function parseMention(raw: string, candidates: string[]): { text: string; owner?: string } {
   const m = raw.match(/@([A-Za-z][A-Za-z\-']{0,30})/);
   if (!m) return { text: raw };

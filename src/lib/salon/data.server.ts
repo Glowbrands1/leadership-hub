@@ -25,7 +25,7 @@ type Env = Record<string, string | undefined>;
  *
  * SALON_DATA_SOURCE=sample serves the fictional sample set (tools/salon-import/
  * make_sample.py), which holds no company data and can be shown anywhere.
- * SALON_DATA_SOURCE=encrypted serves Marissa's data from the encrypted copy in the
+ * SALON_DATA_SOURCE=encrypted serves Marina's data from the encrypted copy in the
  * repository, opened with the private key SALON_DATA_PRIVATE_KEY. The page puts it
  * behind the shared password (gate.server.ts) and never shows it when no password
  * is configured. SALON_DATA_ENCRYPTED_FILE points at another encrypted copy (tests).

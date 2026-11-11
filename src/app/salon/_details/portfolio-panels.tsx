@@ -571,7 +571,7 @@ function AllGaps() {
       <div className="gap-group" data-hub-addition="">
         <h3>Awaiting confirmation · {disc.all.length}</h3>
         <div className="note" style={{ maxWidth: 820, marginTop: 0, marginBottom: 10 }}>
-          Where Marissa&apos;s newer page and the source files disagree, or a source is out of date. Both values are kept; nothing is resolved automatically. Each item
+          Where Marina&apos;s newer page and the source files disagree, or a source is out of date. Both values are kept; nothing is resolved automatically. Each item
           names who can confirm it.
         </div>
         <div style={{ maxWidth: 820 }}>

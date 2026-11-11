@@ -28,12 +28,12 @@ describe("readDoc", () => {
 
 describe("attendees", () => {
   it("come from the meeting's own members, not one global list", () => {
-    expect(effectiveAttendees("bcs-gm", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"]);
-    expect(effectiveAttendees("maintenance", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson", "Jon", "Caden"]);
+    expect(effectiveAttendees("bcs-gm", []).map((a) => a.name)).toEqual(["Curran Barrett", "Marina Lowe", "Madison Pryor"]);
+    expect(effectiveAttendees("maintenance", []).map((a) => a.name)).toEqual(["Curran Barrett", "Marina Lowe", "Madison Pryor", "Joel", "Cade"]);
     expect(effectiveAttendees("stc-dm", [])).toHaveLength(7);
   });
   it("keep each person's saved state by name", () => {
-    const saved = [{ id: "x", name: "Curt Bowen", role: "Visionary", shared: true, rating: 9 }];
+    const saved = [{ id: "x", name: "Curran Barrett", role: "Visionary", shared: true, rating: 9 }];
     const a = effectiveAttendees("leadership", saved);
     expect(a[0]).toMatchObject({ shared: true, rating: 9 });
     expect(a[1].shared).toBe(false);
@@ -43,10 +43,10 @@ describe("attendees", () => {
 describe("attendee roles", () => {
   it("shows the roles Lovable showed, from the saved attendee or the known list", () => {
     const roles = Object.fromEntries(effectiveAttendees("leadership", []).map((a) => [a.name, a.role]));
-    expect(roles).toEqual({ "Curt Bowen": "Visionary", "Marissa Lempka": "Integrator", "Madeline Patterson": "Operations" });
-    const saved = [{ id: "x", name: "Curt Bowen", role: "Chief", shared: true, rating: null }];
+    expect(roles).toEqual({ "Curran Barrett": "Visionary", "Marina Lowe": "Integrator", "Madison Pryor": "Operations" });
+    const saved = [{ id: "x", name: "Curran Barrett", role: "Chief", shared: true, rating: null }];
     expect(effectiveAttendees("leadership", saved)[0]).toMatchObject({ role: "Chief", shared: true }); // a saved role wins
-    expect(effectiveAttendees("stc-dm", []).find((a) => a.name === "DJ Wade")?.role).toBe(""); // unknown stays blank
+    expect(effectiveAttendees("stc-dm", []).find((a) => a.name === "DJ Walsh")?.role).toBe(""); // unknown stays blank
   });
 });
 
@@ -133,47 +133,47 @@ describe("issues", () => {
     expect(sortIssues(list).map((i) => i.id)).toEqual(["d", "b", "a", "c"]);
   });
   // Per-person ranking: each person their own 1, 2, 3; the room's order is the tally.
-  const curt = { id: "u-curt", name: "Curt" };
-  const marissa = { id: "u-marissa", name: "Marissa" };
-  const madeline = { id: "u-madeline", name: "Madeline" };
+  const curran = { id: "u-curran", name: "Curran" };
+  const marina = { id: "u-marina", name: "Marina" };
+  const madison = { id: "u-madison", name: "Madison" };
   it("a press gives the person's lowest free number; a fourth does nothing; it never cycles 1 -> 2 -> 3", () => {
     let l = [issue("a"), issue("b"), issue("c"), issue("d")];
-    for (const id of ["a", "b", "c"]) l = toggleVote(l, id, curt);
-    expect(l.map((i) => myRank(i, curt.id))).toEqual([1, 2, 3, undefined]);
-    expect(toggleVote(l, "d", curt)).toEqual(l);
-    expect(canVote(l, "d", curt.id)).toBe(false);
-    expect(canVote(l, "a", curt.id)).toBe(true);
+    for (const id of ["a", "b", "c"]) l = toggleVote(l, id, curran);
+    expect(l.map((i) => myRank(i, curran.id))).toEqual([1, 2, 3, undefined]);
+    expect(toggleVote(l, "d", curran)).toEqual(l);
+    expect(canVote(l, "d", curran.id)).toBe(false);
+    expect(canVote(l, "a", curran.id)).toBe(true);
     // Pressing a ranked issue again clears it (does not move it to 2 or 3).
-    l = toggleVote(l, "a", curt);
-    expect(myRank(l[0], curt.id)).toBeUndefined();
+    l = toggleVote(l, "a", curran);
+    expect(myRank(l[0], curran.id)).toBeUndefined();
     expect(l[0].votes).toBeUndefined();
     // The freed number is the next one given out.
-    l = toggleVote(l, "d", curt);
-    expect(myRank(l[3], curt.id)).toBe(1);
+    l = toggleVote(l, "d", curran);
+    expect(myRank(l[3], curran.id)).toBe(1);
   });
   it("each person has their own 1, 2, 3; another person's press never changes yours", () => {
     let l = [issue("a"), issue("b")];
-    l = toggleVote(l, "a", curt); // Curt: a = 1
-    l = toggleVote(l, "a", marissa); // Marissa: a = 1 as well
-    l = toggleVote(l, "b", marissa); // Marissa: b = 2
-    expect(l[0].votes).toEqual({ "u-curt": { rank: 1, name: "Curt" }, "u-marissa": { rank: 1, name: "Marissa" } });
-    expect(myRank(l[1], marissa.id)).toBe(2);
-    expect(myRank(l[1], curt.id)).toBeUndefined();
-    l = toggleVote(l, "a", marissa); // Marissa clears hers
-    expect(l[0].votes).toEqual({ "u-curt": { rank: 1, name: "Curt" } });
-    for (const who of [curt, marissa]) for (const n of [1, 2, 3]) expect(l.filter((i) => myRank(i, who.id) === n).length).toBeLessThanOrEqual(1);
+    l = toggleVote(l, "a", curran); // Curran: a = 1
+    l = toggleVote(l, "a", marina); // Marina: a = 1 as well
+    l = toggleVote(l, "b", marina); // Marina: b = 2
+    expect(l[0].votes).toEqual({ "u-curran": { rank: 1, name: "Curran" }, "u-marina": { rank: 1, name: "Marina" } });
+    expect(myRank(l[1], marina.id)).toBe(2);
+    expect(myRank(l[1], curran.id)).toBeUndefined();
+    l = toggleVote(l, "a", marina); // Marina clears hers
+    expect(l[0].votes).toEqual({ "u-curran": { rank: 1, name: "Curran" } });
+    for (const who of [curran, marina]) for (const n of [1, 2, 3]) expect(l.filter((i) => myRank(i, who.id) === n).length).toBeLessThanOrEqual(1);
   });
   it("tallies the room: most #1, then #2, then #3, then title; names per number", () => {
     let l = [issue("a", { title: "Alpha" }), issue("b", { title: "Bravo" }), issue("c", { title: "Charlie" }), issue("d", { title: "Delta" })];
-    l = toggleVote(l, "b", curt); // Curt: b1
-    l = toggleVote(l, "c", curt); // Curt: c2
-    l = toggleVote(l, "b", marissa); // Marissa: b1
-    l = toggleVote(l, "a", marissa); // Marissa: a2
-    l = toggleVote(l, "c", madeline); // Madeline: c1
+    l = toggleVote(l, "b", curran); // Curran: b1
+    l = toggleVote(l, "c", curran); // Curran: c2
+    l = toggleVote(l, "b", marina); // Marina: b1
+    l = toggleVote(l, "a", marina); // Marina: a2
+    l = toggleVote(l, "c", madison); // Madison: c1
     const t = tallyVotes(l);
     expect(t.map((r) => r.issue.id)).toEqual(["b", "c", "a"]);
-    expect(t[0].names).toEqual({ 1: ["Curt", "Marissa"], 2: [], 3: [] });
-    expect(t[1]).toMatchObject({ names: { 1: ["Madeline"], 2: ["Curt"], 3: [] }, total: 2 });
+    expect(t[0].names).toEqual({ 1: ["Curran", "Marina"], 2: [], 3: [] });
+    expect(t[1]).toMatchObject({ names: { 1: ["Madison"], 2: ["Curran"], 3: [] }, total: 2 });
     expect([...groupRanks(l)]).toEqual([["b", 1], ["c", 2], ["a", 3]]);
     expect(sortIssues(l).map((i) => i.id)).toEqual(["b", "c", "a", "d"]);
     // A tie on every count falls back to the title.
@@ -182,16 +182,16 @@ describe("issues", () => {
   });
   it("solving or deleting an issue releases its votes", () => {
     let l = [issue("a"), issue("b")];
-    l = toggleVote(l, "a", curt);
+    l = toggleVote(l, "a", curran);
     l = toggleSolved(l, "a", "S1");
     expect(l[0].votes).toBeUndefined();
     expect(tallyVotes(l)).toEqual([]);
     // The released number is free again for that person.
-    l = toggleVote(l, "b", curt);
-    expect(myRank(l[1], curt.id)).toBe(1);
+    l = toggleVote(l, "b", curran);
+    expect(myRank(l[1], curran.id)).toBe(1);
     // A solved issue cannot be ranked.
-    expect(canVote(l, "a", curt.id)).toBe(false);
-    expect(toggleVote(l, "a", curt)).toEqual(l);
+    expect(canVote(l, "a", curran.id)).toBe(false);
+    expect(toggleVote(l, "a", curran)).toEqual(l);
   });
   it("keeps the old shared ranks: they order the list until someone votes, and are never removed by voting", () => {
     let l = [issue("a"), issue("b", { rank: 2 }), issue("c", { rank: 1 }), issue("d", { rank: 3 })];
@@ -199,20 +199,20 @@ describe("issues", () => {
     expect([...groupRanks(l)]).toEqual([["b", 2], ["c", 1], ["d", 3]]);
     expect(sortIssues(l).map((i) => i.id)).toEqual(["c", "b", "d", "a"]);
     expect(previousOrder(l).map((i) => i.id)).toEqual(["c", "b", "d"]);
-    l = toggleVote(l, "a", curt);
+    l = toggleVote(l, "a", curran);
     expect(usesPreviousOrder(l)).toBe(false);
     expect([...groupRanks(l)]).toEqual([["a", 1]]);
     expect(l.map((i) => i.rank)).toEqual([undefined, 2, 1, 3]); // still stored
   });
   it("two people voting at the same moment both keep their votes (stale-save merge)", () => {
     const base = { issues: [issue("a"), issue("b")] };
-    const mine = { issues: toggleVote(base.issues, "a", curt) };
-    const theirs = { issues: toggleVote(toggleVote(base.issues, "a", marissa), "b", marissa) };
+    const mine = { issues: toggleVote(base.issues, "a", curran) };
+    const theirs = { issues: toggleVote(toggleVote(base.issues, "a", marina), "b", marina) };
     const { merged, conflicts } = mergeThreeWay(base, mine, theirs, "", "remote");
     expect(conflicts).toEqual([]);
     const issues = (merged as { issues: Issue[] }).issues;
-    expect(issues[0].votes).toEqual({ "u-marissa": { rank: 1, name: "Marissa" }, "u-curt": { rank: 1, name: "Curt" } });
-    expect(myRank(issues[1], marissa.id)).toBe(2);
+    expect(issues[0].votes).toEqual({ "u-marina": { rank: 1, name: "Marina" }, "u-curran": { rank: 1, name: "Curran" } });
+    expect(myRank(issues[1], marina.id)).toBe(2);
   });
   it("solving clears the rank and stamps the meeting session; reopening undoes it", () => {
     const solved = toggleSolved([issue("a", { rank: 1 })], "a", "S1")[0];
@@ -244,9 +244,9 @@ describe("rocks", () => {
 
 describe("to-dos", () => {
   it("reads an @mention as the owner", () => {
-    expect(parseMention("send the deck @mar", ["Curt Bowen", "Marissa Lempka"])).toEqual({ text: "send the deck", owner: "Marissa Lempka" });
-    expect(parseMention("no mention", ["Curt"])).toEqual({ text: "no mention" });
-    expect(parseMention("hi @zzz", ["Curt"])).toEqual({ text: "hi @zzz" });
+    expect(parseMention("send the deck @mar", ["Curran Barrett", "Marina Lowe"])).toEqual({ text: "send the deck", owner: "Marina Lowe" });
+    expect(parseMention("no mention", ["Curran"])).toEqual({ text: "no mention" });
+    expect(parseMention("hi @zzz", ["Curran"])).toEqual({ text: "hi @zzz" });
   });
   it("sorts overdue, then open, then done", () => {
     const t = [{ done: true }, { done: false, dueDate: "2026-01-01" }, { done: false }];

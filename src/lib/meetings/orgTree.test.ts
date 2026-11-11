@@ -17,7 +17,7 @@ describe("company org tree", () => {
   it("puts each seat under the nearest seat one level up", () => {
     const evp = root.children[0];
     const maint = evp.children.find((c) => c.title === "Maintenance Manager")!;
-    expect(maint.children.map((c) => c.name)).toEqual(["Jon Baumgartner", "Caden Bowen", null]);
+    expect(maint.children.map((c) => c.name)).toEqual(["Joel Barker", "Cade Barrett", null]);
     expect(evp.children.find((c) => c.title === "Payroll & Benefits Coordinator")!.children).toHaveLength(1);
   });
 
@@ -48,7 +48,7 @@ describe("company org tree", () => {
   });
 
   it("makes initials", () => {
-    expect(initials("Curt Bowen")).toBe("CB");
+    expect(initials("Curran Barrett")).toBe("CB");
     expect(initials(null)).toBe("—");
   });
 });

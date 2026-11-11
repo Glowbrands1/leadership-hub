@@ -52,9 +52,9 @@ describe("MentionField", () => {
   it("leaves a plain Enter alone (nothing highlighted), so 'add this to-do' behaves as before", async () => {
     const onEnter = vi.fn();
     render(<Harness onEnter={onEnter} />);
-    await userEvent.type(screen.getByRole("combobox", { name: "Note" }), "fix the leak @Marissa{Enter}");
+    await userEvent.type(screen.getByRole("combobox", { name: "Note" }), "fix the leak @Marina{Enter}");
     expect(onEnter).toHaveBeenCalledOnce();
-    expect(stored()).toBe("fix the leak @Marissa");
+    expect(stored()).toBe("fix the leak @Marina");
   });
   it("a typed name never becomes a token", async () => {
     render(<Harness />);

@@ -132,13 +132,13 @@ describe("SalonDetailsApp with sample data", () => {
     expect(screen.getByText("Sample data")).toBeInTheDocument();
     await user.click(within(rail()).getByRole("button", { name: /Testville/ }));
     expect(screen.getByText("Sample data")).toBeInTheDocument();
-    expect(screen.queryByText(/Read-only view of Marissa/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Read-only view of Marina/)).not.toBeInTheDocument();
   });
 
   it("says the Hub is the master for real data", () => {
     setup();
     expect(screen.queryByText("Sample data")).not.toBeInTheDocument();
     expect(screen.getByText(/Salon Details is maintained in the Leadership Hub/)).toBeInTheDocument();
-    expect(screen.queryByText(/Read-only view of Marissa/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Read-only view of Marina/)).not.toBeInTheDocument();
   });
 });

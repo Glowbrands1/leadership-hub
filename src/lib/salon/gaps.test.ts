@@ -77,10 +77,10 @@ describe("isImportOnly", () => {
   });
 });
 
-// Marissa's real (final) published data. With the rule-based layer off the Gaps tabs must equal her page; with it on the
+// Marina's real (final) published data. With the rule-based layer off the Gaps tabs must equal her page; with it on the
 // extras are only reported. Skips where the private dataset is absent; run it where data/private exists.
 const REAL = path.join(process.cwd(), "data/private/salon-details.json");
-describe.skipIf(!existsSync(REAL))("gap rules on Marissa's published data", () => {
+describe.skipIf(!existsSync(REAL))("gap rules on Marina's published data", () => {
   const data = JSON.parse(existsSync(REAL) ? readFileSync(REAL, "utf8") : "{}") as SalonDataset;
   it("rule-based gaps off (the default): the live list is exactly the stored list, so every Gaps tab matches the published page", () => {
     const live = liveGaps({ ...data, gapctx: {} }).data;

@@ -25,7 +25,7 @@ export interface GapItem {
  * The live gap list of one salon, with where each item comes from:
  *  - computed from the data as it is now (a gap goes away as soon as its cause is fixed);
  *  - stored import findings nobody can recompute, until someone marks them resolved with a note;
- *  - Marissa's hand-written notes (stored text matching no rule), same treatment;
+ *  - Marina's hand-written notes (stored text matching no rule), same treatment;
  *  - notes typed in the Hub.
  * Order follows the rules; hand-written and typed notes sit where the build put them, import findings come last.
  */

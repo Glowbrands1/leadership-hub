@@ -51,38 +51,38 @@ export function pickerEntries(allowed: { key: string; name: string; team: string
 }
 
 export const FULL_NAMES: Record<string, string> = {
-  Curt: "Curt Bowen",
-  Marissa: "Marissa Lempka",
-  Maddie: "Madeline Patterson",
-  DJ: "DJ Wade",
-  Sarah: "Sarah Cotton",
-  Rachael: "Rachael Dugan",
-  Colene: "Colene Schildt",
-  Cory: "Cory Frasier",
-  Caden: "Caden",
-  Jon: "Jon",
-  Crystal: "Crystal",
-  Amber: "Amber Needham",
+  Curran: "Curran Barrett",
+  Marina: "Marina Lowe",
+  Maddy: "Madison Pryor",
+  DJ: "DJ Walsh",
+  Sarina: "Sarina Cole",
+  Rachelle: "Rachelle Dorsey",
+  Colette: "Colette Shaw",
+  Corwin: "Corwin Fisk",
+  Cade: "Cade",
+  Joel: "Joel",
+  Crystine: "Crystine",
+  Ambra: "Ambra Nolan",
 };
 
-const LEADERS = ["Curt", "Marissa", "Maddie"];
+const LEADERS = ["Curran", "Marina", "Maddy"];
 
-/** Curt, Marissa and Maddie attend every meeting. */
+/** Curran, Marina and Maddy attend every meeting. */
 export const MEMBERS: Record<MeetingKey, string[]> = {
   leadership: [...LEADERS],
-  "stc-dm": [...LEADERS, "DJ", "Colene", "Sarah", "Rachael"],
-  "bcs-dm": [...LEADERS, "Colene", "DJ", "Amber", "Crystal"],
+  "stc-dm": [...LEADERS, "DJ", "Colette", "Sarina", "Rachelle"],
+  "bcs-dm": [...LEADERS, "Colette", "DJ", "Ambra", "Crystine"],
   "bcs-gm": [...LEADERS],
-  maintenance: [...LEADERS, "Jon", "Caden"],
+  maintenance: [...LEADERS, "Joel", "Cade"],
 };
 
 /** Who runs each meeting live. */
 export const MEETING_LEADER: Record<MeetingKey, string> = {
-  leadership: "Curt",
-  "stc-dm": "Maddie",
-  "bcs-dm": "Marissa",
-  "bcs-gm": "Marissa",
-  maintenance: "Marissa",
+  leadership: "Curran",
+  "stc-dm": "Maddy",
+  "bcs-dm": "Marina",
+  "bcs-gm": "Marina",
+  maintenance: "Marina",
 };
 
 export type AgendaKey = "business-best" | "scorecard" | "rocks" | "headlines" | "todos" | "ids" | "conclude";
@@ -125,7 +125,7 @@ export const SECTION_HINTS: Record<AgendaKey, string> = {
 
 /** Roles Lovable showed on the segue page, used when a meeting's saved attendees do not carry one. */
 export const KNOWN_ROLES: Record<string, string> = {
-  "Curt Bowen": "Visionary",
-  "Marissa Lempka": "Integrator",
-  "Madeline Patterson": "Operations",
+  "Curran Barrett": "Visionary",
+  "Marina Lowe": "Integrator",
+  "Madison Pryor": "Operations",
 };

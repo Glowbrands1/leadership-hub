@@ -13,7 +13,7 @@ function base(): SalonDataset {
   s.gaps = [
     "Rm 2 is on the map as “Lvl 2” but has no equipment or serial listed.", // computed shape (old wording): replaced by the live rule
     "Sheet says 4 × Beam but 3 rooms are listed.", // import-only
-    "Call Marissa about the exit signs.", // hand-written note from the source
+    "Call Marina about the exit signs.", // hand-written note from the source
   ];
   return d;
 }
@@ -54,12 +54,12 @@ describe("gapItems", () => {
     expect(texts).toContain("Rm 2 is on the map but has no equipment or serial listed."); // new wording, live
     expect(texts).not.toContain("Rm 2 is on the map as “Lvl 2” but has no equipment or serial listed."); // stored copy never shown
     expect(items.find((i) => i.text === "Sheet says 4 × Beam but 3 rooms are listed.")?.kind).toBe("import");
-    expect(items.find((i) => i.text === "Call Marissa about the exit signs.")?.kind).toBe("note");
+    expect(items.find((i) => i.text === "Call Marina about the exit signs.")?.kind).toBe("note");
     expect(items.find((i) => i.text === "Typed in the Hub.")).toMatchObject({ kind: "typed", noteId: "n1" });
     expect(items.find((i) => i.text.startsWith("Rm 2 is on the map"))?.kind).toBe("computed");
     // Notes sit before the HVAC checks, import findings come last.
     const idx = (t: string) => texts.indexOf(t);
-    expect(idx("Call Marissa about the exit signs.")).toBeLessThan(idx("Typed in the Hub."));
+    expect(idx("Call Marina about the exit signs.")).toBeLessThan(idx("Typed in the Hub."));
     expect(texts[texts.length - 1]).toBe("Sheet says 4 × Beam but 3 rooms are listed.");
   });
 
@@ -75,10 +75,10 @@ describe("gapItems", () => {
   it("a resolved finding or note stops counting; the stored text stays in the data", () => {
     const d = base();
     const s = d.SALONS["KS-TST"];
-    const ctx = { resolved: { "KS-TST": [{ id: "r1", gap: "Sheet says 4 × Beam but 3 rooms are listed.", note: "Counted again", by: null, at: null }, { id: "r2", gap: "Call Marissa about the exit signs.", note: "Done", by: null, at: null }] } };
+    const ctx = { resolved: { "KS-TST": [{ id: "r1", gap: "Sheet says 4 × Beam but 3 rooms are listed.", note: "Counted again", by: null, at: null }, { id: "r2", gap: "Call Marina about the exit signs.", note: "Done", by: null, at: null }] } };
     const texts = gapItems(s, d.MODELS, ctx).map((i) => i.text);
     expect(texts).not.toContain("Sheet says 4 × Beam but 3 rooms are listed.");
-    expect(texts).not.toContain("Call Marissa about the exit signs.");
+    expect(texts).not.toContain("Call Marina about the exit signs.");
     expect(s.gaps).toHaveLength(3);
   });
 

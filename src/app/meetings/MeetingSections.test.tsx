@@ -13,8 +13,8 @@ const base = () => ({
   weekEndings: ["10/18/2026", "10/25/2026"],
   scorecard: [{ id: "s1", metric: "Sample metric", owner: "Pat", goal: "≥ 5%", goalValue: 5, higherIsBetter: true, format: "percent", weeks: [3, 6] }],
   rocks: [
-    { id: "k1", title: "Company rock", owner: "Company", status: "on-track", lead: "Curt Bowen", milestones: [{ id: "m1", text: "First step", done: false }] },
-    { id: "k2", title: "Marissa rock", owner: "Marissa Lempka", status: "on-track", milestones: [] },
+    { id: "k1", title: "Company rock", owner: "Company", status: "on-track", lead: "Curran Barrett", milestones: [{ id: "m1", text: "First step", done: false }] },
+    { id: "k2", title: "Marina rock", owner: "Marina Lowe", status: "on-track", milestones: [] },
   ],
   headlines: [{ id: "h1", kind: "customer", text: "Existing customer headline", author: "Pat" }],
   todos: [{ id: "t1", text: "Existing to-do", owner: "Pat", done: false, due: "Next wk" }],
@@ -82,10 +82,10 @@ describe("rock sections", () => {
     const { user, open, lastDoc } = setup();
     await open(/Rock Review/);
     await user.click(screen.getByRole("button", { name: /Expand Company rock/ }));
-    await user.selectOptions(screen.getByLabelText("Duplicate Company rock to"), "Curt Bowen");
+    await user.selectOptions(screen.getByLabelText("Duplicate Company rock to"), "Curran Barrett");
     await waitFor(async () => expect((await lastDoc()).rocks).toHaveLength(3));
     const copy = (await lastDoc()).rocks[2];
-    expect(copy).toMatchObject({ title: "Company rock", owner: "Curt Bowen" });
+    expect(copy).toMatchObject({ title: "Company rock", owner: "Curran Barrett" });
     expect(copy.id).not.toBe("k1");
     await user.click(screen.getByRole("button", { name: "Archive rock" }));
     await waitFor(async () => expect((await lastDoc()).rocks[0].archived).toBe(true));
@@ -101,9 +101,9 @@ describe("rock sections", () => {
     const { user, open, lastDoc } = setup();
     await open(/Rock Review/);
     await user.type(screen.getByLabelText("New rock title"), "Brand new rock");
-    await user.selectOptions(screen.getByLabelText("New rock owner"), "Curt Bowen");
+    await user.selectOptions(screen.getByLabelText("New rock owner"), "Curran Barrett");
     await user.click(screen.getByRole("button", { name: "Add rock" }));
-    await waitFor(async () => expect((await lastDoc()).rocks.at(-1)).toMatchObject({ title: "Brand new rock", owner: "Curt Bowen", status: "on-track" }));
+    await waitFor(async () => expect((await lastDoc()).rocks.at(-1)).toMatchObject({ title: "Brand new rock", owner: "Curran Barrett", status: "on-track" }));
   });
 });
 
@@ -120,10 +120,10 @@ describe("headlines and to-dos", () => {
     const { user, open, lastDoc } = setup();
     await open(/To-Do List/);
     await user.type(screen.getByLabelText("New to-do"), "Send the deck @mar");
-    expect(screen.getByText("Assigned to Marissa Lempka")).toBeInTheDocument();
+    expect(screen.getByText("Assigned to Marina Lowe")).toBeInTheDocument();
     await user.type(screen.getByLabelText("To-do due date"), "2026-11-10");
     await user.click(screen.getByRole("button", { name: "Add to-do" }));
-    await waitFor(async () => expect((await lastDoc()).todos.at(-1)).toMatchObject({ text: "Send the deck", owner: "Marissa Lempka", dueDate: "2026-11-10", done: false }));
+    await waitFor(async () => expect((await lastDoc()).todos.at(-1)).toMatchObject({ text: "Send the deck", owner: "Marina Lowe", dueDate: "2026-11-10", done: false }));
     await user.click(screen.getByRole("checkbox", { name: "Done: Existing to-do" }));
     await waitFor(async () => expect((await lastDoc()).todos.find((t: { id: string }) => t.id === "t1").done).toBe(true));
     await user.click(screen.getByRole("button", { name: "Delete to-do Existing to-do" }));
@@ -306,12 +306,12 @@ describe("issue rank control", () => {
 
   it("the table has a row for every attendee; anyone who has not ranked says so", async () => {
     // This meeting's attendees are its members (the three leaders and the store team).
-    const { open } = setup({ issues: [{ id: "x1", title: "Picked issue", notes: "", resolved: false, votes: { "u-curt": { rank: 2, name: "Curt" } } }] });
+    const { open } = setup({ issues: [{ id: "x1", title: "Picked issue", notes: "", resolved: false, votes: { "u-curran": { rank: 2, name: "Curran" } } }] });
     await open(/IDS · Issues/);
-    expect(screen.getAllByTestId("priority-row").map((r) => within(r).getByRole("rowheader").firstChild!.textContent).slice(0, 3)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"]);
+    expect(screen.getAllByTestId("priority-row").map((r) => within(r).getByRole("rowheader").firstChild!.textContent).slice(0, 3)).toEqual(["Curran Barrett", "Marina Lowe", "Madison Pryor"]);
     expect(screen.getAllByTestId("priority-row")).toHaveLength(7);
-    expect(tableRow("Curt Bowen").getAllByRole("cell").map((c) => c.textContent)).toEqual(["—", "Picked issue", "—"]);
-    expect(tableRow("Marissa Lempka").getByRole("rowheader")).toHaveTextContent("Not ranked yet");
+    expect(tableRow("Curran Barrett").getAllByRole("cell").map((c) => c.textContent)).toEqual(["—", "Picked issue", "—"]);
+    expect(tableRow("Marina Lowe").getByRole("rowheader")).toHaveTextContent("Not ranked yet");
   });
 
   it("opens the discussion notes right under the selected issue, and closes them on a second click", async () => {

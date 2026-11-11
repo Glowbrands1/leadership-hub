@@ -24,21 +24,21 @@ afterEach(() => {
 describe("meeting header", () => {
   it("shows today's date and who usually leads before the meeting starts, then the live leader once it has", async () => {
     const user = setup({ dateLabel: "Sun, Nov 1" });
-    expect(screen.getByText(/Sun, Nov 1 · Test team · Mondays · 60 min · Usually led by Curt Bowen/)).toBeInTheDocument();
+    expect(screen.getByText(/Sun, Nov 1 · Test team · Mondays · 60 min · Usually led by Curran Barrett/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start meeting" }));
     expect(screen.queryByText(/Usually led by/)).toBeNull();
     expect(screen.getByText("You're leading")).toBeInTheDocument();
   });
   it("uses the right usual leader for each meeting", () => {
     setup({}, "stc-dm");
-    expect(screen.getByText(/Usually led by Madeline Patterson/)).toBeInTheDocument();
+    expect(screen.getByText(/Usually led by Madison Pryor/)).toBeInTheDocument();
   });
   it("says who is signed in, with Sign out only when sign-in is on", () => {
-    const { unmount } = render(<MeetingView info={info("leadership", "T")} initial={initial()} save={save()} end={end} viewer={{ id: "u1", label: "x", name: "Maddie" }} pollMs={0} today="2026-11-01" />);
-    expect(screen.getByTestId("signed-in-as")).toHaveTextContent("Signed in as Maddie");
+    const { unmount } = render(<MeetingView info={info("leadership", "T")} initial={initial()} save={save()} end={end} viewer={{ id: "u1", label: "x", name: "Maddy" }} pollMs={0} today="2026-11-01" />);
+    expect(screen.getByTestId("signed-in-as")).toHaveTextContent("Signed in as Maddy");
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
     unmount();
-    setup({ canSignOut: true, viewer: { id: "u1", label: "x", name: "Maddie" } });
+    setup({ canSignOut: true, viewer: { id: "u1", label: "x", name: "Maddy" } });
     expect(within(screen.getByTestId("signed-in-as")).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   });
 });

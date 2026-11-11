@@ -1,7 +1,7 @@
 import type { EquipmentModel, Salon } from "./types";
 
 /**
- * The Data Gaps rules, moved out of Marissa's Python build (build.py, "gaps") so the
+ * The Data Gaps rules, moved out of Marina's Python build (build.py, "gaps") so the
  * page and the importer share one definition. The wording is hers, character for
  * character; a gap disappears as soon as the value behind it is fixed.
  *
@@ -25,7 +25,7 @@ export const IMPORT_ONLY: RegExp[] = [
 ];
 
 /**
- * The shapes of the gaps computeGaps produces (rule 1 also in the wording Marissa's build stored, which quoted
+ * The shapes of the gaps computeGaps produces (rule 1 also in the wording Marina's build stored, which quoted
  * the map description the dataset does not keep). A stored gap with one of these shapes is replaced by the live
  * computation; it is never shown from the stored text.
  */
@@ -44,7 +44,7 @@ export const COMPUTED_SHAPES: RegExp[] = [
 
 /**
  * What a stored gap is now: recomputed from the data ("computed"), an import-time finding nobody can recompute
- * ("import"), or one of Marissa's hand-written notes ("note": free text that matches no rule shape).
+ * ("import"), or one of Marina's hand-written notes ("note": free text that matches no rule shape).
  */
 export function classifyStored(gap: string): "computed" | "import" | "note" {
   if (isImportOnly(gap)) return "import";

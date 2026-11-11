@@ -26,7 +26,7 @@ function seed(viewerId: string): AppNotification[] {
     n(1, "mention", "leadership", "Leadership L10", "issues:i1", "Can @Sample Person take a look before Monday?", "Pat Example", 5),
     n(2, "todo_assigned", "leadership", "Leadership L10", "todos:t1", "Call the sample vendor", "Sam Sample", 90, false, 2),
     n(3, "recap_saved", "leadership", "Leadership L10", "r1", "Recap saved: 2 attended, average rating 9", "Pat Example", 60 * 26, true),
-    n(4, "rock_changed", "stc-dm", "STC DM L10", "rocks:k2", "Sample rock for Marissa: status is now off-track", "Sam Sample", 30),
+    n(4, "rock_changed", "stc-dm", "STC DM L10", "rocks:k2", "Sample rock for Marina: status is now off-track", "Sam Sample", 30),
   ];
 }
 

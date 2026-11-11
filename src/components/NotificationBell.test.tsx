@@ -20,12 +20,12 @@ describe("NotificationBell", () => {
 
   it("opens a pop-up with the notes instead of going to another page, and closes on Escape or a click outside", async () => {
     const user = userEvent.setup();
-    const note = { id: "00000000-0000-4000-8000-000000000001", kind: "mention", meeting_key: "leadership", meeting_name: "Leadership L10", item_id: "rocks:1", excerpt: "see this", count: 1, actor_id: null, actor_name: "Curt Bowen", read_at: null, created_at: "2026-11-04T12:00:00Z", updated_at: "2026-11-04T12:00:00Z" };
+    const note = { id: "00000000-0000-4000-8000-000000000001", kind: "mention", meeting_key: "leadership", meeting_name: "Leadership L10", item_id: "rocks:1", excerpt: "see this", count: 1, actor_id: null, actor_name: "Curran Barrett", read_at: null, created_at: "2026-11-04T12:00:00Z", updated_at: "2026-11-04T12:00:00Z" };
     const list = vi.fn().mockResolvedValue({ ok: true, notifications: [note] });
     render(<NotificationBell read={vi.fn().mockResolvedValue(1)} list={list} />);
     await user.click(await screen.findByRole("button", { name: "Notifications, 1 unread" }));
     const dialog = await screen.findByRole("dialog", { name: "Notifications" });
-    expect(within(dialog).getByText("Curt Bowen mentioned you")).toBeTruthy();
+    expect(within(dialog).getByText("Curran Barrett mentioned you")).toBeTruthy();
     expect(within(dialog).getByRole("link", { name: "See all" }).getAttribute("href")).toBe("/notifications");
     expect(screen.getByRole("button", { name: /Notifications/ }).getAttribute("aria-expanded")).toBe("true");
     await user.keyboard("{Escape}");

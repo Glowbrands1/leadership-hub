@@ -1,6 +1,6 @@
 # Salon Details fonts
 
-Self-hosted copies of the typefaces Marissa's Salon Details page uses, so the build doesn't download fonts. Loaded by `../fonts.ts`. Files are unmodified copies from the packages below.
+Self-hosted copies of the typefaces Marina's Salon Details page uses, so the build doesn't download fonts. Loaded by `../fonts.ts`. Files are unmodified copies from the packages below.
 
 | Typeface | Files | Source | License |
 |---|---|---|---|

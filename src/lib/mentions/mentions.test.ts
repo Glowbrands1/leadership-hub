@@ -56,7 +56,7 @@ describe("editing display", () => {
     expect(toDisplay(stored, twins)).toBe(stored);
   });
   it("does not change text with no tokens (old text is untouched)", () => {
-    const old = "Plain old note with @Marissa and email a@b.com";
+    const old = "Plain old note with @Marina and email a@b.com";
     expect(toDisplay(old, roster)).toBe(old);
     expect(fromDisplay(old, old, roster)).toBe(old);
   });

@@ -52,7 +52,7 @@ export function Todos({ todos, onChange, people, today }: { todos: Todo[]; onCha
         {todos.length === 0 && <li className="rounded-[10px] border border-dashed border-line p-4 text-sm text-muted">No to-dos yet.</li>}
       </ul>
       <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-dashed border-line bg-cream/60 p-3">
-        <MentionField aria-label="New to-do" value={text} onChange={setText} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="New to-do… try @Marissa" className="min-w-[220px] flex-1" />
+        <MentionField aria-label="New to-do" value={text} onChange={setText} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="New to-do… try @Marina" className="min-w-[220px] flex-1" />
         <select aria-label="To-do owner" value={owner} onChange={(e) => setOwner(e.target.value)} className={cx(inputClass, "w-48")}>
           <option value="">Owner (optional)</option>
           {people.map((p) => (

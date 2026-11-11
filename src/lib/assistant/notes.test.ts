@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { isNoteDraft, noteRef, outcomeText, resolveRecipients } from "./notes";
 
 const people = [
-  { id: "c", name: "Curt Bowen" },
-  { id: "m", name: "Marissa Lempka" },
-  { id: "d", name: "Madeline Patterson" },
+  { id: "c", name: "Curran Barrett" },
+  { id: "m", name: "Marina Lowe" },
+  { id: "d", name: "Madison Pryor" },
   { id: "x", name: "Curtis Example" },
   { id: "s1", name: "Sam Example" },
   { id: "s2", name: "Sam Sample" },
@@ -12,10 +12,10 @@ const people = [
 
 describe("resolveRecipients: names to real accounts on the member list", () => {
   it("matches a first name, a full name, a last name and an @-name to exactly one person", () => {
-    expect(resolveRecipients(["Curt", "marissa lempka", "Patterson", "@Madeline"], people).to.map((p) => p.id)).toEqual(["c", "m", "d"]);
+    expect(resolveRecipients(["Curran", "marina lowe", "Pryor", "@Madison"], people).to.map((p) => p.id)).toEqual(["c", "m", "d"]);
   });
-  it("a whole-word match beats a prefix match (Curt is Curt Bowen, not Curtis)", () => {
-    expect(resolveRecipients(["Curt"], people)).toEqual({ to: [{ id: "c", name: "Curt Bowen" }], unclear: [] });
+  it("a whole-word match beats a prefix match (Curran is Curran Barrett, not Curtis)", () => {
+    expect(resolveRecipients(["Curran"], people)).toEqual({ to: [{ id: "c", name: "Curran Barrett" }], unclear: [] });
   });
   it("never guesses: several matches or none are left for the person to pick", () => {
     const r = resolveRecipients(["Sam", "Lawrence", "Ma"], people);
@@ -32,7 +32,7 @@ describe("resolveRecipients: names to real accounts on the member list", () => {
     expect(resolveRecipients(["Mad"], people).to.map((p) => p.id)).toEqual(["d"]);
   });
   it("lists each person once", () => {
-    expect(resolveRecipients(["Curt", "Curt Bowen"], people).to).toHaveLength(1);
+    expect(resolveRecipients(["Curran", "Curran Barrett"], people).to).toHaveLength(1);
   });
 });
 

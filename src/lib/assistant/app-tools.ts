@@ -288,7 +288,7 @@ export function makeAppTools(load: AppLoaders) {
           .array(z.string().min(1).max(80))
           .min(1)
           .max(NOTE_MAX_PEOPLE)
-          .describe('Who it is for, as the person named them, e.g. ["Curt"], ["Marissa Lempka", "Madeline"]. A name the person wrote as "@Full Name" was picked from the people list: pass that full name exactly, without the "@".'),
+          .describe('Who it is for, as the person named them, e.g. ["Curran"], ["Marina Lowe", "Madison"]. A name the person wrote as "@Full Name" was picked from the people list: pass that full name exactly, without the "@".'),
         message: z
           .string()
           .min(1)

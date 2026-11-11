@@ -1,5 +1,5 @@
 /**
- * Data shape of Marissa's Salon Details page (her build's salons.json), plus the
+ * Data shape of Marina's Salon Details page (her build's salons.json), plus the
  * Hub additions written by tools/salon-import/make_dataset.py: a "baseline" copy
  * on room records that differ from the ZIP build, and the discrepancy register.
  */

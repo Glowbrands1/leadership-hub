@@ -1,6 +1,6 @@
 /**
  * @-mentions in the Leadership Assistant's chat box. Picking a person writes their exact full name after "@"
- * ("@Curt Bowen"), which the assistant's note card matches to exactly that account (a full-name match wins), so a
+ * ("@Curran Barrett"), which the assistant's note card matches to exactly that account (a full-name match wins), so a
  * picked person is never guessed. Pure helpers: the picker hook and the message bubbles use them.
  */
 import type { Person } from "@/lib/mentions/mentions";

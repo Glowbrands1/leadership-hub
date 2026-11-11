@@ -36,7 +36,7 @@ const norm = (s: string) =>
     .toLowerCase();
 
 /**
- * Matches the names the person said ("Curt", "marissa lempka", "@Madeline") to people on the member list.
+ * Matches the names the person said ("Curran", "marina lowe", "@Madison") to people on the member list.
  * A full-name match wins; otherwise a name matches a person when it is their first name, any whole word of their name,
  * or the start of their full name. Exactly one candidate is a match; none or several are "unclear" (never guessed).
  */
@@ -47,7 +47,7 @@ export function resolveRecipients(asked: readonly string[], people: readonly Not
   for (const raw of asked) {
     const q = norm(raw);
     if (!q) continue;
-    // Tiers, best first: the full name; a whole word of the name ("Curt", "Lempka"); the start of a word ("Mari").
+    // Tiers, best first: the full name; a whole word of the name ("Curran", "Lowe"); the start of a word ("Mari").
     const tiers = [
       (n: string) => n === q,
       (n: string) => n.split(" ").includes(q) || n.startsWith(`${q} `),

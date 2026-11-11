@@ -9,10 +9,10 @@ import { SharedFiles } from "./SharedFiles";
 
 afterEach(cleanup);
 
-const legacy: IssueFile = { name: "Old plan.pdf", path: "leadership/i3/sample.pdf", size: 1024, uploadedBy: "Maddie" };
+const legacy: IssueFile = { name: "Old plan.pdf", path: "leadership/i3/sample.pdf", size: 1024, uploadedBy: "Maddy" };
 const current: IssueFile = { name: "New plan.pdf", path: "leadership/i3/abcdef123456-New_plan.pdf", size: 2048, bucket: "l10-files" };
 // An old-app entry whose path happens to have the shape of a hub path (the real Lovable paths are like this).
-const lookalike: IssueFile = { name: "L10.docx", path: "leadership/crgn3fpv/n4z62oqa-L10.docx", size: 17034, uploadedBy: "Maddie" };
+const lookalike: IssueFile = { name: "L10.docx", path: "leadership/crgn3fpv/n4z62oqa-L10.docx", size: 17034, uploadedBy: "Maddy" };
 
 describe("SharedFiles with an old-app reference", () => {
   it("keeps the name, shows a plain label instead of Open, and lets the entry be unlisted", () => {

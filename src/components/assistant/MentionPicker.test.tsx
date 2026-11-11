@@ -5,9 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 import { ChatMentionText, useMentionPicker } from "./MentionPicker";
 
 const people = [
-  { id: "1", name: "Curt Bowen" },
-  { id: "2", name: "Marissa Lempka" },
-  { id: "3", name: "Madeline Patterson" },
+  { id: "1", name: "Curran Barrett" },
+  { id: "2", name: "Marina Lowe" },
+  { id: "3", name: "Madison Pryor" },
 ];
 
 /** A plain chat box using the picker the same way the assistant's composer does; Enter "sends" when not picking. */
@@ -46,18 +46,18 @@ describe("chat @-picker", () => {
     render(<Box onSend={onSend} />);
     const box = screen.getByLabelText("Message");
     await user.type(box, "Send @");
-    expect(within(screen.getByRole("listbox", { name: "People you can mention" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"]);
+    expect(within(screen.getByRole("listbox", { name: "People you can mention" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["Curran Barrett", "Marina Lowe", "Madison Pryor"]);
     await user.type(box, "ma");
     const options = within(screen.getByRole("listbox")).getAllByRole("option");
-    expect(options.map((o) => o.textContent)).toEqual(["Marissa Lempka", "Madeline Patterson"]);
+    expect(options.map((o) => o.textContent)).toEqual(["Marina Lowe", "Madison Pryor"]);
     expect(options[0]).toHaveAttribute("aria-selected", "true");
     await user.keyboard("{ArrowDown}{Enter}");
-    expect(box).toHaveValue("Send @Madeline Patterson ");
+    expect(box).toHaveValue("Send @Madison Pryor ");
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.queryByRole("listbox")).toBeNull();
     // With the list closed, Enter sends as before.
     await user.type(box, "a note{Enter}");
-    expect(onSend).toHaveBeenCalledWith("Send @Madeline Patterson a note");
+    expect(onSend).toHaveBeenCalledWith("Send @Madison Pryor a note");
   });
 
   it("a click or tap picks; Escape closes without picking; no list for a plain email", async () => {
@@ -65,20 +65,20 @@ describe("chat @-picker", () => {
     render(<Box onSend={vi.fn()} />);
     const box = screen.getByLabelText("Message");
     await user.type(box, "@cu");
-    await user.pointer({ keys: "[MouseLeft>]", target: screen.getByRole("option", { name: "Curt Bowen" }) });
-    expect(box).toHaveValue("@Curt Bowen ");
+    await user.pointer({ keys: "[MouseLeft>]", target: screen.getByRole("option", { name: "Curran Barrett" }) });
+    expect(box).toHaveValue("@Curran Barrett ");
     await user.type(box, "and @ma");
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("listbox")).toBeNull();
-    expect(box).toHaveValue("@Curt Bowen and @ma");
+    expect(box).toHaveValue("@Curran Barrett and @ma");
     await user.clear(box);
-    await user.type(box, "curt@suntancity");
+    await user.type(box, "curran@suntancity");
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("shows picked people in a sent message as name chips", () => {
-    render(<p>{ChatMentionText({ text: "Send @Curt Bowen a note", people })}</p>);
-    expect(screen.getByText("@Curt Bowen")).toHaveAttribute("data-mention");
+    render(<p>{ChatMentionText({ text: "Send @Curran Barrett a note", people })}</p>);
+    expect(screen.getByText("@Curran Barrett")).toHaveAttribute("data-mention");
   });
 });
 
@@ -100,6 +100,6 @@ describe("chat @-picker before the people have loaded", () => {
     await user.type(screen.getByLabelText("Message"), "@cu");
     expect(screen.queryByRole("listbox")).toBeNull();
     rerender(<Late people={people} />);
-    expect(within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Curt Bowen"]);
+    expect(within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Curran Barrett"]);
   });
 });

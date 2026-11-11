@@ -1,5 +1,5 @@
 /**
- * Calculations from Marissa's Salon Details page (template.html), ported 1:1 as
+ * Calculations from Marina's Salon Details page (template.html), ported 1:1 as
  * pure functions. Keep behavior identical to the original: the parity tests
  * compare the Hub's output with her page's output for every salon and tab.
  */
@@ -128,7 +128,7 @@ export function whoClass(t: string | undefined): "ll" | "amb" | "us" {
  * Document type tag, as on the published page with one correction. Her first "lease"
  * pattern was meant to be /lease\b/ but contains a literal backspace character, so
  * names like "… Lease Summary.pdf" fall through to "Notice". That is kept as-is: which
- * label those files should have is a question for Marissa (discrepancy register).
+ * label those files should have is a question for Marina (discrepancy register).
  * Correction: the misspelling "Addemdum" is an amendment (two Kearney files), where
  * her page shows "Notice".
  */

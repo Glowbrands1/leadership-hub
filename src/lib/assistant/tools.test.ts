@@ -11,7 +11,7 @@ import type { SalonDataset } from "../salon/types";
 import { makeAppTools, summarizeRecaps, summarizeSalons, type AppLoaders } from "./app-tools";
 
 const RECAPS: RecapRow[] = [
-  { id: "a", meeting_key: "leadership", session_id: "s1", held_at: "2026-11-02T15:00:00Z", rating_avg: 10, attendee_count: 3, duration_seconds: 4560, cascade: "Cascade A", attendees: [{ name: "Curt Bowen", rating: 10 }], open_todos: [{ text: "Call landlord", owner: "Marissa", dueDate: "2026-11-09" }], resolved_issues: ["company rocks?", "Tiffany AI"] },
+  { id: "a", meeting_key: "leadership", session_id: "s1", held_at: "2026-11-02T15:00:00Z", rating_avg: 10, attendee_count: 3, duration_seconds: 4560, cascade: "Cascade A", attendees: [{ name: "Curran Barrett", rating: 10 }], open_todos: [{ text: "Call landlord", owner: "Marina", dueDate: "2026-11-09" }], resolved_issues: ["company rocks?", "Tierney AI"] },
   { id: "b", meeting_key: "leadership", session_id: "s2", held_at: "2026-10-26T15:00:00Z", rating_avg: 10, attendee_count: 3, duration_seconds: 3600, cascade: null, attendees: [], open_todos: [], resolved_issues: ["Chat Renewal"] },
   { id: "c", meeting_key: "leadership", session_id: "s3", held_at: "2026-10-19T15:00:00Z", rating_avg: 9, attendee_count: 3, duration_seconds: 3600, cascade: null, attendees: [], open_todos: [], resolved_issues: [], deleted_at: "2026-10-20T00:00:00Z" },
 ];
@@ -25,7 +25,7 @@ const loaders = (over: Partial<AppLoaders> = {}): AppLoaders => ({
   listMeetingPeople: async () => [
     { id: "u-pat", name: "Pat Example" },
     { id: "u-sam", name: "Sam Sample" },
-    { id: "u-sal", name: "Sally Sample" },
+    { id: "u-sal", name: "Salome Sample" },
   ],
   ...over,
 });
@@ -59,8 +59,8 @@ describe("live app tools", () => {
     const t = makeAppTools(loaders());
     const nov2 = await run(t, "getMeetingRecaps", { date: "2026-11-02" });
     expect(nov2.data.recaps).toHaveLength(1);
-    expect(nov2.data.recaps[0]).toMatchObject({ rating: 10, minutes: 76, issuesSolved: ["company rocks?", "Tiffany AI"] });
-    expect(nov2.data.recaps[0].openTodos[0]).toBe("Call landlord (Marissa), due 2026-11-09");
+    expect(nov2.data.recaps[0]).toMatchObject({ rating: 10, minutes: 76, issuesSolved: ["company rocks?", "Tierney AI"] });
+    expect(nov2.data.recaps[0].openTodos[0]).toBe("Call landlord (Marina), due 2026-11-09");
     expect(nov2.href).toBe("/meetings/recaps?meeting=leadership");
     expect(summarizeRecaps(RECAPS, { limit: 10 }).map((r) => r.held.slice(0, 10))).toEqual(["2026-11-02", "2026-10-26"]);
     expect((await run(t, "getMeetingRecaps", { date: "2020-01-01" })).data.error).toMatch(/No recap saved for 2020-01-01/);
@@ -154,7 +154,7 @@ describe("draftNote: prepares a note card, never sends", () => {
     expect(r.meeting.key).toBe("leadership");
     expect(r.to).toEqual([{ id: "u-pat", name: "Pat Example" }]);
     // "Sample" is two people's last name: left for the person to pick, never guessed.
-    expect(r.unclear).toEqual([{ asked: "Sample", options: [{ id: "u-sam", name: "Sam Sample" }, { id: "u-sal", name: "Sally Sample" }] }]);
+    expect(r.unclear).toEqual([{ asked: "Sample", options: [{ id: "u-sam", name: "Sam Sample" }, { id: "u-sal", name: "Salome Sample" }] }]);
     expect(r.message).toBe("Please review the Lawrence lease before Tuesday.");
     expect(r.people.map((p: { id: string }) => p.id)).toEqual(["u-pat", "u-sam", "u-sal"]);
   });
