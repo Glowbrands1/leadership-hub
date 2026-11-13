@@ -18,6 +18,16 @@ export function loadConversation(userId = "local"): UIMessage[] {
   }
 }
 
+/**
+ * A chat reopened from this browser's history has its attachments' bytes dropped (url ""). Sent as they are, the route
+ * would refuse the whole next message ("Attachments must be uploaded from your device"), so each such part goes to the
+ * model as a short note instead. Ported back from Ask Sunny's DM L10 assistant (13 Nov 2026).
+ */
+export function withoutDroppedFiles<M extends UIMessage>(m: M): M {
+  if (!m.parts.some((p) => p.type === "file" && !p.url)) return m;
+  return { ...m, parts: m.parts.map((p) => (p.type === "file" && !p.url ? { type: "text" as const, text: `[Attached earlier: ${p.filename ?? "a file"}. Its contents are no longer available in this saved chat.]` } : p)) };
+}
+
 /** Attachments (data URLs) are dropped from the stored copy to stay under the quota. */
 export function saveConversation(messages: UIMessage[], userId = "local") {
   try {

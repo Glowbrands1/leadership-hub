@@ -3,6 +3,7 @@ import { convertToModelMessages, isStepCount, streamText, type SystemModelMessag
 import { LOCATIONS } from "@/lib/data/locations";
 import { MAX_FILES_PER_MESSAGE, MAX_FILE_BYTES, MAX_OUTPUT_TOKENS, MAX_STEPS, RATE_LIMIT, THINKING, WEB_TOOLS, effortFor, estimateCost, resolveModel } from "@/lib/assistant/config";
 import { rateLimit } from "@/lib/assistant/ratelimit";
+import { withoutDroppedFiles } from "@/lib/assistant/storage";
 import { buildSystemPrompt, centralMinutes, centralToday } from "@/lib/assistant/system";
 import { describeAssistantError } from "@/lib/assistant/errors";
 import { answerText, lastQuestion, type QuestionLogEntry } from "@/lib/assistant/question-log";
@@ -66,7 +67,8 @@ export async function POST(req: Request) {
   } catch {
     return json(400, { error: "bad_request", message: "Invalid request." });
   }
-  const messages = Array.isArray(body.messages) ? body.messages : [];
+  // A chat reopened from history has its attachments' bytes dropped: those parts become a note, not a refused message.
+  const messages = (Array.isArray(body.messages) ? body.messages : []).map((m) => (m && Array.isArray(m.parts) ? withoutDroppedFiles(m) : m));
   if (messages.length === 0 || messages.length > 60) return json(400, { error: "bad_request", message: "Invalid conversation." });
   const problem = attachmentProblem(messages);
   if (problem) return json(413, { error: "attachment", message: problem });

@@ -54,3 +54,19 @@ describe("chat history", () => {
     expect(loadConversation()).toHaveLength(1);
   });
 });
+
+describe("a reopened chat with an attachment (its bytes were not stored)", () => {
+  it("is saved without the data URL, and its next send carries a note in place of the file, so the route does not refuse it", async () => {
+    const { saveConversation, loadConversation, withoutDroppedFiles } = await import("./storage");
+    saveConversation([{ id: "u", role: "user", parts: [{ type: "text", text: "Read this" }, { type: "file", mediaType: "application/pdf", url: "data:application/pdf;base64,QUJD", filename: "Plan.pdf" }] }]);
+    const [reopened] = loadConversation();
+    expect(reopened.parts[1]).toMatchObject({ type: "file", url: "" });
+    expect(withoutDroppedFiles(reopened).parts).toEqual([
+      { type: "text", text: "Read this" },
+      { type: "text", text: "[Attached earlier: Plan.pdf. Its contents are no longer available in this saved chat.]" },
+    ]);
+    // A message whose files are all present is untouched.
+    const live = { id: "v", role: "user" as const, parts: [{ type: "file" as const, mediaType: "application/pdf", url: "data:application/pdf;base64,QUJD", filename: "Plan.pdf" }] };
+    expect(withoutDroppedFiles(live)).toBe(live);
+  });
+});
