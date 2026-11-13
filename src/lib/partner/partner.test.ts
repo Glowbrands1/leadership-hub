@@ -126,14 +126,16 @@ describe("partner operations", () => {
     expect(rosterFor("not-a-meeting")).toBeNull();
   });
 
-  it("assistant config: the Hub's system prompt and models, only the two meeting tools, refused off the person's meetings", async () => {
+  it("assistant config: the Hub's system prompt and models, only the meeting tools and notes, refused off the person's meetings", async () => {
     const db = fakeDb({ l10_partner_whoami: () => ({ data: { user_id: "u1", name: "Pat", meetings: [STC] }, error: null }) });
     const res = await handlePartnerOp({ ...base, op: "assistant-config", key: "stc-dm", pathname: "/meetings/stc-dm" }, deps(db.rpc));
     expect(res.status).toBe(200);
     expect(res.body.system).toContain("Leadership Hub Assistant");
     expect(res.body.system).toContain("inside Ask Sunny");
     expect(res.body.model).toBe("claude-sonnet-5-5");
-    expect(Object.keys(res.body.tools as object)).toEqual(["getMeeting", "getMeetingRecaps"]);
+    // draftNote joined on 13 Nov 2026 (the user asked for the Hub's note cards in Ask Sunny); every other Hub tool stays out.
+    expect(Object.keys(res.body.tools as object)).toEqual(["getMeeting", "getMeetingRecaps", "draftNote"]);
+    expect(res.body.system).toContain("draftNote works exactly as described above, but only for the people in STC DM L10");
     expect((res.body.tools as { getMeeting: { inputSchema: { type: string } } }).getMeeting.inputSchema.type).toBe("object");
     expect((await handlePartnerOp({ ...base, op: "assistant-config", key: "leadership", pathname: "/" }, deps(db.rpc))).status).toBe(404);
   });
@@ -150,7 +152,7 @@ describe("partner operations", () => {
     const other = await handlePartnerOp({ ...base, op: "assistant-tool", key: "stc-dm", tool: "getMeeting", input: { meeting: "leadership" } }, deps(db.rpc));
     expect(JSON.stringify(other.body.result)).not.toContain("Open two salons");
     expect(db.calls.filter((c) => c[0] === "l10_partner_load_meeting").every((c) => c[1].p_meeting_key === "stc-dm")).toBe(true);
-    // Only the two meeting tools exist here.
+    // Only the meeting tools and draftNote exist here.
     expect((await handlePartnerOp({ ...base, op: "assistant-tool", key: "stc-dm", tool: "getSalonDetails", input: {} }, deps(db.rpc))).status).toBe(400);
   });
 
@@ -165,6 +167,41 @@ describe("partner operations", () => {
     expect((await handlePartnerOp({ ...base, op: "notifications-count" }, deps(db.rpc))).body).toEqual({ ok: true, count: 1 });
     expect((await handlePartnerOp({ ...base, op: "notifications-mark-read", ids: [note.id] }, deps(db.rpc))).status).toBe(200);
     expect((await handlePartnerOp({ ...base, op: "notifications-mark-read", ids: ["not-a-uuid"] }, deps(db.rpc))).status).toBe(400);
+  });
+});
+
+describe("partner notes", () => {
+  const NOTE = { ...base, op: "send-note", key: "stc-dm", recipientIds: ["00000000-0000-4000-8000-000000000002"], text: "Please send the plan", ref: "tool_abc-1" };
+
+  it("sends through the Hub's send_note as this person, for this meeting, and returns the Hub's per-person outcome", async () => {
+    const db = fakeDb({ l10_partner_send_note: () => ({ data: [{ recipient: "00000000-0000-4000-8000-000000000002", name: "Noor Reader", status: "sent" }], error: null }) });
+    const res = await handlePartnerOp(NOTE, deps(db.rpc));
+    expect(res).toEqual({ status: 200, body: { ok: true, results: [{ id: "00000000-0000-4000-8000-000000000002", name: "Noor Reader", status: "sent" }] } });
+    expect(db.calls).toEqual([["l10_partner_send_note", { p_partner: "ask-sunny", p_email: "pat@example.test", p_meeting_key: "stc-dm", p_recipients: NOTE.recipientIds, p_text: "Please send the plan", p_ref: "tool_abc-1" }]]);
+  });
+
+  it("maps the database's answers like the Hub's own send: no access is a 404, the hourly limit and bad input are reasons", async () => {
+    expect((await handlePartnerOp(NOTE, deps(fakeDb({}).rpc))).status).toBe(404);
+    expect((await handlePartnerOp(NOTE, deps(fakeDb({ l10_partner_send_note: () => ({ data: null, error: { code: "54000" } }) }).rpc))).body).toEqual({ ok: false, reason: "limit" });
+    expect((await handlePartnerOp(NOTE, deps(fakeDb({ l10_partner_send_note: () => ({ data: null, error: { code: "22023" } }) }).rpc))).body).toEqual({ ok: false, reason: "invalid" });
+  });
+
+  it("refuses a malformed note before the database: no recipients, more than 10, over 500 characters, a bad reference", async () => {
+    const db = fakeDb({});
+    for (const bad of [{ recipientIds: [] }, { recipientIds: Array(11).fill(NOTE.recipientIds[0]) }, { recipientIds: ["not-a-uuid"] }, { text: "x".repeat(501) }, { text: "   " }, { ref: "bad ref!" }]) {
+      expect((await handlePartnerOp({ ...NOTE, ...bad }, deps(db.rpc))).status).toBe(400);
+    }
+    expect(db.calls).toEqual([]);
+  });
+
+  it("the Hub's own draftNote tool drafts the card from this meeting's people (read through the partner path)", async () => {
+    const db = fakeDb({
+      l10_partner_whoami: () => ({ data: { user_id: "u1", name: "Pat", meetings: [STC] }, error: null }),
+      l10_partner_meeting_people: (a) => (a.p_meeting_key === "stc-dm" ? { data: [{ id: "00000000-0000-4000-8000-000000000002", name: "Noor Reader" }], error: null } : { data: null, error: { code: "42501" } }),
+    });
+    const res = await handlePartnerOp({ ...base, op: "assistant-tool", key: "stc-dm", tool: "draftNote", input: { to: ["Noor"], message: "Please send the plan" } }, deps(db.rpc));
+    expect(res.status).toBe(200);
+    expect(res.body.result).toMatchObject({ status: "draft_not_sent", meeting: { key: "stc-dm" }, to: [{ id: "00000000-0000-4000-8000-000000000002", name: "Noor Reader" }], message: "Please send the plan" });
   });
 });
 

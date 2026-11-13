@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { makeAppTools, type AppLoaders } from "@/lib/assistant/app-tools";
 import { MAX_STEPS, MODELS, resolveModel } from "@/lib/assistant/config";
+import { NOTE_MAX, NOTE_MAX_PEOPLE } from "@/lib/assistant/notes";
 import { buildSystemPrompt, centralMinutes, centralToday } from "@/lib/assistant/system";
 import { FULL_NAMES, KNOWN_ROLES, MEETING_LEADER, MEMBERS, agendaFor, isMeetingKey } from "@/lib/meetings/config";
 import { parseNotifications } from "@/lib/notifications/logic";
@@ -48,7 +49,15 @@ export const REQUEST = z.discriminatedUnion("op", [
   z.object({ op: z.literal("notifications-mark-read"), ids: z.array(uuid).min(1).max(200), ...base }),
   z.object({ op: z.literal("notifications-mark-all-read"), ...base }),
   z.object({ op: z.literal("assistant-config"), key, pathname: z.string().regex(/^\/[a-z0-9\-/]{0,60}$/), ...base }),
-  z.object({ op: z.literal("assistant-tool"), key, tool: z.enum(["getMeeting", "getMeetingRecaps"]), input: z.record(z.string(), z.unknown()), ...base }),
+  z.object({ op: z.literal("assistant-tool"), key, tool: z.enum(["getMeeting", "getMeetingRecaps", "draftNote"]), input: z.record(z.string(), z.unknown()), ...base }),
+  z.object({
+    op: z.literal("send-note"),
+    key,
+    recipientIds: z.array(uuid).min(1).max(NOTE_MAX_PEOPLE),
+    text: z.string().trim().min(1).max(NOTE_MAX),
+    ref: z.string().regex(/^[A-Za-z0-9_-]{1,60}$/),
+    ...base,
+  }),
 ]);
 export type PartnerRequest = z.infer<typeof REQUEST>;
 
@@ -98,7 +107,7 @@ export function rosterFor(meetingKey: string) {
 
 const PARTNER_PROMPT = (meeting: MeetingInfo, partnerName: string) => `
 
-You are answering inside ${partnerName}, on the ${meeting.name} page (meeting key "${meeting.key}"), not in the Leadership Hub itself. Here only two tools exist: getMeeting and getMeetingRecaps, and only for ${meeting.name}. Every other tool named above (Salon Details, reports, the Quarterly Tracker, notes), web search and "Open as document" are only in the Leadership Hub: when someone needs one, say so in one line and suggest opening the meeting in the Leadership Hub. Default to "${meeting.key}" whenever a tool asks for a meeting.`;
+You are answering inside ${partnerName}, on the ${meeting.name} page (meeting key "${meeting.key}"), not in the Leadership Hub itself. Here only three tools exist, all for ${meeting.name} only: getMeeting, getMeetingRecaps and draftNote. draftNote works exactly as described above, but only for the people in ${meeting.name}: the person presses Send on the card and the note arrives in the recipients' bell in the Leadership Hub and in ${partnerName}. Every other tool named above (Salon Details, reports, the Quarterly Tracker), web search and "Open as document" are only in the Leadership Hub: when someone needs one, say so in one line and suggest opening the meeting in the Leadership Hub. Default to "${meeting.key}" whenever a tool asks for a meeting.`;
 
 const PARTNER_NAMES: Record<string, string> = { "ask-sunny": "Ask Sunny", "ask-bubbles": "Ask Bubbles" };
 
@@ -231,6 +240,25 @@ export async function handlePartnerOp(raw: unknown, deps: { rpc: PartnerRpc; par
       const { error } = await rpc("l10_partner_notifications_mark_all_read", { p_email: who });
       return error ? unavailable : { status: 200, body: { ok: true } };
     }
+    case "send-note": {
+      // The Hub's send_note, as this person's Hub account, only for an allowlisted meeting they attend (42501 -> 404).
+      const { data, error } = await rpc("l10_partner_send_note", { p_email: who, p_meeting_key: req.key, p_recipients: req.recipientIds, p_text: req.text, p_ref: req.ref });
+      if (error) {
+        if (error.code === "42501") return notFound;
+        if (error.code === "54000") return { status: 200, body: { ok: false, reason: "limit" } };
+        if (error.code === "22023") return { status: 200, body: { ok: false, reason: "invalid" } };
+        return { status: 200, body: { ok: false, reason: "unavailable" } };
+      }
+      if (!Array.isArray(data)) return { status: 200, body: { ok: false, reason: "unavailable" } };
+      const STATUSES = ["sent", "already_sent", "not_in_meeting", "muted", "self"];
+      const results = data.flatMap((r: unknown) => {
+        const o = r as { recipient?: unknown; name?: unknown; status?: unknown };
+        return typeof o.recipient === "string" && typeof o.status === "string" && STATUSES.includes(o.status)
+          ? [{ id: o.recipient, name: typeof o.name === "string" ? o.name : "Someone", status: o.status }]
+          : [];
+      });
+      return { status: 200, body: { ok: true, results } };
+    }
     case "assistant-config": {
       const w = await whoami(rpc, who);
       if (!w) return unavailable;
@@ -251,6 +279,7 @@ export async function handlePartnerOp(raw: unknown, deps: { rpc: PartnerRpc; par
           tools: {
             getMeeting: { description: tools.getMeeting.description, inputSchema: schema(tools.getMeeting) },
             getMeetingRecaps: { description: tools.getMeetingRecaps.description, inputSchema: schema(tools.getMeetingRecaps) },
+            draftNote: { description: tools.draftNote.description, inputSchema: schema(tools.draftNote) },
           },
         },
       };

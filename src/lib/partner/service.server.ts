@@ -28,6 +28,7 @@ export const PARTNER_FUNCTIONS = [
   "l10_partner_notifications_unread_count",
   "l10_partner_notifications_mark_read",
   "l10_partner_notifications_mark_all_read",
+  "l10_partner_send_note",
 ] as const;
 export type PartnerFunction = (typeof PARTNER_FUNCTIONS)[number];
 
