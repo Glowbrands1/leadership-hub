@@ -63,3 +63,12 @@ describe("startMeeting", () => {
     expect(d.rocks).toHaveLength(1);
   });
 });
+
+describe("starting a meeting keeps the rows of people no longer shown (STC DM L10, 13 Nov 2026)", () => {
+  it("resets the people shown and leaves the hidden rows exactly as they were", () => {
+    const hidden = { id: "att-dj", name: "DJ Wade", role: "", shared: true, rating: 9 };
+    const shown = [{ id: "att-sarah", name: "Sarah Cotton", role: "", shared: true, rating: 8 }];
+    const d = startMeeting(readDoc({ attendees: [...shown, hidden] }), 1, { id: "v", label: "v@example.test" }, shown);
+    expect(d.attendees).toEqual([{ ...shown[0], shared: false, rating: null }, hidden]);
+  });
+});

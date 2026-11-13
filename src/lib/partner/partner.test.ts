@@ -114,7 +114,7 @@ describe("partner operations", () => {
     const res = await handlePartnerOp({ ...base, op: "meeting", key: "stc-dm" }, deps(member.rpc));
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ info: STC, viewer: { id: "u1", name: "Pat" }, loaded: { version: 0, updatedAt: null, doc: {} }, people: [{ id: "u1", name: "Pat" }] });
-    expect((res.body.roster as { agenda: unknown[] }).agenda).toHaveLength(7);
+    expect((res.body.roster as { agenda: unknown[] }).agenda).toHaveLength(6); // the STC DM L10 has no Headlines since 13 Nov 2026
   });
 
   it("the roster comes from the Hub's own meeting config, with the meeting's leader and agenda", () => {
@@ -122,7 +122,15 @@ describe("partner operations", () => {
     expect(r.members.length).toBeGreaterThan(0);
     expect(r.members.every((m) => m.first && m.name)).toBe(true);
     expect(r.leader).toBeTruthy();
-    expect(r.agenda.map((a) => a.key)).toEqual(["business-best", "scorecard", "rocks", "headlines", "todos", "ids", "conclude"]);
+    // Changed on purpose 13 Nov 2026 (the STC DM L10's leader asked): no Headlines, IDS 65, "AI Best Practice", and
+    // Sarah, Shelley and Rachael on the page; Madeline still leads it. Ask Sunny gets all of it from here.
+    expect(r.agenda.map((a) => `${a.key} ${a.minutes}`)).toEqual(["business-best 5", "scorecard 5", "rocks 5", "todos 5", "ids 65", "conclude 5"]);
+    expect(r.agenda[0].title).toBe("Segue · AI Best Practice");
+    expect(r.hints["business-best"]).toBe("Round-robin: each person shares one AI best practice, then you check them off.");
+    expect(r.members.map((m) => [m.name, m.role])).toEqual([["Sarah Cotton", ""], ["Shelley Harrison", "District Manager"], ["Rachael Dugan", ""]]);
+    expect(r.leader).toBe("Madeline Patterson");
+    expect(rosterFor("bcs-dm")!.agenda).toHaveLength(7);
+    expect(rosterFor("bcs-dm")!.hints["business-best"]).toBe("Round-robin: each person shares one business best, then you check them off.");
     expect(rosterFor("not-a-meeting")).toBeNull();
   });
 

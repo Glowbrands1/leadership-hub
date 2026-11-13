@@ -2,7 +2,7 @@ import { z } from "zod";
 import { makeAppTools, type AppLoaders } from "@/lib/assistant/app-tools";
 import { MAX_STEPS, MODELS, resolveModel } from "@/lib/assistant/config";
 import { buildSystemPrompt, centralMinutes, centralToday } from "@/lib/assistant/system";
-import { FULL_NAMES, KNOWN_ROLES, MEETING_LEADER, MEMBERS, agendaFor, isMeetingKey } from "@/lib/meetings/config";
+import { FULL_NAMES, KNOWN_ROLES, MEETING_LEADER, MEMBERS, agendaFor, isMeetingKey, sectionHintsFor } from "@/lib/meetings/config";
 import { parseNotifications } from "@/lib/notifications/logic";
 import type { LoadedMeeting, MeetingInfo, RecapRow } from "@/lib/meetings/types";
 import type { PartnerRpc } from "./service.server";
@@ -93,6 +93,8 @@ export function rosterFor(meetingKey: string) {
     members: MEMBERS[meetingKey].map((first) => ({ first, name: name(first), role: KNOWN_ROLES[name(first)] ?? "" })),
     leader: MEETING_LEADER[meetingKey] ? name(MEETING_LEADER[meetingKey]) : null,
     agenda: agendaFor(meetingKey),
+    /** The one-line hint under each section title (the STC DM L10's segue is an AI best practice). */
+    hints: sectionHintsFor(meetingKey),
   };
 }
 

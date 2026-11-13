@@ -54,13 +54,38 @@ describe("MeetingView", () => {
     expect(agenda.queryByText(/Headlines/)).not.toBeInTheDocument();
     expect(agenda.queryByText(/To-Do List/)).not.toBeInTheDocument();
     unmount();
-    render(<MeetingView info={info("stc-dm", "S")} initial={loaded()} save={asSave(vi.fn())} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} today="2026-11-01" />);
+    render(<MeetingView info={info("bcs-dm", "B")} initial={loaded()} save={asSave(vi.fn())} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} today="2026-11-01" />);
     expect(within(screen.getByRole("region", { name: "Agenda" })).getByText(/To-Do List/)).toBeInTheDocument();
   });
 
   it("segue lists this meeting's own members, not one shared list", () => {
     render(<MeetingView info={info("stc-dm", "S")} initial={loaded(0, {})} save={asSave(vi.fn())} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} today="2026-11-01" />);
-    expect(screen.getAllByRole("button", { pressed: false }).filter((b) => /Wade|Cotton|Dugan|Schildt/.test(b.textContent ?? ""))).toHaveLength(4);
+    // Changed on purpose 13 Nov 2026: the STC DM L10 shows Sarah, Shelley and Rachael only, and has no Headlines (its leader asked).
+    expect(screen.getAllByRole("button", { pressed: false }).filter((b) => /Cotton|Harrison|Dugan/.test(b.textContent ?? ""))).toHaveLength(3);
+    expect(screen.queryAllByRole("button").filter((b) => /Wade|Schildt|Bowen|Lempka/.test(b.textContent ?? ""))).toHaveLength(0);
+  });
+
+  it("STC DM L10 (its leader's request, 13 Nov 2026): AI Best Practice, no Headlines, IDS 65, three people, hidden rows kept", async () => {
+    const save = vi.fn().mockResolvedValue(ok(4));
+    const hidden = { id: "att-dj", name: "DJ Wade", role: "", shared: true, rating: 9 };
+    const user = setup(save, loaded(3, { ...doc(), attendees: [hidden] }), "stc-dm");
+    const agenda = within(screen.getByRole("region", { name: "Agenda" }));
+    expect(agenda.getByText(/Segue · AI Best Practice/)).toBeInTheDocument();
+    expect(agenda.queryByText(/Headlines/)).not.toBeInTheDocument();
+    expect(agenda.queryByText(/Business Best/)).not.toBeInTheDocument();
+    expect(agenda.getByRole("button", { name: /IDS · Issues/ })).toHaveTextContent("65m");
+    expect(screen.getByText("Round-robin: each person shares one AI best practice, then you check them off.")).toBeInTheDocument();
+    expect(document.body.textContent).toContain("Usually led by Madeline Patterson");
+    // Checking Shelley off saves the three shown people AND DJ's saved row, untouched.
+    await user.click(screen.getByRole("button", { name: /Shelley Harrison/ }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    const sent = save.mock.calls[0][2] as { attendees: { name: string; shared: boolean; rating: number | null }[] };
+    expect(sent.attendees.map((a) => a.name)).toEqual(["Sarah Cotton", "Shelley Harrison", "Rachael Dugan", "DJ Wade"]);
+    expect(sent.attendees.find((a) => a.name === "Shelley Harrison")?.shared).toBe(true);
+    expect(sent.attendees.find((a) => a.name === "DJ Wade")).toEqual(hidden);
+    // IDS: "Everyone's top three" lists the three.
+    await user.click(agenda.getByRole("button", { name: /IDS · Issues/ }));
+    expect(screen.getAllByTestId("priority-row").map((r) => within(r).getByRole("rowheader").firstChild!.textContent)).toEqual(["Sarah Cotton", "Shelley Harrison", "Rachael Dugan"]);
   });
 
   it("saves an edit on top of the loaded version and only then says saved", async () => {
