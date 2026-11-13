@@ -1,6 +1,6 @@
 import { rateLimit } from "@/lib/assistant/ratelimit";
 import { handlePartnerOp } from "@/lib/partner/ops";
-import { partnerConfig, partnerRpc } from "@/lib/partner/service.server";
+import { partnerConfig, partnerFilesClient, partnerRpc } from "@/lib/partner/service.server";
 import { PARTNER_HEADERS, PARTNER_ID, verifyPartnerRequest } from "@/lib/partner/signature";
 
 /**
@@ -57,7 +57,7 @@ export async function POST(req: Request) {
     // One use per nonce, across every instance (l10.partner_nonces). A replay, or a database that cannot say, is a 404.
     const claim = await rpc("l10_partner_claim_nonce", { p_partner: partnerId, p_nonce: envelope.nonce });
     if (claim.error || claim.data !== true) return notFound();
-    const result = await handlePartnerOp(parsed, { rpc, partnerId, assistantModel: process.env.ASSISTANT_MODEL });
+    const result = await handlePartnerOp(parsed, { rpc, partnerId, assistantModel: process.env.ASSISTANT_MODEL, files: (meetingKey, uploadedBy) => partnerFilesClient(config, meetingKey, uploadedBy) });
     return Response.json(result.body, { status: result.status, headers: { "Cache-Control": "no-store" } });
   } catch {
     // Never echo the request (it holds the person's email and meeting content).
