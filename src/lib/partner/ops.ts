@@ -1,0 +1,270 @@
+import { z } from "zod";
+import { makeAppTools, type AppLoaders } from "@/lib/assistant/app-tools";
+import { MAX_STEPS, MODELS, resolveModel } from "@/lib/assistant/config";
+import { buildSystemPrompt, centralMinutes, centralToday } from "@/lib/assistant/system";
+import { FULL_NAMES, KNOWN_ROLES, MEETING_LEADER, MEMBERS, agendaFor, isMeetingKey } from "@/lib/meetings/config";
+import { parseNotifications } from "@/lib/notifications/logic";
+import type { LoadedMeeting, MeetingInfo, RecapRow } from "@/lib/meetings/types";
+import type { PartnerRpc } from "./service.server";
+
+/**
+ * The partner API's operations (POST /api/partner/l10, after the signature check). Every operation acts for ONE
+ * person, named by the email in the signed request, through the l10_partner_* database functions, which find that
+ * person's Hub account and refuse any meeting off the database allowlist. Nothing here decides access on its own:
+ * a database refusal (42501) becomes a plain 404, the same answer as an unknown meeting or an unknown person.
+ *
+ * Kept free of server-only imports so it can be tested with a fake database (ops.test.ts).
+ */
+
+export type OpResult = { status: number; body: Record<string, unknown> };
+
+const email = z.string().trim().min(3).max(254).regex(/^[^\s@]+@[^\s@]+$/);
+const key = z.string().regex(/^[a-z][a-z-]{0,40}$/);
+const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+const base = { email, nonce: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/) };
+
+const recap = z.object({
+  sessionId: z.string().min(1).max(64),
+  cascade: z.string().max(20_000),
+  ratingAvg: z.number().min(1).max(10).nullable(),
+  durationSeconds: z.number().min(0).max(86_400),
+  attendees: z.array(z.unknown()).max(200),
+  openTodos: z.array(z.unknown()).max(1000),
+  resolvedIssues: z.array(z.unknown()).max(1000),
+});
+
+export const REQUEST = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("whoami"), ...base }),
+  z.object({ op: z.literal("meeting"), key, ...base }),
+  z.object({ op: z.literal("load"), key, ...base }),
+  z.object({ op: z.literal("save"), key, expectedVersion: z.number().int().min(0), doc: z.record(z.string(), z.unknown()), ...base }),
+  z.object({ op: z.literal("end"), key, recap, ...base }),
+  z.object({ op: z.literal("recaps"), key, limit: z.number().int().min(1).max(200).optional(), ...base }),
+  z.object({ op: z.literal("history-list"), key, limit: z.number().int().min(1).max(100).optional(), before: z.number().int().min(1).optional(), ...base }),
+  z.object({ op: z.literal("history-get"), key, version: z.number().int().min(1), ...base }),
+  z.object({ op: z.literal("history-range"), key, from: z.number().int().min(1), to: z.number().int().min(1), ...base }),
+  z.object({ op: z.literal("notifications-list"), limit: z.number().int().min(1).max(200).optional(), unreadOnly: z.boolean().optional(), ...base }),
+  z.object({ op: z.literal("notifications-count"), ...base }),
+  z.object({ op: z.literal("notifications-mark-read"), ids: z.array(uuid).min(1).max(200), ...base }),
+  z.object({ op: z.literal("notifications-mark-all-read"), ...base }),
+  z.object({ op: z.literal("assistant-config"), key, pathname: z.string().regex(/^\/[a-z0-9\-/]{0,60}$/), ...base }),
+  z.object({ op: z.literal("assistant-tool"), key, tool: z.enum(["getMeeting", "getMeetingRecaps"]), input: z.record(z.string(), z.unknown()), ...base }),
+]);
+export type PartnerRequest = z.infer<typeof REQUEST>;
+
+const notFound: OpResult = { status: 404, body: { error: "not_found" } };
+const unavailable: OpResult = { status: 503, body: { error: "unavailable" } };
+
+/** A database error as an HTTP answer. 42501 (no access, off the allowlist, unknown person) is a plain 404. */
+function fromDbError(code: string | undefined): OpResult {
+  if (code === "42501") return notFound;
+  if (code === "22023" || code === "22P02") return { status: 400, body: { error: "invalid" } };
+  return unavailable;
+}
+
+const loadedFrom = (data: unknown): LoadedMeeting => {
+  if (!data || typeof data !== "object") return { version: 0, updatedAt: null, doc: {} };
+  const row = data as { version: number; updated_at: string | null; data: Record<string, unknown> | null };
+  return { version: row.version, updatedAt: row.updated_at, doc: row.data ?? {} };
+};
+
+interface Whoami {
+  userId: string | null;
+  name: string | null;
+  meetings: MeetingInfo[];
+}
+
+async function whoami(rpc: PartnerRpc, who: string): Promise<Whoami | null> {
+  const { data, error } = await rpc("l10_partner_whoami", { p_email: who });
+  if (error || !data || typeof data !== "object") return null;
+  const d = data as { user_id: string | null; name: string | null; meetings: MeetingInfo[] };
+  return { userId: d.user_id, name: d.name, meetings: Array.isArray(d.meetings) ? d.meetings : [] };
+}
+
+/**
+ * The fixed, non-data parts of a meeting page that live in the Hub's code rather than the database: who sits in the
+ * round-robin, their seat titles, who usually leads it and the agenda. Served so the partner app never has to carry
+ * a copy of the Hub's people list.
+ */
+export function rosterFor(meetingKey: string) {
+  if (!isMeetingKey(meetingKey)) return null;
+  const name = (first: string) => FULL_NAMES[first] ?? first;
+  return {
+    members: MEMBERS[meetingKey].map((first) => ({ first, name: name(first), role: KNOWN_ROLES[name(first)] ?? "" })),
+    leader: MEETING_LEADER[meetingKey] ? name(MEETING_LEADER[meetingKey]) : null,
+    agenda: agendaFor(meetingKey),
+  };
+}
+
+const PARTNER_PROMPT = (meeting: MeetingInfo, partnerName: string) => `
+
+You are answering inside ${partnerName}, on the ${meeting.name} page (meeting key "${meeting.key}"), not in the Leadership Hub itself. Here only two tools exist: getMeeting and getMeetingRecaps, and only for ${meeting.name}. Every other tool named above (Salon Details, reports, the Quarterly Tracker, notes), web search and "Open as document" are only in the Leadership Hub: when someone needs one, say so in one line and suggest opening the meeting in the Leadership Hub. Default to "${meeting.key}" whenever a tool asks for a meeting.`;
+
+const PARTNER_NAMES: Record<string, string> = { "ask-sunny": "Ask Sunny", "ask-bubbles": "Ask Bubbles" };
+
+/** The partner's own loaders for the Hub's assistant tools: the same tools, limited to what this person may open here. */
+export function partnerLoaders(rpc: PartnerRpc, who: string): AppLoaders {
+  const notHere = { ok: false as const, reason: "This is only available in the Leadership Hub itself, not from this app." };
+  return {
+    listMeetings: async () => {
+      const w = await whoami(rpc, who);
+      return w ? { ok: true, meetings: w.meetings } : { ok: false, reason: "unavailable" };
+    },
+    loadMeeting: async (k) => {
+      const { data, error } = await rpc("l10_partner_load_meeting", { p_email: who, p_meeting_key: k });
+      if (error) return { ok: false, reason: error.code === "42501" ? "forbidden" : "unavailable" };
+      return { ok: true, loaded: loadedFrom(data) };
+    },
+    listRecaps: async (k) => {
+      if (!k) return { ok: false, reason: "forbidden" };
+      const { data, error } = await rpc("l10_partner_list_recaps", { p_email: who, p_meeting_key: k, p_limit: 100 });
+      if (error || !Array.isArray(data)) return { ok: false, reason: error?.code === "42501" ? "forbidden" : "unavailable" };
+      return { ok: true, recaps: data as RecapRow[] };
+    },
+    listMeetingPeople: async (k) => {
+      const { data, error } = await rpc("l10_partner_meeting_people", { p_email: who, p_meeting_key: k });
+      return !error && Array.isArray(data) ? (data as { id: string; name: string }[]) : [];
+    },
+    loadSalons: async () => notHere,
+    loadTracker: async () => notHere,
+  };
+}
+
+export async function handlePartnerOp(raw: unknown, deps: { rpc: PartnerRpc; partnerId: string; assistantModel?: string }): Promise<OpResult> {
+  const parsed = REQUEST.safeParse(raw);
+  if (!parsed.success) return { status: 400, body: { error: "invalid" } };
+  const req = parsed.data;
+  const { rpc } = deps;
+  const who = req.email;
+
+  switch (req.op) {
+    case "whoami": {
+      const w = await whoami(rpc, who);
+      return w ? { status: 200, body: { ...w } } : unavailable;
+    }
+    case "meeting": {
+      // One call for the page: the person, the meeting (only if they may open it here), its document, people and roster.
+      const w = await whoami(rpc, who);
+      if (!w) return unavailable;
+      const info = w.meetings.find((m) => m.key === req.key);
+      const roster = rosterFor(req.key);
+      if (!info || !w.userId || !roster) return notFound;
+      const [loaded, people] = await Promise.all([
+        rpc("l10_partner_load_meeting", { p_email: who, p_meeting_key: req.key }),
+        rpc("l10_partner_meeting_people", { p_email: who, p_meeting_key: req.key }),
+      ]);
+      if (loaded.error) return fromDbError(loaded.error.code);
+      return {
+        status: 200,
+        body: { info, viewer: { id: w.userId, name: w.name }, loaded: loadedFrom(loaded.data), people: !people.error && Array.isArray(people.data) ? people.data : [], roster },
+      };
+    }
+    case "load": {
+      const { data, error } = await rpc("l10_partner_load_meeting", { p_email: who, p_meeting_key: req.key });
+      return error ? fromDbError(error.code) : { status: 200, body: { ok: true, loaded: loadedFrom(data) } };
+    }
+    case "save": {
+      const { data, error } = await rpc("l10_partner_save_meeting", { p_email: who, p_meeting_key: req.key, p_expected_version: req.expectedVersion, p_data: req.doc });
+      if (!error) {
+        const row = data as { version: number; updated_at: string };
+        return { status: 200, body: { ok: true, version: row.version, updatedAt: row.updated_at } };
+      }
+      if (error.code === "L1001") {
+        const latest = await rpc("l10_partner_load_meeting", { p_email: who, p_meeting_key: req.key });
+        return latest.error ? unavailable : { status: 409, body: { ok: false, kind: "stale", latest: loadedFrom(latest.data) } };
+      }
+      return fromDbError(error.code);
+    }
+    case "end": {
+      const r = req.recap;
+      const { data, error } = await rpc("l10_partner_end_meeting", {
+        p_email: who,
+        p_meeting_key: req.key,
+        p_session_id: r.sessionId,
+        p_cascade: r.cascade,
+        p_rating_avg: r.ratingAvg,
+        p_duration_seconds: Math.round(r.durationSeconds),
+        p_attendees: r.attendees,
+        p_open_todos: r.openTodos,
+        p_resolved_issues: r.resolvedIssues,
+      });
+      return error ? fromDbError(error.code) : { status: 200, body: { ok: true, created: (data as { created?: boolean }).created === true } };
+    }
+    case "recaps": {
+      const { data, error } = await rpc("l10_partner_list_recaps", { p_email: who, p_meeting_key: req.key, p_limit: req.limit ?? 100 });
+      return error ? fromDbError(error.code) : { status: 200, body: { ok: true, recaps: Array.isArray(data) ? data : [] } };
+    }
+    case "history-list": {
+      const { data, error } = await rpc("l10_partner_history_list", { p_email: who, p_meeting_key: req.key, p_limit: req.limit ?? 25, p_before_version: req.before ?? null });
+      if (error) return fromDbError(error.code);
+      type Row = { version: number; saved_at: string; saved_by_name: string | null; is_current: boolean; is_import: boolean; source: string | null; bytes: number };
+      const rows = (Array.isArray(data) ? (data as Row[]) : []).map((r) => ({ version: r.version, savedAt: r.saved_at, savedByName: r.saved_by_name, isCurrent: r.is_current, isImport: r.is_import, source: r.source, bytes: r.bytes }));
+      return { status: 200, body: { ok: true, rows } };
+    }
+    case "history-get": {
+      const { data, error } = await rpc("l10_partner_history_get", { p_email: who, p_meeting_key: req.key, p_version: req.version });
+      if (error) return fromDbError(error.code);
+      return { status: 200, body: { ok: true, doc: data && typeof data === "object" && !Array.isArray(data) ? data : null } };
+    }
+    case "history-range": {
+      if (req.to < req.from || req.to - req.from > 30) return { status: 400, body: { error: "invalid" } };
+      const { data, error } = await rpc("l10_partner_history_range", { p_email: who, p_meeting_key: req.key, p_from_version: req.from, p_to_version: req.to });
+      if (error) return fromDbError(error.code);
+      const docs = (Array.isArray(data) ? (data as { version: number; data: Record<string, unknown> | null }[]) : []).map((r) => ({ version: r.version, doc: r.data ?? {} }));
+      return { status: 200, body: { ok: true, docs } };
+    }
+    case "notifications-list": {
+      const { data, error } = await rpc("l10_partner_notifications_list", { p_email: who, p_limit: req.limit ?? 100, p_unread_only: !!req.unreadOnly });
+      const notifications = error ? null : parseNotifications(data);
+      return notifications ? { status: 200, body: { ok: true, notifications } } : unavailable;
+    }
+    case "notifications-count": {
+      const { data, error } = await rpc("l10_partner_notifications_unread_count", { p_email: who });
+      return error || typeof data !== "number" ? unavailable : { status: 200, body: { ok: true, count: data } };
+    }
+    case "notifications-mark-read": {
+      const { error } = await rpc("l10_partner_notifications_mark_read", { p_email: who, p_ids: req.ids });
+      return error ? unavailable : { status: 200, body: { ok: true } };
+    }
+    case "notifications-mark-all-read": {
+      const { error } = await rpc("l10_partner_notifications_mark_all_read", { p_email: who });
+      return error ? unavailable : { status: 200, body: { ok: true } };
+    }
+    case "assistant-config": {
+      const w = await whoami(rpc, who);
+      if (!w) return unavailable;
+      const meeting = w.meetings.find((m) => m.key === req.key);
+      if (!meeting) return notFound;
+      const tools = makeAppTools(partnerLoaders(rpc, who));
+      const schema = (t: { inputSchema: unknown }) => z.toJSONSchema(t.inputSchema as z.ZodType);
+      const date = centralToday();
+      return {
+        status: 200,
+        body: {
+          // The Hub's own system prompt and model settings, plus what is (and is not) available from the partner app.
+          system: buildSystemPrompt({ pathname: req.pathname, date, minutes: centralMinutes() }) + PARTNER_PROMPT(meeting, PARTNER_NAMES[deps.partnerId] ?? "a partner app"),
+          model: resolveModel(false, deps.assistantModel),
+          deepModel: MODELS.deep,
+          maxSteps: MAX_STEPS,
+          maxOutputTokens: 16_000,
+          tools: {
+            getMeeting: { description: tools.getMeeting.description, inputSchema: schema(tools.getMeeting) },
+            getMeetingRecaps: { description: tools.getMeetingRecaps.description, inputSchema: schema(tools.getMeetingRecaps) },
+          },
+        },
+      };
+    }
+    case "assistant-tool": {
+      const w = await whoami(rpc, who);
+      if (!w) return unavailable;
+      if (!w.meetings.some((m) => m.key === req.key)) return notFound;
+      const tools = makeAppTools(partnerLoaders(rpc, who));
+      const t = tools[req.tool];
+      const input = (t.inputSchema as z.ZodType).safeParse(req.input);
+      if (!input.success) return { status: 400, body: { error: "invalid" } };
+      const execute = t.execute as (input: unknown, options: unknown) => Promise<unknown>;
+      const result = await execute(input.data, { toolCallId: "partner", messages: [] });
+      return { status: 200, body: { ok: true, result: result as Record<string, unknown> } };
+    }
+  }
+}

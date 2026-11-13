@@ -69,7 +69,21 @@ describe("proxy matcher: the reporting webhook exemption", () => {
     };
     walk(join(process.cwd(), "src/app/api"));
     const open = found.filter((url) => !gated(url));
-    expect(open).toEqual(["/api/reporting/inbound-email"]);
+    expect(open.sort()).toEqual(["/api/partner/l10", "/api/reporting/inbound-email"]);
+  });
+});
+
+describe("proxy matcher: the partner API exemption", () => {
+  it("exempts exactly /api/partner/l10 (a partner app's server has no Hub session; the route checks its signature first)", () => {
+    expect(gated("/api/partner/l10")).toBe(false);
+  });
+
+  it.each([
+    "/api/partner", "/api/partner/", "/api/partner/l10/", "/api/partner/l10/x", "/api/partner/l102", "/api/partner/l1",
+    "/api/partner/l10.json", "/api/partner/l10/../other", "/api/partner/x/l10", "/partner/l10", "/meetings/stc-dm",
+    "/%61pi/partner/l10", "/api/partner/L10",
+  ])("still gates %s", (url) => {
+    expect(gated(url)).toBe(true);
   });
 });
 

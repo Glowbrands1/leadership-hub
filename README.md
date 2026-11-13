@@ -51,6 +51,22 @@ source. It can never write data, send email or notify anyone.
 | `AI_GATEWAY_API_KEY` | Optional. Routes through Vercel AI Gateway as `anthropic/<model>`. |
 | `ASSISTANT_MODEL` | Optional, default `claude-sonnet-5-5`. **Deep think** in the panel uses `claude-opus-5-5` at high effort. |
 
+### Partner API (Ask Sunny's STC DM L10 tab)
+
+Ask Sunny opens the **STC DM L10** for its signed-in people with the same page as the Hub, reading and writing the
+same meeting record. Ask Sunny's server calls `POST /api/partner/l10` (exempt from the sign-in proxy, exactly that
+path), signed with HMAC-SHA256 over the partner id, a timestamp (±5 minutes) and the body (email, operation, one-time
+nonce). The route rate-limits per person and answers 404 to anything unsigned, stale, replayed or not permitted. Access
+is the database's: the `public.l10_partner_*` functions find the person's Hub account by email (case-insensitive),
+check their meeting role, and refuse any meeting not on `l10.partner_meetings` (only `stc-dm`). Edits from Ask Sunny
+write the same history and notifications as edits in the Hub. The assistant in Ask Sunny uses this deployment's system
+prompt, model settings and its `getMeeting` / `getMeetingRecaps` tools through the same API (on Ask Sunny's own key).
+
+| Name | Purpose |
+| --- | --- |
+| `HUB_PARTNER_SECRET` | Shared with Ask Sunny's Vercel project (same value). 32+ random characters (`openssl rand -hex 32`). Unset: the partner API is off (404). |
+| `LEADERSHIP_HUB_SUPABASE_SECRET_KEY` | The Hub project's Supabase secret (service-role) key. Server only, read only by `src/lib/partner/service.server.ts`. Unset: the partner API is off (404). |
+
 **Web search must be enabled** in the Anthropic Console organization settings
 (web search and web fetch are server tools; requests fail without it). See
 `.env.example` for names only.
