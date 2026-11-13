@@ -47,6 +47,18 @@ describe("live app tools", () => {
     expect((await run(t, "getMeeting", { part: "seats" })).href).toBe("/org-chart");
   });
 
+  it("getMeeting refuses the Business Plan and seats of the STC DM L10 (it has no Reference), and still reads the rest", async () => {
+    const t = makeAppTools(loaders());
+    for (const part of ["plan", "seats"]) {
+      const r = await run(t, "getMeeting", { meeting: "stc-dm", part });
+      expect(r.data.error).toMatch(/has no (Business Plan|Accountability Chart)/);
+      expect(r.data.businessPlan ?? r.data.seats).toBeUndefined();
+    }
+    expect((await run(t, "getMeeting", { meeting: "stc-dm", part: "rocks" })).data.error).toBeUndefined();
+    // The Leadership L10 is unchanged.
+    expect((await run(t, "getMeeting", { meeting: "leadership", part: "plan" })).data.businessPlan).toBeDefined();
+  });
+
   it("getMeeting finds a meeting by name and reports unknown or forbidden ones", async () => {
     const t = makeAppTools(loaders());
     expect((await run(t, "getMeeting", { meeting: "stc-dm" })).href).toBe("/meetings/stc-dm");

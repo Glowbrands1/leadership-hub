@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
-import { isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
+import { hasReference, isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
 import { hubAuthEnabled } from "@/lib/hub-auth";
 import { businessDate } from "@/lib/meetings/dueStatus";
 import { getViewer, listMeetingPeople, listMyMeetings, loadMeeting } from "@/lib/meetings/data.server";
@@ -37,6 +37,8 @@ async function Meeting({ params, searchParams }: { params: Promise<{ key: string
   const asked = (await searchParams).view;
   const initialView = asked === "accountability" || asked === "business-plan" ? asked : undefined;
   if (!isMeetingKey(key)) notFound();
+  // A meeting without the Reference views (the STC DM L10) refuses a link to one, like a missing page.
+  if (initialView && !hasReference(key)) notFound();
 
   const mine = await listMyMeetings();
   if (!mine.ok) {

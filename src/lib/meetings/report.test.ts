@@ -104,7 +104,9 @@ describe("quarterly report sections", () => {
   it("every meeting gets its own sections; the company placeholders are in the Leadership report only", () => {
     const own = ["Goals", "Business Plan", "Organizational Chart", "Issues", "Metrics", "Meeting Recaps"];
     expect(reportSections("leadership").map((s) => s.title)).toEqual([...own, "Quarterly Tracker", "Annual Goals & Measurables", "3-Year Glide Path", "Team Health", "Long-term Issues", "People & Seats", "Marketing by Brand"]);
-    for (const key of ["stc-dm", "bcs-dm", "bcs-gm", "maintenance"]) expect(reportSections(key).map((s) => s.title)).toEqual(own);
+    for (const key of ["bcs-dm", "bcs-gm", "maintenance"]) expect(reportSections(key).map((s) => s.title)).toEqual(own);
+    // Changed on purpose 13 Nov 2026: the STC DM L10 has no Reference, so its report has no Business Plan or org chart.
+    expect(reportSections("stc-dm").map((s) => s.title)).toEqual(["Goals", "Issues", "Metrics", "Meeting Recaps"]);
     expect(NOT_TRACKED.every((t) => t.what.length > 10)).toBe(true);
     expect(contents("leadership").map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     expect(contents("maintenance").map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6]);

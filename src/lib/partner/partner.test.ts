@@ -130,6 +130,10 @@ describe("partner operations", () => {
     expect(r.hints["business-best"]).toBe("Round-robin: each person shares one AI best practice, then you check them off.");
     expect(r.members.map((m) => [m.name, m.role])).toEqual([["Sarah Cotton", ""], ["Shelley Harrison", "District Manager"], ["Rachael Dugan", ""]]);
     expect(r.leader).toBe("Madeline Patterson");
+    // No Reference for the STC DM L10 (13 Nov 2026): the roster says so and carries no seats or plan at all.
+    expect(r.reference).toBe(false);
+    expect(Object.keys(r).sort()).toEqual(["agenda", "hints", "leader", "members", "reference"]);
+    expect(rosterFor("leadership")!.reference).toBe(true);
     expect(rosterFor("bcs-dm")!.agenda).toHaveLength(7);
     expect(rosterFor("bcs-dm")!.hints["business-best"]).toBe("Round-robin: each person shares one business best, then you check them off.");
     expect(rosterFor("not-a-meeting")).toBeNull();
