@@ -4,7 +4,7 @@ import { mergeThreeWay } from "./merge";
 import {
   buildRecap, markRecapped, formatDuration, formatHeld,
   addWeek, canVote, cellTone, duplicateRock, groupRanks, myRank, previousOrder, tallyVotes, toggleVote, usesPreviousOrder, effectiveAttendees, formatValue, newestFirst, nextWeekEnding, parseCell, parseMention,
-  readDoc, keepHiddenAttendees, rockSections, searchIssues, setCell, shortDate, sortIssues, sortTodos, toggleSolved,
+  readDoc, keepHiddenAttendees, rockSections, searchIssues, setCell, shortDate, sortIssues, sortTodos, toggleSolved, issueTerm, recentlySolved,
 } from "./doc";
 import type { Issue, Rock, ScorecardRow } from "./types";
 
@@ -249,6 +249,18 @@ describe("issues", () => {
     expect(solved).toMatchObject({ resolved: true, resolvedSession: "S1" });
     expect(solved.rank).toBeUndefined();
     expect(toggleSolved([solved], "a", "S2")[0]).toMatchObject({ resolved: false, resolvedSession: null });
+  });
+  it("records when an issue was solved, clears it on reopen, and lists the most recently solved first", () => {
+    const a = toggleSolved([issue("a")], "a", "S1", "2026-11-10T12:00:00.000Z")[0];
+    expect(a.resolvedAt).toBe("2026-11-10T12:00:00.000Z");
+    expect(toggleSolved([a], "a", "S2")[0].resolvedAt).toBeUndefined();
+    const b = { ...issue("b"), resolved: true, resolvedAt: "2026-11-12T12:00:00.000Z" };
+    const old = { ...issue("c"), resolved: true };
+    expect(recentlySolved([old, a, issue("d"), b]).map((i) => i.id)).toEqual(["b", "a", "c"]);
+  });
+  it("treats an issue without a term as short-term", () => {
+    expect(issueTerm(issue("a"))).toBe("short");
+    expect(issueTerm({ ...issue("a"), term: "long" })).toBe("long");
   });
   it("searches titles and notes", () => {
     const l = [issue("a", { title: "Bed moves" }), issue("b", { notes: "talk about beds" }), issue("c")];

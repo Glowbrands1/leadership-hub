@@ -149,10 +149,25 @@ export const SECTION_HINTS: Record<AgendaKey, string> = {
   conclude: "Recap, cascade the message and rate the meeting.",
 };
 
-/** The one-line hints for a meeting (the STC DM L10's segue is an AI best practice). */
+/**
+ * The meetings that work IDS without ranking (no "Everyone's top three", Rank buttons or Priority badges), as they did
+ * in Bloom Growth: the DM-type L10s (the team's choice, 14 Nov 2026). The others keep ranking.
+ */
+export const IDS_WITHOUT_RANKING: readonly string[] = ["stc-dm", "bcs-dm", "bcs-gm"];
+
+export function idsRanking(key: string | undefined): boolean {
+  return !IDS_WITHOUT_RANKING.includes(key ?? "");
+}
+
+/** The IDS hint for a meeting without ranking. */
+export const IDS_HINT_NO_RANKING = "Identify, Discuss, Solve. Work each issue through, then press Solve.";
+
+/** The one-line hints for a meeting (the STC DM L10's segue is an AI best practice; no ranking line where IDS is not ranked). */
 export function sectionHintsFor(key: string): Record<AgendaKey, string> {
-  if (key !== "stc-dm") return SECTION_HINTS;
-  return { ...SECTION_HINTS, "business-best": "Round-robin: each person shares one AI best practice, then you check them off." };
+  let hints = SECTION_HINTS;
+  if (key === "stc-dm") hints = { ...hints, "business-best": "Round-robin: each person shares one AI best practice, then you check them off." };
+  if (!idsRanking(key)) hints = { ...hints, ids: IDS_HINT_NO_RANKING };
+  return hints;
 }
 
 /** Roles Lovable showed on the segue page, used when a meeting's saved attendees do not carry one. */
