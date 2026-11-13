@@ -4,7 +4,7 @@ import { mergeThreeWay } from "./merge";
 import {
   buildRecap, markRecapped, formatDuration, formatHeld,
   addWeek, canVote, cellTone, duplicateRock, groupRanks, myRank, previousOrder, tallyVotes, toggleVote, usesPreviousOrder, effectiveAttendees, formatValue, newestFirst, nextWeekEnding, parseCell, parseMention,
-  readDoc, rockSections, searchIssues, setCell, shortDate, sortIssues, sortTodos, toggleSolved, issueTerm, recentlySolved,
+  readDoc, keepHiddenAttendees, rockSections, searchIssues, setCell, shortDate, sortIssues, sortTodos, toggleSolved, issueTerm, recentlySolved,
 } from "./doc";
 import type { Issue, Rock, ScorecardRow } from "./types";
 
@@ -30,7 +30,9 @@ describe("attendees", () => {
   it("come from the meeting's own members, not one global list", () => {
     expect(effectiveAttendees("bcs-gm", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"]);
     expect(effectiveAttendees("maintenance", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson", "Jon", "Caden"]);
-    expect(effectiveAttendees("stc-dm", [])).toHaveLength(7);
+    expect(effectiveAttendees("bcs-dm", [])).toHaveLength(7);
+    // Changed on purpose 13 Nov 2026: the STC DM L10 shows Sarah, Shelley and Rachael only, and has no Headlines (its leader asked).
+    expect(effectiveAttendees("stc-dm", []).map((a) => a.name)).toEqual(["Sarah Cotton", "Shelley Harrison", "Rachael Dugan"]);
   });
   it("keep each person's saved state by name", () => {
     const saved = [{ id: "x", name: "Curt Bowen", role: "Visionary", shared: true, rating: 9 }];
@@ -40,20 +42,48 @@ describe("attendees", () => {
   });
 });
 
+describe("people taken off a meeting's display list (STC DM L10, 13 Nov 2026)", () => {
+  const saved = [
+    { id: "att-sarah", name: "Sarah Cotton", role: "", shared: true, rating: 8 },
+    { id: "att-dj", name: "DJ Wade", role: "", shared: true, rating: 9 },
+    { id: "att-colene", name: "Colene Schildt", role: "", shared: false, rating: 7 },
+  ];
+  it("are hidden from the page, never deleted: saving the segue keeps their saved rows as they were", () => {
+    const shown = effectiveAttendees("stc-dm", saved);
+    expect(shown.map((a) => a.name)).toEqual(["Sarah Cotton", "Shelley Harrison", "Rachael Dugan"]);
+    expect(shown[0]).toMatchObject({ shared: true, rating: 8 }); // still on the list: state kept
+    const next = keepHiddenAttendees(saved, shown.map((a) => (a.name === "Shelley Harrison" ? { ...a, shared: true } : a)));
+    expect(next.map((a) => a.name)).toEqual(["Sarah Cotton", "Shelley Harrison", "Rachael Dugan", "DJ Wade", "Colene Schildt"]);
+    expect(next.find((a) => a.name === "DJ Wade")).toEqual(saved[1]);
+    expect(next.find((a) => a.name === "Colene Schildt")).toEqual(saved[2]);
+  });
+  it("rocks owned by someone no longer listed still show, under their name (nothing is hidden or lost)", () => {
+    const rocks = [{ id: "r1", title: "Open the new salon", owner: "DJ Wade", status: "on-track", milestones: [] }] as Rock[];
+    const sections = rockSections(rocks, ["Sarah Cotton", "Shelley Harrison", "Rachael Dugan"], false);
+    expect(sections.map(([who, list]) => [who, list.length])).toEqual([["Company", 0], ["Sarah Cotton", 0], ["Shelley Harrison", 0], ["Rachael Dugan", 0], ["DJ Wade", 1]]);
+  });
+  it("the other meetings' lists are unchanged", () => {
+    expect(effectiveAttendees("leadership", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"]);
+    expect(effectiveAttendees("bcs-dm", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson", "Colene Schildt", "DJ Wade", "Amber Needham", "Crystal"]);
+  });
+});
+
 describe("attendee roles", () => {
   it("shows the roles Lovable showed, from the saved attendee or the known list", () => {
     const roles = Object.fromEntries(effectiveAttendees("leadership", []).map((a) => [a.name, a.role]));
     expect(roles).toEqual({ "Curt Bowen": "Visionary", "Marissa Lempka": "Integrator", "Madeline Patterson": "Operations" });
     const saved = [{ id: "x", name: "Curt Bowen", role: "Chief", shared: true, rating: null }];
     expect(effectiveAttendees("leadership", saved)[0]).toMatchObject({ role: "Chief", shared: true }); // a saved role wins
-    expect(effectiveAttendees("stc-dm", []).find((a) => a.name === "DJ Wade")?.role).toBe(""); // unknown stays blank
+    expect(effectiveAttendees("bcs-dm", []).find((a) => a.name === "DJ Wade")?.role).toBe(""); // unknown stays blank (was checked on stc-dm, which no longer lists DJ)
+    expect(effectiveAttendees("stc-dm", []).find((a) => a.name === "Shelley Harrison")?.role).toBe("District Manager");
   });
 });
 
 describe("agenda", () => {
   it("leadership has no headlines or to-dos; the others have all seven", () => {
     expect(agendaFor("leadership").map((a) => a.key)).toEqual(["business-best", "scorecard", "rocks", "ids", "conclude"]);
-    expect(agendaFor("stc-dm")).toHaveLength(7);
+    expect(agendaFor("bcs-dm")).toHaveLength(7);
+    expect(agendaFor("stc-dm").map((a) => a.key)).toEqual(["business-best", "scorecard", "rocks", "todos", "ids", "conclude"]); // no Headlines since 13 Nov 2026
   });
 });
 

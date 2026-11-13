@@ -1,0 +1,167 @@
+// @vitest-environment node
+import { Client } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mergeThreeWay } from "@/lib/meetings/merge";
+import { handlePartnerOp } from "./ops";
+import type { PartnerFunction, PartnerRpc } from "./service.server";
+
+/**
+ * END TO END: Ask Sunny's partner calls through the REAL operation handler (ops.ts) into the REAL database functions
+ * (every L10 migration, in a throwaway local Postgres), next to the Hub's own functions called as a signed-in person.
+ * Proves that an edit from Ask Sunny is saved on the Hub's record as a new version attributed to the right person, that
+ * a conflicting edit is caught and merges as in the Hub, that End meeting saves the recap, that Restore adds a version,
+ * and that a note reaches the bell. Synthetic people only.
+ *
+ * Runs only under supabase/tests/run_l10_partner_e2e_tests.sh, which starts the database and sets L10_E2E_PG_SOCKET.
+ */
+const SOCKET = process.env.L10_E2E_PG_SOCKET;
+const run = SOCKET ? describe : describe.skip;
+
+/** PostgREST-shaped answers: a set-returning function gives rows, any other its single value. */
+const SETS = new Set<PartnerFunction>([
+  "l10_partner_history_list",
+  "l10_partner_history_range",
+  "l10_partner_meeting_people",
+  "l10_partner_list_recaps",
+  "l10_partner_notifications_list",
+  "l10_partner_send_note",
+]);
+
+let db: Client;
+
+const rpc: PartnerRpc = async (fn, args) => {
+  const names = Object.keys(args);
+  const params = names.map((n, i) => `${n} => $${i + 1}`).join(", ");
+  const values = names.map((n) => {
+    const v = args[n];
+    return v !== null && typeof v === "object" && !Array.isArray(v) ? JSON.stringify(v) : Array.isArray(v) && n !== "p_recipients" && n !== "p_ids" ? JSON.stringify(v) : v;
+  });
+  try {
+    await db.query("set role service_role");
+    const sql = SETS.has(fn) ? `select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) as v from public.${fn}(${params}) t` : `select to_jsonb(public.${fn}(${params})) as v`;
+    const res = await db.query(sql, values);
+    return { data: res.rows[0]?.v ?? null, error: null };
+  } catch (e) {
+    return { data: null, error: { code: (e as { code?: string }).code, message: (e as Error).message } };
+  } finally {
+    await db.query("reset role");
+  }
+};
+
+/** The Hub's own path: a function called as the signed-in person (PostgREST sets these claims). */
+async function asHubUser<T>(uid: string, sql: string, values: unknown[] = []): Promise<T> {
+  await db.query("set role authenticated");
+  await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: uid, role: "authenticated" })]);
+  try {
+    return (await db.query(sql, values)).rows[0]?.v as T;
+  } finally {
+    await db.query("reset role");
+  }
+}
+
+const SUNNY = "ask-sunny";
+const call = (body: Record<string, unknown>, nonce = `n${Math.random().toString(36).slice(2).padEnd(18, "0")}`) => handlePartnerOp({ ...body, nonce }, { rpc, partnerId: SUNNY });
+
+const AVA = "00000000-0000-0000-0000-00000000e2e1"; // STC DM member, edits from Ask Sunny
+const BEN = "00000000-0000-0000-0000-00000000e2e2"; // STC DM member, edits in the Hub
+const ADA = "00000000-0000-0000-0000-00000000e2e3"; // hub admin
+
+run("Ask Sunny → Hub, end to end", () => {
+  beforeAll(async () => {
+    db = new Client({ host: SOCKET, user: "postgres", database: "hub" });
+    await db.connect();
+    await db.query(`
+      insert into auth.users (id, email, email_confirmed_at) values
+        ('${AVA}', 'ava.e2e@example.test', now()), ('${BEN}', 'ben.e2e@example.test', now()), ('${ADA}', 'ada.e2e@example.test', now());
+      insert into app.user_roles (user_id, role) values ('${AVA}', 'meeting_stc_dm'), ('${BEN}', 'meeting_stc_dm'), ('${ADA}', 'hub_admin');
+      insert into app.person_names (user_id, name) values ('${AVA}', 'Ava Ember'), ('${BEN}', 'Ben Brook'), ('${ADA}', 'Ada Admin');
+      create table if not exists app.profiles (user_id uuid primary key references auth.users (id) on delete cascade, display_name text not null);
+      insert into app.profiles (user_id, display_name) values ('${AVA}', 'Ava Ember'), ('${BEN}', 'Ben Brook'), ('${ADA}', 'Ada Admin');
+    `);
+  });
+  afterAll(async () => {
+    await db?.end();
+  });
+
+  it("an edit made in Ask Sunny is saved on the Hub's record as a new version, attributed to the person, with history", async () => {
+    const res = await call({ op: "save", email: "AVA.E2E@example.test", key: "stc-dm", expectedVersion: 0, doc: { todos: [{ id: "t1", text: "Call the landlord", owner: "Ava Ember", done: false }] } });
+    expect(res).toMatchObject({ status: 200, body: { ok: true, version: 1 } });
+    const row = (await db.query(`select version, updated_by::text as by, data from l10.meeting_state where meeting_key = 'stc-dm'`)).rows[0];
+    expect(row).toMatchObject({ version: 1, by: AVA });
+    expect(row.data.todos[0].text).toBe("Call the landlord");
+
+    // The Hub reads exactly that record.
+    const hub = await asHubUser<{ version: number; data: { todos: { text: string }[] } }>(BEN, `select public.l10_load_meeting('stc-dm') as v`);
+    expect(hub.version).toBe(1);
+    expect(hub.data.todos[0].text).toBe("Call the landlord");
+
+    // A second edit from Ask Sunny: version 2, and History (through the partner path) says who saved each version.
+    expect((await call({ op: "save", email: "ava.e2e@example.test", key: "stc-dm", expectedVersion: 1, doc: { ...row.data, cascade: "Staffing first" } })).body).toMatchObject({ ok: true, version: 2 });
+    const history = await call({ op: "history-list", email: "ava.e2e@example.test", key: "stc-dm" });
+    expect((history.body.rows as { version: number; savedByName: string; isCurrent: boolean }[]).map((r) => [r.version, r.savedByName, r.isCurrent])).toEqual([
+      [2, "Ava Ember", true],
+      [1, "Ava Ember", false],
+    ]);
+  });
+
+  it("an edit made in the Hub shows up through the partner path, and a conflicting save is caught and merges as in the Hub", async () => {
+    const base = (await call({ op: "load", email: "ava.e2e@example.test", key: "stc-dm" })).body.loaded as { version: number; doc: Record<string, unknown> };
+    // Ben edits in the Hub (his own session): a headline.
+    await asHubUser(BEN, `select public.l10_save_meeting('stc-dm', $1, $2::jsonb) as v`, [base.version, JSON.stringify({ ...base.doc, headlines: [{ id: "h1", text: "New salon opening" }] })]);
+    // Ava, in Ask Sunny, saves on top of the version she had: refused as stale, with the latest to merge.
+    const mine = { ...base.doc, issues: [{ id: "i1", title: "Late openings", resolved: false }] };
+    const stale = await call({ op: "save", email: "ava.e2e@example.test", key: "stc-dm", expectedVersion: base.version, doc: mine });
+    expect(stale.status).toBe(409);
+    const latest = (stale.body as { latest: { version: number; doc: Record<string, unknown> } }).latest;
+    expect((latest.doc.headlines as { text: string }[])[0].text).toBe("New salon opening");
+    // The page merges item by item (the Hub's mergeThreeWay, as useMeetingSync does) and saves on the latest version.
+    const merged = mergeThreeWay(base.doc as never, mine as never, latest.doc as never);
+    expect(merged.conflicts).toEqual([]);
+    const saved = await call({ op: "save", email: "ava.e2e@example.test", key: "stc-dm", expectedVersion: latest.version, doc: merged.merged as Record<string, unknown> });
+    expect(saved.body).toMatchObject({ ok: true, version: latest.version + 1 });
+    const final = await asHubUser<{ data: { headlines: unknown[]; issues: unknown[] } }>(BEN, `select public.l10_load_meeting('stc-dm') as v`);
+    expect(final.data.headlines).toHaveLength(1);
+    expect(final.data.issues).toHaveLength(1);
+  });
+
+  it("End meeting from Ask Sunny saves the recap on the Hub, and the recaps list shows it", async () => {
+    const recap = { sessionId: "e2e-session-1", cascade: "Staffing first", ratingAvg: 9, durationSeconds: 3600, attendees: [{ name: "Ava Ember", rating: 9 }], openTodos: [], resolvedIssues: [] };
+    expect((await call({ op: "end", email: "ava.e2e@example.test", key: "stc-dm", recap })).body).toEqual({ ok: true, created: true });
+    expect((await call({ op: "end", email: "ava.e2e@example.test", key: "stc-dm", recap })).body).toEqual({ ok: true, created: false });
+    const list = await call({ op: "recaps", email: "ben.e2e@example.test", key: "stc-dm" });
+    expect((list.body.recaps as { session_id: string; created_by: string }[]).map((r) => [r.session_id, r.created_by])).toEqual([["e2e-session-1", AVA]]);
+  });
+
+  it("Restore a version is for hub admins only, as in the Hub, and adds a NEW version (never rewrites one)", async () => {
+    const before = ((await call({ op: "load", email: "ava.e2e@example.test", key: "stc-dm" })).body.loaded as { version: number }).version;
+    expect((await call({ op: "restore-version", email: "ava.e2e@example.test", key: "stc-dm", version: 1 })).body).toEqual({ ok: false, message: "Only a Leadership Hub admin can restore a version." });
+    const restored = await call({ op: "restore-version", email: "ada.e2e@example.test", key: "stc-dm", version: 1 });
+    expect(restored.body).toEqual({ ok: true, version: before + 1 });
+    const now = (await db.query(`select version, updated_by::text as by, data from l10.meeting_state where meeting_key = 'stc-dm'`)).rows[0];
+    expect(now).toMatchObject({ version: before + 1, by: ADA });
+    expect(now.data.cascade).toBeUndefined(); // version 1's document
+    // Every earlier version is still there.
+    expect(Number((await db.query(`select count(*) from l10.meeting_state_history where meeting_key = 'stc-dm'`)).rows[0].count)).toBe(before);
+  });
+
+  it("a note sent from Ask Sunny's card reaches the person's bell in the Hub", async () => {
+    const sent = await call({ op: "send-note", email: "ava.e2e@example.test", key: "stc-dm", recipientIds: [BEN], text: "Please send the plan", ref: "e2e_note_1" });
+    expect(sent.body).toEqual({ ok: true, results: [{ id: BEN, name: "Ben Brook", status: "sent" }] });
+    const bell = await asHubUser<number>(BEN, `select public.notifications_unread_count() as v`);
+    expect(bell).toBeGreaterThanOrEqual(1);
+    const notes = await asHubUser<{ kind: string; excerpt: string; actor_name: string }[]>(BEN, `select jsonb_agg(to_jsonb(t)) as v from public.notifications_list() t where t.kind = 'message'`);
+    expect(notes.map((n) => [n.kind, n.excerpt, n.actor_name])).toEqual([["message", "Please send the plan", "Ava Ember"]]);
+  });
+
+  it("nothing reaches another meeting: the Leadership L10 is refused for every operation", async () => {
+    for (const op of [
+      { op: "load", key: "leadership" },
+      { op: "save", key: "leadership", expectedVersion: 0, doc: {} },
+      { op: "history-list", key: "leadership" },
+      { op: "send-note", key: "leadership", recipientIds: [BEN], text: "x", ref: "r1" },
+      { op: "restore-version", key: "leadership", version: 1 },
+    ]) {
+      expect((await call({ ...op, email: "ada.e2e@example.test" })).status).toBe(404);
+    }
+  });
+});

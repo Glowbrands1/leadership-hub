@@ -45,6 +45,16 @@ export function effectiveAttendees(key: MeetingKey, saved: Attendee[]): Attendee
   });
 }
 
+/**
+ * Saving the segue list: the people shown, plus every saved row for someone the page no longer shows (taken off a
+ * meeting's display list). Their shares and ratings stay in the document untouched (hidden, never deleted), so putting
+ * them back on the list brings their state back.
+ */
+export function keepHiddenAttendees(saved: Attendee[], shown: Attendee[]): Attendee[] {
+  const names = new Set(shown.map((a) => a.name));
+  return [...shown, ...saved.filter((a) => !names.has(a.name))];
+}
+
 /* ── Scorecard ──────────────────────────────────────────────────────────── */
 
 /** Newest week first, as indexes into `weeks`. */
