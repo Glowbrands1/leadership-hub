@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button, ButtonLink, Card, Modal, cx } from "@/components/ui";
-import { agendaFor, MEETING_LEADER, MEMBERS, sectionHintsFor, segueName, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
+import { agendaFor, hasReference, MEETING_LEADER, MEMBERS, sectionHintsFor, segueName, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
 import { buildRecap, displayName, effectiveAttendees, keepHiddenAttendees, markRecapped, newItemId } from "@/lib/meetings/doc";
 import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, plannedSeconds, isReferenceView, readTimer, resumedTimer, startMeeting, type View } from "@/lib/meetings/timer";
 import type { LoadedMeeting, MeetingInfo } from "@/lib/meetings/types";
@@ -73,7 +73,9 @@ export function MeetingView({
 }) {
   const key = info.key as MeetingKey;
   const agenda = agendaFor(key);
-  const [view, setViewLocal] = useState<View>(initialView ?? agenda[0].key);
+  // The Reference views (Business Plan, Accountability Chart) exist only where the meeting has them (not the STC DM L10).
+  const reference = hasReference(key);
+  const [view, setViewLocal] = useState<View>((reference && initialView) || agenda[0].key);
   // An old version can never save or end a meeting: whatever happens, these refuse.
   const refuse = { ok: false as const, kind: "forbidden" as const, message: "This is an old version and cannot be changed." };
   const saveFn: SaveFn = readOnly || !save ? async () => refuse : save;
@@ -93,6 +95,8 @@ export function MeetingView({
   // An old version never shows a live meeting: no clock, no leader, no "meeting over" card.
   const timer = readOnly ? emptyTimer() : readTimer(doc);
   const isLeader = !!timer.leader && timer.leader === viewer.id;
+  /** The signed-in person's full name (from the meeting's people), saved on each issue they add. */
+  const myName = (mentionPeople.find((p) => p.id === viewer.id)?.name ?? viewer.name ?? "").trim();
   const live = timer.started && !timer.ended;
   // The first render uses the server's render time (the same number on the server and in the browser), so the clock
   // text the server sent matches what the browser renders first (no hydration mismatch); it catches up right after.
@@ -112,6 +116,7 @@ export function MeetingView({
 
   // When the leader changes section, every screen follows (the leader's view is part of the shared document).
   const selectView = (v: View) => {
+    if (isReferenceView(v) && !reference) return;
     setViewLocal(v);
     if (live && isLeader) setTimer((t) => ({ ...t, leaderView: v }));
   };
@@ -119,7 +124,7 @@ export function MeetingView({
   const [followed, setFollowed] = useState<View | null>(null);
   if (!isLeader && live && timer.leaderView && followed !== timer.leaderView) {
     setFollowed(timer.leaderView);
-    if (isReferenceView(timer.leaderView) || agenda.some((a) => a.key === timer.leaderView)) setViewLocal(timer.leaderView);
+    if ((reference && isReferenceView(timer.leaderView)) || agenda.some((a) => a.key === timer.leaderView)) setViewLocal(timer.leaderView);
   }
 
   const index = agenda.findIndex((a) => a.key === view);
@@ -473,13 +478,17 @@ export function MeetingView({
                 </li>
               ))}
             </ol>
-            <div className="mt-3 text-xs font-bold tracking-[0.06em] text-muted">REFERENCE</div>
-            <button type="button" aria-current={view === "business-plan" ? "step" : undefined} onClick={() => selectView("business-plan")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze-deep", view === "business-plan" && "font-bold text-bronze-deep")}>
-              Business Plan
-            </button>
-            <button type="button" aria-current={view === "accountability" ? "step" : undefined} onClick={() => selectView("accountability")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze-deep", view === "accountability" && "font-bold text-bronze-deep")}>
-              Accountability Chart
-            </button>
+            {reference && (
+              <>
+                <div className="mt-3 text-xs font-bold tracking-[0.06em] text-muted">REFERENCE</div>
+                <button type="button" aria-current={view === "business-plan" ? "step" : undefined} onClick={() => selectView("business-plan")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze-deep", view === "business-plan" && "font-bold text-bronze-deep")}>
+                  Business Plan
+                </button>
+                <button type="button" aria-current={view === "accountability" ? "step" : undefined} onClick={() => selectView("accountability")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze-deep", view === "accountability" && "font-bold text-bronze-deep")}>
+                  Accountability Chart
+                </button>
+              </>
+            )}
               </>
             )}
           </Card>
@@ -529,7 +538,7 @@ export function MeetingView({
             {view === "rocks" && <Rocks rocks={doc.rocks} onChange={(rocks) => edit((d) => ({ ...d, rocks }))} people={people} today={today} />}
             {view === "headlines" && <Headlines headlines={doc.headlines} onChange={(headlines) => edit((d) => ({ ...d, headlines }))} author={people[0] ?? ""} />}
             {view === "todos" && <Todos todos={doc.todos} onChange={(todos) => edit((d) => ({ ...d, todos }))} people={people} today={today} />}
-            {view === "ids" && <Ids doc={doc} edit={edit} session={timer.sessionId ?? "pending"} meetingKey={info.key} voter={{ id: viewer.id, name: viewer.name || viewer.label }} attendees={attendees} />}
+            {view === "ids" && <Ids doc={doc} edit={edit} session={timer.sessionId ?? "pending"} meetingKey={info.key} voter={{ id: viewer.id, name: viewer.name || viewer.label }} attendees={attendees} addedBy={myName} />}
             {view === "conclude" && (
               <Conclude
                 meetingKey={info.key}
@@ -545,8 +554,8 @@ export function MeetingView({
                 onEnded={() => setTimer((t) => endedTimer(t, serverNow()))}
               />
             )}
-            {view === "business-plan" && <BusinessPlan meetingName={info.name} doc={doc} edit={edit} today={today} />}
-            {view === "accountability" && <AccountabilityChart seats={doc.seats} onChange={(seats) => edit((d) => ({ ...d, seats }))} />}
+            {reference && view === "business-plan" && <BusinessPlan meetingName={info.name} doc={doc} edit={edit} today={today} />}
+            {reference && view === "accountability" && <AccountabilityChart seats={doc.seats} onChange={(seats) => edit((d) => ({ ...d, seats }))} />}
             </fieldset>
 
           </div>
@@ -555,7 +564,7 @@ export function MeetingView({
 
       {/* Room at the bottom so the floating Add to IDS button never covers the last rows. */}
       <div aria-hidden className="h-20" />
-      {!readOnly && <ParkIt open={parkOpen} setOpen={setParkOpen} onPark={(title) => edit((d) => ({ ...d, issues: [...d.issues, { id: newItemId(), title, notes: "", resolved: false }] }))} />}
+      {!readOnly && <ParkIt open={parkOpen} setOpen={setParkOpen} onPark={(title) => edit((d) => ({ ...d, issues: [...d.issues, { id: newItemId(), title, notes: "", resolved: false, ...(myName ? { addedBy: myName } : {}) }] }))} />}
     </MentionRoster>
   );
 }

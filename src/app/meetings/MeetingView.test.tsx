@@ -83,9 +83,10 @@ describe("MeetingView", () => {
     expect(sent.attendees.map((a) => a.name)).toEqual(["Sarah Cotton", "Shelley Harrison", "Rachael Dugan", "DJ Wade"]);
     expect(sent.attendees.find((a) => a.name === "Shelley Harrison")?.shared).toBe(true);
     expect(sent.attendees.find((a) => a.name === "DJ Wade")).toEqual(hidden);
-    // IDS: "Everyone's top three" lists the three.
+    // IDS: no ranking in this meeting (the team's choice, 14 Nov 2026), and the hint does not mention it.
     await user.click(agenda.getByRole("button", { name: /IDS · Issues/ }));
-    expect(screen.getAllByTestId("priority-row").map((r) => within(r).getByRole("rowheader").firstChild!.textContent)).toEqual(["Sarah Cotton", "Shelley Harrison", "Rachael Dugan"]);
+    expect(screen.queryByRole("region", { name: "Everyone's top three" })).not.toBeInTheDocument();
+    expect(screen.getByText("Identify, Discuss, Solve. Work each issue through, then press Solve.")).toBeInTheDocument();
   });
 
   it("saves an edit on top of the loaded version and only then says saved", async () => {

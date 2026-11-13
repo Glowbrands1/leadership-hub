@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { agendaFor, MEETING_CATALOG, SECTION_HINTS, sectionHintsFor, segueName } from "./config";
+import { agendaFor, IDS_HINT_NO_RANKING, idsRanking, MEETING_CATALOG, SECTION_HINTS, sectionHintsFor, segueName } from "./config";
+
+describe("IDS ranking", () => {
+  it("is off for the DM-type L10s (STC DM, BCS DM, BCS GM), with a hint that does not mention it; on for the others", () => {
+    for (const key of ["stc-dm", "bcs-dm", "bcs-gm"]) {
+      expect(idsRanking(key)).toBe(false);
+      expect(sectionHintsFor(key).ids).toBe(IDS_HINT_NO_RANKING);
+      expect(sectionHintsFor(key).ids).not.toMatch(/rank/i);
+    }
+    for (const key of ["leadership", "maintenance"]) {
+      expect(idsRanking(key)).toBe(true);
+      expect(sectionHintsFor(key).ids).toBe(SECTION_HINTS.ids);
+    }
+  });
+});
 
 describe("Leadership L10 agenda", () => {
   it("adds up to the 90 minutes its cadence says: no Headlines or To-Do List, IDS 70", () => {
@@ -30,11 +44,9 @@ describe("STC DM L10 agenda (its leader's request, 13 Nov 2026)", () => {
   it("its segue asks for an AI best practice; every other meeting keeps Business Best", () => {
     expect(segueName("stc-dm")).toBe("AI Best Practice");
     expect(sectionHintsFor("stc-dm")["business-best"]).toBe("Round-robin: each person shares one AI best practice, then you check them off.");
-    for (const key of ["leadership", "bcs-dm", "bcs-gm", "maintenance"]) {
-      expect(segueName(key)).toBe("Business Best");
-      expect(sectionHintsFor(key)).toBe(SECTION_HINTS);
-    }
-    // Only the segue hint differs.
-    expect({ ...sectionHintsFor("stc-dm"), "business-best": "" }).toEqual({ ...SECTION_HINTS, "business-best": "" });
+    for (const key of ["leadership", "bcs-dm", "bcs-gm", "maintenance"]) expect(segueName(key)).toBe("Business Best");
+    for (const key of ["leadership", "maintenance"]) expect(sectionHintsFor(key)).toBe(SECTION_HINTS);
+    // The segue hint differs, and (no ranking on its IDS) the IDS hint.
+    expect({ ...sectionHintsFor("stc-dm"), "business-best": "", ids: "" }).toEqual({ ...SECTION_HINTS, "business-best": "", ids: "" });
   });
 });

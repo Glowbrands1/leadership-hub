@@ -12,6 +12,12 @@ export const PRICING: Record<string, { input: number; output: number; cacheRead:
 };
 
 export const MAX_STEPS = 8;
+export const MAX_OUTPUT_TOKENS = 16_000;
+/** Anthropic thinking and effort for each answer (Deep think: the larger model at high effort). */
+export const THINKING = { type: "adaptive", display: "summarized" } as const;
+export const effortFor = (deep: boolean): "high" | "medium" => (deep ? "high" : "medium");
+/** Anthropic's server-side web tools, as the assistant runs them. */
+export const WEB_TOOLS = { webSearch: { maxUses: 5 }, webFetch: { maxUses: 3, citations: { enabled: true } } } as const;
 export const MAX_FILES_PER_MESSAGE = 5;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const RATE_LIMIT = { windowMs: 10 * 60_000, max: 20 };

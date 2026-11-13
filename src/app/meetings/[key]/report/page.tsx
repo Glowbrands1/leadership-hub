@@ -10,7 +10,7 @@ const cx = (...classes: (string | false | null | undefined)[]) => classes.filter
 import { PrintButton } from "../../_components/PrintButton";
 import { readDoc } from "@/lib/meetings/doc";
 import type { CellTone } from "@/lib/meetings/doc";
-import { isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
+import { hasReference, isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
 import { listMyMeetings, listRecaps, loadMeeting } from "@/lib/meetings/data.server";
 import { loadTracker } from "@/lib/tracker/data.server";
 import {
@@ -285,6 +285,9 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
         </div>
       </Sheet>
 
+      {/* The STC DM L10 has no Reference views, so its report has no Business Plan or org chart (config.ts hasReference). */}
+      {hasReference(key) && (
+        <>
       <Sheet id="business-plan" title="Business Plan" subtitle={subtitle}>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Box title="Core Values">
@@ -333,6 +336,8 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
         )}
       </Sheet>
 
+        </>
+      )}
       <Sheet id="issues" title="Issues" subtitle={subtitle}>
         <p className="m-0 text-sm" data-testid="issues-note">
           {`Open on the IDS list as of ${date}: ${issues.open} ${issues.open === 1 ? "issue" : "issues"}.`}

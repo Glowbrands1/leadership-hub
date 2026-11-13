@@ -1,5 +1,5 @@
 import { FULL_NAMES, KNOWN_ROLES, MEMBERS, type MeetingKey } from "./config";
-import type { Attendee, Issue, MeetingDoc, MetricFormat, Milestone, RecapInput, Rock, RockStatus, ScorecardRow } from "./types";
+import type { Attendee, Issue, IssueTerm, MeetingDoc, MetricFormat, Milestone, RecapInput, Rock, RockStatus, ScorecardRow } from "./types";
 
 /* ── Reading a saved document ─────────────────────────────────────────────
  * A meeting that has nothing saved shows empty lists, never invented content.
@@ -295,12 +295,27 @@ export function sortIssues(issues: Issue[]): Issue[] {
 }
 
 /** Solving or reopening releases the issue's votes and its old shared rank. */
-export function toggleSolved(issues: Issue[], id: string, session: string): Issue[] {
+export function toggleSolved(issues: Issue[], id: string, session: string, now: string = new Date().toISOString()): Issue[] {
   return issues.map((i) => {
     if (i.id !== id) return i;
-    const base = withoutKey(withoutKey(i, "rank"), "votes");
-    return i.resolved ? { ...base, resolved: false, resolvedSession: null } : { ...base, resolved: true, resolvedSession: session };
+    const base = withoutKey(withoutKey(withoutKey(i, "rank"), "votes"), "resolvedAt");
+    return i.resolved ? { ...base, resolved: false, resolvedSession: null } : { ...base, resolved: true, resolvedSession: session, resolvedAt: now };
   });
+}
+
+/** Which open-issue list an issue sits on; anything not marked long-term is short-term. */
+export function issueTerm(i: Pick<Issue, "term">): IssueTerm {
+  return i.term === "long" ? "long" : "short";
+}
+
+/** Solved issues, most recently solved first (issues without a solve time keep their order, after the dated ones). */
+export function recentlySolved(issues: Issue[]): Issue[] {
+  const at = (i: Issue) => (typeof i.resolvedAt === "string" ? Date.parse(i.resolvedAt) || 0 : 0);
+  return issues
+    .filter((i) => i.resolved)
+    .map((i, n) => ({ i, n }))
+    .sort((a, b) => at(b.i) - at(a.i) || a.n - b.n)
+    .map((x) => x.i);
 }
 
 function withoutKey<T extends object>(o: T, key: string): T {

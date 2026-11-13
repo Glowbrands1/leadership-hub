@@ -110,6 +110,15 @@ export const AGENDA: AgendaSection[] = [
   { key: "conclude", title: "Conclude", minutes: 5 },
 ];
 
+/**
+ * Whether a meeting shows the Reference views (Business Plan and Accountability Chart). The STC DM L10 does not (its
+ * leader's request, 13 Nov 2026): its page has no Reference block, refuses those views, its report leaves them out,
+ * the assistant will not read them, and the database keeps them out of everything it sends for that meeting
+ * (supabase/migrations/20261203120000_l10_stc_dm_no_reference.sql). Leadership L10 members and hub admins keep the
+ * company Business Plan and org chart through the Leadership L10, unchanged.
+ */
+export const hasReference = (key: string): boolean => key !== "stc-dm";
+
 /** What each person shares in the segue: "Business Best", except the STC DM L10's "AI Best Practice". */
 export function segueName(key: string): string {
   return key === "stc-dm" ? "AI Best Practice" : "Business Best";
@@ -140,10 +149,25 @@ export const SECTION_HINTS: Record<AgendaKey, string> = {
   conclude: "Recap, cascade the message and rate the meeting.",
 };
 
-/** The one-line hints for a meeting (the STC DM L10's segue is an AI best practice). */
+/**
+ * The meetings that work IDS without ranking (no "Everyone's top three", Rank buttons or Priority badges), as they did
+ * in Bloom Growth: the DM-type L10s (the team's choice, 14 Nov 2026). The others keep ranking.
+ */
+export const IDS_WITHOUT_RANKING: readonly string[] = ["stc-dm", "bcs-dm", "bcs-gm"];
+
+export function idsRanking(key: string | undefined): boolean {
+  return !IDS_WITHOUT_RANKING.includes(key ?? "");
+}
+
+/** The IDS hint for a meeting without ranking. */
+export const IDS_HINT_NO_RANKING = "Identify, Discuss, Solve. Work each issue through, then press Solve.";
+
+/** The one-line hints for a meeting (the STC DM L10's segue is an AI best practice; no ranking line where IDS is not ranked). */
 export function sectionHintsFor(key: string): Record<AgendaKey, string> {
-  if (key !== "stc-dm") return SECTION_HINTS;
-  return { ...SECTION_HINTS, "business-best": "Round-robin: each person shares one AI best practice, then you check them off." };
+  let hints = SECTION_HINTS;
+  if (key === "stc-dm") hints = { ...hints, "business-best": "Round-robin: each person shares one AI best practice, then you check them off." };
+  if (!idsRanking(key)) hints = { ...hints, ids: IDS_HINT_NO_RANKING };
+  return hints;
 }
 
 /** Roles Lovable showed on the segue page, used when a meeting's saved attendees do not carry one. */

@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { makeAppTools, type AppLoaders } from "@/lib/assistant/app-tools";
-import { MAX_STEPS, MODELS, resolveModel } from "@/lib/assistant/config";
+import { MAX_FILES_PER_MESSAGE, MAX_FILE_BYTES, MAX_OUTPUT_TOKENS, MAX_STEPS, MODELS, THINKING, WEB_TOOLS, effortFor, resolveModel } from "@/lib/assistant/config";
 import { NOTE_MAX, NOTE_MAX_PEOPLE } from "@/lib/assistant/notes";
 import { buildSystemPrompt, centralMinutes, centralToday } from "@/lib/assistant/system";
-import { FULL_NAMES, KNOWN_ROLES, MEETING_LEADER, MEMBERS, agendaFor, isMeetingKey, sectionHintsFor } from "@/lib/meetings/config";
+import { FULL_NAMES, KNOWN_ROLES, MEETING_LEADER, MEMBERS, agendaFor, hasReference, isMeetingKey, sectionHintsFor } from "@/lib/meetings/config";
 import { parseNotifications } from "@/lib/notifications/logic";
 import type { LoadedMeeting, MeetingInfo, RecapRow } from "@/lib/meetings/types";
 import { finishUpload, openFile, prepareUpload, type FilesClient } from "@/lib/meetings/files.server";
@@ -115,12 +115,14 @@ export function rosterFor(meetingKey: string) {
     agenda: agendaFor(meetingKey),
     /** The one-line hint under each section title (the STC DM L10's segue is an AI best practice). */
     hints: sectionHintsFor(meetingKey),
+    /** Whether the meeting has the Reference views (Business Plan, Accountability Chart); the STC DM L10 does not. */
+    reference: hasReference(meetingKey),
   };
 }
 
 const PARTNER_PROMPT = (meeting: MeetingInfo, partnerName: string) => `
 
-You are answering inside ${partnerName}, on the ${meeting.name} page (meeting key "${meeting.key}"), not in the Leadership Hub itself. Here only three tools exist, all for ${meeting.name} only: getMeeting, getMeetingRecaps and draftNote. draftNote works exactly as described above, but only for the people in ${meeting.name}: the person presses Send on the card and the note arrives in the recipients' bell in the Leadership Hub and in ${partnerName}. "Open as document" works here as described above. Every other tool named above (Salon Details, reports, the Quarterly Tracker), web search and attachments are only in the Leadership Hub: when someone needs one, say so in one line and suggest opening the meeting in the Leadership Hub. Default to "${meeting.key}" whenever a tool asks for a meeting.`;
+You are answering inside ${partnerName}, on the ${meeting.name} page (meeting key "${meeting.key}"), not in the Leadership Hub itself. Here the Hub's tools are getMeeting, getMeetingRecaps and draftNote, all for ${meeting.name} only, plus web search and web fetch. draftNote works exactly as described above, but only for the people in ${meeting.name}: the person presses Send on the card and the note arrives in the recipients' bell in the Leadership Hub and in ${partnerName}. "Open as document", web search and fetch, and attached images and PDFs work here as described above. Every other tool named above (Salon Details, reports, the Quarterly Tracker) is only in the Leadership Hub: when someone needs one, say so in one line and suggest opening the meeting in the Leadership Hub. Default to "${meeting.key}" whenever a tool asks for a meeting.`;
 
 const PARTNER_NAMES: Record<string, string> = { "ask-sunny": "Ask Sunny", "ask-bubbles": "Ask Bubbles" };
 
@@ -343,7 +345,13 @@ export async function handlePartnerOp(
           model: resolveModel(false, deps.assistantModel),
           deepModel: MODELS.deep,
           maxSteps: MAX_STEPS,
-          maxOutputTokens: 16_000,
+          maxOutputTokens: MAX_OUTPUT_TOKENS,
+          // Everything else the Hub's route sets per answer, so the partner app runs the same assistant (owner's decision,
+          // 13 Nov 2026): thinking and effort (Deep think), Anthropic's web search / fetch, and the attachment limits.
+          thinking: THINKING,
+          effort: { fast: effortFor(false), deep: effortFor(true) },
+          webTools: WEB_TOOLS,
+          attachments: { maxFiles: MAX_FILES_PER_MESSAGE, maxBytes: MAX_FILE_BYTES },
           tools: {
             getMeeting: { description: tools.getMeeting.description, inputSchema: schema(tools.getMeeting) },
             getMeetingRecaps: { description: tools.getMeetingRecaps.description, inputSchema: schema(tools.getMeetingRecaps) },

@@ -7,7 +7,9 @@ import { PrintButton } from "../_components/PrintButton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { AUTO_SAVED_LABEL } from "@/lib/meetings/autosave";
 import { formatDuration, formatHeld } from "@/lib/meetings/doc";
-import { listMeetingPeople, listMyMeetings, listRecaps, viewerIsHubAdmin } from "@/lib/meetings/data.server";
+import { listMeetingPeople, listMyMeetings, listRecaps, loadMeeting, viewerIsHubAdmin } from "@/lib/meetings/data.server";
+import { pastMeetings } from "@/lib/meetings/past";
+import { formatCentral } from "@/lib/meetings/when";
 import { DeleteRecapButton } from "./DeleteRecapButton";
 import { MentionText } from "@/components/Mentions";
 import { businessDate, todoState } from "@/lib/meetings/dueStatus";
@@ -87,6 +89,45 @@ async function RecapList({ searchParams }: { searchParams: Promise<{ meeting?: s
   // The roster of each meeting turns @-mentions into name chips (an id that is not on it stays plain text).
   const people = new Map(await Promise.all(mine.meetings.map(async (m) => [m.key, await listMeetingPeople(m.key)] as const)));
   const today = businessDate();
+  // Meetings held before a meeting moved here (imported from Bloom Growth into its document), newest first.
+  const earlier = (
+    await Promise.all(
+      (selected ? [selected] : mine.meetings.map((m) => m.key)).map(async (key) => {
+        const loaded = await loadMeeting(key);
+        return loaded.ok ? pastMeetings([], loaded.loaded.doc ?? {}).map((m) => ({ ...m, meetingKey: key })) : [];
+      }),
+    )
+  )
+    .flat()
+    .sort((a, b) => Date.parse(b.heldAt) - Date.parse(a.heldAt));
+  const earlierList =
+    earlier.length > 0 ? (
+      <section aria-label="Earlier meetings from Bloom Growth" className="flex flex-col gap-3">
+        <h2 className="m-0 text-lg font-bold">Earlier meetings, from Bloom Growth</h2>
+        <p className="m-0 text-sm text-muted">Held in Bloom Growth before the meeting moved here. Times are Central (CT).</p>
+        <ul className="m-0 flex list-none flex-col gap-3 p-0">
+          {earlier.map((m) => {
+            const rated = m.attendees.filter((a) => a.rating !== null);
+            return (
+              <li key={`${m.meetingKey}-${m.key}`}>
+                <Card aria-label={`${names.get(m.meetingKey) ?? m.meetingKey} meeting ${formatCentral(m.heldAt)}`} className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="m-0 text-base font-bold">{names.get(m.meetingKey) ?? m.meetingKey}</h3>
+                    <span className="text-sm text-muted">
+                      {formatCentral(m.heldAt)} · {m.durationSeconds ? formatDuration(m.durationSeconds) : "—"}
+                    </span>
+                  </div>
+                  <p className="m-0 text-sm">
+                    Rating {m.ratingAvg !== null ? m.ratingAvg.toFixed(1) : "—"} · {m.issuesSolved} issues solved · {rated.length} of {m.attendees.length} rated
+                  </p>
+                  {m.attendees.length > 0 && <p className="m-0 text-xs text-muted">{m.attendees.map((a) => `${a.name} (${a.rating ?? "—"})`).join(" · ")}</p>}
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    ) : null;
   if (recaps.length === 0) {
     return (
       <>
@@ -95,6 +136,7 @@ async function RecapList({ searchParams }: { searchParams: Promise<{ meeting?: s
         <Card>
           <p className="m-0 text-sm">{selected ? `No ${names.get(selected)} recaps yet.` : "No recaps yet."} A recap is saved when a meeting ends.</p>
         </Card>
+        {earlierList}
       </>
     );
   }
@@ -177,6 +219,7 @@ async function RecapList({ searchParams }: { searchParams: Promise<{ meeting?: s
         </li>
       ))}
       </ul>
+      {earlierList}
     </>
   );
 }
