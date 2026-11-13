@@ -1,6 +1,8 @@
 import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
+import { L10_BUCKET } from "@/lib/meetings/files";
+import type { FilesClient } from "@/lib/meetings/files.server";
 import { MIN_SECRET_LENGTH } from "./signature";
 
 /**
@@ -51,15 +53,50 @@ export function partnerConfig(env: Record<string, string | undefined>, partnerId
 let client: ReturnType<typeof createClient> | null = null;
 let clientFor = "";
 
-export function partnerRpc(config: { url: string; serviceKey: string }): PartnerRpc {
+function serviceClient(config: { url: string; serviceKey: string }) {
   if (!client || clientFor !== config.url + config.serviceKey) {
     client = createClient(config.url, config.serviceKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
     clientFor = config.url + config.serviceKey;
   }
-  const c = client;
+  return client;
+}
+
+export function partnerRpc(config: { url: string; serviceKey: string }): PartnerRpc {
+  const c = serviceClient(config);
   return async (fn, args) => {
     if (!(PARTNER_FUNCTIONS as readonly string[]).includes(fn)) return { data: null, error: { code: "42501", message: "not a partner function" } };
     const { data, error } = await c.rpc(fn, args as never);
     return { data, error: error ? { code: error.code, message: error.message } : null };
+  };
+}
+
+/**
+ * A REVIEWED WIDENING (QA, 13 Nov 2026): issue files from Ask Sunny's DM L10 tab. The Hub's own file code
+ * (src/lib/meetings/files.server.ts) runs as the signed-in person, so the bucket's policies check the meeting role; a
+ * partner request has no Hub session, so the service key signs Storage URLs instead. Only after the database said this
+ * partner + email may open the meeting (ops.ts: whoami, through the allowlist and the role), and only:
+ *   - the bucket l10-files, and only paths under "<meetingKey>/" (the Hub's own path rules then apply inside);
+ *   - a one-time upload address (Supabase fixes its lifetime at 2 hours, the same as the Hub's own uploads) and signed
+ *     read links of at most 60 seconds (the Hub's page uses 1 hour; a partner link is opened at once);
+ *   - never list, never delete, never upload or download through the key itself.
+ * Nothing else may use the key for Storage: partner.test.ts enforces it.
+ */
+export const PARTNER_READ_SECONDS = 60;
+
+export function partnerFilesClient(config: { url: string; serviceKey: string }, meetingKey: string, uploadedBy: string | null): FilesClient {
+  const inside = (path: string) => typeof path === "string" && path.startsWith(`${meetingKey}/`) && !path.includes("..");
+  const refused = { data: null, error: { message: "forbidden" } };
+  const bucket = serviceClient(config).storage.from(L10_BUCKET);
+  return {
+    auth: { getUser: async () => ({ data: { user: { user_metadata: uploadedBy ? { full_name: uploadedBy } : {}, email: null } } }) },
+    storage: {
+      from(name: string) {
+        return {
+          createSignedUploadUrl: async (path: string) => (name === L10_BUCKET && inside(path) ? bucket.createSignedUploadUrl(path) : refused),
+          createSignedUrl: async (path: string, expiresIn: number, options?: { download?: string | boolean }) =>
+            name === L10_BUCKET && inside(path) ? bucket.createSignedUrl(path, Math.min(expiresIn, PARTNER_READ_SECONDS), options) : refused,
+        };
+      },
+    },
   };
 }

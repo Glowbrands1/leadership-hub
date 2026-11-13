@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handlePartnerOp, rosterFor } from "./ops";
+import type { FilesClient } from "@/lib/meetings/files.server";
 import type { PartnerFunction, PartnerRpc } from "./service.server";
 import { MAX_SKEW_MS, PARTNER_HEADERS, signPartnerRequest, verifyPartnerRequest } from "./signature";
 
@@ -233,6 +234,141 @@ describe("partner admin actions (the Hub's hub_admin rule)", () => {
   });
 });
 
+describe("partner issue files (a reviewed widening of the service key: l10-files, this meeting's folder, short links)", () => {
+  /** A fake Storage bucket that records every call. Only the two signing calls exist: nothing can list or delete. */
+  function fakeStorage() {
+    const calls: string[] = [];
+    const files = (meetingKey: string, uploadedBy: string | null): FilesClient => {
+      calls.push(`client:${meetingKey}:${uploadedBy}`);
+      return {
+        auth: { getUser: async () => ({ data: { user: { user_metadata: { full_name: uploadedBy ?? "" }, email: null } } }) },
+        storage: {
+          from: (bucket: string) => ({
+            createSignedUploadUrl: async (path: string) => (calls.push(`upload:${bucket}:${path}`), { data: { signedUrl: "https://storage.test/up", token: "t", path }, error: null }),
+            createSignedUrl: async (path: string, ttl: number) => (calls.push(`read:${bucket}:${path}:${ttl}`), { data: { signedUrl: "https://storage.test/read" }, error: null }),
+          }),
+        },
+      };
+    };
+    return { calls, files };
+  }
+  const member = () => fakeDb({ l10_partner_whoami: () => ({ data: { user_id: "u1", name: "Pat Example", meetings: [STC] }, error: null }) });
+  const pdfHead = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const fetcher = (bytes: Uint8Array, total: number) => async () => ({ ok: true, status: 206, headers: { get: (h: string) => (h === "content-range" ? `bytes 0-15/${total}` : null) }, arrayBuffer: async () => bytes.slice().buffer });
+
+  it("prepares an upload for a member: the database is asked first, then one signed upload address under stc-dm/", async () => {
+    const db = member();
+    const st = fakeStorage();
+    const res = await handlePartnerOp({ ...base, op: "file-prepare", key: "stc-dm", issueId: "i1", name: "Plan.pdf", size: 1000 }, { ...deps(db.rpc), files: st.files });
+    expect(res.body).toMatchObject({ ok: true, data: { mode: "storage", contentType: "application/pdf" } });
+    expect(db.calls.map(([fn, a]) => [fn, a.p_partner])).toEqual([["l10_partner_whoami", "ask-sunny"]]);
+    expect(st.calls[0]).toBe("client:stc-dm:Pat Example");
+    expect(st.calls[1]).toMatch(/^upload:l10-files:stc-dm\/i1\//);
+  });
+
+  it("a non-member, a person of another partner, or another meeting is refused (404) and Storage is never reached", async () => {
+    for (const [who, key] of [
+      [fakeDb({ l10_partner_whoami: () => ({ data: { user_id: "u2", name: "Lee", meetings: [] }, error: null }) }), "stc-dm"], // not a member
+      [fakeDb({ l10_partner_whoami: () => ({ data: { user_id: null, name: null, meetings: [] }, error: null }) }), "stc-dm"], // unknown / other partner's allowlist
+      [member(), "leadership"], // a meeting not on the allowlist
+    ] as const) {
+      const st = fakeStorage();
+      for (const op of [
+        { op: "file-prepare", key, issueId: "i1", name: "Plan.pdf", size: 1000 },
+        { op: "file-finish", key, issueId: "i1", path: `${key}/i1/abc-Plan.pdf`, name: "Plan.pdf" },
+        { op: "file-open", key, path: `${key}/i1/abc-Plan.pdf` },
+      ]) {
+        expect((await handlePartnerOp({ ...base, ...op }, { ...deps(who.rpc), partnerId: "ask-sunny", files: st.files })).status).toBe(404);
+      }
+      expect(st.calls).toEqual([]);
+    }
+  });
+
+  it("a path outside stc-dm is refused before any Storage call", async () => {
+    const st = fakeStorage();
+    for (const op of [
+      { op: "file-finish", key: "stc-dm", issueId: "i1", path: "leadership/i1/abc-Plan.pdf", name: "Plan.pdf" },
+      { op: "file-finish", key: "stc-dm", issueId: "i1", path: "stc-dm/../leadership/i1/abc-Plan.pdf", name: "Plan.pdf" },
+      { op: "file-open", key: "stc-dm", path: "leadership/i1/abc-Plan.pdf" },
+      { op: "file-open", key: "stc-dm", path: "/etc/passwd" },
+    ]) {
+      const res = await handlePartnerOp({ ...base, ...op }, { ...deps(member().rpc), files: st.files });
+      expect(res.body).toMatchObject({ ok: false, error: { kind: "validation" } });
+    }
+    expect(st.calls.filter((c) => !c.startsWith("client:"))).toEqual([]);
+  });
+
+  it("the Hub's size and type rules: over 25 MB or a type it does not take never gets an upload address", async () => {
+    const st = fakeStorage();
+    const big = await handlePartnerOp({ ...base, op: "file-prepare", key: "stc-dm", issueId: "i1", name: "Plan.pdf", size: 26_214_401 }, { ...deps(member().rpc), files: st.files });
+    expect(big.body).toMatchObject({ ok: false, error: { kind: "validation" } });
+    const exe = await handlePartnerOp({ ...base, op: "file-prepare", key: "stc-dm", issueId: "i1", name: "run.exe", size: 10 }, { ...deps(member().rpc), files: st.files });
+    expect(exe.body).toMatchObject({ ok: false, error: { kind: "validation", message: "Only PDF, Word (docx), Excel (xlsx), PowerPoint (pptx), PNG and JPG files can be added." } });
+    expect(st.calls.filter((c) => c.startsWith("upload:"))).toEqual([]);
+  });
+
+  it("finish checks the stored file's real size and first bytes, as the Hub does", async () => {
+    const path = "stc-dm/i1/abcdefgh-Plan.pdf";
+    const ok = await handlePartnerOp({ ...base, op: "file-finish", key: "stc-dm", issueId: "i1", path, name: "Plan.pdf" }, { ...deps(member().rpc), files: fakeStorage().files, fetcher: fetcher(pdfHead, 2000) });
+    expect(ok.body).toMatchObject({ ok: true, data: { path, size: 2000, bucket: "l10-files", uploadedBy: "Pat" } });
+    const fake = await handlePartnerOp({ ...base, op: "file-finish", key: "stc-dm", issueId: "i1", path, name: "Plan.pdf" }, { ...deps(member().rpc), files: fakeStorage().files, fetcher: fetcher(new Uint8Array(16), 2000) });
+    expect(fake.body).toMatchObject({ ok: false, error: { message: "The file does not look like a real PDF file, so it was not attached." } });
+    const huge = await handlePartnerOp({ ...base, op: "file-finish", key: "stc-dm", issueId: "i1", path, name: "Plan.pdf" }, { ...deps(member().rpc), files: fakeStorage().files, fetcher: fetcher(pdfHead, 26_214_401) });
+    expect(huge.body).toMatchObject({ ok: false, error: { message: "The file is larger than 25 MB." } });
+  });
+});
+
+describe("the partner Storage client (service.server.ts)", () => {
+  afterEach(() => {
+    vi.doUnmock("@supabase/supabase-js");
+    vi.resetModules();
+  });
+
+  async function load() {
+    const storageCalls: string[] = [];
+    vi.resetModules();
+    vi.doMock("server-only", () => ({}));
+    vi.doMock("@supabase/supabase-js", () => ({
+      createClient: () => ({
+        rpc: async () => ({ data: null, error: null }),
+        storage: {
+          from: (bucket: string) =>
+            new Proxy(
+              {},
+              {
+                get: (_t, method: string) => async (path: string, ttl?: number) => (storageCalls.push(`${method}:${bucket}:${path}${ttl ? `:${ttl}` : ""}`), { data: { signedUrl: "u", token: "t", path }, error: null }),
+              },
+            ),
+        },
+      }),
+    }));
+    const mod = await import("./service.server");
+    return { storageCalls, client: mod.partnerFilesClient({ url: "https://hub.test", serviceKey: "k" }, "stc-dm", "Pat Example") };
+  }
+
+  it("signs only inside stc-dm/ in l10-files, read links at most 60 seconds, and offers nothing else", async () => {
+    const { storageCalls, client } = await load();
+    await client.storage!.from("l10-files").createSignedUrl("stc-dm/i1/abc-Plan.pdf", 3600);
+    await client.storage!.from("l10-files").createSignedUploadUrl("stc-dm/i1/abc-Plan.pdf");
+    expect(storageCalls).toEqual(["createSignedUrl:l10-files:stc-dm/i1/abc-Plan.pdf:60", "createSignedUploadUrl:l10-files:stc-dm/i1/abc-Plan.pdf"]);
+    expect(Object.keys(client.storage!.from("l10-files")).sort()).toEqual(["createSignedUploadUrl", "createSignedUrl"]);
+  });
+
+  it("refuses another meeting's folder, a climbing path or another bucket without calling Storage", async () => {
+    const { storageCalls, client } = await load();
+    for (const [bucket, path] of [
+      ["l10-files", "leadership/i1/abc-Plan.pdf"],
+      ["l10-files", "stc-dm/../leadership/i1/abc-Plan.pdf"],
+      ["l10-files", "stc-dmx/i1/abc-Plan.pdf"],
+      ["avatars", "stc-dm/i1/abc-Plan.pdf"],
+    ]) {
+      expect((await client.storage!.from(bucket).createSignedUrl(path, 60)).error).toEqual({ message: "forbidden" });
+      expect((await client.storage!.from(bucket).createSignedUploadUrl(path)).error).toEqual({ message: "forbidden" });
+    }
+    expect(storageCalls).toEqual([]);
+  });
+});
+
 describe("partner route", () => {
   beforeEach(() => {
     vi.resetModules();
@@ -337,5 +473,17 @@ describe("the service key stays in one place", () => {
     };
     walk(root);
     expect(readers).toEqual(["lib/partner/service.server.ts"]);
+  });
+
+  it("the key reaches Storage only to sign one meeting's l10-files paths: it never lists, deletes, uploads or downloads", () => {
+    const src = readFileSync(join(process.cwd(), "src/lib/partner/service.server.ts"), "utf8");
+    // One Storage use, for the one bucket, wrapped by partnerFilesClient.
+    expect(src.match(/\.storage\b/g)).toHaveLength(1);
+    expect(src).toMatch(/serviceClient\(config\)\.storage\.from\(L10_BUCKET\)/);
+    for (const call of ["list", "remove", "upload", "download", "move", "copy", "update", "createBucket", "deleteBucket", "emptyBucket", "createSignedUrls", "getPublicUrl"]) {
+      expect(src).not.toMatch(new RegExp(`bucket\\.${call}\\(`));
+    }
+    // And nothing else in the app reaches Storage through the partner module.
+    expect(readFileSync(join(process.cwd(), "src/app/api/partner/l10/route.ts"), "utf8")).not.toMatch(/\.storage\b/);
   });
 });

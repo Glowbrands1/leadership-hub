@@ -6,6 +6,7 @@ import { buildSystemPrompt, centralMinutes, centralToday } from "@/lib/assistant
 import { FULL_NAMES, KNOWN_ROLES, MEETING_LEADER, MEMBERS, agendaFor, isMeetingKey } from "@/lib/meetings/config";
 import { parseNotifications } from "@/lib/notifications/logic";
 import type { LoadedMeeting, MeetingInfo, RecapRow } from "@/lib/meetings/types";
+import { finishUpload, openFile, prepareUpload, type FilesClient } from "@/lib/meetings/files.server";
 import type { PartnerRpc } from "./service.server";
 
 /**
@@ -51,6 +52,11 @@ export const REQUEST = z.discriminatedUnion("op", [
   z.object({ op: z.literal("assistant-config"), key, pathname: z.string().regex(/^\/[a-z0-9\-/]{0,60}$/), ...base }),
   z.object({ op: z.literal("assistant-tool"), key, tool: z.enum(["getMeeting", "getMeetingRecaps", "draftNote"]), input: z.record(z.string(), z.unknown()), ...base }),
   z.object({ op: z.literal("restore-version"), key, version: z.number().int().min(1), ...base }),
+  // Issue files: the Hub's own prepare / finish / open (src/lib/meetings/files.server.ts) check names, sizes, types,
+  // paths and first bytes; these shapes only bound the input.
+  z.object({ op: z.literal("file-prepare"), key, issueId: z.string().max(64), name: z.string().max(300), size: z.number(), ...base }),
+  z.object({ op: z.literal("file-finish"), key, issueId: z.string().max(64), path: z.string().max(500), name: z.string().max(300), ...base }),
+  z.object({ op: z.literal("file-open"), key, path: z.string().max(500), name: z.string().max(300).optional(), ...base }),
   z.object({ op: z.literal("delete-recap"), id: uuid, ...base }),
   z.object({ op: z.literal("restore-recap"), id: uuid, ...base }),
   z.object({
@@ -144,7 +150,10 @@ export function partnerLoaders(rpc: PartnerRpc, who: string): AppLoaders {
   };
 }
 
-export async function handlePartnerOp(raw: unknown, deps: { rpc: PartnerRpc; partnerId: string; assistantModel?: string }): Promise<OpResult> {
+export async function handlePartnerOp(
+  raw: unknown,
+  deps: { rpc: PartnerRpc; partnerId: string; assistantModel?: string; /** Storage for issue files, limited to one meeting (service.server.ts). */ files?: (meetingKey: string, uploadedBy: string | null) => FilesClient; /** Tests only: the byte-range reader. */ fetcher?: Parameters<typeof openFile>[2] },
+): Promise<OpResult> {
   const parsed = REQUEST.safeParse(raw);
   if (!parsed.success) return { status: 400, body: { error: "invalid" } };
   const req = parsed.data;
@@ -279,6 +288,23 @@ export async function handlePartnerOp(raw: unknown, deps: { rpc: PartnerRpc; par
       if (error.code === "42501") return { status: 200, body: { ok: false, kind: "forbidden", message: "Only hub admins can delete recaps." } };
       if (error.code === "22023" || error.code === "22P02") return { status: 200, body: { ok: false, kind: "invalid", message: "That recap no longer exists." } };
       return { status: 200, body: { ok: false, kind: "unavailable", message: "The recap was not deleted. Nothing changed: try again." } };
+    }
+    case "file-prepare":
+    case "file-finish":
+    case "file-open": {
+      // The database first: this partner + email may open this meeting (allowlist, account, role). Then the Hub's own
+      // file code, with Storage limited to this meeting's folder in l10-files.
+      const w = await whoami(rpc, who);
+      if (!w) return { status: 200, body: { ok: false, error: { kind: "unavailable", message: "The file could not be handled just now. Try again in a moment." } } };
+      if (!w.meetings.some((m) => m.key === req.key) || !deps.files) return notFound;
+      const ctx = { client: deps.files(req.key, w.name), fixture: false };
+      const reply =
+        req.op === "file-prepare"
+          ? await prepareUpload(ctx, { key: req.key, issueId: req.issueId, name: req.name, size: req.size })
+          : req.op === "file-finish"
+            ? await finishUpload(ctx, { key: req.key, issueId: req.issueId, path: req.path, name: req.name }, deps.fetcher)
+            : await openFile(ctx, { key: req.key, path: req.path, name: req.name }, deps.fetcher);
+      return { status: 200, body: reply as unknown as Record<string, unknown> };
     }
     case "send-note": {
       // The Hub's send_note, as this person's Hub account, only for an allowlisted meeting they attend (42501 -> 404).
