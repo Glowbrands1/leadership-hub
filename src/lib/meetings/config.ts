@@ -63,14 +63,21 @@ export const FULL_NAMES: Record<string, string> = {
   Jon: "Jon",
   Crystal: "Crystal",
   Amber: "Amber Needham",
+  Shelley: "Shelley Harrison",
 };
 
 const LEADERS = ["Curt", "Marissa", "Maddie"];
 
-/** Curt, Marissa and Maddie attend every meeting. */
+/**
+ * Who each meeting's page SHOWS: the round-robin, the per-person Rocks sections and the IDS "Everyone's top three"
+ * rows. Display only: who may open a meeting is the database's meeting role (meeting_stc_dm, …), never this list, so
+ * taking a name off here hides that person from the page without taking their access away.
+ * Curt, Marissa and Maddie are shown in every meeting except the STC DM L10, which shows its three district managers
+ * only (asked for by the meeting's leader, 13 Nov 2026); everyone with the meeting's role still opens it.
+ */
 export const MEMBERS: Record<MeetingKey, string[]> = {
   leadership: [...LEADERS],
-  "stc-dm": [...LEADERS, "DJ", "Colene", "Sarah", "Rachael"],
+  "stc-dm": ["Sarah", "Shelley", "Rachael"],
   "bcs-dm": [...LEADERS, "Colene", "DJ", "Amber", "Crystal"],
   "bcs-gm": [...LEADERS],
   maintenance: [...LEADERS, "Jon", "Caden"],
@@ -103,13 +110,23 @@ export const AGENDA: AgendaSection[] = [
   { key: "conclude", title: "Conclude", minutes: 5 },
 ];
 
+/** What each person shares in the segue: "Business Best", except the STC DM L10's "AI Best Practice". */
+export function segueName(key: string): string {
+  return key === "stc-dm" ? "AI Best Practice" : "Business Best";
+}
+
 /**
  * The leadership meeting has no Headlines and no To-Do List; their 10 minutes go to IDS (70), so it is the 90 minutes
- * its cadence says ("Mondays · 90 min").
+ * its cadence says ("Mondays · 90 min"). The STC DM L10 has no Headlines; its 5 minutes go to IDS (65), so it stays
+ * 90 minutes ("Tuesdays · 90 min"), and its segue is "AI Best Practice".
  */
 export function agendaFor(key: string): AgendaSection[] {
-  if (key !== "leadership") return AGENDA;
-  return AGENDA.filter((a) => a.key !== "headlines" && a.key !== "todos").map((a) => (a.key === "ids" ? { ...a, minutes: 70 } : a));
+  if (key === "leadership") return AGENDA.filter((a) => a.key !== "headlines" && a.key !== "todos").map((a) => (a.key === "ids" ? { ...a, minutes: 70 } : a));
+  if (key === "stc-dm")
+    return AGENDA.filter((a) => a.key !== "headlines").map((a) =>
+      a.key === "ids" ? { ...a, minutes: 65 } : a.key === "business-best" ? { ...a, title: `Segue · ${segueName(key)}` } : a,
+    );
+  return AGENDA;
 }
 
 /** Lovable's one-line hint under each section title. */
@@ -123,9 +140,16 @@ export const SECTION_HINTS: Record<AgendaKey, string> = {
   conclude: "Recap, cascade the message and rate the meeting.",
 };
 
+/** The one-line hints for a meeting (the STC DM L10's segue is an AI best practice). */
+export function sectionHintsFor(key: string): Record<AgendaKey, string> {
+  if (key !== "stc-dm") return SECTION_HINTS;
+  return { ...SECTION_HINTS, "business-best": "Round-robin: each person shares one AI best practice, then you check them off." };
+}
+
 /** Roles Lovable showed on the segue page, used when a meeting's saved attendees do not carry one. */
 export const KNOWN_ROLES: Record<string, string> = {
   "Curt Bowen": "Visionary",
   "Marissa Lempka": "Integrator",
   "Madeline Patterson": "Operations",
+  "Shelley Harrison": "District Manager",
 };
