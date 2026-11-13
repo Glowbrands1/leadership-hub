@@ -8,7 +8,9 @@ import { MeetingView } from "./MeetingView";
 import type { SaveFn } from "./useMeetingSync";
 
 // Synthetic data only. These cover what each section does to the saved document.
-const info: MeetingInfo = { key: "stc-dm", name: "Test meeting", team: "Test team", cadence: "Tuesdays", description: "" };
+// A meeting with all seven sections and the leaders on its list. This was "stc-dm" until 13 Nov 2026, when the STC DM
+// L10 dropped Headlines and the leaders from its display list (config.ts); "bcs-dm" keeps that shape.
+const info: MeetingInfo = { key: "bcs-dm", name: "Test meeting", team: "Test team", cadence: "Tuesdays", description: "" };
 const base = () => ({
   weekEndings: ["10/18/2026", "10/25/2026"],
   scorecard: [{ id: "s1", metric: "Sample metric", owner: "Pat", goal: "≥ 5%", goalValue: 5, higherIsBetter: true, format: "percent", weeks: [3, 6] }],

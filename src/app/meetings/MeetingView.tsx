@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button, ButtonLink, Card, Modal, cx } from "@/components/ui";
-import { agendaFor, MEETING_LEADER, MEMBERS, SECTION_HINTS, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
-import { buildRecap, displayName, effectiveAttendees, markRecapped, newItemId } from "@/lib/meetings/doc";
+import { agendaFor, MEETING_LEADER, MEMBERS, sectionHintsFor, segueName, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
+import { buildRecap, displayName, effectiveAttendees, keepHiddenAttendees, markRecapped, newItemId } from "@/lib/meetings/doc";
 import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, plannedSeconds, isReferenceView, readTimer, resumedTimer, startMeeting, type View } from "@/lib/meetings/timer";
 import type { LoadedMeeting, MeetingInfo } from "@/lib/meetings/types";
 import { AUTO_SAVED_LABEL, wasAutoSaved } from "@/lib/meetings/autosave";
@@ -425,7 +425,7 @@ export function MeetingView({
               Nobody pressed End, so the recap was saved automatically from the last saved state.
             </p>
           )}
-          <p className="m-0 text-sm text-muted">Start a new meeting to begin with clean ratings and Business Best, or reopen this one to keep going.</p>
+          <p className="m-0 text-sm text-muted">{`Start a new meeting to begin with clean ratings and ${segueName(key)}, or reopen this one to keep going.`}</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" onClick={start}>
               Start a new meeting
@@ -520,11 +520,11 @@ export function MeetingView({
             )}
             <div>
               <h2 className="m-0 text-xl font-bold">{view === "business-plan" ? "Business Plan" : view === "accountability" ? "Accountability Chart" : section?.title}</h2>
-              <p className="m-0 mt-0.5 text-sm text-muted">{view === "business-plan" ? "Vision, core values and the 1- and 3-year picture. Edits save for everyone." : view === "accountability" ? "One name per seat. Changes save for the whole team." : SECTION_HINTS[view]}</p>
+              <p className="m-0 mt-0.5 text-sm text-muted">{view === "business-plan" ? "Vision, core values and the 1- and 3-year picture. Edits save for everyone." : view === "accountability" ? "One name per seat. Changes save for the whole team." : sectionHintsFor(key)[view]}</p>
             </div>
 
             <fieldset disabled={!!readOnly} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
-            {view === "business-best" && <BusinessBest attendees={attendees} onChange={(next) => edit((d) => ({ ...d, attendees: next }))} />}
+            {view === "business-best" && <BusinessBest attendees={attendees} onChange={(next) => edit((d) => ({ ...d, attendees: keepHiddenAttendees(d.attendees, next) }))} />}
             {view === "scorecard" && <Scorecard doc={doc} edit={edit} people={people} />}
             {view === "rocks" && <Rocks rocks={doc.rocks} onChange={(rocks) => edit((d) => ({ ...d, rocks }))} people={people} today={today} />}
             {view === "headlines" && <Headlines headlines={doc.headlines} onChange={(headlines) => edit((d) => ({ ...d, headlines }))} author={people[0] ?? ""} />}
@@ -536,7 +536,7 @@ export function MeetingView({
                 doc={doc}
                 attendees={attendees}
                 edit={edit}
-                onRate={(id, rating) => edit((d) => ({ ...d, attendees: attendees.map((a) => (a.id === id ? { ...a, rating } : a)) }))}
+                onRate={(id, rating) => edit((d) => ({ ...d, attendees: keepHiddenAttendees(d.attendees, attendees.map((a) => (a.id === id ? { ...a, rating } : a))) }))}
                 end={endFn}
                 flushNow={flushNow}
                 sessionKey={timer.sessionId ?? "pending"}
