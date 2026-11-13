@@ -2,6 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import type { LoadedMeeting, MeetingInfo, RecapRow } from "../meetings/types";
 import type { SalonDataset } from "../salon/types";
+import { hasReference } from "../meetings/config";
 import { NOTE_MAX, NOTE_MAX_PEOPLE, resolveRecipients, type NoteDraft } from "./notes";
 
 /**
@@ -225,6 +226,10 @@ export function makeAppTools(load: AppLoaders) {
         if ("error" in picked) return { source: "Meetings", href: "/meetings", data: { error: picked.error, meetingsAvailable: picked.available } };
         const loaded = await load.loadMeeting(picked.meeting.key);
         if (!loaded.ok) return { source: picked.meeting.name, href: `/meetings/${picked.meeting.key}`, data: { error: failText(loaded.reason) } };
+        // The STC DM L10 has no Business Plan or Accountability Chart (config.ts hasReference): those parts are refused.
+        if ((part === "plan" || part === "seats") && !hasReference(picked.meeting.key)) {
+          return { source: picked.meeting.name, href: `/meetings/${picked.meeting.key}`, data: { error: `The ${picked.meeting.name} has no ${part === "plan" ? "Business Plan" : "Accountability Chart"}. Those are in the Leadership L10, for its members.` } };
+        }
         const r = summarizeMeeting(picked.meeting, loaded.loaded, part);
         return { ...r, data: { ...(r.data as object), meetingsAvailable: picked.available } };
       },

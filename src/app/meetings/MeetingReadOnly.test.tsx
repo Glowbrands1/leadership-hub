@@ -126,6 +126,24 @@ describe("MeetingView, read-only: issue ranks saved before per-person ranking", 
 });
 
 describe("MeetingView: opening on a reference view", () => {
+  it("the STC DM L10 has no Reference: no block in the agenda, and a link to a reference view opens the agenda instead", () => {
+    const stc: MeetingInfo = { ...info, key: "stc-dm", name: "STC DM L10" };
+    render(<MeetingView info={stc} initial={initial()} viewer={viewer} pollMs={0} today="2026-10-26" initialView="accountability" />);
+    const agenda = within(screen.getByRole("region", { name: "Agenda" }));
+    expect(agenda.queryByText("REFERENCE")).toBeNull();
+    expect(agenda.queryByRole("button", { name: "Business Plan" })).toBeNull();
+    expect(agenda.queryByRole("button", { name: "Accountability Chart" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Accountability Chart" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: /Segue/ })).toBeInTheDocument();
+  });
+
+  it("the Leadership L10 keeps its Reference block", () => {
+    render(<MeetingView info={info} initial={initial()} viewer={viewer} pollMs={0} today="2026-10-26" />);
+    const agenda = within(screen.getByRole("region", { name: "Agenda" }));
+    expect(agenda.getByText("REFERENCE")).toBeInTheDocument();
+    expect(agenda.getByRole("button", { name: "Business Plan" })).toBeInTheDocument();
+  });
+
   it("initialView=accountability opens the Accountability Chart (the org chart page's edit link)", () => {
     render(<MeetingView info={info} initial={initial()} viewer={viewer} pollMs={0} today="2026-10-26" initialView="accountability" />);
     expect(screen.getByRole("heading", { level: 2, name: "Accountability Chart" })).toBeInTheDocument();

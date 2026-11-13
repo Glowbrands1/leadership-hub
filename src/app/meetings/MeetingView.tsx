@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button, ButtonLink, Card, Modal, cx } from "@/components/ui";
-import { agendaFor, MEETING_LEADER, MEMBERS, sectionHintsFor, segueName, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
+import { agendaFor, hasReference, MEETING_LEADER, MEMBERS, sectionHintsFor, segueName, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
 import { buildRecap, displayName, effectiveAttendees, keepHiddenAttendees, markRecapped, newItemId } from "@/lib/meetings/doc";
 import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, plannedSeconds, isReferenceView, readTimer, resumedTimer, startMeeting, type View } from "@/lib/meetings/timer";
 import type { LoadedMeeting, MeetingInfo } from "@/lib/meetings/types";
@@ -73,7 +73,9 @@ export function MeetingView({
 }) {
   const key = info.key as MeetingKey;
   const agenda = agendaFor(key);
-  const [view, setViewLocal] = useState<View>(initialView ?? agenda[0].key);
+  // The Reference views (Business Plan, Accountability Chart) exist only where the meeting has them (not the STC DM L10).
+  const reference = hasReference(key);
+  const [view, setViewLocal] = useState<View>((reference && initialView) || agenda[0].key);
   // An old version can never save or end a meeting: whatever happens, these refuse.
   const refuse = { ok: false as const, kind: "forbidden" as const, message: "This is an old version and cannot be changed." };
   const saveFn: SaveFn = readOnly || !save ? async () => refuse : save;
@@ -112,6 +114,7 @@ export function MeetingView({
 
   // When the leader changes section, every screen follows (the leader's view is part of the shared document).
   const selectView = (v: View) => {
+    if (isReferenceView(v) && !reference) return;
     setViewLocal(v);
     if (live && isLeader) setTimer((t) => ({ ...t, leaderView: v }));
   };
@@ -119,7 +122,7 @@ export function MeetingView({
   const [followed, setFollowed] = useState<View | null>(null);
   if (!isLeader && live && timer.leaderView && followed !== timer.leaderView) {
     setFollowed(timer.leaderView);
-    if (isReferenceView(timer.leaderView) || agenda.some((a) => a.key === timer.leaderView)) setViewLocal(timer.leaderView);
+    if ((reference && isReferenceView(timer.leaderView)) || agenda.some((a) => a.key === timer.leaderView)) setViewLocal(timer.leaderView);
   }
 
   const index = agenda.findIndex((a) => a.key === view);
@@ -473,13 +476,17 @@ export function MeetingView({
                 </li>
               ))}
             </ol>
-            <div className="mt-3 text-xs font-bold tracking-[0.06em] text-muted">REFERENCE</div>
-            <button type="button" aria-current={view === "business-plan" ? "step" : undefined} onClick={() => selectView("business-plan")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze-deep", view === "business-plan" && "font-bold text-bronze-deep")}>
-              Business Plan
-            </button>
-            <button type="button" aria-current={view === "accountability" ? "step" : undefined} onClick={() => selectView("accountability")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze-deep", view === "accountability" && "font-bold text-bronze-deep")}>
-              Accountability Chart
-            </button>
+            {reference && (
+              <>
+                <div className="mt-3 text-xs font-bold tracking-[0.06em] text-muted">REFERENCE</div>
+                <button type="button" aria-current={view === "business-plan" ? "step" : undefined} onClick={() => selectView("business-plan")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze-deep", view === "business-plan" && "font-bold text-bronze-deep")}>
+                  Business Plan
+                </button>
+                <button type="button" aria-current={view === "accountability" ? "step" : undefined} onClick={() => selectView("accountability")} className={cx("flex min-h-11 w-full items-center border-t border-rule py-2 text-left text-sm hover:text-bronze-deep", view === "accountability" && "font-bold text-bronze-deep")}>
+                  Accountability Chart
+                </button>
+              </>
+            )}
               </>
             )}
           </Card>
@@ -545,8 +552,8 @@ export function MeetingView({
                 onEnded={() => setTimer((t) => endedTimer(t, serverNow()))}
               />
             )}
-            {view === "business-plan" && <BusinessPlan meetingName={info.name} doc={doc} edit={edit} today={today} />}
-            {view === "accountability" && <AccountabilityChart seats={doc.seats} onChange={(seats) => edit((d) => ({ ...d, seats }))} />}
+            {reference && view === "business-plan" && <BusinessPlan meetingName={info.name} doc={doc} edit={edit} today={today} />}
+            {reference && view === "accountability" && <AccountabilityChart seats={doc.seats} onChange={(seats) => edit((d) => ({ ...d, seats }))} />}
             </fieldset>
 
           </div>
