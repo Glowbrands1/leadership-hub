@@ -145,9 +145,21 @@ describe("partner operations", () => {
     // draftNote joined on 13 Nov 2026 (the user asked for the Hub's note cards in Ask Sunny); every other Hub tool stays out.
     expect(Object.keys(res.body.tools as object)).toEqual(["getMeeting", "getMeetingRecaps", "draftNote"]);
     expect(res.body.system).toContain("draftNote works exactly as described above, but only for the people in STC DM L10");
-    // "Open as document" was ported to Ask Sunny on 13 Nov 2026 (QA asked); web search and attachments stay Hub-only.
-    expect(res.body.system).toContain('"Open as document" works here as described above.');
-    expect(res.body.system).toContain("web search and attachments are only in the Leadership Hub");
+    // "Open as document" (QA, 13 Nov 2026), then web search / fetch and attachments (the owner's decision, 13 Nov 2026)
+    // work in Ask Sunny too: the prompt says so, and no longer calls them Hub-only.
+    expect(res.body.system).toContain('"Open as document", web search and fetch, and attached images and PDFs work here as described above.');
+    expect(res.body.system).not.toMatch(/web search[^.]*only in the Leadership Hub/);
+    // The same assistant as the Hub's route, in every setting it uses: models, steps, output cap, Deep think, web tools, attachments.
+    expect(res.body).toMatchObject({
+      model: "claude-sonnet-5-5",
+      deepModel: "claude-opus-5-5",
+      maxSteps: 8,
+      maxOutputTokens: 16_000,
+      thinking: { type: "adaptive", display: "summarized" },
+      effort: { fast: "medium", deep: "high" },
+      webTools: { webSearch: { maxUses: 5 }, webFetch: { maxUses: 3, citations: { enabled: true } } },
+      attachments: { maxFiles: 5, maxBytes: 10 * 1024 * 1024 },
+    });
     expect((res.body.tools as { getMeeting: { inputSchema: { type: string } } }).getMeeting.inputSchema.type).toBe("object");
     expect((await handlePartnerOp({ ...base, op: "assistant-config", key: "leadership", pathname: "/" }, deps(db.rpc))).status).toBe(404);
   });
@@ -496,5 +508,17 @@ describe("the service key stays in one place", () => {
     }
     // And nothing else in the app reaches Storage through the partner module.
     expect(readFileSync(join(process.cwd(), "src/app/api/partner/l10/route.ts"), "utf8")).not.toMatch(/\.storage\b/);
+  });
+});
+
+describe("the partner assistant config is the Hub route's own settings", () => {
+  it("the Hub's route reads the same constants it serves to partners (one source)", () => {
+    const route = readFileSync(join(process.cwd(), "src/app/api/assistant/route.ts"), "utf8");
+    expect(route).toContain("webSearch_20260318(WEB_TOOLS.webSearch)");
+    expect(route).toContain("webFetch_20260318(WEB_TOOLS.webFetch)");
+    expect(route).toContain("maxOutputTokens: MAX_OUTPUT_TOKENS");
+    expect(route).toContain("thinking: THINKING");
+    expect(route).toContain("effort: effortFor(deep)");
+    expect(route).toContain("isStepCount(MAX_STEPS)");
   });
 });
