@@ -1,0 +1,53 @@
+name: CI
+
+# Every pull request and every push to main: lint, types, unit tests, and every database test suite against a
+# throwaway local Postgres (supabase/tests/run_*.sh; no Supabase project and no data are used).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Lint, types and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      # Next generates the route types (PageProps, LayoutProps) that the type check needs.
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+
+  database:
+    name: Database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL (the scripts start their own throwaway clusters)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql
+          ls -d /usr/lib/postgresql/*/bin
+      - name: Run every supabase/tests/run_*.sh
+        run: |
+          set -euo pipefail
+          for s in supabase/tests/run_*.sh; do
+            echo "::group::$s"
+            bash "$s"
+            echo "::endgroup::"
+          done

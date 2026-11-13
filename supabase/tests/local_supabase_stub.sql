@@ -17,8 +17,12 @@ create schema auth;
 grant usage on schema auth to anon, authenticated, service_role;
 
 create table auth.users (
-  id    uuid primary key default gen_random_uuid(),
-  email text unique
+  id                 uuid primary key default gen_random_uuid(),
+  email              text unique,
+  -- As in Supabase Auth: null until the address is confirmed; set by a ban; set by a soft delete.
+  email_confirmed_at timestamptz,
+  banned_until       timestamptz,
+  deleted_at         timestamptz
 );
 
 create function auth.jwt() returns jsonb language sql stable as $$
