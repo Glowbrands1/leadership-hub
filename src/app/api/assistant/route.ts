@@ -1,7 +1,7 @@
 import { anthropic, type AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
 import { convertToModelMessages, isStepCount, streamText, type SystemModelMessage, type UIMessage } from "ai";
 import { LOCATIONS } from "@/lib/data/locations";
-import { MAX_FILES_PER_MESSAGE, MAX_FILE_BYTES, MAX_STEPS, RATE_LIMIT, estimateCost, resolveModel } from "@/lib/assistant/config";
+import { MAX_FILES_PER_MESSAGE, MAX_FILE_BYTES, MAX_OUTPUT_TOKENS, MAX_STEPS, RATE_LIMIT, THINKING, WEB_TOOLS, effortFor, estimateCost, resolveModel } from "@/lib/assistant/config";
 import { rateLimit } from "@/lib/assistant/ratelimit";
 import { buildSystemPrompt, centralMinutes, centralToday } from "@/lib/assistant/system";
 import { describeAssistantError } from "@/lib/assistant/errors";
@@ -129,21 +129,21 @@ export async function POST(req: Request) {
     messages: await convertToModelMessages(messages),
     // Read-only tools over the hub's live data (as the signed-in person) plus Anthropic's server-side web tools. Nothing here can write.
     tools: {
-      web_search: anthropic.tools.webSearch_20260318({ maxUses: 5 }),
-      web_fetch: anthropic.tools.webFetch_20260318({ maxUses: 3, citations: { enabled: true } }),
+      web_search: anthropic.tools.webSearch_20260318(WEB_TOOLS.webSearch),
+      web_fetch: anthropic.tools.webFetch_20260318(WEB_TOOLS.webFetch),
       ...makeAppTools(appLoaders),
       // Real Reporting figures, read as the signed-in person through the Reporting page's own loader (the database decides access).
       getSalonReports: makeReportingTool(loadReporting),
     },
     stopWhen: isStepCount(MAX_STEPS),
-    maxOutputTokens: 16_000,
+    maxOutputTokens: MAX_OUTPUT_TOKENS,
     abortSignal: req.signal,
     // The SDK's default logs the whole failed request (conversation included); the stream's onError below logs name and status only.
     onError: () => {},
     providerOptions: {
       anthropic: {
-        thinking: { type: "adaptive", display: "summarized" },
-        effort: deep ? "high" : "medium",
+        thinking: THINKING,
+        effort: effortFor(deep),
       } satisfies AnthropicLanguageModelOptions,
     },
     onAbort: ({ steps }) => settle({ answer: answerText(steps) || null, outcome: "stopped", error: null }),
