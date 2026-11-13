@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { makeAppTools, type AppLoaders } from "@/lib/assistant/app-tools";
 import { MAX_STEPS, MODELS, resolveModel } from "@/lib/assistant/config";
+import { NOTE_MAX, NOTE_MAX_PEOPLE } from "@/lib/assistant/notes";
 import { buildSystemPrompt, centralMinutes, centralToday } from "@/lib/assistant/system";
 import { FULL_NAMES, KNOWN_ROLES, MEETING_LEADER, MEMBERS, agendaFor, isMeetingKey, sectionHintsFor } from "@/lib/meetings/config";
 import { parseNotifications } from "@/lib/notifications/logic";
 import type { LoadedMeeting, MeetingInfo, RecapRow } from "@/lib/meetings/types";
+import { finishUpload, openFile, prepareUpload, type FilesClient } from "@/lib/meetings/files.server";
 import type { PartnerRpc } from "./service.server";
 
 /**
@@ -48,7 +50,23 @@ export const REQUEST = z.discriminatedUnion("op", [
   z.object({ op: z.literal("notifications-mark-read"), ids: z.array(uuid).min(1).max(200), ...base }),
   z.object({ op: z.literal("notifications-mark-all-read"), ...base }),
   z.object({ op: z.literal("assistant-config"), key, pathname: z.string().regex(/^\/[a-z0-9\-/]{0,60}$/), ...base }),
-  z.object({ op: z.literal("assistant-tool"), key, tool: z.enum(["getMeeting", "getMeetingRecaps"]), input: z.record(z.string(), z.unknown()), ...base }),
+  z.object({ op: z.literal("assistant-tool"), key, tool: z.enum(["getMeeting", "getMeetingRecaps", "draftNote"]), input: z.record(z.string(), z.unknown()), ...base }),
+  z.object({ op: z.literal("restore-version"), key, version: z.number().int().min(1), ...base }),
+  // Issue files: the Hub's own prepare / finish / open (src/lib/meetings/files.server.ts) check names, sizes, types,
+  // paths and first bytes; these shapes only bound the input.
+  z.object({ op: z.literal("file-prepare"), key, issueId: z.string().max(64), name: z.string().max(300), size: z.number(), ...base }),
+  z.object({ op: z.literal("file-finish"), key, issueId: z.string().max(64), path: z.string().max(500), name: z.string().max(300), ...base }),
+  z.object({ op: z.literal("file-open"), key, path: z.string().max(500), name: z.string().max(300).optional(), ...base }),
+  z.object({ op: z.literal("delete-recap"), id: uuid, ...base }),
+  z.object({ op: z.literal("restore-recap"), id: uuid, ...base }),
+  z.object({
+    op: z.literal("send-note"),
+    key,
+    recipientIds: z.array(uuid).min(1).max(NOTE_MAX_PEOPLE),
+    text: z.string().trim().min(1).max(NOTE_MAX),
+    ref: z.string().regex(/^[A-Za-z0-9_-]{1,60}$/),
+    ...base,
+  }),
 ]);
 export type PartnerRequest = z.infer<typeof REQUEST>;
 
@@ -71,14 +89,16 @@ const loadedFrom = (data: unknown): LoadedMeeting => {
 interface Whoami {
   userId: string | null;
   name: string | null;
+  /** The Hub's hub_admin role, for showing the Hub's admin-only controls. Every admin action checks again. */
+  isHubAdmin: boolean;
   meetings: MeetingInfo[];
 }
 
 async function whoami(rpc: PartnerRpc, who: string): Promise<Whoami | null> {
   const { data, error } = await rpc("l10_partner_whoami", { p_email: who });
   if (error || !data || typeof data !== "object") return null;
-  const d = data as { user_id: string | null; name: string | null; meetings: MeetingInfo[] };
-  return { userId: d.user_id, name: d.name, meetings: Array.isArray(d.meetings) ? d.meetings : [] };
+  const d = data as { user_id: string | null; name: string | null; is_hub_admin?: boolean; meetings: MeetingInfo[] };
+  return { userId: d.user_id, name: d.name, isHubAdmin: d.is_hub_admin === true, meetings: Array.isArray(d.meetings) ? d.meetings : [] };
 }
 
 /**
@@ -100,7 +120,7 @@ export function rosterFor(meetingKey: string) {
 
 const PARTNER_PROMPT = (meeting: MeetingInfo, partnerName: string) => `
 
-You are answering inside ${partnerName}, on the ${meeting.name} page (meeting key "${meeting.key}"), not in the Leadership Hub itself. Here only two tools exist: getMeeting and getMeetingRecaps, and only for ${meeting.name}. Every other tool named above (Salon Details, reports, the Quarterly Tracker, notes), web search and "Open as document" are only in the Leadership Hub: when someone needs one, say so in one line and suggest opening the meeting in the Leadership Hub. Default to "${meeting.key}" whenever a tool asks for a meeting.`;
+You are answering inside ${partnerName}, on the ${meeting.name} page (meeting key "${meeting.key}"), not in the Leadership Hub itself. Here only three tools exist, all for ${meeting.name} only: getMeeting, getMeetingRecaps and draftNote. draftNote works exactly as described above, but only for the people in ${meeting.name}: the person presses Send on the card and the note arrives in the recipients' bell in the Leadership Hub and in ${partnerName}. "Open as document" works here as described above. Every other tool named above (Salon Details, reports, the Quarterly Tracker), web search and attachments are only in the Leadership Hub: when someone needs one, say so in one line and suggest opening the meeting in the Leadership Hub. Default to "${meeting.key}" whenever a tool asks for a meeting.`;
 
 const PARTNER_NAMES: Record<string, string> = { "ask-sunny": "Ask Sunny", "ask-bubbles": "Ask Bubbles" };
 
@@ -132,7 +152,10 @@ export function partnerLoaders(rpc: PartnerRpc, who: string): AppLoaders {
   };
 }
 
-export async function handlePartnerOp(raw: unknown, deps: { rpc: PartnerRpc; partnerId: string; assistantModel?: string }): Promise<OpResult> {
+export async function handlePartnerOp(
+  raw: unknown,
+  deps: { rpc: PartnerRpc; partnerId: string; assistantModel?: string; /** Storage for issue files, limited to one meeting (service.server.ts). */ files?: (meetingKey: string, uploadedBy: string | null) => FilesClient; /** Tests only: the byte-range reader. */ fetcher?: Parameters<typeof openFile>[2] },
+): Promise<OpResult> {
   const parsed = REQUEST.safeParse(raw);
   if (!parsed.success) return { status: 400, body: { error: "invalid" } };
   const req = parsed.data;
@@ -159,7 +182,7 @@ export async function handlePartnerOp(raw: unknown, deps: { rpc: PartnerRpc; par
       if (loaded.error) return fromDbError(loaded.error.code);
       return {
         status: 200,
-        body: { info, viewer: { id: w.userId, name: w.name }, loaded: loadedFrom(loaded.data), people: !people.error && Array.isArray(people.data) ? people.data : [], roster },
+        body: { info, viewer: { id: w.userId, name: w.name, isHubAdmin: w.isHubAdmin }, loaded: loadedFrom(loaded.data), people: !people.error && Array.isArray(people.data) ? people.data : [], roster },
       };
     }
     case "load": {
@@ -233,6 +256,77 @@ export async function handlePartnerOp(raw: unknown, deps: { rpc: PartnerRpc; par
       const { error } = await rpc("l10_partner_notifications_mark_all_read", { p_email: who });
       return error ? unavailable : { status: 200, body: { ok: true } };
     }
+    case "restore-version": {
+      // The Hub's restoreVersionAction (src/app/meetings/history-actions.ts), step for step: hub admins only; the old
+      // document is saved as a NEW version through the normal version-checked save; the live clock is kept.
+      const w = await whoami(rpc, who);
+      if (!w) return { status: 200, body: { ok: false, message: "The restore did not go through. Nothing was changed." } };
+      if (!w.meetings.some((m) => m.key === req.key)) return notFound;
+      if (!w.isHubAdmin) return { status: 200, body: { ok: false, message: "Only a Leadership Hub admin can restore a version." } };
+      const [old, current] = await Promise.all([
+        rpc("l10_partner_history_get", { p_email: who, p_meeting_key: req.key, p_version: req.version }),
+        rpc("l10_partner_load_meeting", { p_email: who, p_meeting_key: req.key }),
+      ]);
+      if (old.error || current.error) return { status: 200, body: { ok: false, message: "The restore did not go through. Nothing was changed." } };
+      const oldDoc = old.data && typeof old.data === "object" && !Array.isArray(old.data) ? (old.data as Record<string, unknown>) : null;
+      if (!oldDoc) return { status: 200, body: { ok: false, message: "That version does not exist." } };
+      const cur = loadedFrom(current.data);
+      if (cur.version === req.version) return { status: 200, body: { ok: false, message: "That is already the current version." } };
+      const doc: Record<string, unknown> = { ...oldDoc };
+      if (cur.doc.timer !== undefined) doc.timer = cur.doc.timer;
+      else delete doc.timer;
+      const saved = await rpc("l10_partner_save_meeting", { p_email: who, p_meeting_key: req.key, p_expected_version: cur.version, p_data: doc });
+      if (!saved.error) return { status: 200, body: { ok: true, version: (saved.data as { version: number }).version } };
+      if (saved.error.code === "L1001") return { status: 200, body: { ok: false, message: "Someone saved the meeting just now. Reload the history and try again." } };
+      if (saved.error.code === "42501") return { status: 200, body: { ok: false, message: "You do not have access to save this meeting." } };
+      return { status: 200, body: { ok: false, message: "The restore did not go through. Nothing was changed." } };
+    }
+    case "delete-recap":
+    case "restore-recap": {
+      // The Hub's l10_delete_recap / l10_restore_recap (hub admins only), for a recap of an allowlisted meeting.
+      const fn = req.op === "delete-recap" ? "l10_partner_delete_recap" : "l10_partner_restore_recap";
+      const { data, error } = await rpc(fn, { p_email: who, p_id: req.id });
+      if (!error) return { status: 200, body: { ok: true, already: (data as { already?: boolean } | null)?.already === true } };
+      if (error.code === "42501") return { status: 200, body: { ok: false, kind: "forbidden", message: "Only hub admins can delete recaps." } };
+      if (error.code === "22023" || error.code === "22P02") return { status: 200, body: { ok: false, kind: "invalid", message: "That recap no longer exists." } };
+      return { status: 200, body: { ok: false, kind: "unavailable", message: "The recap was not deleted. Nothing changed: try again." } };
+    }
+    case "file-prepare":
+    case "file-finish":
+    case "file-open": {
+      // The database first: this partner + email may open this meeting (allowlist, account, role). Then the Hub's own
+      // file code, with Storage limited to this meeting's folder in l10-files.
+      const w = await whoami(rpc, who);
+      if (!w) return { status: 200, body: { ok: false, error: { kind: "unavailable", message: "The file could not be handled just now. Try again in a moment." } } };
+      if (!w.meetings.some((m) => m.key === req.key) || !deps.files) return notFound;
+      const ctx = { client: deps.files(req.key, w.name), fixture: false };
+      const reply =
+        req.op === "file-prepare"
+          ? await prepareUpload(ctx, { key: req.key, issueId: req.issueId, name: req.name, size: req.size })
+          : req.op === "file-finish"
+            ? await finishUpload(ctx, { key: req.key, issueId: req.issueId, path: req.path, name: req.name }, deps.fetcher)
+            : await openFile(ctx, { key: req.key, path: req.path, name: req.name }, deps.fetcher);
+      return { status: 200, body: reply as unknown as Record<string, unknown> };
+    }
+    case "send-note": {
+      // The Hub's send_note, as this person's Hub account, only for an allowlisted meeting they attend (42501 -> 404).
+      const { data, error } = await rpc("l10_partner_send_note", { p_email: who, p_meeting_key: req.key, p_recipients: req.recipientIds, p_text: req.text, p_ref: req.ref });
+      if (error) {
+        if (error.code === "42501") return notFound;
+        if (error.code === "54000") return { status: 200, body: { ok: false, reason: "limit" } };
+        if (error.code === "22023") return { status: 200, body: { ok: false, reason: "invalid" } };
+        return { status: 200, body: { ok: false, reason: "unavailable" } };
+      }
+      if (!Array.isArray(data)) return { status: 200, body: { ok: false, reason: "unavailable" } };
+      const STATUSES = ["sent", "already_sent", "not_in_meeting", "muted", "self"];
+      const results = data.flatMap((r: unknown) => {
+        const o = r as { recipient?: unknown; name?: unknown; status?: unknown };
+        return typeof o.recipient === "string" && typeof o.status === "string" && STATUSES.includes(o.status)
+          ? [{ id: o.recipient, name: typeof o.name === "string" ? o.name : "Someone", status: o.status }]
+          : [];
+      });
+      return { status: 200, body: { ok: true, results } };
+    }
     case "assistant-config": {
       const w = await whoami(rpc, who);
       if (!w) return unavailable;
@@ -253,6 +347,7 @@ export async function handlePartnerOp(raw: unknown, deps: { rpc: PartnerRpc; par
           tools: {
             getMeeting: { description: tools.getMeeting.description, inputSchema: schema(tools.getMeeting) },
             getMeetingRecaps: { description: tools.getMeetingRecaps.description, inputSchema: schema(tools.getMeetingRecaps) },
+            draftNote: { description: tools.draftNote.description, inputSchema: schema(tools.draftNote) },
           },
         },
       };
