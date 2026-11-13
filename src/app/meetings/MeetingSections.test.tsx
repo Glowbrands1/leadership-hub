@@ -10,7 +10,8 @@ import type { SaveFn } from "./useMeetingSync";
 // Synthetic data only. These cover what each section does to the saved document.
 // A meeting with all seven sections and the leaders on its list. This was "stc-dm" until 13 Nov 2026, when the STC DM
 // L10 dropped Headlines and the leaders from its display list (config.ts); "bcs-dm" keeps that shape.
-const info: MeetingInfo = { key: "bcs-dm", name: "Test meeting", team: "Test team", cadence: "Tuesdays", description: "" };
+// A meeting that ranks IDS (the DM-type L10s do not; see config.ts IDS_WITHOUT_RANKING) with the standard agenda.
+const info: MeetingInfo = { key: "maintenance", name: "Test meeting", team: "Test team", cadence: "Tuesdays", description: "" };
 const base = () => ({
   weekEndings: ["10/18/2026", "10/25/2026"],
   scorecard: [{ id: "s1", metric: "Sample metric", owner: "Pat", goal: "≥ 5%", goalValue: 5, higherIsBetter: true, format: "percent", weeks: [3, 6] }],
@@ -329,11 +330,12 @@ describe("issue rank control", () => {
   });
 
   it("the table has a row for every attendee; anyone who has not ranked says so", async () => {
-    // This meeting's attendees are its members (the three leaders and the store team).
+    // This meeting's attendees are its members (the three leaders and the maintenance crew; the tests use the
+    // Maintenance L10 since 14 Nov 2026, when the DM-type L10s stopped ranking IDS).
     const { open } = setup({ issues: [{ id: "x1", title: "Picked issue", notes: "", resolved: false, votes: { "u-curt": { rank: 2, name: "Curt" } } }] });
     await open(/IDS · Issues/);
     expect(screen.getAllByTestId("priority-row").map((r) => within(r).getByRole("rowheader").firstChild!.textContent).slice(0, 3)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"]);
-    expect(screen.getAllByTestId("priority-row")).toHaveLength(7);
+    expect(screen.getAllByTestId("priority-row")).toHaveLength(5);
     expect(tableRow("Curt Bowen").getAllByRole("cell").map((c) => c.textContent)).toEqual(["—", "Picked issue", "—"]);
     expect(tableRow("Marissa Lempka").getByRole("rowheader")).toHaveTextContent("Not ranked yet");
   });
@@ -367,5 +369,38 @@ describe("issue rank control", () => {
     expect(screen.getByRole("button", { name: "Solve Existing issue" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete Existing issue" }));
     expect(screen.getByText("Delete this issue?")).toBeInTheDocument();
+  });
+});
+
+describe("who added an issue", () => {
+  // Invented person: the signed-in viewer is on the meeting's people list under their full name.
+  function setupAs(viewerName?: string) {
+    const save = vi.fn().mockResolvedValue(ok(4));
+    const initial: LoadedMeeting = { version: 3, updatedAt: null, doc: { ...base(), issues: [] } };
+    const user = userEvent.setup();
+    render(
+      <MeetingView info={info} initial={initial} save={save as unknown as SaveFn} end={vi.fn() as unknown as EndFn} viewer={{ id: "u-avery", label: "avery@example.test", name: viewerName }} mentionPeople={[{ id: "u-avery", name: "Avery Quill" }]} pollMs={0} debounceMs={0} today="2026-11-01" />,
+    );
+    const lastDoc = async () => {
+      await waitFor(() => expect(save).toHaveBeenCalled());
+      return save.mock.calls.at(-1)![2] as { issues: { title: string; addedBy?: string }[] };
+    };
+    return { user, lastDoc };
+  }
+
+  it("saves the adder's full name on an issue added in IDS, and the row shows their initials", async () => {
+    const { user, lastDoc } = setupAs("Avery");
+    await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
+    await user.type(screen.getByLabelText("Identify a new issue"), "New onboarding process");
+    await user.click(screen.getByRole("button", { name: "Add issue" }));
+    await waitFor(async () => expect((await lastDoc()).issues.at(-1)).toMatchObject({ title: "New onboarding process", addedBy: "Avery Quill" }));
+    expect(screen.getByTitle("Added by Avery Quill")).toHaveTextContent("AQ");
+  });
+
+  it("saves it on an issue parked with the floating Add to IDS button too", async () => {
+    const { user, lastDoc } = setupAs("Avery");
+    await user.click(screen.getAllByRole("button", { name: /Add to IDS/ })[0]);
+    await user.type(screen.getByLabelText("Short issue title"), "Parked from the scorecard{Enter}");
+    await waitFor(async () => expect((await lastDoc()).issues.at(-1)).toMatchObject({ title: "Parked from the scorecard", addedBy: "Avery Quill" }));
   });
 });

@@ -7,6 +7,7 @@ import { MentionField, MentionText, useMentionPlain, useMentionRoster } from "@/
 import { SharedFiles } from "./SharedFiles";
 import { RANKS, canVote, groupRanks, issueTerm, myRank, newItemId, picksByVoter, recentlySolved, searchIssues, sortIssues, toggleSolved, toggleVote, usesPreviousOrder, type Rank, type Voter } from "@/lib/meetings/doc";
 import type { Attendee, Headline, Issue, IssueTerm, MeetingDoc, Rock, Todo } from "@/lib/meetings/types";
+import { idsRanking } from "@/lib/meetings/config";
 
 /** The three IDS lists, as in Bloom Growth: this week's issues, the ones parked for later, and the recently solved. */
 export type IdsTab = IssueTerm | "solved";
@@ -124,6 +125,7 @@ export function Ids({
   meetingKey,
   voter = { id: "anonymous", name: "Someone" },
   attendees = [],
+  addedBy = "",
 }: {
   doc: MeetingDoc;
   edit: (fn: (d: MeetingDoc) => MeetingDoc) => void;
@@ -133,7 +135,11 @@ export function Ids({
   voter?: Voter;
   /** The meeting's attendees, one row each in "Everyone's top three". */
   attendees?: Pick<Attendee, "name">[];
+  /** The signed-in person's full name, saved on each issue they add (its initials show on the row). Empty: not saved. */
+  addedBy?: string;
 }) {
+  // The DM-type L10s work IDS without ranking (config.ts IDS_WITHOUT_RANKING).
+  const ranking = idsRanking(meetingKey);
   const plain = useMentionPlain();
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
@@ -156,7 +162,7 @@ export function Ids({
     if (!t) return;
     // A new issue goes on the list being looked at (short-term when "Recently solved" is open).
     const term: IssueTerm = tab === "long" ? "long" : "short";
-    setIssues((xs) => [...xs, { id: newItemId(), title: t, notes: "", resolved: false, ...(term === "long" ? { term } : {}) }]);
+    setIssues((xs) => [...xs, { id: newItemId(), title: t, notes: "", resolved: false, ...(term === "long" ? { term } : {}), ...(addedBy.trim() ? { addedBy: addedBy.trim() } : {}) }]);
     setText("");
   };
 
@@ -219,8 +225,8 @@ export function Ids({
           {(() => {
             const mine = myRank(i, voter.id);
             const can = canVote(doc.issues, i.id, voter.id);
-            // Only short-term issues are ranked.
-            if (!i.resolved && issueTerm(i) === "long") return null;
+            // Only short-term issues are ranked, and only in meetings that rank.
+            if (!ranking || (!i.resolved && issueTerm(i) === "long")) return null;
             const hint = i.resolved
               ? "Solved issues are not ranked"
               : mine
@@ -254,7 +260,7 @@ export function Ids({
             className={cx("min-w-[140px] flex-1 text-left text-sm", i.resolved && "text-muted line-through")}
           >
             {/* The room's top three (from everyone's ranks), worked in this order. */}
-            {room && (
+            {ranking && room && (
               <>
                 <span data-testid="room-rank" className="mr-1.5 inline-flex items-center rounded-full bg-gold px-2 py-0.5 align-middle text-[11px] font-extrabold whitespace-nowrap text-ink">
                   Priority {room}
@@ -324,7 +330,7 @@ export function Ids({
           </button>
         ))}
       </div>
-      {tab === "short" && <PriorityTable issues={doc.issues.filter((i) => issueTerm(i) === "short")} attendees={attendees} />}
+      {ranking && tab === "short" && <PriorityTable issues={doc.issues.filter((i) => issueTerm(i) === "short")} attendees={attendees} />}
       <div role="tabpanel" id={`ids-panel-${tab}`} aria-labelledby={`ids-tab-${tab}`}>
         <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label={tab === "short" ? "Open issues" : tab === "long" ? "Long-term issues" : "Solved issues"}>
           {lists[tab].map(row)}
