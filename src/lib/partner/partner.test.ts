@@ -10,6 +10,11 @@ const SECRET = "x".repeat(40);
 const NOW = Date.parse("2026-11-13T18:00:00Z");
 
 describe("partner signature", () => {
+  it("matches the vector Ask Sunny's tests also check (src/features/l10/partner/partner-client.test.ts there)", () => {
+    const body = '{"op":"whoami","email":"pat@example.test","nonce":"abcdefghijklmnop1234"}';
+    expect(signPartnerRequest("test-secret-0123456789abcdef0123456789", "ask-sunny", "1794600000000", body)).toBe("dcd6ddcce59e3495ad4a7ac8698827d4fec6d7fcde42ea928a9b67e929f00b22");
+  });
+
   const body = JSON.stringify({ op: "whoami", email: "pat@example.test", nonce: "n".repeat(20) });
   const ts = String(NOW);
   const good = { secret: SECRET, partnerId: "ask-sunny", timestamp: ts, signature: signPartnerRequest(SECRET, "ask-sunny", ts, body), body, now: NOW };
