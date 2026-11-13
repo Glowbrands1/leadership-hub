@@ -50,6 +50,9 @@ export const REQUEST = z.discriminatedUnion("op", [
   z.object({ op: z.literal("notifications-mark-all-read"), ...base }),
   z.object({ op: z.literal("assistant-config"), key, pathname: z.string().regex(/^\/[a-z0-9\-/]{0,60}$/), ...base }),
   z.object({ op: z.literal("assistant-tool"), key, tool: z.enum(["getMeeting", "getMeetingRecaps", "draftNote"]), input: z.record(z.string(), z.unknown()), ...base }),
+  z.object({ op: z.literal("restore-version"), key, version: z.number().int().min(1), ...base }),
+  z.object({ op: z.literal("delete-recap"), id: uuid, ...base }),
+  z.object({ op: z.literal("restore-recap"), id: uuid, ...base }),
   z.object({
     op: z.literal("send-note"),
     key,
@@ -80,14 +83,16 @@ const loadedFrom = (data: unknown): LoadedMeeting => {
 interface Whoami {
   userId: string | null;
   name: string | null;
+  /** The Hub's hub_admin role, for showing the Hub's admin-only controls. Every admin action checks again. */
+  isHubAdmin: boolean;
   meetings: MeetingInfo[];
 }
 
 async function whoami(rpc: PartnerRpc, who: string): Promise<Whoami | null> {
   const { data, error } = await rpc("l10_partner_whoami", { p_email: who });
   if (error || !data || typeof data !== "object") return null;
-  const d = data as { user_id: string | null; name: string | null; meetings: MeetingInfo[] };
-  return { userId: d.user_id, name: d.name, meetings: Array.isArray(d.meetings) ? d.meetings : [] };
+  const d = data as { user_id: string | null; name: string | null; is_hub_admin?: boolean; meetings: MeetingInfo[] };
+  return { userId: d.user_id, name: d.name, isHubAdmin: d.is_hub_admin === true, meetings: Array.isArray(d.meetings) ? d.meetings : [] };
 }
 
 /**
@@ -166,7 +171,7 @@ export async function handlePartnerOp(raw: unknown, deps: { rpc: PartnerRpc; par
       if (loaded.error) return fromDbError(loaded.error.code);
       return {
         status: 200,
-        body: { info, viewer: { id: w.userId, name: w.name }, loaded: loadedFrom(loaded.data), people: !people.error && Array.isArray(people.data) ? people.data : [], roster },
+        body: { info, viewer: { id: w.userId, name: w.name, isHubAdmin: w.isHubAdmin }, loaded: loadedFrom(loaded.data), people: !people.error && Array.isArray(people.data) ? people.data : [], roster },
       };
     }
     case "load": {
@@ -239,6 +244,41 @@ export async function handlePartnerOp(raw: unknown, deps: { rpc: PartnerRpc; par
     case "notifications-mark-all-read": {
       const { error } = await rpc("l10_partner_notifications_mark_all_read", { p_email: who });
       return error ? unavailable : { status: 200, body: { ok: true } };
+    }
+    case "restore-version": {
+      // The Hub's restoreVersionAction (src/app/meetings/history-actions.ts), step for step: hub admins only; the old
+      // document is saved as a NEW version through the normal version-checked save; the live clock is kept.
+      const w = await whoami(rpc, who);
+      if (!w) return { status: 200, body: { ok: false, message: "The restore did not go through. Nothing was changed." } };
+      if (!w.meetings.some((m) => m.key === req.key)) return notFound;
+      if (!w.isHubAdmin) return { status: 200, body: { ok: false, message: "Only a Leadership Hub admin can restore a version." } };
+      const [old, current] = await Promise.all([
+        rpc("l10_partner_history_get", { p_email: who, p_meeting_key: req.key, p_version: req.version }),
+        rpc("l10_partner_load_meeting", { p_email: who, p_meeting_key: req.key }),
+      ]);
+      if (old.error || current.error) return { status: 200, body: { ok: false, message: "The restore did not go through. Nothing was changed." } };
+      const oldDoc = old.data && typeof old.data === "object" && !Array.isArray(old.data) ? (old.data as Record<string, unknown>) : null;
+      if (!oldDoc) return { status: 200, body: { ok: false, message: "That version does not exist." } };
+      const cur = loadedFrom(current.data);
+      if (cur.version === req.version) return { status: 200, body: { ok: false, message: "That is already the current version." } };
+      const doc: Record<string, unknown> = { ...oldDoc };
+      if (cur.doc.timer !== undefined) doc.timer = cur.doc.timer;
+      else delete doc.timer;
+      const saved = await rpc("l10_partner_save_meeting", { p_email: who, p_meeting_key: req.key, p_expected_version: cur.version, p_data: doc });
+      if (!saved.error) return { status: 200, body: { ok: true, version: (saved.data as { version: number }).version } };
+      if (saved.error.code === "L1001") return { status: 200, body: { ok: false, message: "Someone saved the meeting just now. Reload the history and try again." } };
+      if (saved.error.code === "42501") return { status: 200, body: { ok: false, message: "You do not have access to save this meeting." } };
+      return { status: 200, body: { ok: false, message: "The restore did not go through. Nothing was changed." } };
+    }
+    case "delete-recap":
+    case "restore-recap": {
+      // The Hub's l10_delete_recap / l10_restore_recap (hub admins only), for a recap of an allowlisted meeting.
+      const fn = req.op === "delete-recap" ? "l10_partner_delete_recap" : "l10_partner_restore_recap";
+      const { data, error } = await rpc(fn, { p_email: who, p_id: req.id });
+      if (!error) return { status: 200, body: { ok: true, already: (data as { already?: boolean } | null)?.already === true } };
+      if (error.code === "42501") return { status: 200, body: { ok: false, kind: "forbidden", message: "Only hub admins can delete recaps." } };
+      if (error.code === "22023" || error.code === "22P02") return { status: 200, body: { ok: false, kind: "invalid", message: "That recap no longer exists." } };
+      return { status: 200, body: { ok: false, kind: "unavailable", message: "The recap was not deleted. Nothing changed: try again." } };
     }
     case "send-note": {
       // The Hub's send_note, as this person's Hub account, only for an allowlisted meeting they attend (42501 -> 404).

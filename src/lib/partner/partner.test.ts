@@ -205,6 +205,34 @@ describe("partner notes", () => {
   });
 });
 
+describe("partner admin actions (the Hub's hub_admin rule)", () => {
+  const RID = "00000000-0000-4000-8000-0000000000aa";
+  it("delete / restore a recap go to the partner functions for this person and map the Hub's answers", async () => {
+    const ok = fakeDb({ l10_partner_delete_recap: () => ({ data: { deleted: true }, error: null }), l10_partner_restore_recap: () => ({ data: { restored: true, already: true }, error: null }) });
+    expect((await handlePartnerOp({ ...base, op: "delete-recap", id: RID }, deps(ok.rpc))).body).toEqual({ ok: true, already: false });
+    expect((await handlePartnerOp({ ...base, op: "restore-recap", id: RID }, deps(ok.rpc))).body).toEqual({ ok: true, already: true });
+    expect(ok.calls).toEqual([["l10_partner_delete_recap", { p_partner: "ask-sunny", p_email: "pat@example.test", p_id: RID }], ["l10_partner_restore_recap", { p_partner: "ask-sunny", p_email: "pat@example.test", p_id: RID }]]);
+    const refused = fakeDb({});
+    expect((await handlePartnerOp({ ...base, op: "delete-recap", id: RID }, deps(refused.rpc))).body).toEqual({ ok: false, kind: "forbidden", message: "Only hub admins can delete recaps." });
+    expect((await handlePartnerOp({ ...base, op: "delete-recap", id: "nope" }, deps(refused.rpc))).status).toBe(400);
+  });
+
+  it("restore-version: not an admin gets the Hub's words and nothing is read or saved", async () => {
+    const db = fakeDb({ l10_partner_whoami: () => ({ data: { user_id: "u1", name: "Pat", is_hub_admin: false, meetings: [STC] }, error: null }) });
+    expect((await handlePartnerOp({ ...base, op: "restore-version", key: "stc-dm", version: 2 }, deps(db.rpc))).body).toEqual({ ok: false, message: "Only a Leadership Hub admin can restore a version." });
+    expect(db.calls.map((c) => c[0])).toEqual(["l10_partner_whoami"]);
+  });
+
+  it("the meeting bundle says whether the viewer is a hub admin (display only)", async () => {
+    const db = fakeDb({
+      l10_partner_whoami: () => ({ data: { user_id: "u1", name: "Pat", is_hub_admin: true, meetings: [STC] }, error: null }),
+      l10_partner_load_meeting: () => ({ data: null, error: null }),
+      l10_partner_meeting_people: () => ({ data: [], error: null }),
+    });
+    expect((await handlePartnerOp({ ...base, op: "meeting", key: "stc-dm" }, deps(db.rpc))).body.viewer).toEqual({ id: "u1", name: "Pat", isHubAdmin: true });
+  });
+});
+
 describe("partner route", () => {
   beforeEach(() => {
     vi.resetModules();
