@@ -188,13 +188,35 @@ describe("issues (IDS)", () => {
       expect(doc.issues[0].resolved).toBe(false);
     });
   });
-  it("searches issues and shows solved ones only when asked", async () => {
-    const { user, open } = setup();
+  it("searches issues and shows solved ones only on the Recently solved tab", async () => {
+    const { user, open, lastDoc } = setup();
     await open(/IDS · Issues/);
     await user.click(screen.getByRole("button", { name: "Solve Existing issue" }));
-    expect(screen.getByRole("button", { name: "Show solved (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Recently solved (1)" })).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Solved issues" })).toBeNull();
+    await waitFor(async () => expect(typeof (await lastDoc()).issues[0].resolvedAt).toBe("string"));
+    await user.click(screen.getByRole("tab", { name: "Recently solved (1)" }));
+    expect(within(screen.getByRole("list", { name: "Solved issues" })).getByText("Existing issue")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Short term (0)" }));
     await user.type(screen.getByLabelText("Search issues"), "zzz");
     expect(screen.getByText("No open issues match.")).toBeInTheDocument();
+  });
+  it("keeps short-term and long-term issues on separate tabs and moves an issue between them", async () => {
+    const { user, open, lastDoc } = setup();
+    await open(/IDS · Issues/);
+    expect(screen.getByRole("tab", { name: "Short term (1)" })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("button", { name: "Existing issue" }));
+    await user.click(within(screen.getByRole("region", { name: "Issue detail" })).getByRole("button", { name: "Move to long-term" }));
+    await waitFor(async () => expect((await lastDoc()).issues[0].term).toBe("long"));
+    expect(screen.getByRole("tab", { name: "Short term (0)" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Long-term (1)" }));
+    const long = within(screen.getByRole("list", { name: "Long-term issues" }));
+    expect(long.getByText("Existing issue")).toBeInTheDocument();
+    // Long-term issues are not ranked, and a new issue typed here is long-term.
+    expect(long.queryByRole("button", { name: /^Rank by you/ })).toBeNull();
+    await user.type(screen.getByLabelText("Identify a new issue"), "Parked idea");
+    await user.click(screen.getByRole("button", { name: "Add issue" }));
+    await waitFor(async () => expect((await lastDoc()).issues.at(-1)).toMatchObject({ title: "Parked idea", term: "long" }));
   });
 });
 
