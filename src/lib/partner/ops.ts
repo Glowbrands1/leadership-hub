@@ -134,7 +134,8 @@ export async function handlePartnerOp(raw: unknown, deps: { rpc: PartnerRpc; par
   const parsed = REQUEST.safeParse(raw);
   if (!parsed.success) return { status: 400, body: { error: "invalid" } };
   const req = parsed.data;
-  const { rpc } = deps;
+  // Every database call names the partner the Hub verified: the allowlist is per partner (l10.partner_meetings).
+  const rpc: PartnerRpc = (fn, args) => deps.rpc(fn, { p_partner: deps.partnerId, ...args });
   const who = req.email;
 
   switch (req.op) {

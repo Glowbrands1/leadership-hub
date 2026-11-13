@@ -1,12 +1,14 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
- * Signing for the partner API (/api/partner/l10). A partner app's SERVER signs each request with the shared secret
- * (HUB_PARTNER_SECRET); the Hub verifies it before anything else. The signature covers the partner id, the timestamp
+ * Signing for the partner API (/api/partner/l10). A partner app's SERVER signs each request with its own secret
+ * (HUB_PARTNER_SECRET there, HUB_PARTNER_SECRET_<PARTNER ID> here); the Hub verifies it before anything else. The
+ * signature covers the partner id, the timestamp
  * and the exact request body (which carries the person's email, the operation, its arguments and a one-time nonce),
  * so none of them can be changed without the secret. Requests older or newer than five minutes are refused.
  *
- * Ask Sunny keeps an identical copy of this file (src/features/l10/partner/signature.ts): change both together.
+ * Ask Sunny keeps a copy (src/features/l10/partner/signature.ts). Both repositories' tests check one fixed signature
+ * vector, so a change to either copy that would make them disagree fails CI: change both together.
  */
 export const PARTNER_HEADERS = {
   partner: "x-hub-partner-id",

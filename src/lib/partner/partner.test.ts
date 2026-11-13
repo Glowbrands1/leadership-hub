@@ -68,7 +68,14 @@ describe("partner operations", () => {
     const db = fakeDb({ l10_partner_load_meeting: () => ({ data: { version: 3, updated_at: "2026-11-13T17:00:00Z", data: { rocks: [] } }, error: null }) });
     const res = await handlePartnerOp({ ...base, op: "load", key: "stc-dm" }, deps(db.rpc));
     expect(res).toEqual({ status: 200, body: { ok: true, loaded: { version: 3, updatedAt: "2026-11-13T17:00:00Z", doc: { rocks: [] } } } });
-    expect(db.calls).toEqual([["l10_partner_load_meeting", { p_email: "pat@example.test", p_meeting_key: "stc-dm" }]]);
+    expect(db.calls).toEqual([["l10_partner_load_meeting", { p_partner: "ask-sunny", p_email: "pat@example.test", p_meeting_key: "stc-dm" }]]);
+  });
+
+  it("every database call names the verified partner (the allowlist is per partner)", async () => {
+    const db = fakeDb({ l10_partner_whoami: () => ({ data: { user_id: null, name: null, meetings: [] }, error: null }) });
+    await handlePartnerOp({ ...base, op: "whoami" }, { rpc: db.rpc, partnerId: "ask-bubbles" });
+    await handlePartnerOp({ ...base, op: "load", key: "stc-dm" }, { rpc: db.rpc, partnerId: "ask-bubbles" });
+    expect(db.calls.map((c) => c[1].p_partner)).toEqual(["ask-bubbles", "ask-bubbles"]);
   });
 
   it("turns the database's refusal (other meeting, unknown person, no role) into a plain 404", async () => {
@@ -166,7 +173,7 @@ describe("partner route", () => {
     vi.resetModules();
     vi.stubEnv("LEADERSHIP_HUB_SUPABASE_URL", "https://hub.example.test");
     vi.stubEnv("LEADERSHIP_HUB_SUPABASE_SECRET_KEY", "service-key");
-    vi.stubEnv("HUB_PARTNER_SECRET", SECRET);
+    vi.stubEnv("HUB_PARTNER_SECRET_ASK_SUNNY", SECRET);
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -174,13 +181,13 @@ describe("partner route", () => {
   });
 
   const request = (body: string, headers: Record<string, string>) => new Request("https://hub.example.test/api/partner/l10", { method: "POST", body, headers });
-  const signed = (payload: object, secret = SECRET) => {
+  const signed = (payload: object, secret = SECRET, partner = "ask-sunny") => {
     const body = JSON.stringify(payload);
     const ts = String(Date.now());
-    return request(body, { [PARTNER_HEADERS.partner]: "ask-sunny", [PARTNER_HEADERS.timestamp]: ts, [PARTNER_HEADERS.signature]: signPartnerRequest(secret, "ask-sunny", ts, body) });
+    return request(body, { [PARTNER_HEADERS.partner]: partner, [PARTNER_HEADERS.timestamp]: ts, [PARTNER_HEADERS.signature]: signPartnerRequest(secret, partner, ts, body) });
   };
 
-  it.each(["HUB_PARTNER_SECRET", "LEADERSHIP_HUB_SUPABASE_SECRET_KEY", "LEADERSHIP_HUB_SUPABASE_URL"])("answers 404 to everything when %s is unset", async (name) => {
+  it.each(["HUB_PARTNER_SECRET_ASK_SUNNY", "LEADERSHIP_HUB_SUPABASE_SECRET_KEY", "LEADERSHIP_HUB_SUPABASE_URL"])("answers 404 to everything when %s is unset", async (name) => {
     vi.stubEnv(name, "");
     const { POST } = await import("@/app/api/partner/l10/route");
     expect((await POST(signed({ ...base, op: "whoami" }))).status).toBe(404);
@@ -192,15 +199,46 @@ describe("partner route", () => {
     expect((await POST(signed({ ...base, op: "whoami" }, "z".repeat(40)))).status).toBe(404);
   });
 
-  it("refuses a replayed request (same nonce) even with a valid signature", async () => {
+  /** A fake database behind the route: nonces are claimed once, like l10.partner_nonces. */
+  const mockDb = (claims: Set<string>, calls: string[] = []) =>
     vi.doMock("@/lib/partner/service.server", async (orig) => ({
       ...(await orig<typeof import("./service.server")>()),
-      partnerRpc: () => async () => ({ data: { user_id: null, name: null, meetings: [] }, error: null }),
+      partnerRpc: () => async (fn: string, args: Record<string, unknown>) => {
+        calls.push(`${fn}:${String(args.p_partner)}`);
+        if (fn === "l10_partner_claim_nonce") {
+          const first = !claims.has(String(args.p_nonce));
+          claims.add(String(args.p_nonce));
+          return { data: first, error: null };
+        }
+        return { data: { user_id: null, name: null, meetings: [] }, error: null };
+      },
     }));
-    const { POST } = await import("@/app/api/partner/l10/route");
+
+  it("refuses a replayed request (same nonce) even with a valid signature: the claim is in the database, shared by every instance", async () => {
+    const claims = new Set<string>();
+    mockDb(claims);
     const payload = { ...base, nonce: "replay-nonce-0000001", op: "whoami" };
-    expect((await POST(signed(payload))).status).toBe(200);
-    expect((await POST(signed(payload))).status).toBe(404);
+    expect((await (await import("@/app/api/partner/l10/route")).POST(signed(payload))).status).toBe(200);
+    // A different server instance (fresh module, no memory of the first request) still refuses it.
+    vi.resetModules();
+    mockDb(claims);
+    expect((await (await import("@/app/api/partner/l10/route")).POST(signed(payload))).status).toBe(404);
+    vi.doUnmock("@/lib/partner/service.server");
+  });
+
+  it("each partner signs with its own secret: Sunny's secret cannot sign as another partner, and an unconfigured partner is a 404", async () => {
+    const calls: string[] = [];
+    mockDb(new Set(), calls);
+    const { POST } = await import("@/app/api/partner/l10/route");
+    // Signed with Ask Sunny's secret but claiming to be ask-bubbles (no secret configured for it): refused.
+    expect((await POST(signed({ ...base, nonce: "partner-nonce-000001", op: "whoami" }, SECRET, "ask-bubbles"))).status).toBe(404);
+    vi.stubEnv("HUB_PARTNER_SECRET_ASK_BUBBLES", "b".repeat(40));
+    // ask-bubbles configured with its own secret: Ask Sunny's secret still cannot sign as it.
+    expect((await POST(signed({ ...base, nonce: "partner-nonce-000002", op: "whoami" }, SECRET, "ask-bubbles"))).status).toBe(404);
+    expect(calls).toEqual([]);
+    // With its own secret it gets through, and the database is told it is ask-bubbles (its own allowlist applies).
+    expect((await POST(signed({ ...base, nonce: "partner-nonce-000003", op: "whoami" }, "b".repeat(40), "ask-bubbles"))).status).toBe(200);
+    expect(calls).toEqual(["l10_partner_claim_nonce:ask-bubbles", "l10_partner_whoami:ask-bubbles"]);
     vi.doUnmock("@/lib/partner/service.server");
   });
 });

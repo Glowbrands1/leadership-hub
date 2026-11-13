@@ -18,6 +18,13 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000c5', 'adm@example.test'),
   ('00000000-0000-0000-0000-0000000000c6', 'lo@example.test'),
   ('00000000-0000-0000-0000-0000000000c7', 'none@example.test');
+-- Every account above can sign in (confirmed address). d1-d3 cannot, each for one reason, and all hold the role.
+update auth.users set email_confirmed_at = now() - interval '30 days';
+insert into auth.users (id, email, email_confirmed_at, banned_until, deleted_at) values
+  ('00000000-0000-0000-0000-0000000000d1', 'unconfirmed@example.test', null, null, null),
+  ('00000000-0000-0000-0000-0000000000d2', 'banned@example.test', now() - interval '30 days', now() + interval '100 years', null),
+  ('00000000-0000-0000-0000-0000000000d3', 'deleted@example.test', now() - interval '30 days', null, now() - interval '1 day'),
+  ('00000000-0000-0000-0000-0000000000d4', 'unbanned@example.test', now() - interval '30 days', now() - interval '1 day', null);
 insert into app.user_roles (user_id, role, expires_at) values
   ('00000000-0000-0000-0000-0000000000c1', 'meeting_stc_dm', null),
   ('00000000-0000-0000-0000-0000000000c1', 'meeting_bcs_dm', null),
@@ -28,7 +35,15 @@ insert into app.user_roles (user_id, role, expires_at) values
   ('00000000-0000-0000-0000-0000000000c4', 'meeting_stc_dm', null),
   ('00000000-0000-0000-0000-0000000000c4', 'meeting_bcs_dm', null),
   ('00000000-0000-0000-0000-0000000000c5', 'hub_admin', null),
-  ('00000000-0000-0000-0000-0000000000c6', 'meeting_leadership', null);
+  ('00000000-0000-0000-0000-0000000000c6', 'meeting_leadership', null),
+  ('00000000-0000-0000-0000-0000000000d1', 'meeting_stc_dm', null),
+  ('00000000-0000-0000-0000-0000000000d1', 'meeting_bcs_dm', null),
+  ('00000000-0000-0000-0000-0000000000d2', 'meeting_stc_dm', null),
+  ('00000000-0000-0000-0000-0000000000d2', 'meeting_bcs_dm', null),
+  ('00000000-0000-0000-0000-0000000000d3', 'meeting_stc_dm', null),
+  ('00000000-0000-0000-0000-0000000000d3', 'meeting_bcs_dm', null),
+  ('00000000-0000-0000-0000-0000000000d4', 'meeting_stc_dm', null),
+  ('00000000-0000-0000-0000-0000000000d4', 'meeting_bcs_dm', null);
 insert into app.person_names (user_id, name) values
   ('00000000-0000-0000-0000-0000000000c1', 'Pat Partner'),
   ('00000000-0000-0000-0000-0000000000c2', 'Quinn Partner'),
@@ -53,14 +68,14 @@ grant execute on function pg_temp.expect_error(text, text) to anon, authenticate
 
 -- 1. Only service_role may call the partner functions; nobody may call the internals or has_role_for directly.
 set role anon;
-select pg_temp.expect_error($q$select public.l10_partner_whoami('p1@example.test')$q$, '42501');
-select pg_temp.expect_error($q$select public.l10_partner_load_meeting('p1@example.test', 'stc-dm')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_whoami('ask-sunny', 'p1@example.test')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_load_meeting('ask-sunny', 'p1@example.test', 'stc-dm')$q$, '42501');
 reset role;
 set role authenticated;
 select pg_temp.as_user(:'P1');
-select pg_temp.expect_error($q$select public.l10_partner_whoami('p1@example.test')$q$, '42501');
-select pg_temp.expect_error($q$select public.l10_partner_save_meeting('p1@example.test', 'stc-dm', 0, '{}')$q$, '42501');
-select pg_temp.expect_error($q$select public.l10_partner_notifications_list('p1@example.test')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_whoami('ask-sunny', 'p1@example.test')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_save_meeting('ask-sunny', 'p1@example.test', 'stc-dm', 0, '{}')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_notifications_list('ask-sunny', 'p1@example.test')$q$, '42501');
 select pg_temp.expect_error($q$select app.has_role_for('00000000-0000-0000-0000-0000000000c4', 'meeting_leadership')$q$, '42501');
 select pg_temp.expect_error($q$select l10._save_meeting_as('00000000-0000-0000-0000-0000000000c1', 'stc-dm', 0, '{}')$q$, '42501');
 select pg_temp.expect_error($q$select l10._partner_user('p1@example.test')$q$, '42501');
@@ -98,40 +113,40 @@ set role service_role;
 do $$
 declare w jsonb;
 begin
-  w := public.l10_partner_whoami('  P1@Example.TEST ');
+  w := public.l10_partner_whoami('ask-sunny', '  P1@Example.TEST ');
   if w ->> 'user_id' <> '00000000-0000-0000-0000-0000000000c1' then raise exception 'email case/space match failed: %', w; end if;
   if w ->> 'name' <> 'Pat Partner' then raise exception 'whoami name: %', w; end if;
   if w -> 'meetings' <> '[{"key":"stc-dm","name":"STC DM L10","team":"STC District Managers","cadence":"Tuesdays · 90 min","description":"STC district operations, staffing, and regional priorities."}]'::jsonb then
     raise exception 'p1 should see stc-dm only: %', w -> 'meetings';
   end if;
-  if jsonb_array_length(public.l10_partner_whoami('lead@example.test') -> 'meetings') <> 1 then raise exception 'leader sees more than stc-dm'; end if;
-  if jsonb_array_length(public.l10_partner_whoami('adm@example.test') -> 'meetings') <> 1 then raise exception 'hub_admin sees more than the allowlist'; end if;
-  if jsonb_array_length(public.l10_partner_whoami('lo@example.test') -> 'meetings') <> 0 then raise exception 'leadership-only person sees a meeting'; end if;
-  if jsonb_array_length(public.l10_partner_whoami('p3@example.test') -> 'meetings') <> 0 then raise exception 'expired role still opens stc-dm'; end if;
-  w := public.l10_partner_whoami('nobody@example.test');
+  if jsonb_array_length(public.l10_partner_whoami('ask-sunny', 'lead@example.test') -> 'meetings') <> 1 then raise exception 'leader sees more than stc-dm'; end if;
+  if jsonb_array_length(public.l10_partner_whoami('ask-sunny', 'adm@example.test') -> 'meetings') <> 1 then raise exception 'hub_admin sees more than the allowlist'; end if;
+  if jsonb_array_length(public.l10_partner_whoami('ask-sunny', 'lo@example.test') -> 'meetings') <> 0 then raise exception 'leadership-only person sees a meeting'; end if;
+  if jsonb_array_length(public.l10_partner_whoami('ask-sunny', 'p3@example.test') -> 'meetings') <> 0 then raise exception 'expired role still opens stc-dm'; end if;
+  w := public.l10_partner_whoami('ask-sunny', 'nobody@example.test');
   if w ->> 'user_id' is not null or jsonb_array_length(w -> 'meetings') <> 0 then raise exception 'unknown email: %', w; end if;
-  if (public.l10_partner_whoami('') ->> 'user_id') is not null or (public.l10_partner_whoami(null) ->> 'user_id') is not null then
+  if (public.l10_partner_whoami('ask-sunny', '') ->> 'user_id') is not null or (public.l10_partner_whoami('ask-sunny', null) ->> 'user_id') is not null then
     raise exception 'blank email matched someone';
   end if;
-  if (public.l10_partner_whoami('p%@example.test') ->> 'user_id') is not null then raise exception 'email is matched as a pattern'; end if;
+  if (public.l10_partner_whoami('ask-sunny', 'p%@example.test') ->> 'user_id') is not null then raise exception 'email is matched as a pattern'; end if;
 end $$;
 
 -- 4. Off the allowlist is refused for everyone, whatever their role in the Hub.
-select pg_temp.expect_error($q$select public.l10_partner_load_meeting('lead@example.test', 'leadership')$q$, '42501');
-select pg_temp.expect_error($q$select public.l10_partner_load_meeting('adm@example.test', 'leadership')$q$, '42501');
-select pg_temp.expect_error($q$select public.l10_partner_save_meeting('lead@example.test', 'leadership', 0, '{}')$q$, '42501');
-select pg_temp.expect_error($q$select public.l10_partner_end_meeting('lead@example.test', 'leadership', 's', '', null, 0, '[]', '[]', '[]')$q$, '42501');
-select pg_temp.expect_error($q$select * from public.l10_partner_history_list('lead@example.test', 'leadership')$q$, '42501');
-select pg_temp.expect_error($q$select public.l10_partner_history_get('lead@example.test', 'leadership', 1)$q$, '42501');
-select pg_temp.expect_error($q$select * from public.l10_partner_history_range('lead@example.test', 'leadership', 1, 2)$q$, '42501');
-select pg_temp.expect_error($q$select * from public.l10_partner_meeting_people('lead@example.test', 'leadership')$q$, '42501');
-select pg_temp.expect_error($q$select * from public.l10_partner_list_recaps('lead@example.test', 'leadership')$q$, '42501');
-select pg_temp.expect_error($q$select public.l10_partner_load_meeting('p1@example.test', 'no-such-meeting')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_load_meeting('ask-sunny', 'lead@example.test', 'leadership')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_load_meeting('ask-sunny', 'adm@example.test', 'leadership')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_save_meeting('ask-sunny', 'lead@example.test', 'leadership', 0, '{}')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_end_meeting('ask-sunny', 'lead@example.test', 'leadership', 's', '', null, 0, '[]', '[]', '[]')$q$, '42501');
+select pg_temp.expect_error($q$select * from public.l10_partner_history_list('ask-sunny', 'lead@example.test', 'leadership')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_history_get('ask-sunny', 'lead@example.test', 'leadership', 1)$q$, '42501');
+select pg_temp.expect_error($q$select * from public.l10_partner_history_range('ask-sunny', 'lead@example.test', 'leadership', 1, 2)$q$, '42501');
+select pg_temp.expect_error($q$select * from public.l10_partner_meeting_people('ask-sunny', 'lead@example.test', 'leadership')$q$, '42501');
+select pg_temp.expect_error($q$select * from public.l10_partner_list_recaps('ask-sunny', 'lead@example.test', 'leadership')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_load_meeting('ask-sunny', 'p1@example.test', 'no-such-meeting')$q$, '42501');
 -- On the allowlist but not a member (or unknown, or expired): the same refusal.
-select pg_temp.expect_error($q$select public.l10_partner_load_meeting('lo@example.test', 'stc-dm')$q$, '42501');
-select pg_temp.expect_error($q$select public.l10_partner_load_meeting('none@example.test', 'stc-dm')$q$, '42501');
-select pg_temp.expect_error($q$select public.l10_partner_load_meeting('nobody@example.test', 'stc-dm')$q$, '42501');
-select pg_temp.expect_error($q$select public.l10_partner_save_meeting('p3@example.test', 'stc-dm', 0, '{}')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_load_meeting('ask-sunny', 'lo@example.test', 'stc-dm')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_load_meeting('ask-sunny', 'none@example.test', 'stc-dm')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_load_meeting('ask-sunny', 'nobody@example.test', 'stc-dm')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_save_meeting('ask-sunny', 'p3@example.test', 'stc-dm', 0, '{}')$q$, '42501');
 reset role;
 do $$ begin
   if (select count(*) from l10.meeting_state) <> 0 then raise exception 'a refused partner call wrote something'; end if;
@@ -139,7 +154,7 @@ end $$;
 
 -- 5. Parity: the same edits made from the Hub (stc-dm) and through the partner path (bcs-dm, allowlisted for this
 --    test only) leave the same state, history and notifications.
-insert into l10.partner_meetings (meeting_key, note) values ('bcs-dm', 'test only');
+insert into l10.partner_meetings (partner_id, meeting_key, note) values ('ask-sunny', 'bcs-dm', 'test only');
 
 \set D1 '{"issues":[{"id":"i1","title":"Hiring","notes":"ask @[Quinn Partner|00000000-0000-0000-0000-0000000000c2]"}]}'
 \set D2 '{"issues":[{"id":"i1","title":"Hiring","notes":"ask @[Quinn Partner|00000000-0000-0000-0000-0000000000c2]","resolved":true},{"id":"i2","title":"Beds"}],"todos":[{"id":"t1","title":"Call landlord","owner":"Quinn Partner"}],"rocks":[{"id":"r1","title":"Open two salons","owner":"Quinn Partner"}]}'
@@ -151,9 +166,9 @@ select public.l10_save_meeting('stc-dm', 1, :'D2');
 select public.l10_end_meeting('stc-dm', 'sess-1', 'cascade', 8, 3600, '[{"name":"Pat Partner"}]', '[]', '[]');
 reset role;
 set role service_role;
-select public.l10_partner_save_meeting('p1@example.test', 'bcs-dm', 0, :'D1');
-select public.l10_partner_save_meeting('P1@EXAMPLE.TEST', 'bcs-dm', 1, :'D2');
-select public.l10_partner_end_meeting('p1@example.test', 'bcs-dm', 'sess-1', 'cascade', 8, 3600, '[{"name":"Pat Partner"}]', '[]', '[]');
+select public.l10_partner_save_meeting('ask-sunny', 'p1@example.test', 'bcs-dm', 0, :'D1');
+select public.l10_partner_save_meeting('ask-sunny', 'P1@EXAMPLE.TEST', 'bcs-dm', 1, :'D2');
+select public.l10_partner_end_meeting('ask-sunny', 'p1@example.test', 'bcs-dm', 'sess-1', 'cascade', 8, 3600, '[{"name":"Pat Partner"}]', '[]', '[]');
 reset role;
 
 do $$
@@ -184,21 +199,21 @@ begin
   if b not like '%00000000-0000-0000-0000-0000000000c1%' then raise exception 'partner recap not attributed to p1: %', b; end if;
 end $$;
 
-delete from l10.partner_meetings where meeting_key = 'bcs-dm';
+delete from l10.partner_meetings where partner_id = 'ask-sunny' and meeting_key = 'bcs-dm';
 
 -- 6. Reads through the partner path match the Hub's own reads for the same person.
 set role service_role;
-select pg_temp.expect_error($q$select public.l10_partner_save_meeting('p1@example.test', 'stc-dm', 1, '{}')$q$, 'L1001');
-select pg_temp.expect_error($q$select public.l10_partner_save_meeting('p1@example.test', 'stc-dm', 2, '[]')$q$, '22023');
+select pg_temp.expect_error($q$select public.l10_partner_save_meeting('ask-sunny', 'p1@example.test', 'stc-dm', 1, '{}')$q$, 'L1001');
+select pg_temp.expect_error($q$select public.l10_partner_save_meeting('ask-sunny', 'p1@example.test', 'stc-dm', 2, '[]')$q$, '22023');
 -- bcs-dm is off the allowlist again.
-select pg_temp.expect_error($q$select public.l10_partner_load_meeting('p1@example.test', 'bcs-dm')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_load_meeting('ask-sunny', 'p1@example.test', 'bcs-dm')$q$, '42501');
 create temp table partner_reads as
-  select public.l10_partner_load_meeting('p1@example.test', 'stc-dm') as loaded,
-         (select jsonb_agg(h) from public.l10_partner_history_list('p1@example.test', 'stc-dm') h) as history,
-         public.l10_partner_history_get('p1@example.test', 'stc-dm', 1) as v1,
-         (select jsonb_agg(r) from public.l10_partner_history_range('p1@example.test', 'stc-dm', 1, 2) r) as range,
-         (select jsonb_agg(p) from public.l10_partner_meeting_people('p1@example.test', 'stc-dm') p) as people,
-         (select jsonb_agg(r.session_id) from public.l10_partner_list_recaps('p1@example.test', 'stc-dm') r) as recaps;
+  select public.l10_partner_load_meeting('ask-sunny', 'p1@example.test', 'stc-dm') as loaded,
+         (select jsonb_agg(h) from public.l10_partner_history_list('ask-sunny', 'p1@example.test', 'stc-dm') h) as history,
+         public.l10_partner_history_get('ask-sunny', 'p1@example.test', 'stc-dm', 1) as v1,
+         (select jsonb_agg(r) from public.l10_partner_history_range('ask-sunny', 'p1@example.test', 'stc-dm', 1, 2) r) as range,
+         (select jsonb_agg(p) from public.l10_partner_meeting_people('ask-sunny', 'p1@example.test', 'stc-dm') p) as people,
+         (select jsonb_agg(r.session_id) from public.l10_partner_list_recaps('ask-sunny', 'p1@example.test', 'stc-dm') r) as recaps;
 reset role;
 grant select on partner_reads to authenticated;
 set role authenticated;
@@ -225,17 +240,17 @@ insert into app.notifications (id, recipient, kind, meeting_key, item_id, excerp
   ('00000000-0000-0000-0000-00000000aa03', '00000000-0000-0000-0000-0000000000c1', 'mention', 'stc-dm', 'issues:x3', 'someone else''s note', '00000000-0000-0000-0000-0000000000c4', 'Lee Leader');
 set role service_role;
 do $$ begin
-  if public.l10_partner_notifications_unread_count('Lead@example.test') <> 1 then raise exception 'partner unread count should be 1 (stc-dm only)'; end if;
-  if (select string_agg(excerpt, ',') from public.l10_partner_notifications_list('lead@example.test')) <> 'stc note' then
-    raise exception 'partner list leaked another meeting or person: %', (select string_agg(excerpt, ',') from public.l10_partner_notifications_list('lead@example.test'));
+  if public.l10_partner_notifications_unread_count('ask-sunny', 'Lead@example.test') <> 1 then raise exception 'partner unread count should be 1 (stc-dm only)'; end if;
+  if (select string_agg(excerpt, ',') from public.l10_partner_notifications_list('ask-sunny', 'lead@example.test')) <> 'stc note' then
+    raise exception 'partner list leaked another meeting or person: %', (select string_agg(excerpt, ',') from public.l10_partner_notifications_list('ask-sunny', 'lead@example.test'));
   end if;
   -- Marking the leadership note or someone else's note through the partner path changes nothing.
-  if public.l10_partner_notifications_mark_read('lead@example.test', array['00000000-0000-0000-0000-00000000aa02', '00000000-0000-0000-0000-00000000aa03']::uuid[]) <> 0 then
+  if public.l10_partner_notifications_mark_read('ask-sunny', 'lead@example.test', array['00000000-0000-0000-0000-00000000aa02', '00000000-0000-0000-0000-00000000aa03']::uuid[]) <> 0 then
     raise exception 'partner marked a note it may not see';
   end if;
-  if public.l10_partner_notifications_mark_all_read('lead@example.test') <> 1 then raise exception 'mark all should mark the one stc note'; end if;
-  if public.l10_partner_notifications_unread_count('nobody@example.test') <> 0 then raise exception 'unknown email has notes'; end if;
-  if (select count(*) from public.l10_partner_notifications_list('nobody@example.test')) <> 0 then raise exception 'unknown email lists notes'; end if;
+  if public.l10_partner_notifications_mark_all_read('ask-sunny', 'lead@example.test') <> 1 then raise exception 'mark all should mark the one stc note'; end if;
+  if public.l10_partner_notifications_unread_count('ask-sunny', 'nobody@example.test') <> 0 then raise exception 'unknown email has notes'; end if;
+  if (select count(*) from public.l10_partner_notifications_list('ask-sunny', 'nobody@example.test')) <> 0 then raise exception 'unknown email lists notes'; end if;
 end $$;
 reset role;
 do $$ begin
@@ -261,8 +276,54 @@ select public.notifications_mark_read(array['00000000-0000-0000-0000-00000000aa0
 reset role;
 set role service_role;
 do $$ begin
-  if public.l10_partner_notifications_unread_count('lead@example.test') <> 0 then raise exception 'partner does not see the hub read'; end if;
+  if public.l10_partner_notifications_unread_count('ask-sunny', 'lead@example.test') <> 0 then raise exception 'partner does not see the hub read'; end if;
 end $$;
+reset role;
+
+-- 8. Per partner: the allowlist is Ask Sunny's; another partner id (even with a valid signature of its own) opens nothing.
+set role service_role;
+select pg_temp.expect_error($q$select public.l10_partner_load_meeting('ask-bubbles', 'p1@example.test', 'stc-dm')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_save_meeting('ask-bubbles', 'p1@example.test', 'stc-dm', 2, '{}')$q$, '42501');
+select pg_temp.expect_error($q$select * from public.l10_partner_history_list('ask-bubbles', 'p1@example.test', 'stc-dm')$q$, '42501');
+do $$ begin
+  if jsonb_array_length(public.l10_partner_whoami('ask-bubbles', 'p1@example.test') -> 'meetings') <> 0 then raise exception 'another partner sees stc-dm'; end if;
+  if jsonb_array_length(public.l10_partner_whoami('ask-sunny', 'p1@example.test') -> 'meetings') <> 1 then raise exception 'ask-sunny lost stc-dm'; end if;
+  if public.l10_partner_notifications_unread_count('ask-bubbles', 'lead@example.test') <> 0 then raise exception 'another partner reads stc-dm notes'; end if;
+  if (public.l10_partner_load_meeting('ask-sunny', 'p1@example.test', 'stc-dm') ->> 'version')::int < 1 then raise exception 'ask-sunny cannot load stc-dm'; end if;
+end $$;
+
+-- 9. Only accounts that can sign in: unconfirmed, banned and deleted accounts match nobody, even with the role.
+do $$ begin
+  if public.l10_partner_whoami('ask-sunny', 'unconfirmed@example.test') ->> 'user_id' is not null then raise exception 'unconfirmed account matched'; end if;
+  if public.l10_partner_whoami('ask-sunny', 'banned@example.test') ->> 'user_id' is not null then raise exception 'banned account matched'; end if;
+  if public.l10_partner_whoami('ask-sunny', 'deleted@example.test') ->> 'user_id' is not null then raise exception 'deleted account matched'; end if;
+  if jsonb_array_length(public.l10_partner_whoami('ask-sunny', 'unbanned@example.test') -> 'meetings') <> 1 then raise exception 'an expired ban still blocks'; end if;
+end $$;
+select pg_temp.expect_error($q$select public.l10_partner_load_meeting('ask-sunny', 'unconfirmed@example.test', 'stc-dm')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_load_meeting('ask-sunny', 'banned@example.test', 'stc-dm')$q$, '42501');
+select pg_temp.expect_error($q$select public.l10_partner_load_meeting('ask-sunny', 'deleted@example.test', 'stc-dm')$q$, '42501');
+
+-- 10. A nonce works once, on every instance (the database keeps it); a malformed one never works; old ones are cleared.
+do $$ begin
+  if not public.l10_partner_claim_nonce('ask-sunny', 'nonce-aaaaaaaaaaaaaaaa') then raise exception 'first use refused'; end if;
+  if public.l10_partner_claim_nonce('ask-sunny', 'nonce-aaaaaaaaaaaaaaaa') then raise exception 'replay accepted'; end if;
+  if public.l10_partner_claim_nonce('ask-bubbles', 'nonce-aaaaaaaaaaaaaaaa') then raise exception 'replay under another partner accepted'; end if;
+  if public.l10_partner_claim_nonce('ask-sunny', 'short') then raise exception 'malformed nonce accepted'; end if;
+end $$;
+reset role;
+update l10.partner_nonces set seen_at = now() - interval '11 minutes';
+set role service_role;
+do $$ begin
+  if not public.l10_partner_claim_nonce('ask-sunny', 'nonce-bbbbbbbbbbbbbbbb') then raise exception 'fresh nonce refused'; end if;
+end $$;
+reset role;
+do $$ begin
+  if exists (select 1 from l10.partner_nonces where nonce = 'nonce-aaaaaaaaaaaaaaaa') then raise exception 'old nonce not cleared'; end if;
+end $$;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.expect_error($q$select public.l10_partner_claim_nonce('ask-sunny', 'nonce-cccccccccccccccc')$q$, '42501');
+select pg_temp.expect_error($q$select count(*) from l10.partner_nonces$q$, '42501');
 reset role;
 
 \o

@@ -9,9 +9,12 @@ import { MIN_SECRET_LENGTH } from "./signature";
  * function. Those functions (supabase/migrations/20261130120000_l10_partner_access.sql) act for one person, found
  * by email, and refuse every meeting that is not on the database's allowlist (l10.partner_meetings).
  *
- * Nothing works unless all three settings are present: the API then answers 404 to everything (fails closed).
+ * Nothing works unless the URL, the key and the calling partner's own secret are present: the API then answers 404
+ * (fails closed). Each partner app has its OWN secret (HUB_PARTNER_SECRET_<PARTNER ID>, e.g.
+ * HUB_PARTNER_SECRET_ASK_SUNNY), so one app's secret can never sign as another.
  */
 export const PARTNER_FUNCTIONS = [
+  "l10_partner_claim_nonce",
   "l10_partner_whoami",
   "l10_partner_load_meeting",
   "l10_partner_save_meeting",
@@ -30,10 +33,14 @@ export type PartnerFunction = (typeof PARTNER_FUNCTIONS)[number];
 
 export type PartnerRpc = (fn: PartnerFunction, args: Record<string, unknown>) => Promise<{ data: unknown; error: { code?: string; message?: string } | null }>;
 
-export function partnerConfig(env: Record<string, string | undefined>) {
+/** The environment variable holding one partner's secret: ask-sunny -> HUB_PARTNER_SECRET_ASK_SUNNY. */
+export const partnerSecretName = (partnerId: string) => `HUB_PARTNER_SECRET_${partnerId.toUpperCase().replace(/-/g, "_")}`;
+
+export function partnerConfig(env: Record<string, string | undefined>, partnerId: string) {
   const url = env.LEADERSHIP_HUB_SUPABASE_URL;
   const serviceKey = env.LEADERSHIP_HUB_SUPABASE_SECRET_KEY;
-  const secret = env.HUB_PARTNER_SECRET;
+  if (!/^[a-z][a-z0-9-]{1,30}$/.test(partnerId)) return null;
+  const secret = env[partnerSecretName(partnerId)];
   if (!url || !serviceKey || !secret || secret.length < MIN_SECRET_LENGTH) return null;
   return { url, serviceKey, secret };
 }

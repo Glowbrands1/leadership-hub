@@ -8,10 +8,15 @@
 --    functions keep their signatures and behaviour and become thin wrappers that pass auth.uid(). The partner wrappers
 --    pass the Hub user found from the partner's email. A save from either app therefore writes the same history row
 --    and runs the same notification recorder.
--- 3. One allowlist. l10.partner_meetings lists the meetings a partner may open (seeded with stc-dm only). Every
---    partner wrapper refuses any other meeting (42501) before doing anything; notifications from other meetings are
---    never returned or marked through the partner path.
--- 4. Partner wrappers are public.l10_partner_* and are executable by service_role ONLY. The Hub calls them from one
+-- 3. One allowlist, per partner. l10.partner_meetings lists, for each partner app, the meetings it may open (seeded:
+--    ask-sunny -> stc-dm only). Every partner wrapper takes the partner id the Hub verified (each partner signs with
+--    its own secret) and refuses any other meeting (42501) before doing anything; notifications from other meetings
+--    are never returned or marked through the partner path. Only Hub accounts that can sign in are matched (confirmed
+--    email, not banned, not deleted).
+-- 3b. Replay protection: l10.partner_nonces keeps each request's one-time nonce for ten minutes (unique), so a
+--    captured request cannot be replayed on any server instance.
+-- 4. Partner wrappers are public.l10_partner_* (first argument: the verified partner id) and are executable by
+--    service_role ONLY. The Hub calls them from one
 --    server-only module behind /api/partner/*; the partner app never holds the service key.
 --
 -- Unchanged on purpose: l10_load_meeting, l10_my_meetings and l10_list_recaps stay SECURITY INVOKER over RLS (the
@@ -52,14 +57,25 @@ as $$ select app.has_role_for(p_user, l10.role_for(p_key)) $$;
 /* ── 2. Allowlist ──────────────────────────────────────────────────────── */
 
 create table l10.partner_meetings (
-  meeting_key text primary key references l10.meetings (key),
-  note        text not null default ''
+  partner_id  text not null check (partner_id ~ '^[a-z][a-z0-9-]{1,30}$'),
+  meeting_key text not null references l10.meetings (key),
+  note        text not null default '',
+  primary key (partner_id, meeting_key)
 );
 alter table l10.partner_meetings enable row level security;
 revoke all on l10.partner_meetings from public, anon, authenticated;
 grant select on l10.partner_meetings to service_role;
 
-insert into l10.partner_meetings (meeting_key, note) values ('stc-dm', 'Ask Sunny: STC DM L10');
+insert into l10.partner_meetings (partner_id, meeting_key, note) values ('ask-sunny', 'stc-dm', 'Ask Sunny: STC DM L10');
+
+create table l10.partner_nonces (
+  nonce      text primary key check (nonce ~ '^[A-Za-z0-9_-]{16,64}$'),
+  partner_id text not null,
+  seen_at    timestamptz not null default now()
+);
+create index l10_partner_nonces_seen_idx on l10.partner_nonces (seen_at);
+alter table l10.partner_nonces enable row level security;
+revoke all on l10.partner_nonces from public, anon, authenticated, service_role;
 
 /* ── 3. Internal bodies (taking the acting user) ───────────────────────── */
 
@@ -446,7 +462,8 @@ as $$ select l10._notifications_mark_all_read_as((select auth.uid()), null) $$;
 
 /* ── 5. Partner wrappers (service_role only) ───────────────────────────── */
 
--- The Hub user for a partner's email (case-insensitive, trimmed), or null when there is none or more than one.
+-- The Hub user for a partner's email (case-insensitive, trimmed), or null when there is none, more than one, or the
+-- account cannot sign in.
 create function l10._partner_user(p_email text)
 returns uuid
 language sql stable security definer set search_path = ''
@@ -454,18 +471,22 @@ as $$
   select case when count(*) = 1 then min(u.id::text)::uuid end
   from auth.users u
   where p_email is not null and btrim(p_email) <> '' and lower(u.email) = lower(btrim(p_email))
+    -- Only accounts that can sign in: a confirmed address, not banned, not deleted.
+    and u.email_confirmed_at is not null
+    and (u.banned_until is null or u.banned_until <= now())
+    and u.deleted_at is null
 $$;
 
 -- The acting user for one allowlisted meeting. 42501 for a meeting off the allowlist, an unknown email, or a person
 -- without the meeting's role: the caller cannot tell these apart.
-create function l10._partner_user_for(p_email text, p_meeting_key text)
+create function l10._partner_user_for(p_partner text, p_email text, p_meeting_key text)
 returns uuid
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
   uid uuid;
 begin
-  if not exists (select 1 from l10.partner_meetings pm where pm.meeting_key = p_meeting_key) then
+  if not exists (select 1 from l10.partner_meetings pm where pm.partner_id = p_partner and pm.meeting_key = p_meeting_key) then
     raise exception 'no access to this meeting' using errcode = '42501';
   end if;
   uid := l10._partner_user(p_email);
@@ -476,16 +497,31 @@ begin
 end;
 $$;
 
-create function l10._partner_keys()
+create function l10._partner_keys(p_partner text)
 returns text[]
 language sql stable security definer set search_path = ''
-as $$ select coalesce(array_agg(meeting_key order by meeting_key), '{}'::text[]) from l10.partner_meetings $$;
+as $$ select coalesce(array_agg(meeting_key order by meeting_key), '{}'::text[]) from l10.partner_meetings where partner_id = p_partner $$;
 
-revoke all on function l10._partner_user(text), l10._partner_user_for(text, text), l10._partner_keys()
+revoke all on function l10._partner_user(text), l10._partner_user_for(text, text, text), l10._partner_keys(text)
   from public, anon, authenticated, service_role;
 
+-- One use per nonce, across every server instance: true the first time, false for a replay. Old nonces (ten minutes,
+-- twice the signature window) are cleared on the way.
+create function public.l10_partner_claim_nonce(p_partner text, p_nonce text)
+returns boolean
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  delete from l10.partner_nonces where seen_at < now() - interval '10 minutes';
+  insert into l10.partner_nonces (nonce, partner_id) values (p_nonce, p_partner) on conflict (nonce) do nothing;
+  return found;
+exception when check_violation then
+  return false;
+end;
+$$;
+
 -- Allowlisted meetings this person may open, with the acting user's id and display name (never the email).
-create function public.l10_partner_whoami(p_email text)
+create function public.l10_partner_whoami(p_partner text, p_email text)
 returns jsonb
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -502,22 +538,23 @@ begin
       select jsonb_agg(jsonb_build_object('key', m.key, 'name', m.name, 'team', m.team, 'cadence', m.cadence,
                                           'description', m.description) order by m.key)
       from l10.meetings m
-      join l10.partner_meetings pm on pm.meeting_key = m.key
+      join l10.partner_meetings pm on pm.meeting_key = m.key and pm.partner_id = p_partner
       where app.has_role_for(uid, l10.role_for(m.key))), '[]'::jsonb));
 end;
 $$;
 
-create function public.l10_partner_load_meeting(p_email text, p_meeting_key text)
+create function public.l10_partner_load_meeting(p_partner text, p_email text, p_meeting_key text)
 returns jsonb
 language sql stable security definer set search_path = ''
-as $$ select l10._load_meeting_as(l10._partner_user_for(p_email, p_meeting_key), p_meeting_key) $$;
+as $$ select l10._load_meeting_as(l10._partner_user_for(p_partner, p_email, p_meeting_key), p_meeting_key) $$;
 
-create function public.l10_partner_save_meeting(p_email text, p_meeting_key text, p_expected_version integer, p_data jsonb)
+create function public.l10_partner_save_meeting(p_partner text, p_email text, p_meeting_key text, p_expected_version integer, p_data jsonb)
 returns jsonb
 language sql security definer set search_path = ''
-as $$ select l10._save_meeting_as(l10._partner_user_for(p_email, p_meeting_key), p_meeting_key, p_expected_version, p_data) $$;
+as $$ select l10._save_meeting_as(l10._partner_user_for(p_partner, p_email, p_meeting_key), p_meeting_key, p_expected_version, p_data) $$;
 
 create function public.l10_partner_end_meeting(
+  p_partner          text,
   p_email            text,
   p_meeting_key      text,
   p_session_id       text,
@@ -531,85 +568,87 @@ create function public.l10_partner_end_meeting(
 returns jsonb
 language sql security definer set search_path = ''
 as $$
-  select l10._end_meeting_as(l10._partner_user_for(p_email, p_meeting_key), p_meeting_key, p_session_id, p_cascade,
+  select l10._end_meeting_as(l10._partner_user_for(p_partner, p_email, p_meeting_key), p_meeting_key, p_session_id, p_cascade,
                              p_rating_avg, p_duration_seconds, p_attendees, p_open_todos, p_resolved_issues)
 $$;
 
-create function public.l10_partner_list_recaps(p_email text, p_meeting_key text, p_limit integer default 50)
+create function public.l10_partner_list_recaps(p_partner text, p_email text, p_meeting_key text, p_limit integer default 50)
 returns setof l10.meeting_recaps
 language sql stable security definer set search_path = ''
-as $$ select * from l10._list_recaps_as(l10._partner_user_for(p_email, p_meeting_key), p_meeting_key, p_limit) $$;
+as $$ select * from l10._list_recaps_as(l10._partner_user_for(p_partner, p_email, p_meeting_key), p_meeting_key, p_limit) $$;
 
-create function public.l10_partner_history_list(p_email text, p_meeting_key text, p_limit integer default 30, p_before_version integer default null)
+create function public.l10_partner_history_list(p_partner text, p_email text, p_meeting_key text, p_limit integer default 30, p_before_version integer default null)
 returns table (version integer, saved_at timestamptz, saved_by_name text, is_current boolean, is_import boolean, source text, bytes integer)
 language sql stable security definer set search_path = ''
-as $$ select * from l10._history_list_as(l10._partner_user_for(p_email, p_meeting_key), p_meeting_key, p_limit, p_before_version) $$;
+as $$ select * from l10._history_list_as(l10._partner_user_for(p_partner, p_email, p_meeting_key), p_meeting_key, p_limit, p_before_version) $$;
 
-create function public.l10_partner_history_get(p_email text, p_meeting_key text, p_version integer)
+create function public.l10_partner_history_get(p_partner text, p_email text, p_meeting_key text, p_version integer)
 returns jsonb
 language sql stable security definer set search_path = ''
-as $$ select l10._history_get_as(l10._partner_user_for(p_email, p_meeting_key), p_meeting_key, p_version) $$;
+as $$ select l10._history_get_as(l10._partner_user_for(p_partner, p_email, p_meeting_key), p_meeting_key, p_version) $$;
 
-create function public.l10_partner_history_range(p_email text, p_meeting_key text, p_from_version integer, p_to_version integer)
+create function public.l10_partner_history_range(p_partner text, p_email text, p_meeting_key text, p_from_version integer, p_to_version integer)
 returns table (version integer, data jsonb)
 language sql stable security definer set search_path = ''
-as $$ select * from l10._history_range_as(l10._partner_user_for(p_email, p_meeting_key), p_meeting_key, p_from_version, p_to_version) $$;
+as $$ select * from l10._history_range_as(l10._partner_user_for(p_partner, p_email, p_meeting_key), p_meeting_key, p_from_version, p_to_version) $$;
 
-create function public.l10_partner_meeting_people(p_email text, p_meeting_key text)
+create function public.l10_partner_meeting_people(p_partner text, p_email text, p_meeting_key text)
 returns table (id uuid, name text)
 language sql stable security definer set search_path = ''
-as $$ select * from l10._meeting_people_as(l10._partner_user_for(p_email, p_meeting_key), p_meeting_key) $$;
+as $$ select * from l10._meeting_people_as(l10._partner_user_for(p_partner, p_email, p_meeting_key), p_meeting_key) $$;
 
 -- Notifications: only the person's own notes, and only for allowlisted meetings.
-create function public.l10_partner_notifications_list(p_email text, p_limit integer default 50, p_unread_only boolean default false)
+create function public.l10_partner_notifications_list(p_partner text, p_email text, p_limit integer default 50, p_unread_only boolean default false)
 returns table (id uuid, kind text, meeting_key text, meeting_name text, item_id text, excerpt text,
                actor_id uuid, actor_name text, count integer, created_at timestamptz, updated_at timestamptz,
                read_at timestamptz)
 language sql stable security definer set search_path = ''
-as $$ select * from l10._notifications_list_as(l10._partner_user(p_email), p_limit, p_unread_only, l10._partner_keys()) $$;
+as $$ select * from l10._notifications_list_as(l10._partner_user(p_email), p_limit, p_unread_only, l10._partner_keys(p_partner)) $$;
 
-create function public.l10_partner_notifications_unread_count(p_email text)
+create function public.l10_partner_notifications_unread_count(p_partner text, p_email text)
 returns integer
 language sql stable security definer set search_path = ''
-as $$ select l10._notifications_unread_count_as(l10._partner_user(p_email), l10._partner_keys()) $$;
+as $$ select l10._notifications_unread_count_as(l10._partner_user(p_email), l10._partner_keys(p_partner)) $$;
 
-create function public.l10_partner_notifications_mark_read(p_email text, p_ids uuid[])
+create function public.l10_partner_notifications_mark_read(p_partner text, p_email text, p_ids uuid[])
 returns integer
 language sql security definer set search_path = ''
-as $$ select l10._notifications_mark_read_as(l10._partner_user(p_email), p_ids, l10._partner_keys()) $$;
+as $$ select l10._notifications_mark_read_as(l10._partner_user(p_email), p_ids, l10._partner_keys(p_partner)) $$;
 
-create function public.l10_partner_notifications_mark_all_read(p_email text)
+create function public.l10_partner_notifications_mark_all_read(p_partner text, p_email text)
 returns integer
 language sql security definer set search_path = ''
-as $$ select l10._notifications_mark_all_read_as(l10._partner_user(p_email), l10._partner_keys()) $$;
+as $$ select l10._notifications_mark_all_read_as(l10._partner_user(p_email), l10._partner_keys(p_partner)) $$;
 
 revoke all on function
-  public.l10_partner_whoami(text),
-  public.l10_partner_load_meeting(text, text),
-  public.l10_partner_save_meeting(text, text, integer, jsonb),
-  public.l10_partner_end_meeting(text, text, text, text, numeric, integer, jsonb, jsonb, jsonb),
-  public.l10_partner_list_recaps(text, text, integer),
-  public.l10_partner_history_list(text, text, integer, integer),
-  public.l10_partner_history_get(text, text, integer),
-  public.l10_partner_history_range(text, text, integer, integer),
-  public.l10_partner_meeting_people(text, text),
-  public.l10_partner_notifications_list(text, integer, boolean),
-  public.l10_partner_notifications_unread_count(text),
-  public.l10_partner_notifications_mark_read(text, uuid[]),
-  public.l10_partner_notifications_mark_all_read(text)
+  public.l10_partner_claim_nonce(text, text),
+  public.l10_partner_whoami(text, text),
+  public.l10_partner_load_meeting(text, text, text),
+  public.l10_partner_save_meeting(text, text, text, integer, jsonb),
+  public.l10_partner_end_meeting(text, text, text, text, text, numeric, integer, jsonb, jsonb, jsonb),
+  public.l10_partner_list_recaps(text, text, text, integer),
+  public.l10_partner_history_list(text, text, text, integer, integer),
+  public.l10_partner_history_get(text, text, text, integer),
+  public.l10_partner_history_range(text, text, text, integer, integer),
+  public.l10_partner_meeting_people(text, text, text),
+  public.l10_partner_notifications_list(text, text, integer, boolean),
+  public.l10_partner_notifications_unread_count(text, text),
+  public.l10_partner_notifications_mark_read(text, text, uuid[]),
+  public.l10_partner_notifications_mark_all_read(text, text)
 from public, anon, authenticated;
 grant execute on function
-  public.l10_partner_whoami(text),
-  public.l10_partner_load_meeting(text, text),
-  public.l10_partner_save_meeting(text, text, integer, jsonb),
-  public.l10_partner_end_meeting(text, text, text, text, numeric, integer, jsonb, jsonb, jsonb),
-  public.l10_partner_list_recaps(text, text, integer),
-  public.l10_partner_history_list(text, text, integer, integer),
-  public.l10_partner_history_get(text, text, integer),
-  public.l10_partner_history_range(text, text, integer, integer),
-  public.l10_partner_meeting_people(text, text),
-  public.l10_partner_notifications_list(text, integer, boolean),
-  public.l10_partner_notifications_unread_count(text),
-  public.l10_partner_notifications_mark_read(text, uuid[]),
-  public.l10_partner_notifications_mark_all_read(text)
+  public.l10_partner_claim_nonce(text, text),
+  public.l10_partner_whoami(text, text),
+  public.l10_partner_load_meeting(text, text, text),
+  public.l10_partner_save_meeting(text, text, text, integer, jsonb),
+  public.l10_partner_end_meeting(text, text, text, text, text, numeric, integer, jsonb, jsonb, jsonb),
+  public.l10_partner_list_recaps(text, text, text, integer),
+  public.l10_partner_history_list(text, text, text, integer, integer),
+  public.l10_partner_history_get(text, text, text, integer),
+  public.l10_partner_history_range(text, text, text, integer, integer),
+  public.l10_partner_meeting_people(text, text, text),
+  public.l10_partner_notifications_list(text, text, integer, boolean),
+  public.l10_partner_notifications_unread_count(text, text),
+  public.l10_partner_notifications_mark_read(text, text, uuid[]),
+  public.l10_partner_notifications_mark_all_read(text, text)
 to service_role;

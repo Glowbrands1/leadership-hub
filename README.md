@@ -55,16 +55,17 @@ source. It can never write data, send email or notify anyone.
 
 Ask Sunny opens the **STC DM L10** for its signed-in people with the same page as the Hub, reading and writing the
 same meeting record. Ask Sunny's server calls `POST /api/partner/l10` (exempt from the sign-in proxy, exactly that
-path), signed with HMAC-SHA256 over the partner id, a timestamp (±5 minutes) and the body (email, operation, one-time
-nonce). The route rate-limits per person and answers 404 to anything unsigned, stale, replayed or not permitted. Access
+path), signed with its own secret (HMAC-SHA256 over the partner id, a timestamp (±5 minutes) and the body: email,
+operation, one-time nonce, which the database accepts once). The route rate-limits per person and answers 404 to anything unsigned, stale, replayed or not permitted. Access
 is the database's: the `public.l10_partner_*` functions find the person's Hub account by email (case-insensitive),
-check their meeting role, and refuse any meeting not on `l10.partner_meetings` (only `stc-dm`). Edits from Ask Sunny
+check their meeting role (only accounts that can sign in), and refuse any meeting not on that partner's
+`l10.partner_meetings` rows (Ask Sunny: only `stc-dm`). Edits from Ask Sunny
 write the same history and notifications as edits in the Hub. The assistant in Ask Sunny uses this deployment's system
 prompt, model settings and its `getMeeting` / `getMeetingRecaps` tools through the same API (on Ask Sunny's own key).
 
 | Name | Purpose |
 | --- | --- |
-| `HUB_PARTNER_SECRET` | Shared with Ask Sunny's Vercel project (same value). 32+ random characters (`openssl rand -hex 32`). Unset: the partner API is off (404). |
+| `HUB_PARTNER_SECRET_ASK_SUNNY` | Ask Sunny's own secret: the same value as `HUB_PARTNER_SECRET` in Ask Sunny's Vercel project. 32+ random characters (`openssl rand -hex 32`). Each partner app gets its own `HUB_PARTNER_SECRET_<PARTNER ID>`, so one app's secret cannot sign as another. Unset: that partner gets 404. |
 | `LEADERSHIP_HUB_SUPABASE_SECRET_KEY` | The Hub project's Supabase secret (service-role) key. Server only, read only by `src/lib/partner/service.server.ts`. Unset: the partner API is off (404). |
 
 **Web search must be enabled** in the Anthropic Console organization settings
