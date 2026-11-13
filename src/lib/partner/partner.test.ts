@@ -137,6 +137,9 @@ describe("partner operations", () => {
     // draftNote joined on 13 Nov 2026 (the user asked for the Hub's note cards in Ask Sunny); every other Hub tool stays out.
     expect(Object.keys(res.body.tools as object)).toEqual(["getMeeting", "getMeetingRecaps", "draftNote"]);
     expect(res.body.system).toContain("draftNote works exactly as described above, but only for the people in STC DM L10");
+    // "Open as document" was ported to Ask Sunny on 13 Nov 2026 (QA asked); web search and attachments stay Hub-only.
+    expect(res.body.system).toContain('"Open as document" works here as described above.');
+    expect(res.body.system).toContain("web search and attachments are only in the Leadership Hub");
     expect((res.body.tools as { getMeeting: { inputSchema: { type: string } } }).getMeeting.inputSchema.type).toBe("object");
     expect((await handlePartnerOp({ ...base, op: "assistant-config", key: "leadership", pathname: "/" }, deps(db.rpc))).status).toBe(404);
   });
