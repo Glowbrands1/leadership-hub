@@ -11,7 +11,7 @@ for (const width of [390, 360]) {
   test(`IDS add-issue row: the field, Add issue and search do not overlap at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/meetings/stc-dm");
-    await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: /IDS · Issues/ }).click();
+    await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: /· IDS/ }).click(); // "IDS" in the STC DM L10's Bloom agenda since 15 Nov 2026
     const field = page.getByRole("textbox", { name: "Identify a new issue" }).or(page.getByRole("combobox", { name: "Identify a new issue" }));
     const add = page.getByRole("button", { name: "Add issue" });
     const search = page.getByRole("searchbox", { name: "Search issues" });
@@ -32,7 +32,7 @@ for (const width of [390, 360]) {
 test("IDS add-issue row: one line on a wide screen", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/meetings/stc-dm");
-  await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: /IDS · Issues/ }).click();
+  await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: /· IDS/ }).click(); // "IDS" in the STC DM L10's Bloom agenda since 15 Nov 2026
   const field = page.getByRole("textbox", { name: "Identify a new issue" }).or(page.getByRole("combobox", { name: "Identify a new issue" }));
   const [f, s] = [await box(field), await box(page.getByRole("searchbox", { name: "Search issues" }))];
   expect(Math.abs(f.y - s.y)).toBeLessThan(4);

@@ -54,8 +54,16 @@ describe("MeetingView", () => {
     expect(agenda.queryByText(/Headlines/)).not.toBeInTheDocument();
     expect(agenda.queryByText(/To-Do List/)).not.toBeInTheDocument();
     unmount();
-    render(<MeetingView info={info("bcs-dm", "B")} initial={loaded()} save={asSave(vi.fn())} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} today="2026-11-01" />);
+    // Was bcs-dm until 15 Nov 2026, when the BCS DM L10 took its Bloom Growth agenda ("To-dos", no Headlines; below).
+    const other = render(<MeetingView info={info("bcs-gm", "G")} initial={loaded()} save={asSave(vi.fn())} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} today="2026-11-01" />);
     expect(within(screen.getByRole("region", { name: "Agenda" })).getByText(/To-Do List/)).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Agenda" })).getByText(/Headlines/)).toBeInTheDocument();
+    other.unmount();
+    render(<MeetingView info={info("bcs-dm", "B")} initial={loaded()} save={asSave(vi.fn())} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} today="2026-11-01" />);
+    const bcs = within(screen.getByRole("region", { name: "Agenda" }));
+    expect(bcs.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["1 · AI Share5m", "2 · Metrics5m", "3 · Rocks5m", "4 · To-dos5m", "5 · Issues45m", "6 · Wrap-up5m"]);
+    expect(bcs.queryByText(/Headlines/)).not.toBeInTheDocument();
+    expect(screen.getByText("Round-robin: each person shares one AI use or tip, then you check them off.")).toBeInTheDocument();
   });
 
   it("segue lists this meeting's own members, not one shared list", () => {
@@ -65,15 +73,18 @@ describe("MeetingView", () => {
     expect(screen.queryAllByRole("button").filter((b) => /Wade|Schildt|Bowen|Lempka/.test(b.textContent ?? ""))).toHaveLength(0);
   });
 
-  it("STC DM L10 (its leader's request, 13 Nov 2026): AI Best Practice, no Headlines, IDS 65, three people, hidden rows kept", async () => {
+  // Changed on purpose 15 Nov 2026 (the owner's request): the STC DM L10 runs its Bloom Growth agenda, so the segue is
+  // titled "AI Best Practice" (no "Segue ·") and IDS is "IDS", 25 minutes (it was "Segue · AI Best Practice" and
+  // "IDS · Issues" 65 from 13 Nov 2026).
+  it("STC DM L10 (its leader's request, 13 Nov 2026; Bloom's agenda, 15 Nov 2026): AI Best Practice, no Headlines, IDS 25, three people, hidden rows kept", async () => {
     const save = vi.fn().mockResolvedValue(ok(4));
     const hidden = { id: "att-dj", name: "DJ Wade", role: "", shared: true, rating: 9 };
     const user = setup(save, loaded(3, { ...doc(), attendees: [hidden] }), "stc-dm");
     const agenda = within(screen.getByRole("region", { name: "Agenda" }));
-    expect(agenda.getByText(/Segue · AI Best Practice/)).toBeInTheDocument();
+    expect(agenda.getByText(/AI Best Practice/)).toBeInTheDocument();
     expect(agenda.queryByText(/Headlines/)).not.toBeInTheDocument();
     expect(agenda.queryByText(/Business Best/)).not.toBeInTheDocument();
-    expect(agenda.getByRole("button", { name: /IDS · Issues/ })).toHaveTextContent("65m");
+    expect(agenda.getByRole("button", { name: /· IDS/ })).toHaveTextContent(/IDS25m$/);
     expect(screen.getByText("Round-robin: each person shares one AI best practice, then you check them off.")).toBeInTheDocument();
     expect(document.body.textContent).toContain("Usually led by Madeline Patterson");
     // Checking Shelley off saves the three shown people AND DJ's saved row, untouched.
@@ -84,7 +95,7 @@ describe("MeetingView", () => {
     expect(sent.attendees.find((a) => a.name === "Shelley Harrison")?.shared).toBe(true);
     expect(sent.attendees.find((a) => a.name === "DJ Wade")).toEqual(hidden);
     // IDS: no ranking in this meeting (the team's choice, 14 Nov 2026), and the hint does not mention it.
-    await user.click(agenda.getByRole("button", { name: /IDS · Issues/ }));
+    await user.click(agenda.getByRole("button", { name: /· IDS/ }));
     expect(screen.queryByRole("region", { name: "Everyone's top three" })).not.toBeInTheDocument();
     expect(screen.getByText("Identify, Discuss, Solve. Work each issue through, then press Solve.")).toBeInTheDocument();
   });

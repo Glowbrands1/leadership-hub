@@ -42,7 +42,8 @@ for (const [label, size] of [
       const fab = page.getByRole("button", { name: "Add to IDS" });
       await expect(fab).toBeVisible();
       const agenda = page.getByRole("region", { name: "Agenda" });
-      for (const section of [/Scorecard/, /IDS · Issues/, /To-Do List/]) {
+      // The STC DM L10's Bloom agenda titles since 15 Nov 2026 ("IDS", "To-do List"; they were "IDS · Issues", "To-Do List").
+      for (const section of [/Scorecard/, /· IDS/, /To-do List/]) {
         await agenda.getByRole("button", { name: section }).first().click();
         for (const y of ["top", "bottom"] as const) {
           await page.evaluate((to) => window.scrollTo(0, to === "top" ? 0 : document.documentElement.scrollHeight), y);

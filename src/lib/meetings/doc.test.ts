@@ -82,7 +82,8 @@ describe("attendee roles", () => {
 describe("agenda", () => {
   it("leadership has no headlines or to-dos; the others have all seven", () => {
     expect(agendaFor("leadership").map((a) => a.key)).toEqual(["business-best", "scorecard", "rocks", "ids", "conclude"]);
-    expect(agendaFor("bcs-dm")).toHaveLength(7);
+    expect(agendaFor("bcs-gm")).toHaveLength(7); // was bcs-dm until 15 Nov 2026, when the BCS DM L10 took its Bloom Growth agenda (six sections)
+    expect(agendaFor("bcs-dm").map((a) => a.key)).toEqual(["business-best", "scorecard", "rocks", "todos", "ids", "conclude"]);
     expect(agendaFor("stc-dm").map((a) => a.key)).toEqual(["business-best", "scorecard", "rocks", "todos", "ids", "conclude"]); // no Headlines since 13 Nov 2026
   });
 });

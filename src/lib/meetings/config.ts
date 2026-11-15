@@ -121,23 +121,55 @@ export const AGENDA: AgendaSection[] = [
 export const NO_REFERENCE: readonly string[] = ["stc-dm", "bcs-dm"];
 export const hasReference = (key: string): boolean => !NO_REFERENCE.includes(key);
 
-/** What each person shares in the segue: "Business Best", except the STC DM L10's "AI Best Practice". */
+/** What each person shares in the segue: "Business Best", except the DM L10s' AI round (their Bloom Growth agendas). */
 export function segueName(key: string): string {
-  return key === "stc-dm" ? "AI Best Practice" : "Business Best";
+  return key === "stc-dm" ? "AI Best Practice" : key === "bcs-dm" ? "AI Share" : "Business Best";
 }
 
 /**
+ * The DM L10s run their Bloom Growth agendas exactly: the same sections, titles, order and minutes (the owner's request,
+ * 15 Nov 2026; QA read them from Bloom: STC DM L10 = Bloom meeting 1675, BCS DM L10 = Bloom meeting 121717). Neither has
+ * Headlines or Business Best. The section keys are the Hub's own, so saved meetings and ?view= links do not change.
+ */
+const BLOOM_AGENDAS: Record<string, AgendaSection[]> = {
+  "stc-dm": [
+    { key: "business-best", title: "AI Best Practice", minutes: 5 },
+    { key: "scorecard", title: "Scorecard", minutes: 10 },
+    { key: "rocks", title: "Rock Review", minutes: 8 },
+    { key: "todos", title: "To-do List", minutes: 5 },
+    { key: "ids", title: "IDS", minutes: 25 },
+    { key: "conclude", title: "Conclude", minutes: 5 },
+  ],
+  "bcs-dm": [
+    { key: "business-best", title: "AI Share", minutes: 5 },
+    { key: "scorecard", title: "Metrics", minutes: 5 },
+    { key: "rocks", title: "Rocks", minutes: 5 },
+    { key: "todos", title: "To-dos", minutes: 5 },
+    { key: "ids", title: "Issues", minutes: 45 },
+    { key: "conclude", title: "Wrap-up", minutes: 5 },
+  ],
+};
+
+/**
  * The leadership meeting has no Headlines and no To-Do List; their 10 minutes go to IDS (70), so it is the 90 minutes
- * its cadence says ("Mondays · 90 min"). The STC DM L10 has no Headlines; its 5 minutes go to IDS (65), so it stays
- * 90 minutes ("Tuesdays · 90 min"), and its segue is "AI Best Practice".
+ * its cadence says ("Mondays · 90 min"). The DM L10s follow their Bloom Growth agendas (above). The others run the full
+ * agenda.
  */
 export function agendaFor(key: string): AgendaSection[] {
   if (key === "leadership") return AGENDA.filter((a) => a.key !== "headlines" && a.key !== "todos").map((a) => (a.key === "ids" ? { ...a, minutes: 70 } : a));
-  if (key === "stc-dm")
-    return AGENDA.filter((a) => a.key !== "headlines").map((a) =>
-      a.key === "ids" ? { ...a, minutes: 65 } : a.key === "business-best" ? { ...a, title: `Segue · ${segueName(key)}` } : a,
-    );
-  return AGENDA;
+  return BLOOM_AGENDAS[key] ?? AGENDA;
+}
+
+/**
+ * The cadence line a meeting shows ("Tuesdays · 58 min"). For the DM L10s the minutes are their agenda's total, so the
+ * words can never drift from the agenda again (QA, 15 Nov 2026); the others show their cadence as stored. Display
+ * only: the database's cadence still sets when an unended meeting is auto-saved.
+ */
+export function cadenceLabel(key: string, cadence: string): string {
+  const agenda = BLOOM_AGENDAS[key];
+  if (!agenda) return cadence;
+  const total = agenda.reduce((t, a) => t + a.minutes, 0);
+  return /\d+\s*min/.test(cadence) ? cadence.replace(/\d+\s*min/, `${total} min`) : `${cadence} · ${total} min`;
 }
 
 /** Lovable's one-line hint under each section title. */
@@ -164,10 +196,11 @@ export function idsRanking(key: string | undefined): boolean {
 /** The IDS hint for a meeting without ranking. */
 export const IDS_HINT_NO_RANKING = "Identify, Discuss, Solve. Work each issue through, then press Solve.";
 
-/** The one-line hints for a meeting (the STC DM L10's segue is an AI best practice; no ranking line where IDS is not ranked). */
+/** The one-line hints for a meeting (the DM L10s' round-robin is about AI; no ranking line where IDS is not ranked). */
 export function sectionHintsFor(key: string): Record<AgendaKey, string> {
   let hints = SECTION_HINTS;
   if (key === "stc-dm") hints = { ...hints, "business-best": "Round-robin: each person shares one AI best practice, then you check them off." };
+  if (key === "bcs-dm") hints = { ...hints, "business-best": "Round-robin: each person shares one AI use or tip, then you check them off." };
   if (!idsRanking(key)) hints = { ...hints, ids: IDS_HINT_NO_RANKING };
   return hints;
 }
