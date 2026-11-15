@@ -61,8 +61,8 @@ export const FULL_NAMES: Record<string, string> = {
   Cory: "Cory Frasier",
   Caden: "Caden",
   Jon: "Jon",
-  Crystal: "Crystal",
-  Amber: "Amber Needham",
+  Crystal: "Crystal Robinson",
+  Amber: "Amber Krueger",
   Shelley: "Shelley Harrison",
 };
 
