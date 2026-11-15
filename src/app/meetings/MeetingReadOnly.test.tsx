@@ -114,7 +114,8 @@ describe("MeetingView, read-only: issue ranks saved before per-person ranking", 
       { id: "i3", title: "Unranked", notes: "", resolved: false },
     ];
     const user = userEvent.setup();
-    render(<MeetingView info={info} initial={{ version: 2, updatedAt: null, doc }} viewer={viewer} pollMs={0} today="2026-10-26" readOnly={{ version: 2, savedAtLabel: "x", historyHref: "/h" }} />);
+    // The Maintenance L10, which keeps per-person ranking (the Leadership L10 numbers on the list since 15 Nov 2026).
+    render(<MeetingView info={{ ...info, key: "maintenance", name: "Maintenance L10" }} initial={{ version: 2, updatedAt: null, doc }} viewer={viewer} pollMs={0} today="2026-10-26" readOnly={{ version: 2, savedAtLabel: "x", historyHref: "/h" }} />);
     await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
     expect(screen.getByTestId("rank-previous")).toHaveTextContent("Until someone ranks, the top of the list keeps the order from before per-person ranking.");
     const open = within(screen.getByRole("list", { name: "Open issues" })).getAllByRole("listitem");
@@ -122,6 +123,22 @@ describe("MeetingView, read-only: issue ranks saved before per-person ranking", 
     expect(open[0]).toHaveTextContent("Old first");
     // Shown as they were, inside the read-only (disabled) form.
     for (const b of screen.getAllByRole("button", { name: /^Rank by you/ })) expect(b).toBeDisabled();
+  });
+
+  it("the Leadership L10 (numbered on the list): an old shared rank is not shown as this meeting's number", async () => {
+    const doc = initial().doc;
+    doc.issues = [
+      { id: "i1", title: "Old second", notes: "", resolved: false, rank: 2 },
+      { id: "i2", title: "Old first", notes: "", resolved: false, rank: 1 },
+      { id: "i3", title: "Earlier meeting's #1", notes: "", resolved: false, rank: 1, rankSession: "an-earlier-session" },
+    ];
+    const user = userEvent.setup();
+    render(<MeetingView info={info} initial={{ version: 2, updatedAt: null, doc }} viewer={viewer} pollMs={0} today="2026-10-26" readOnly={{ version: 2, savedAtLabel: "x", historyHref: "/h" }} />);
+    await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
+    expect(screen.queryByTestId("number-pill")).toBeNull();
+    expect(screen.queryByTestId("rank-previous")).toBeNull();
+    expect(within(screen.getByRole("list", { name: "Open issues" })).getAllByRole("listitem").map((li) => li.querySelector("button[aria-expanded]")!.textContent)).toEqual(["Old second", "Old first", "Earlier meeting's #1"]);
+    for (const b of screen.getAllByRole("button", { name: /^[123]: / })) expect(b).toBeDisabled();
   });
 });
 

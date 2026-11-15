@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readDoc } from "./doc";
+import { currentNumber, numberedIssues, PENDING_SESSION, readDoc } from "./doc";
 import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, readTimer, resumedTimer, startMeeting } from "./timer";
 
 const viewer = { id: "u1", label: "pat@example.com" };
@@ -22,6 +22,25 @@ describe("timer", () => {
     expect(readTimer({})).toEqual(emptyTimer());
     expect(readTimer({ timer: "nope" })).toEqual(emptyTimer());
     expect(readTimer({ timer: { started: true, running: true } }).started).toBe(true);
+  });
+});
+
+describe("startMeeting: the Leadership L10's numbers given before Start (QA, 15 Nov 2026)", () => {
+  it("carries numbers given before Start (session \"pending\") over to the new session; an older session's numbers stay old", () => {
+    const now = 1_700_000_000_000;
+    const doc = readDoc({
+      issues: [
+        { id: "a", title: "Numbered before Start", notes: "", resolved: false, rank: 1, rankSession: PENDING_SESSION },
+        { id: "b", title: "Numbered last week", notes: "", resolved: false, rank: 2, rankSession: "2026-11-09T15:00:00.000Z" },
+        { id: "c", title: "Not numbered", notes: "", resolved: false },
+      ],
+    });
+    const d = startMeeting(doc, now, { id: "u1", label: "u1" }, []);
+    const session = readTimer(d).sessionId!;
+    expect(session).toBe(new Date(now).toISOString());
+    expect(numberedIssues(d.issues, session).map((i) => [i.id, currentNumber(i, session)])).toEqual([["a", 1]]);
+    expect(d.issues.find((i) => i.id === "b")).toMatchObject({ rank: 2, rankSession: "2026-11-09T15:00:00.000Z" });
+    expect(d.issues.find((i) => i.id === "c")).not.toHaveProperty("rankSession");
   });
 });
 

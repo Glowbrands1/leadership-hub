@@ -5,9 +5,9 @@ import confetti from "canvas-confetti";
 import { Button, cx, inputClass } from "@/components/ui";
 import { MentionField, MentionText, useMentionPlain, useMentionRoster } from "@/components/Mentions";
 import { SharedFiles } from "./SharedFiles";
-import { RANKS, canVote, groupRanks, issueTerm, myRank, newItemId, picksByVoter, recentlySolved, searchIssues, sortIssues, toggleSolved, toggleVote, usesPreviousOrder, type Rank, type Voter } from "@/lib/meetings/doc";
+import { RANKS, canVote, currentNumber, groupRanks, numberedIssues, setNumber, issueTerm, myRank, newItemId, picksByVoter, recentlySolved, searchIssues, sortIssues, toggleSolved, toggleVote, usesPreviousOrder, type Rank, type Voter } from "@/lib/meetings/doc";
 import type { Attendee, Headline, Issue, IssueTerm, MeetingDoc, Rock, Todo } from "@/lib/meetings/types";
-import { idsRanking } from "@/lib/meetings/config";
+import { idsNumbering, idsRanking } from "@/lib/meetings/config";
 
 /** The three IDS lists, as in Bloom Growth: this week's issues, the ones parked for later, and the recently solved. */
 export type IdsTab = IssueTerm | "solved";
@@ -18,6 +18,7 @@ function withTerm(i: Issue, term: IssueTerm): Issue {
   const copy = { ...i, term } as Record<string, unknown>;
   delete copy.votes;
   delete copy.rank;
+  delete copy.rankSession;
   return copy as Issue;
 }
 
@@ -152,6 +153,8 @@ export function Ids({
 }) {
   // The DM-type L10s work IDS without ranking (config.ts IDS_WITHOUT_RANKING).
   const ranking = idsRanking(meetingKey);
+  // The Leadership L10: the facilitator numbers this meeting's 1, 2 and 3 on the list (config.ts IDS_FACILITATOR_NUMBERING).
+  const numbering = idsNumbering(meetingKey);
   const plain = useMentionPlain();
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
@@ -163,12 +166,15 @@ export function Ids({
   const [newestFirst, setNewestFirst] = useState(false);
 
   const setIssues = (fn: (xs: Issue[]) => Issue[]) => edit((d) => ({ ...d, issues: fn(d.issues) }));
-  const sorted = sortIssues(doc.issues);
+  // Numbering: the list in the order issues were added (open first); its numbered issues are shown above it.
+  const sorted = numbering ? [...doc.issues.filter((i) => !i.resolved), ...doc.issues.filter((i) => i.resolved)] : sortIssues(doc.issues);
   // Bloom-style: Oldest (the order they were added) or Newest first, with the "!" issues on top.
   const ordered = bloom ? [...(newestFirst ? [...sorted].reverse() : sorted)].sort((a, b) => Number(!!b.priority) - Number(!!a.priority)) : sorted;
   const filtered = searchIssues(ordered, query);
   const roomRanks = groupRanks(doc.issues);
   const shortTerm = filtered.filter((i) => !i.resolved && issueTerm(i) === "short");
+  const numbered = numbering ? numberedIssues(filtered, session) : [];
+  const unnumbered = numbering ? shortTerm.filter((i) => currentNumber(i, session) === null) : shortTerm;
   const longTerm = filtered.filter((i) => !i.resolved && issueTerm(i) === "long");
   const solved = recentlySolved(filtered);
   const lists: Record<IdsTab, Issue[]> = { short: shortTerm, long: longTerm, solved };
@@ -237,11 +243,31 @@ export function Ids({
   );
 
   const row = (i: Issue) => {
-    const isActive = i.id === activeId;
     const room = roomRanks.get(i.id);
+    const number = numbering ? currentNumber(i, session) : null;
+    // This meeting's #1 is worked first: highlighted, with its discussion notes open.
+    const isTop = number === 1;
+    const isActive = i.id === activeId || isTop;
     return (
-      <li key={i.id} className={cx("rounded-[10px] border shadow-card", isActive ? "border-bronze bg-sunny" : "border-line bg-white")}>
+      <li key={i.id} data-number={number ?? undefined} className={cx("rounded-[10px] border shadow-card", isActive ? "border-bronze bg-sunny" : "border-line bg-white")}>
         <div className="flex flex-wrap items-center gap-2 p-2.5">
+          {numbering && !i.resolved && issueTerm(i) === "short" && (
+            <span role="group" aria-label={`Number for this meeting: ${plain(i.title)}`} className="flex flex-none overflow-hidden rounded-full border border-line bg-white">
+              {RANKS.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={number === n}
+                  aria-label={`${n}: ${plain(i.title)}`}
+                  title={number === n ? `This meeting's #${n}. Click again to clear it.` : `Make this this meeting's #${n}`}
+                  onClick={() => setIssues((xs) => setNumber(xs, i.id, n, session))}
+                  className={cx("flex h-9 w-9 items-center justify-center text-sm font-bold transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bronze", n > 1 && "border-l border-line", number === n ? "bg-ink text-gold-head" : "text-muted hover:bg-cream hover:text-ink")}
+                >
+                  {n}
+                </button>
+              ))}
+            </span>
+          )}
           {bloom && (
             <button
               type="button"
@@ -294,9 +320,16 @@ export function Ids({
             type="button"
             aria-expanded={isActive}
             aria-controls={isActive ? `issue-detail-${i.id}` : undefined}
-            onClick={() => setActiveId(isActive ? null : i.id)}
+            onClick={() => setActiveId(i.id === activeId ? null : i.id)}
             className={cx("min-w-[140px] flex-1 text-left text-sm", i.resolved && "text-muted line-through")}
           >
+            {number && (
+              <>
+                <span data-testid="number-pill" className="mr-1.5 inline-flex items-center rounded-full bg-gold px-2 py-0.5 align-middle text-[11px] font-extrabold whitespace-nowrap text-ink">
+                  Priority {number}
+                </span>{" "}
+              </>
+            )}
             {/* The room's top three (from everyone's ranks), worked in this order. */}
             {ranking && room && (
               <>
@@ -392,10 +425,26 @@ export function Ids({
         ))}
       </div>
       {ranking && tab === "short" && <PriorityTable issues={doc.issues.filter((i) => issueTerm(i) === "short")} attendees={attendees} />}
-      <div role="tabpanel" id={`ids-panel-${tab}`} aria-labelledby={`ids-tab-${tab}`}>
+      <div role="tabpanel" id={`ids-panel-${tab}`} aria-labelledby={`ids-tab-${tab}`} className="flex flex-col gap-4">
+        {numbering && tab === "short" && (
+          <section aria-labelledby="ids-numbered-h" className="flex flex-col gap-2">
+            <h3 id="ids-numbered-h" className="m-0 text-xs font-bold tracking-[0.06em] text-muted">
+              THIS MEETING&rsquo;S 1, 2 AND 3 <span className="font-normal tracking-normal">— set on the list, then worked in this order</span>
+            </h3>
+            <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="This meeting's 1, 2 and 3">
+              {numbered.map(row)}
+              {numbered.length === 0 && <li className="rounded-[10px] border border-dashed border-line p-4 text-sm text-muted">No numbers yet. Press 1, 2 or 3 on an issue below.</li>}
+            </ul>
+          </section>
+        )}
+        {numbering && tab === "short" && (
+          <h3 className="m-0 text-xs font-bold tracking-[0.06em] text-muted">
+            REST OF THE LIST <span className="font-normal tracking-normal">— not yet numbered for this meeting</span>
+          </h3>
+        )}
         <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label={tab === "short" ? "Open issues" : tab === "long" ? "Long-term issues" : "Solved issues"}>
-          {lists[tab].map(row)}
-          {lists[tab].length === 0 && (
+          {(tab === "short" ? unnumbered : lists[tab]).map(row)}
+          {(tab === "short" ? unnumbered : lists[tab]).length === 0 && (
             <li className="rounded-[10px] border border-dashed border-line p-4 text-sm text-muted">
               {query ? (tab === "solved" ? "No solved issues match." : "No open issues match.") : tab === "short" ? "No open issues. Nice work." : tab === "long" ? "No long-term issues." : "No solved issues yet."}
             </li>

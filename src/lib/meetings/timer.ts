@@ -1,5 +1,5 @@
 import { agendaFor, type AgendaKey } from "./config";
-import { keepHiddenAttendees } from "./doc";
+import { keepHiddenAttendees, PENDING_SESSION } from "./doc";
 import type { Attendee, Issue, MeetingDoc, Todo } from "./types";
 
 /**
@@ -70,13 +70,16 @@ export function startMeeting(doc: MeetingDoc, now: number, viewer: { id: string;
       addedBy: t.owner,
     })),
   ];
+  const sessionId = new Date(now).toISOString();
   return {
     ...doc,
     todos,
-    issues,
+    // Numbers given on the list before Start (session "pending") carry over to the session Start creates, so the
+    // facilitator's 1, 2 and 3 survive pressing Start (QA, 15 Nov 2026). Numbers from an older, ended session do not.
+    issues: issues.map((i) => (i.rankSession === PENDING_SESSION ? { ...i, rankSession: sessionId } : i)),
     // A clean slate for the people shown; rows of people the page no longer shows are kept as they were.
     attendees: keepHiddenAttendees(doc.attendees ?? [], attendees.map((a) => ({ ...a, shared: false, rating: null }))),
-    timer: { ...emptyTimer(), started: true, running: true, startedAt: now, sessionId: new Date(now).toISOString(), leader: viewer.id, leaderLabel: viewer.label, leaderView: agendaFor("x")[0].key },
+    timer: { ...emptyTimer(), started: true, running: true, startedAt: now, sessionId, leader: viewer.id, leaderLabel: viewer.label, leaderView: agendaFor("x")[0].key },
   };
 }
 
