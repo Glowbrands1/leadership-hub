@@ -2,7 +2,9 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { SaveOutcome } from "@/lib/meetings/data.server";
-import { inWeek, weekRange } from "@/lib/meetings/bloom";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { inWeek, OWNER_COLORS, ownerColor, weekRange } from "@/lib/meetings/bloom";
 import type { LoadedMeeting, MeetingInfo } from "@/lib/meetings/types";
 import type { EndFn } from "./_components/Conclude";
 import { MeetingView } from "./MeetingView";
@@ -64,6 +66,96 @@ describe("Bloom-style scorecard", () => {
     expect(saved.scorecard.find((r) => r.id === "s1")!.weeks).toEqual([4, 6, 8]);
   });
 
+  // The owner's feedback on the scorecard (15 Nov 2026), points 1–4.
+  it('"Add metric" is at the top, above the table (like "Add new rock"), and saves a row with name, owner, goal, unit and direction', async () => {
+    const { user, save, open } = setup("stc-dm");
+    await open();
+    const form = screen.getByTestId("add-metric");
+    expect(form.compareDocumentPosition(screen.getByTestId("bloom-scorecard")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const f = within(form);
+    await user.type(f.getByLabelText("Metric name"), "Callbacks");
+    const owner = within(f.getByLabelText("Metric owner")).getAllByRole("option")[1].textContent!;
+    await user.selectOptions(f.getByLabelText("Metric owner"), owner);
+    await user.type(f.getByLabelText("Goal"), "≤ 3");
+    await user.selectOptions(f.getByLabelText("Format"), "number");
+    await user.selectOptions(f.getByLabelText("Direction"), "lower");
+    await user.click(f.getByRole("button", { name: "Add metric" }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    const saved = save.mock.calls.at(-1)![2] as { scorecard: Record<string, unknown>[] };
+    expect(saved.scorecard.at(-1)).toMatchObject({ metric: "Callbacks", owner, goal: "≤ 3", goalValue: 3, format: "number", higherIsBetter: false, weeks: [null, null, null] });
+  });
+
+  it("week headers show the range on two lines, start over end, newest first", async () => {
+    const { open } = setup("stc-dm");
+    await open();
+    const weeks = within(screen.getByTestId("bloom-scorecard")).getAllByRole("columnheader").slice(3);
+    expect(weeks.map((h) => [h.querySelector("[data-week-start]")?.textContent, h.querySelector("[data-week-end]")?.textContent])).toEqual([
+      ["9 Nov", "15 Nov"],
+      ["2 Nov", "8 Nov"],
+      ["26 Oct", "1 Nov"],
+    ]);
+    for (const h of weeks) for (const part of h.querySelectorAll("[data-week-start], [data-week-end]")) expect(part.className).toContain("block");
+  });
+
+  it("the current week's column is marked in its header and in every cell, not just the header", async () => {
+    const { open } = setup("stc-dm");
+    await open();
+    const table = screen.getByTestId("bloom-scorecard");
+    const heads = within(table).getAllByRole("columnheader");
+    const col = heads.findIndex((h) => h.hasAttribute("data-current-week"));
+    expect(heads[col].textContent).toBe("9 Nov / 15 Nov");
+    expect(heads.filter((h) => h.hasAttribute("data-current-week"))).toHaveLength(1);
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(3);
+    for (const r of rows) {
+      const cells = within(r).getAllByRole("cell");
+      expect(cells[col].hasAttribute("data-current-week")).toBe(true);
+      expect(cells.filter((c) => c.hasAttribute("data-current-week"))).toHaveLength(1);
+    }
+  });
+
+  it("each owner's avatar has its own stable colour, the same on every row, from tokens (no gold written in the component)", async () => {
+    const { open } = setup("bcs-dm");
+    await open();
+    const table = screen.getByTestId("bloom-scorecard");
+    const avery = within(table).getAllByTitle("Avery Quill").map((a) => a.getAttribute("data-owner-color"));
+    expect(new Set(avery).size).toBe(1);
+    expect(avery[0]).toBe(String(ownerColor("Avery Quill")));
+    expect(within(table).getAllByTitle("Bo Lark")[0].getAttribute("data-owner-color")).toBe(String(ownerColor("Bo Lark")));
+    for (const r of within(table).getAllByRole("row").slice(1)) expect(r.getAttribute("data-owner-row")).toMatch(/^[1-6]$/);
+  });
+});
+
+describe("owner colours", () => {
+  it("the same person always gets the same colour (1–6), whatever the case or spacing; different people spread over the palette", () => {
+    expect(ownerColor("Avery Quill")).toBe(ownerColor("  avery   QUILL "));
+    const names = ["Avery Quill", "Bo Lark", "Cy Marlow", "Dee Wren", "Eli Sorrel", "Fay Linden", "Gus Hollow", "Hal Brook"];
+    for (const n of names) {
+      expect(ownerColor(n)).toBeGreaterThanOrEqual(1);
+      expect(ownerColor(n)).toBeLessThanOrEqual(OWNER_COLORS);
+    }
+    expect(new Set(names.map(ownerColor)).size).toBeGreaterThanOrEqual(4);
+  });
+
+  it("the palette and the current-week shade are tokens in globals.css, and the scorecard writes no gold of its own for them", () => {
+    const css = readFileSync(path.join(process.cwd(), "src/app/globals.css"), "utf8");
+    for (let n = 1; n <= OWNER_COLORS; n++) {
+      expect(css).toMatch(new RegExp(`--owner-${n}-bg:`));
+      expect(css).toMatch(new RegExp(`--owner-${n}-ink:`));
+      expect(css).toMatch(new RegExp(`\\[data-owner-color="${n}"\\] \\{ background-color: var\\(--owner-${n}-bg\\)`));
+    }
+    expect(css).toMatch(/--week-current:/);
+    expect(css).toMatch(/td\[data-current-week\] \{\s*background-color: var\(--week-current\);/);
+    const tsx = readFileSync(path.join(process.cwd(), "src/app/meetings/_components/Scorecard.tsx"), "utf8");
+    const table = tsx.slice(tsx.indexOf("function BloomTable"));
+    // The accents (week shading, avatars) come only through data attributes; the remove button's red hover is not one.
+    expect(table).not.toMatch(/gold/i);
+    expect(table).toContain("data-current-week=");
+    expect(table).toContain("data-owner-color=");
+  });
+});
+
+describe("Bloom-style scorecard: other meetings", () => {
   it("other meetings keep their scorecard as it was", async () => {
     const { open } = setup("leadership");
     await open();
