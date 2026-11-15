@@ -100,6 +100,9 @@ describe("partner operations", () => {
     await handlePartnerOp({ ...base, op: "end", key: "stc-dm", recap }, deps(db.rpc));
     expect(db.calls[0][1].p_notes).toBe("Notes");
     expect(db.calls[1][1]).not.toHaveProperty("p_notes");
+    expect(db.calls[1][1]).not.toHaveProperty("p_todos_done");
+    await handlePartnerOp({ ...base, op: "end", key: "stc-dm", recap: { ...recap, todosDone: 2, todosTotal: 5 } }, deps(db.rpc));
+    expect(db.calls[2][1]).toMatchObject({ p_todos_done: 2, p_todos_total: 5 });
     expect((await handlePartnerOp({ ...base, op: "end", key: "stc-dm", recap: { ...recap, notes: "x".repeat(65_537) } }, deps(db.rpc))).status).toBe(400);
   });
 
