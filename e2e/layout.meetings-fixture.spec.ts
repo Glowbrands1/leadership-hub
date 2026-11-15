@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
+import { MEETING_KEYS, idsRanking } from "../src/lib/meetings/config";
 
 // Layout checks in synthetic fixture mode, run by test:e2e:meetings. Read-only: the STC DM meeting is not used by
 // the meetings story, and the report only reads.
@@ -54,8 +55,13 @@ test("printed report: every Metrics page after the first repeats the section hea
   }
 });
 
+// A meeting that ranks IDS, taken from config.ts (idsRanking) rather than written in. This test opened bcs-gm until
+// 15 Nov 2026, but the BCS GM L10 has worked IDS without ranking since 14 Nov 2026 (IDS_WITHOUT_RANKING), so it had no
+// Rank button and the test could only fail. Leadership is left out: the meetings story writes to it.
+const RANKED = MEETING_KEYS.find((k) => k !== "leadership" && idsRanking(k))!;
+
 test("IDS rows: no number circle beside Rank (the priority tag is in the title); every row's Rank button lines up, also at 390 and 360", async ({ page }) => {
-  await page.goto("/meetings/bcs-gm");
+  await page.goto(`/meetings/${RANKED}`);
   await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: /IDS · Issues/ }).click();
   const field = page.getByRole("textbox", { name: "Identify a new issue" }).or(page.getByRole("combobox", { name: "Identify a new issue" }));
   for (const t of ["Example issue one", "Example issue two", "Example issue three"]) {
