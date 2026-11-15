@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import Link from "next/link";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
-import { MeetingCards } from "./_components/MeetingCards";
+import { MeetingList as MeetingRows } from "./_components/MeetingList";
 import { listMyMeetings } from "@/lib/meetings/data.server";
 import { passwordNeverChanged, viewerIsManagerOnly } from "@/lib/access.server";
 import { canViewOrgChart } from "@/lib/meetings/orgAccess.server";
@@ -59,7 +59,7 @@ async function MeetingList() {
           <p className="m-0 text-sm">You are not on any meeting yet. Ask a Leadership Hub admin to add you.</p>
         </Card>
       ) : (
-        <MeetingCards meetings={result.meetings} />
+        <MeetingRows meetings={result.meetings} />
       )}
       {result.ok && (businessPlan || orgChart || tracker) && (
         <section aria-label="Reference" className="flex flex-col gap-3">
