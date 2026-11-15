@@ -63,7 +63,7 @@ describe("rock sections", () => {
   it("adds, ticks and removes milestones, and edits notes", async () => {
     const { user, open, lastDoc } = setup();
     await open(/Rock Review/);
-    await user.click(screen.getByRole("button", { name: /Expand Company rock/ }));
+    await user.click(screen.getByRole("button", { name: "Edit Company rock" })); // the rock opens in the side panel now, not inline (QA, 15 Nov 2026), so its row button reads "Edit …" instead of "Expand …"
     await user.type(screen.getByLabelText("Add milestone"), "Second step{Enter}");
     await user.click(screen.getByRole("checkbox", { name: "Milestone done: First step" }));
     await user.type(screen.getByLabelText("Notes for Company rock"), "a note");
@@ -84,7 +84,7 @@ describe("rock sections", () => {
   it("archives and restores, duplicates a company rock to a person without ticked milestones, and deletes", async () => {
     const { user, open, lastDoc } = setup();
     await open(/Rock Review/);
-    await user.click(screen.getByRole("button", { name: /Expand Company rock/ }));
+    await user.click(screen.getByRole("button", { name: "Edit Company rock" })); // the rock opens in the side panel now, not inline (QA, 15 Nov 2026), so its row button reads "Edit …" instead of "Expand …"
     await user.selectOptions(screen.getByLabelText("Duplicate Company rock to"), "Curt Bowen");
     await waitFor(async () => expect((await lastDoc()).rocks).toHaveLength(3));
     const copy = (await lastDoc()).rocks[2];
@@ -94,7 +94,7 @@ describe("rock sections", () => {
     await waitFor(async () => expect((await lastDoc()).rocks[0].archived).toBe(true));
     expect(screen.getByRole("button", { name: "Show archived (1)" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show archived (1)" }));
-    await user.click(screen.getAllByRole("button", { name: /Expand Company rock/ })[0]); // the card comes back collapsed (the Company section is listed first)
+    await user.click(screen.getAllByRole("button", { name: "Edit Company rock" })[0]); // the Company section is listed first; the rock opens in the side panel now, not inline (QA, 15 Nov 2026), so its row button reads "Edit …" instead of "Expand …"
     await user.click(screen.getByRole("button", { name: "Restore rock" }));
     await waitFor(async () => expect((await lastDoc()).rocks[0].archived).toBeFalsy());
     await user.click(screen.getByRole("button", { name: "Delete rock" }));
@@ -453,5 +453,59 @@ describe("IDS: move between the lists from the row, and no headlines where the m
     await bcs.open(/IDS · Issues/);
     await bcs.user.click(screen.getByRole("button", { name: /Weekly issue/, expanded: false }));
     expect(within(screen.getByRole("region", { name: "Issue detail" })).getByRole("button", { name: "Headline" })).toBeInTheDocument();
+  });
+});
+
+// QA, 15 Nov 2026: Rock Review edits a rock in a panel on the right (a goal drawer), not inline under the rock.
+describe("rock review side panel", () => {
+  const panel = () => screen.getByRole("dialog", { name: "Edit rock" });
+  it("clicking a rock opens the panel with its fields, and the list stays", async () => {
+    const { user, open } = setup();
+    await open(/Rock Review/);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Edit Company rock" }));
+    const p = within(panel());
+    expect(p.getByLabelText("Rock title")).toHaveValue("Company rock");
+    expect(p.getByLabelText("Owner of Company rock")).toHaveValue("Company");
+    expect(p.getByLabelText("Due date of Company rock")).toBeInTheDocument();
+    expect(p.getByLabelText("Status of Company rock")).toHaveValue("on-track");
+    expect(p.getByRole("checkbox", { name: "Milestone done: First step" })).toBeInTheDocument();
+    expect(p.getByLabelText("Add milestone")).toBeInTheDocument();
+    expect(p.getByLabelText("Notes for Company rock")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Company rock" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Edit Marissa rock" })).toHaveAttribute("aria-expanded", "false");
+  });
+  it("edits in the panel save through the same path", async () => {
+    const { user, open, lastDoc } = setup();
+    await open(/Rock Review/);
+    await user.click(screen.getByRole("button", { name: "Edit Company rock" }));
+    await user.click(within(panel()).getByRole("checkbox", { name: "Milestone done: First step" }));
+    await waitFor(async () => expect((await lastDoc()).rocks[0].milestones[0].done).toBe(true));
+    await user.selectOptions(within(panel()).getByLabelText("Status of Company rock"), "off-track");
+    await waitFor(async () => expect((await lastDoc()).rocks[0].status).toBe("off-track"));
+    // It autosaves (no Save button); the footer repeats the meeting's save status quietly, as in Bloom's goal drawer.
+    expect(within(panel()).queryByRole("button", { name: /^Save/ })).toBeNull();
+    await waitFor(() => expect(within(panel()).getByTestId("rock-panel-save-status")).toHaveTextContent("All changes saved"));
+  });
+  it("closes with the close button and with Esc, and focus goes back to the rock", async () => {
+    const { user, open } = setup();
+    await open(/Rock Review/);
+    await user.click(screen.getByRole("button", { name: "Edit Company rock" }));
+    await user.click(screen.getByRole("button", { name: "Close rock editor" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Edit Company rock" }));
+    expect(panel()).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit Company rock" })).toHaveFocus());
+  });
+  it("only one rock is open at a time", async () => {
+    const { user, open } = setup();
+    await open(/Rock Review/);
+    await user.click(screen.getByRole("button", { name: "Edit Company rock" }));
+    await user.click(screen.getByRole("button", { name: "Edit Marissa rock" }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(within(panel()).getByLabelText("Rock title")).toHaveValue("Marissa rock");
+    expect(screen.getByRole("button", { name: "Edit Company rock" })).toHaveAttribute("aria-expanded", "false");
   });
 });

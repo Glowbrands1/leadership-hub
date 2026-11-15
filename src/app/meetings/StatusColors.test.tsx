@@ -87,7 +87,7 @@ describe("rock list badges", () => {
         ],
       }),
     ]);
-    await user.click(screen.getByRole("button", { name: /Expand Rock with steps/ }));
+    await user.click(screen.getByRole("button", { name: "Edit Rock with steps" })); // the rock opens in the side panel now, not inline (QA, 15 Nov 2026), so its row button reads "Edit …" instead of "Expand …"
     const step = (t: string) => within(screen.getByDisplayValue(t).closest("li")!);
     expect(step("Finished step").getByText("Done")).toBeInTheDocument();
     expect(step("Late step").getByText("Overdue")).toBeInTheDocument();
