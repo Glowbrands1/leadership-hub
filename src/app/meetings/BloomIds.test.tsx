@@ -64,8 +64,10 @@ describe("Bloom-style IDS", () => {
   it("the quick-add has an owner picker; the new issue saves with its owner", async () => {
     const { user, open, lastDoc } = setup("stc-dm");
     await open();
-    const ownerName = within(screen.getByLabelText("Issue owner", { selector: "div.flex select" })).getAllByRole("option")[1].textContent!;
-    await user.selectOptions(screen.getByLabelText("Issue owner", { selector: "div.flex select" }), ownerName);
+    // IDS's own quick-add, not the New Issue bar's picker (inline at the top of the page since 15 Nov 2026).
+    const picker = screen.getAllByLabelText("Issue owner").find((el) => !el.closest('form[aria-label="New Issue"]'))!;
+    const ownerName = within(picker).getAllByRole("option")[1].textContent!;
+    await user.selectOptions(picker, ownerName);
     await user.type(screen.getByLabelText("Identify a new issue"), "Broken door{Enter}");
     await waitFor(async () => expect((await lastDoc()).issues.at(-1)).toMatchObject({ title: "Broken door", owner: ownerName, resolved: false }));
   });

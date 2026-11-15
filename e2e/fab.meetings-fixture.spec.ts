@@ -58,16 +58,21 @@ for (const [label, size] of [
       }
     });
 
-    test("a Bloom-style meeting: the bubble sits above the New Issue bar and covers none of it", async ({ page }) => {
+    // Changed on purpose (15 Nov 2026): the New Issue bar is inline at the top of each page now, no longer a bar pinned to
+    // the bottom of the window, so the bubble keeps its corner slot and must simply not cover the bar.
+    test("a Bloom-style meeting: the New Issue bar is inline and the bubble covers none of it", async ({ page }) => {
       await page.goto("/meetings/stc-dm");
       const bar = page.getByRole("form", { name: "New Issue" });
       await expect(bar).toBeVisible();
+      await expect(page.locator("[data-page-fab]")).toHaveCount(0);
       for (const section of [/Scorecard/, /· IDS/, /To-do List/]) {
         await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: section }).first().click();
-        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        const [b, f] = [(await page.getByTestId("assistant-launcher").boundingBox())!, (await bar.boundingBox())!];
-        expect(b.y + b.height, `${section}`).toBeLessThanOrEqual(f.y);
-        await expectBubbleClear(page, `${section}`);
+        for (const y of ["top", "bottom"] as const) {
+          await page.evaluate((to) => window.scrollTo(0, to === "top" ? 0 : document.documentElement.scrollHeight), y);
+          const [b, f] = [(await page.getByTestId("assistant-launcher").boundingBox())!, (await bar.boundingBox())!];
+          expect(intersects(b, f), `${section} (${y})`).toBe(false);
+          await expectBubbleClear(page, `${section} (${y})`);
+        }
       }
     });
 
@@ -86,6 +91,8 @@ test("pages without a floating button keep the bubble in the corner slot", async
   await page.setViewportSize({ width: 1360, height: 900 });
   await page.goto("/meetings/tracker");
   await expect(page.locator("[data-page-fab]")).toHaveCount(0);
+  // Wait for the bubble before measuring it: on a cold load it is not on the page yet (null box), a flake on main.
+  await expect(page.getByTestId("assistant-launcher")).toBeVisible();
   const b = (await page.getByTestId("assistant-launcher").boundingBox())!;
   expect(900 - (b.y + b.height)).toBeLessThan(28);
 });
