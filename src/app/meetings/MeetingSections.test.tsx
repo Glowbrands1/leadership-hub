@@ -432,6 +432,9 @@ describe("rock review side panel", () => {
     await waitFor(async () => expect((await lastDoc()).rocks[0].milestones[0].done).toBe(true));
     await user.selectOptions(within(panel()).getByLabelText("Status of Company rock"), "off-track");
     await waitFor(async () => expect((await lastDoc()).rocks[0].status).toBe("off-track"));
+    // It autosaves (no Save button); the footer repeats the meeting's save status quietly, as in Bloom's goal drawer.
+    expect(within(panel()).queryByRole("button", { name: /^Save/ })).toBeNull();
+    await waitFor(() => expect(within(panel()).getByTestId("rock-panel-save-status")).toHaveTextContent("All changes saved"));
   });
   it("closes with the close button and with Esc, and focus goes back to the rock", async () => {
     const { user, open } = setup();
