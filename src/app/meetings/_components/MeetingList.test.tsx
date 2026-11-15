@@ -116,6 +116,31 @@ describe("MeetingList", () => {
     expect(list()).toBeNull();
   });
 
+  it('the "+N" list is portalled out of the panel (a card below clipped it) and opens above when there is no room below', async () => {
+    const user = userEvent.setup();
+    render(<MeetingList meetings={all} />);
+    const key = MEETING_KEYS.find((k) => MEMBERS[k].length > MAX_AVATARS)!;
+    const name = MEETING_CATALOG[key].name;
+    const more = screen.getByRole("button", { name: new RegExp(`^Show all \\d+ attendees of ${name}$`) });
+    await user.click(more);
+    const list = screen.getByRole("list", { name: `All attendees of ${name}` });
+    // Not inside the meetings panel (the owner's report, 15 Nov 2026): a child of the page, fixed next to its button.
+    expect(screen.getByRole("region", { name: "Meetings" }).contains(list)).toBe(false);
+    expect(list.parentElement).toBe(document.body);
+    expect(list.style.position).toBe("fixed");
+    expect(list).toHaveAttribute("data-placement", "below");
+    expect(list.className).toContain("max-h-64");
+    expect(list.className).toContain("overflow-y-auto");
+    await user.keyboard("{Escape}");
+    // A button near the bottom of the window: the list opens upwards.
+    const rect = { top: window.innerHeight - 40, bottom: window.innerHeight - 8, left: 900, right: 932, width: 32, height: 32, x: 900, y: window.innerHeight - 40, toJSON: () => ({}) };
+    more.getBoundingClientRect = () => rect as DOMRect;
+    await user.click(more);
+    const up = screen.getByRole("list", { name: `All attendees of ${name}` });
+    expect(up).toHaveAttribute("data-placement", "above");
+    expect(up.style.bottom).toBe(`${window.innerHeight - rect.top + 4}px`);
+  });
+
   it("shows nothing for someone who is on no meeting (the page keeps its own message)", () => {
     const { container } = render(<MeetingList meetings={[]} />);
     expect(container).toBeEmptyDOMElement();

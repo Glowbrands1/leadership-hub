@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { cx, inputClass } from "@/components/ui";
 import { MEMBERS, cadenceLabel, isMeetingKey, pickerEntries } from "@/lib/meetings/config";
 import { displayName } from "@/lib/meetings/doc";
@@ -140,7 +141,17 @@ function MeetingRow({ row: { info: m, locked, attendees } }: { row: Row }) {
   );
 }
 
-/** Up to four initials avatars (the full name on hover), then "+N", which opens the full list on hover, click or keyboard. */
+/** Height of the "+N" list before it scrolls (max-h-64), and the gap to its button. */
+const LIST_MAX = 256;
+const GAP = 4;
+
+/**
+ * Up to four initials avatars (the full name on hover), then "+N", which opens the full list on hover, click or keyboard.
+ *
+ * The list is rendered through a portal and positioned `fixed` next to its button: inside the panel it was clipped by
+ * the glass card below it (the owner's report, 15 Nov 2026), and a z-index cannot lift it out of a stacking context.
+ * It opens below the button, or above it when there is not room below, and scrolls inside when it is long.
+ */
 function Attendees({ meeting, names }: { meeting: string; names: string[] }) {
   // "hover": open while the pointer is over "+N"; "pinned": opened by a click or the keyboard, open until closed.
   const [mode, setMode] = useState<null | "hover" | "pinned">(null);
@@ -148,6 +159,25 @@ function Attendees({ meeting, names }: { meeting: string; names: string[] }) {
   const setOpen = (v: boolean) => setMode(v ? "pinned" : null);
   const button = useRef<HTMLButtonElement>(null);
   const listId = useId();
+  const [place, setPlace] = useState<{ right: number; top?: number; bottom?: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const r = button.current?.getBoundingClientRect();
+      if (!r) return;
+      const wanted = Math.min(LIST_MAX, names.length * 36 + 16);
+      const below = window.innerHeight - r.bottom - GAP;
+      const right = Math.max(8, window.innerWidth - r.right);
+      setPlace(below >= wanted || below >= r.top - GAP ? { right, top: r.bottom + GAP } : { right, bottom: window.innerHeight - r.top + GAP });
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [open, names.length]);
   const shown = names.slice(0, MAX_AVATARS);
   const more = names.length - shown.length;
   const onKeyDown = (e: KeyboardEvent) => {
@@ -186,18 +216,30 @@ function Attendees({ meeting, names }: { meeting: string; names: string[] }) {
           >
             +{more}
           </button>
-          {open && (
-            <ul id={listId} aria-label={`All attendees of ${meeting}`} className="absolute top-full right-0 z-30 m-0 mt-1 w-56 list-none rounded-xl border border-line bg-white p-2 text-sm text-ink shadow-lg">
-              {names.map((n) => (
-                <li key={n} className="flex items-center gap-2 rounded-lg px-2 py-1.5">
-                  <span aria-hidden className="flex size-6 flex-none items-center justify-center rounded-full bg-cream text-[10px] font-bold">
-                    {initials(n)}
-                  </span>
-                  {n}
-                </li>
-              ))}
-            </ul>
-          )}
+          {open &&
+            place &&
+            createPortal(
+              <ul
+                id={listId}
+                aria-label={`All attendees of ${meeting}`}
+                data-placement={place.top !== undefined ? "below" : "above"}
+                style={{ position: "fixed", right: place.right, top: place.top, bottom: place.bottom }}
+                onMouseEnter={() => setMode((m) => m ?? "hover")}
+                onMouseLeave={() => setMode((m) => (m === "hover" ? null : m))}
+                onKeyDown={onKeyDown}
+                className="z-[70] m-0 max-h-64 w-56 list-none overflow-y-auto overscroll-contain rounded-xl border border-line bg-white p-2 text-sm text-ink shadow-lg"
+              >
+                {names.map((n) => (
+                  <li key={n} className="flex items-center gap-2 rounded-lg px-2 py-1.5">
+                    <span aria-hidden className="flex size-6 flex-none items-center justify-center rounded-full bg-cream text-[10px] font-bold">
+                      {initials(n)}
+                    </span>
+                    {n}
+                  </li>
+                ))}
+              </ul>,
+              document.body,
+            )}
         </div>
       )}
     </div>
