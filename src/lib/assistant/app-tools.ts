@@ -151,6 +151,8 @@ export function summarizeRecaps(recaps: RecapRow[], opts: { date?: string; limit
     minutes: Math.round(r.duration_seconds / 60),
     attendees: r.attendees.map((a) => `${a.name}${a.rating === null ? "" : ` (${a.rating})`}`),
     issuesSolved: (r.resolved_issues ?? []).map((s) => (solvedOwner(s) ? `${solvedTitle(s)} (${solvedOwner(s)})` : solvedTitle(s))),
+    ...(typeof r.todos_done === "number" && typeof r.todos_total === "number" ? { todosDone: `${r.todos_done} of ${r.todos_total}` } : {}),
+    ...(r.notes ? { notes: r.notes } : {}),
     openTodos: r.open_todos.map((t) => `${t.text ?? ""}${t.owner ? ` (${t.owner})` : ""}${t.dueDate || t.due ? `, due ${t.dueDate || t.due}` : ""}`),
     cascadingMessage: r.cascade,
     autoSaved: r.auto_saved === true,

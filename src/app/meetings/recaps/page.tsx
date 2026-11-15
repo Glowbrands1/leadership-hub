@@ -217,6 +217,14 @@ async function RecapList({ searchParams }: { searchParams: Promise<{ meeting?: s
                 </p>
               </div>
             )}
+            {r.notes && (
+              <div>
+                <h3 className="m-0 mb-1 text-sm font-bold">Notes</h3>
+                <p className="m-0 text-sm whitespace-pre-wrap" data-testid="recap-notes">
+                  <MentionText text={r.notes} people={people.get(r.meeting_key)} />
+                </p>
+              </div>
+            )}
           </Card>
         </li>
       ))}

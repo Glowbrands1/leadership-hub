@@ -33,6 +33,11 @@ const recap = z.object({
   attendees: z.array(z.unknown()).max(200),
   openTodos: z.array(z.unknown()).max(1000),
   resolvedIssues: z.array(z.unknown()).max(1000),
+  /** The meeting's shared notes (20261205120000_l10_recap_notes); absent when there are none. */
+  notes: z.string().max(65_536).optional(),
+  /** How many of the meeting's to-dos were done, of how many (20261205120000_l10_recap_notes). */
+  todosDone: z.number().int().min(0).max(100_000).optional(),
+  todosTotal: z.number().int().min(0).max(100_000).optional(),
 });
 
 export const REQUEST = z.discriminatedUnion("op", [
@@ -215,6 +220,8 @@ export async function handlePartnerOp(
         p_attendees: r.attendees,
         p_open_todos: r.openTodos,
         p_resolved_issues: r.resolvedIssues,
+        ...(r.notes ? { p_notes: r.notes } : {}),
+        ...(r.todosDone !== undefined && r.todosTotal !== undefined ? { p_todos_done: r.todosDone, p_todos_total: r.todosTotal } : {}),
       });
       return error ? fromDbError(error.code) : { status: 200, body: { ok: true, created: (data as { created?: boolean }).created === true } };
     }
