@@ -64,7 +64,7 @@ describe("people taken off a meeting's display list (STC DM L10, 13 Nov 2026)", 
   });
   it("the other meetings' lists are unchanged", () => {
     expect(effectiveAttendees("leadership", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"]);
-    expect(effectiveAttendees("bcs-dm", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson", "Colene Schildt", "DJ Wade", "Amber Needham", "Crystal"]);
+    expect(effectiveAttendees("bcs-dm", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson", "Colene Schildt", "DJ Wade", "Amber Krueger", "Crystal Robinson"]);
   });
 });
 
