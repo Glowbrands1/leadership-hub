@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agendaFor, IDS_HINT_NO_RANKING, idsRanking, MEETING_CATALOG, SECTION_HINTS, sectionHintsFor, segueName } from "./config";
+import { agendaFor, cadenceLabel, IDS_HINT_NO_RANKING, idsRanking, MEETING_CATALOG, SECTION_HINTS, sectionHintsFor, segueName } from "./config";
 
 describe("IDS ranking", () => {
   it("is off for the DM-type L10s (STC DM, BCS DM, BCS GM), with a hint that does not mention it; on for the others", () => {
@@ -59,5 +59,14 @@ describe("DM L10 agendas follow Bloom Growth (the owner's request, 15 Nov 2026)"
     for (const key of ["leadership", "maintenance"]) expect(sectionHintsFor(key)).toBe(SECTION_HINTS);
     // The segue hint differs, and (no ranking on its IDS) the IDS hint.
     expect({ ...sectionHintsFor("stc-dm"), "business-best": "", ids: "" }).toEqual({ ...SECTION_HINTS, "business-best": "", ids: "" });
+  });
+});
+
+describe("cadence line (QA, 15 Nov 2026)", () => {
+  it("the DM L10s show their agenda's total, so the words cannot drift from it; the others show their cadence as stored", () => {
+    expect(cadenceLabel("stc-dm", MEETING_CATALOG["stc-dm"].cadence)).toBe("Tuesdays · 58 min");
+    expect(cadenceLabel("bcs-dm", MEETING_CATALOG["bcs-dm"].cadence)).toBe("Tuesdays · 70 min");
+    for (const key of ["stc-dm", "bcs-dm"]) expect(cadenceLabel(key, "Tuesdays")).toBe(`Tuesdays · ${agendaFor(key).reduce((t, a) => t + a.minutes, 0)} min`);
+    for (const key of ["leadership", "bcs-gm", "maintenance"] as const) expect(cadenceLabel(key, MEETING_CATALOG[key].cadence)).toBe(MEETING_CATALOG[key].cadence);
   });
 });

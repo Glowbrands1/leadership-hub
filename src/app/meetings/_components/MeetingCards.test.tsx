@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MEETING_CATALOG, MEETING_KEYS } from "@/lib/meetings/config";
+import { MEETING_CATALOG, MEETING_KEYS, cadenceLabel } from "@/lib/meetings/config";
 import { MeetingCards } from "./MeetingCards";
 
 const info = (key: keyof typeof MEETING_CATALOG) => ({ key, ...MEETING_CATALOG[key] });
@@ -12,6 +12,9 @@ describe("MeetingCards", () => {
     expect(screen.getByText("Only the meetings you're a member of are unlocked.")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /^Open / }).map((a) => a.getAttribute("href"))).toEqual(MEETING_KEYS.map((k) => `/meetings/${k}`));
     expect(screen.queryByText(/Locked/)).toBeNull();
+    expect(screen.getByText("STC District Managers · Tuesdays · 58 min")).toBeInTheDocument();
+    expect(screen.getByText("BCS District Managers · Tuesdays · 70 min")).toBeInTheDocument();
+    expect(screen.getByText("Executive Team · Mondays · 90 min")).toBeInTheDocument();
   });
 
   it("a stc-dm-only manager sees one unlocked and four locked cards, with no links to the four", () => {
@@ -29,7 +32,8 @@ describe("MeetingCards", () => {
       expect(card).toHaveAttribute("data-locked", "true");
       // Same wording and member chips as an open card.
       expect(within(card).getByText(MEETING_CATALOG[key].description)).toBeInTheDocument();
-      expect(within(card).getByText(`${MEETING_CATALOG[key].team} · ${MEETING_CATALOG[key].cadence}`)).toBeInTheDocument();
+      // The BCS DM L10's minutes are its agenda's total since 15 Nov 2026 (cadenceLabel); the others are as stored.
+      expect(within(card).getByText(`${MEETING_CATALOG[key].team} · ${cadenceLabel(key, MEETING_CATALOG[key].cadence)}`)).toBeInTheDocument();
       expect(within(card).getByRole("list", { name: "Members" }).children.length).toBeGreaterThanOrEqual(3);
     }
   });

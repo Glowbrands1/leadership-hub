@@ -160,6 +160,18 @@ export function agendaFor(key: string): AgendaSection[] {
   return BLOOM_AGENDAS[key] ?? AGENDA;
 }
 
+/**
+ * The cadence line a meeting shows ("Tuesdays · 58 min"). For the DM L10s the minutes are their agenda's total, so the
+ * words can never drift from the agenda again (QA, 15 Nov 2026); the others show their cadence as stored. Display
+ * only: the database's cadence still sets when an unended meeting is auto-saved.
+ */
+export function cadenceLabel(key: string, cadence: string): string {
+  const agenda = BLOOM_AGENDAS[key];
+  if (!agenda) return cadence;
+  const total = agenda.reduce((t, a) => t + a.minutes, 0);
+  return /\d+\s*min/.test(cadence) ? cadence.replace(/\d+\s*min/, `${total} min`) : `${cadence} · ${total} min`;
+}
+
 /** Lovable's one-line hint under each section title. */
 export const SECTION_HINTS: Record<AgendaKey, string> = {
   "business-best": "Round-robin: each person shares one business best, then you check them off.",

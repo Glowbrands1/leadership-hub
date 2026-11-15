@@ -1,5 +1,5 @@
 import { ButtonLink, Card } from "@/components/ui";
-import { MEMBERS, isMeetingKey, pickerEntries } from "@/lib/meetings/config";
+import { MEMBERS, cadenceLabel, isMeetingKey, pickerEntries } from "@/lib/meetings/config";
 import { displayName } from "@/lib/meetings/doc";
 import type { MeetingInfo } from "@/lib/meetings/types";
 
@@ -29,7 +29,7 @@ export function MeetingCards({ meetings }: { meetings: MeetingInfo[] }) {
                   {m.name}
                 </h2>
                 <p className="m-0 text-sm text-muted">
-                  {m.team} · {m.cadence}
+                  {m.team} · {cadenceLabel(m.key, m.cadence)}
                 </p>
               </div>
               <p className="m-0 text-sm">{m.description}</p>
