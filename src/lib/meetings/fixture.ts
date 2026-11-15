@@ -95,6 +95,7 @@ export function fixtureEnd(store: Pick<Store, "recaps">, key: string, input: Rec
     attendees: input.attendees,
     open_todos: input.openTodos as RecapRow["open_todos"],
     resolved_issues: input.resolvedIssues,
+    ...(input.notes ? { notes: input.notes } : {}),
     auto_saved: auto,
   };
   const merge = mergeEnd(store.recaps, key, input.sessionId, auto);

@@ -132,6 +132,18 @@ run("Ask Sunny → Hub, end to end", () => {
     expect((list.body.recaps as { session_id: string; created_by: string }[]).map((r) => [r.session_id, r.created_by])).toEqual([["e2e-session-1", AVA]]);
   });
 
+  it("End meeting from Ask Sunny saves the meeting notes on the recap (20261205120000), and a recap without notes is the same call as before", async () => {
+    const recap = { sessionId: "e2e-session-notes", cascade: "", ratingAvg: null, durationSeconds: 60, attendees: [], openTodos: [], resolvedIssues: [], notes: "Notes from Ask Sunny" };
+    expect((await call({ op: "end", email: "ava.e2e@example.test", key: "stc-dm", recap })).body).toEqual({ ok: true, created: true });
+    const rows = (await db.query(`select session_id, notes from l10.meeting_recaps where session_id in ('e2e-session-notes', 'e2e-session-1') order by session_id`)).rows;
+    expect(rows).toEqual([
+      { session_id: "e2e-session-1", notes: null },
+      { session_id: "e2e-session-notes", notes: "Notes from Ask Sunny" },
+    ]);
+    const list = await call({ op: "recaps", email: "ben.e2e@example.test", key: "stc-dm" });
+    expect((list.body.recaps as { session_id: string; notes: string | null }[]).find((r) => r.session_id === "e2e-session-notes")?.notes).toBe("Notes from Ask Sunny");
+  });
+
   it("Restore a version is for hub admins only, as in the Hub, and adds a NEW version (never rewrites one)", async () => {
     const before = ((await call({ op: "load", email: "ava.e2e@example.test", key: "stc-dm" })).body.loaded as { version: number }).version;
     expect((await call({ op: "restore-version", email: "ava.e2e@example.test", key: "stc-dm", version: 1 })).body).toEqual({ ok: false, message: "Only a Leadership Hub admin can restore a version." });

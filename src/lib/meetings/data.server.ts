@@ -107,6 +107,8 @@ export async function endMeeting(key: string, input: RecapInput): Promise<EndOut
     p_attendees: input.attendees,
     p_open_todos: input.openTodos,
     p_resolved_issues: input.resolvedIssues,
+    // Only when there are notes, so a recap without any is the same call as before 20261205120000_l10_recap_notes.
+    ...(input.notes ? { p_notes: input.notes } : {}),
   });
   if (!error) return { ok: true, created: (data as { created: boolean }).created };
   if (error.code === "42501") return { ok: false, kind: "forbidden", message: "You do not have access to end this meeting." };

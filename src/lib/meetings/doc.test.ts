@@ -64,7 +64,7 @@ describe("people taken off a meeting's display list (STC DM L10, 13 Nov 2026)", 
   });
   it("the other meetings' lists are unchanged", () => {
     expect(effectiveAttendees("leadership", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"]);
-    expect(effectiveAttendees("bcs-dm", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson", "Colene Schildt", "DJ Wade", "Amber Needham", "Crystal"]);
+    expect(effectiveAttendees("bcs-dm", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson", "Colene Schildt", "DJ Wade", "Amber Krueger", "Crystal Robinson"]);
   });
 });
 
@@ -319,6 +319,11 @@ describe("recap", () => {
     expect(r.resolvedIssues).toEqual(["solved now"]);
     expect(r).toMatchObject({ sessionId: "S1", cascade: "tell everyone", durationSeconds: 3600 });
     expect(r.attendees).toEqual([{ name: "Pat", rating: 9 }, { name: "Sam", rating: 10 }, { name: "Alex", rating: null }]);
+  });
+  it("carries the meeting's shared notes (doc.meetingNotes) into the recap, and leaves them out when there are none (15 Nov 2026)", () => {
+    expect(buildRecap(readDoc({ meetingNotes: "Talked about the schedule" }), attendees, "pending", "S1").notes).toBe("Talked about the schedule");
+    expect(buildRecap(readDoc({ meetingNotes: "   " }), attendees, "pending", "S1")).not.toHaveProperty("notes");
+    expect(buildRecap(readDoc({}), attendees, "pending", "S1")).not.toHaveProperty("notes");
   });
   it("has no average when nobody rated", () => {
     expect(buildRecap(readDoc({}), attendees.map((a) => ({ ...a, rating: null })), "pending", "S1").ratingAvg).toBeNull();
