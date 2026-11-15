@@ -7,6 +7,7 @@ import { PrintButton } from "../_components/PrintButton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { AUTO_SAVED_LABEL } from "@/lib/meetings/autosave";
 import { formatDuration, formatHeld } from "@/lib/meetings/doc";
+import { solvedOwner, solvedTitle } from "@/lib/meetings/types";
 import { listMeetingPeople, listMyMeetings, listRecaps, loadMeeting, viewerIsHubAdmin } from "@/lib/meetings/data.server";
 import { pastMeetings } from "@/lib/meetings/past";
 import { formatCentral } from "@/lib/meetings/when";
@@ -201,7 +202,8 @@ async function RecapList({ searchParams }: { searchParams: Promise<{ meeting?: s
                 <ul className="m-0 list-disc pl-5 text-sm">
                   {r.resolved_issues.map((t, i) => (
                     <li key={i}>
-                      <MentionText text={t} people={people.get(r.meeting_key)} />
+                      <MentionText text={solvedTitle(t)} people={people.get(r.meeting_key)} />
+                      {solvedOwner(t) && <span className="text-muted"> · {solvedOwner(t)}</span>}
                     </li>
                   ))}
                 </ul>
@@ -212,6 +214,14 @@ async function RecapList({ searchParams }: { searchParams: Promise<{ meeting?: s
                 <h3 className="m-0 mb-1 text-sm font-bold">Cascading message</h3>
                 <p className="m-0 text-sm">
                   <MentionText text={r.cascade} people={people.get(r.meeting_key)} />
+                </p>
+              </div>
+            )}
+            {r.notes && (
+              <div>
+                <h3 className="m-0 mb-1 text-sm font-bold">Notes</h3>
+                <p className="m-0 text-sm whitespace-pre-wrap" data-testid="recap-notes">
+                  <MentionText text={r.notes} people={people.get(r.meeting_key)} />
                 </p>
               </div>
             )}

@@ -1,6 +1,6 @@
 // The meetings imported from Bloom Growth (kept in the meeting document as `meetingHistory`). Same reader as Ask Sunny's
 // src/features/l10/lib/past.ts; keep in step with it.
-import type { RecapRow } from "./types";
+import { solvedOwner, solvedTitle, type RecapRow } from "./types";
 
 /**
  * A meeting held before the DM L10 moved to the Hub, kept in the meeting document as `meetingHistory` (written by the
@@ -29,8 +29,14 @@ export interface PastMeeting {
   issuesSolved: number;
   /** Solved issue titles, when known (recaps list them; the Bloom import only has the count). */
   solvedTitles: string[];
+  /** The same issues with their owners ("" when the recap does not say: recaps saved before 15 Nov 2026). */
+  solvedIssues: { title: string; owner: string }[];
+  /** Share of the meeting's to-dos done when it ended (0–100), or null when the recap does not say. */
+  todosCompletedPct: number | null;
   /** The cascading message, when there was one. */
   cascade: string | null;
+  /** The meeting's shared notes, when the recap has them (20261205120000_l10_recap_notes). */
+  notes: string | null;
 }
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -75,8 +81,11 @@ export function pastMeetings(recaps: RecapRow[], doc: Record<string, unknown>): 
       ratingAvg: r.rating_avg ?? average((r.attendees ?? []).map((a) => a.rating)),
       attendees: r.attendees ?? [],
       issuesSolved: (r.resolved_issues ?? []).length,
-      solvedTitles: r.resolved_issues ?? [],
+      solvedTitles: (r.resolved_issues ?? []).map(solvedTitle),
+      solvedIssues: (r.resolved_issues ?? []).map((s) => ({ title: solvedTitle(s), owner: solvedOwner(s) })),
+      todosCompletedPct: typeof r.todos_total === "number" && typeof r.todos_done === "number" && r.todos_total > 0 ? Math.round((r.todos_done / r.todos_total) * 100) : null,
       cascade: str(r.cascade),
+      notes: str(r.notes),
     }));
   const fromBloom: PastMeeting[] = importedMeetings(doc).map((m) => ({
     key: m.id,
@@ -87,7 +96,10 @@ export function pastMeetings(recaps: RecapRow[], doc: Record<string, unknown>): 
     attendees: m.attendees,
     issuesSolved: m.issuesSolvedCount,
     solvedTitles: [],
+    solvedIssues: [],
+    todosCompletedPct: null,
     cascade: null,
+    notes: null,
   }));
   return [...fromRecaps, ...fromBloom].sort((a, b) => Date.parse(b.heldAt) - Date.parse(a.heldAt));
 }
