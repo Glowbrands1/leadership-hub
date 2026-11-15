@@ -193,6 +193,18 @@
 
 /* The notification bell rings while there is anything unread: a short swing (about half a second) every 4 seconds,
    hinged at the top like a real bell. It stops when the count is 0 or the list is open; reduced motion stops it below. */
+/* The sidebar's Meetings pop-up slides out from the sidebar's edge (MeetingsFlyout). */
+@keyframes flyout-in {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
 @keyframes bell-ring {
   0%, 15%, 100% { transform: rotate(0deg); }
   2% { transform: rotate(16deg); }
