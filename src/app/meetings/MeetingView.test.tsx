@@ -161,7 +161,7 @@ describe("MeetingView", () => {
     const save = vi.fn().mockResolvedValueOnce({ ok: false, kind: "stale", latest: loaded(4, theirs) } satisfies SaveOutcome).mockResolvedValue(ok(5));
     const user = setup(save);
     await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /Rock Review/ }));
-    await user.click(screen.getByRole("button", { name: /Expand Sample company rock/ }));
+    await user.click(screen.getByRole("button", { name: "Edit Sample company rock" })); // the rock opens in the side panel now, not inline (QA, 15 Nov 2026), so its row button reads "Edit …" instead of "Expand …"
     const title = screen.getByDisplayValue("Sample company rock");
     await user.type(title, "!");
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
