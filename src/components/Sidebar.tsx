@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useCallback, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { AppSwitcher } from "./AppSwitcher";
 import { AppSwitchMenu } from "./AppSwitchMenu";
 import { cx } from "./ui";
+import { MeetingsFlyout, type MeetingsLoader } from "./MeetingsFlyout";
+import { myMeetingsAction } from "@/app/meetings/actions";
 
 export const NAV_ITEMS = [
   { href: "/", label: "Home" },
@@ -57,8 +59,38 @@ export function activeHref(pathname: string): string | null {
 
 export const isMeetingPage = (pathname: string) => /^\/meetings\/(leadership|stc-dm|bcs-dm|bcs-gm|maintenance)\/?$/.test(pathname);
 
-export function Sidebar({ footer, mode = "full", passwordLink = false, bell, showReporting = false }: { footer?: ReactNode; mode?: "full" | "managers" | "pending"; passwordLink?: boolean; /** The notifications bell (signed-in and fixture viewers only). */ bell?: ReactNode; showReporting?: boolean }) {
+export function Sidebar({
+  footer,
+  mode = "full",
+  passwordLink = false,
+  bell,
+  showReporting = false,
+  loadMeetings = myMeetingsAction,
+}: {
+  footer?: ReactNode;
+  mode?: "full" | "managers" | "pending";
+  passwordLink?: boolean;
+  /** The notifications bell (signed-in and fixture viewers only). */
+  bell?: ReactNode;
+  showReporting?: boolean;
+  /** Where the Meetings pop-up gets the person's meetings (a Server Function; tests pass their own). */
+  loadMeetings?: MeetingsLoader;
+}) {
   const pathname = usePathname();
+  // The Meetings item opens the meetings list as a pop-up over the page (the owner's request, 15 Nov 2026); a click
+  // with a modifier key (new tab or window) still follows the link, and /meetings stays a page.
+  const [flyoutLeft, setFlyoutLeft] = useState<number | null>(null);
+  const meetingsLink = useRef<HTMLAnchorElement | null>(null);
+  const openFlyout = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    meetingsLink.current = e.currentTarget;
+    setFlyoutLeft(e.currentTarget.closest("aside")?.getBoundingClientRect().right ?? 0);
+  };
+  const closeFlyout = useCallback(() => {
+    setFlyoutLeft(null);
+    requestAnimationFrame(() => meetingsLink.current?.focus());
+  }, []);
   // Signed-out and no-access visitors get the bare page: no navigation to places they cannot open.
   if (pathname === "/login" || pathname === "/no-access") return null;
   // A meeting is its own full screen, as in the previous app: one small link back to the hub replaces the sidebar.
@@ -106,12 +138,17 @@ export function Sidebar({ footer, mode = "full", passwordLink = false, bell, sho
               </div>
             )}
             {group.items.map((item) => {
-              const active = item.href === activeHref(pathname);
+              const isMeetings = item.href === "/meetings";
+              // Highlighted while its pop-up is open, as well as on its own pages.
+              const active = item.href === activeHref(pathname) || (isMeetings && flyoutLeft !== null);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  aria-current={active ? "page" : undefined}
+                  onClick={isMeetings ? openFlyout : undefined}
+                  aria-haspopup={isMeetings ? "dialog" : undefined}
+                  aria-expanded={isMeetings ? flyoutLeft !== null : undefined}
+                  aria-current={item.href === activeHref(pathname) ? "page" : undefined}
                   className={cx(
                     "flex min-h-11 items-center rounded-xl px-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bronze",
                     item.sub && "ml-4",
@@ -130,6 +167,7 @@ export function Sidebar({ footer, mode = "full", passwordLink = false, bell, sho
         {/* The very last thing on the rail. Meetings-only people get no way out of /meetings, so no switcher for them. */}
         {mode === "full" && <AppSwitchMenu />}
       </div>
+      {flyoutLeft !== null && <MeetingsFlyout left={flyoutLeft} load={loadMeetings} onClose={closeFlyout} />}
     </aside>
   );
 }

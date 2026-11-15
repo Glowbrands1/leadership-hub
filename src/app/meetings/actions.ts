@@ -5,7 +5,7 @@ import { deleteRecap, endMeeting, listMyMeetings, loadMeeting, saveMeeting, view
 
 /** Every save and refresh also says what time the server thinks it is, so screens can correct for a wrong laptop clock. */
 export type Timed<T> = T & { serverTime?: number };
-import type { LoadedMeeting, RecapInput } from "@/lib/meetings/types";
+import type { LoadedMeeting, MeetingInfo, RecapInput } from "@/lib/meetings/types";
 
 /**
  * Saves one meeting as the signed-in person. Server Functions can be called directly,
@@ -58,4 +58,10 @@ export async function deleteRecapAction(id: string): Promise<DeleteOutcome> {
   if (typeof id !== "string" || !id || id.length > 64) return { ok: false, kind: "invalid", message: "Unknown recap." };
   if (!(await viewerIsHubAdmin())) return { ok: false, kind: "forbidden", message: "Only hub admins can delete recaps." };
   return deleteRecap(id);
+}
+
+/** The meetings the signed-in person can open, for the sidebar's Meetings pop-up (the database decides, as on /meetings). */
+export async function myMeetingsAction(): Promise<{ ok: true; meetings: MeetingInfo[] } | { ok: false }> {
+  const mine = await listMyMeetings();
+  return mine.ok ? { ok: true, meetings: mine.meetings } : { ok: false };
 }

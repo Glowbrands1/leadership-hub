@@ -1,0 +1,48 @@
+import { expect, test } from "@playwright/test";
+
+// The sidebar's Meetings item opens the meetings list as a pop-up over the current page (the owner's request,
+// 15 Nov 2026): out from the sidebar's edge on a desktop, a full-screen sheet on a phone. Read-only.
+
+test("desktop (1440x900): the pop-up opens over Home from the sidebar's edge; +N is not clipped; a meeting link goes there", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const sidebar = (await page.locator("aside").first().boundingBox())!;
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Meetings" }).click();
+  const dialog = page.getByRole("dialog", { name: "Meetings" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("searchbox", { name: "Search by title or attendee" })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/); // still on Home
+  const box = (await dialog.boundingBox())!;
+  expect(Math.abs(box.x - (sidebar.x + sidebar.width))).toBeLessThanOrEqual(2);
+  expect(Math.round(box.width)).toBe(560);
+  expect(Math.round(box.height)).toBe(900);
+  // The +N list on the last row is on top of everything, inside the pop-up too.
+  const more = dialog.getByRole("button", { name: /^Show all \d+ attendees of / }).last();
+  await more.click();
+  const list = page.getByRole("list", { name: /^All attendees of / });
+  await expect(list).toBeVisible();
+  for (const item of await list.getByRole("listitem").all()) {
+    const b = (await item.boundingBox())!;
+    const onTop = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest("[aria-label^='All attendees of']"), [b.x + b.width / 2, b.y + b.height / 2]);
+    expect(onTop).toBe(true);
+  }
+  await page.screenshot({ path: testInfo.outputPath("meetings-flyout-1440.png") });
+  await page.keyboard.press("Escape"); // closes the +N list
+  await dialog.getByRole("link", { name: "STC DM L10" }).click();
+  await expect(page).toHaveURL(/\/meetings\/stc-dm$/);
+  await expect(page.getByRole("dialog", { name: "Meetings" })).toHaveCount(0);
+});
+
+test("phone (390x844): the pop-up is a full-screen sheet; the close button closes it", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Meetings" }).click();
+  const dialog = page.getByRole("dialog", { name: "Meetings" });
+  await expect(dialog.getByRole("searchbox", { name: "Search by title or attendee" })).toBeVisible();
+  const box = (await dialog.boundingBox())!;
+  expect([Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)]).toEqual([0, 0, 390, 844]);
+  await page.screenshot({ path: testInfo.outputPath("meetings-flyout-390.png") });
+  await dialog.getByRole("button", { name: "Close meetings" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+});
