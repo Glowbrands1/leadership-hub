@@ -42,6 +42,11 @@ describe("past meetings", () => {
     expect(rows[0]).toMatchObject({ source: "l10", durationSeconds: 4200, ratingAvg: 9.5, issuesSolved: 1, solvedTitles: ["Weekly issue"], cascade: "Share the new checklist" });
   });
 
+  it("carries a recap's meeting notes (20261205120000); older recaps and Bloom imports have none", () => {
+    const rows = pastMeetings([recap({ id: "r2", held_at: "2026-11-17T20:00:00.000Z", notes: "Talked about the schedule" }), recap()], { meetingHistory: [bloom] });
+    expect(rows.map((r) => r.notes)).toEqual(["Talked about the schedule", null, null]);
+  });
+
   it("works out a Bloom meeting's length and average rating (people who did not rate are left out)", () => {
     const [row] = pastMeetings([], { meetingHistory: [bloom] });
     expect(row).toMatchObject({ source: "bloom-growth", durationSeconds: 4123, ratingAvg: 8.5, issuesSolved: 9, solvedTitles: [] });

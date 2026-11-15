@@ -93,6 +93,16 @@ describe("partner operations", () => {
     }
   });
 
+  it("end passes the meeting notes only when there are some, so a recap without notes is the same call as before (20261205120000)", async () => {
+    const db = fakeDb({ l10_partner_end_meeting: () => ({ data: { created: true }, error: null }) });
+    const recap = { sessionId: "s", cascade: "", ratingAvg: null, durationSeconds: 0, attendees: [], openTodos: [], resolvedIssues: [] };
+    await handlePartnerOp({ ...base, op: "end", key: "stc-dm", recap: { ...recap, notes: "Notes" } }, deps(db.rpc));
+    await handlePartnerOp({ ...base, op: "end", key: "stc-dm", recap }, deps(db.rpc));
+    expect(db.calls[0][1].p_notes).toBe("Notes");
+    expect(db.calls[1][1]).not.toHaveProperty("p_notes");
+    expect((await handlePartnerOp({ ...base, op: "end", key: "stc-dm", recap: { ...recap, notes: "x".repeat(65_537) } }, deps(db.rpc))).status).toBe(400);
+  });
+
   it("a stale save answers 409 with the latest version, so the page can merge", async () => {
     const db = fakeDb({
       l10_partner_save_meeting: () => ({ data: null, error: { code: "L1001" } }),
