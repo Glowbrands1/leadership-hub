@@ -192,6 +192,22 @@ describe("MeetingView", () => {
     expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ rank: 1, rankSession: "pending", resolved: false });
   });
 
+  it("numbers given before Start are still there after Start (QA, 15 Nov 2026)", async () => {
+    const save = vi.fn().mockResolvedValue(ok(4));
+    const user = setup(save);
+    const agenda = () => within(screen.getByRole("region", { name: "Agenda" }));
+    await user.click(agenda().getByRole("button", { name: /IDS · Issues/ }));
+    await user.click(screen.getByRole("button", { name: "1: Second issue" }));
+    await user.click(screen.getByRole("button", { name: "2: First issue" }));
+    await user.click(screen.getByRole("button", { name: "Start meeting" }));
+    await user.click(agenda().getByRole("button", { name: /IDS · Issues/ }));
+    const top = within(screen.getByRole("list", { name: "This meeting's 1, 2 and 3" }));
+    expect(top.getAllByRole("listitem").map((li) => li.querySelector("button[aria-expanded]")!.textContent)).toEqual(["Priority 1 Second issue", "Priority 2 First issue"]);
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    const sent = save.mock.calls.at(-1)![2] as { timer: { sessionId: string }; issues: { id: string; rank?: number; rankSession?: string }[] };
+    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ rank: 1, rankSession: sent.timer.sessionId });
+  });
+
   it("edits a scorecard cell and adds a week", async () => {
     const save = vi.fn().mockResolvedValue(ok(4));
     const user = setup(save);

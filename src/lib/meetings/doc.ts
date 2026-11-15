@@ -324,6 +324,9 @@ export function recentlySolved(issues: Issue[]): Issue[] {
  * was set in (`rank` + `rankSession`), so the next meeting starts unnumbered and an old number never shows as current.
  */
 
+/** The session numbers are given in before the meeting is started (MeetingView passes `timer.sessionId ?? "pending"`). */
+export const PENDING_SESSION = "pending";
+
 /** This issue's number in this meeting session, if any. */
 export function currentNumber(i: Issue, session: string): Rank | null {
   if (i.resolved || issueTerm(i) !== "short" || i.rankSession !== session) return null;
