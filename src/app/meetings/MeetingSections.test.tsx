@@ -439,19 +439,23 @@ describe("IDS: move between the lists from the row, and no headlines where the m
     expect(within(solved).queryByRole("button", { name: /^Move to/ })).toBeNull();
   });
 
-  it("Convert to Headline shows only where the meeting has a Headlines section: not the STC DM L10, still BCS DM", async () => {
+  // Changed on purpose 15 Nov 2026: the BCS DM L10 took its Bloom Growth agenda, which has no Headlines, so the button goes
+  // there too (QA asked to check it); the BCS GM L10 keeps Headlines and the button.
+  it("Convert to Headline shows only where the meeting has a Headlines section: not the STC or BCS DM L10s, still BCS GM", async () => {
     const one = { issues: [issues[0]] };
-    const stc = setup(one, { ...info, key: "stc-dm", name: "STC DM L10" });
-    await stc.open(/IDS · Issues/);
-    await stc.user.click(screen.getByRole("button", { name: /Weekly issue/, expanded: false }));
-    const stcDetail = within(screen.getByRole("region", { name: "Issue detail" }));
-    expect(stcDetail.queryByRole("button", { name: "Headline" })).toBeNull();
-    expect(stcDetail.getByRole("button", { name: "To-Do" })).toBeInTheDocument();
-    expect(stcDetail.getByRole("button", { name: "Rock" })).toBeInTheDocument();
-    cleanup();
-    const bcs = setup(one, { ...info, key: "bcs-dm", name: "BCS DM L10" });
-    await bcs.open(/IDS · Issues/);
-    await bcs.user.click(screen.getByRole("button", { name: /Weekly issue/, expanded: false }));
+    for (const [key, name, ids] of [["stc-dm", "STC DM L10", /· IDS/], ["bcs-dm", "BCS DM L10", /· Issues/]] as const) {
+      const dm = setup(one, { ...info, key, name });
+      await dm.open(ids);
+      await dm.user.click(screen.getByRole("button", { name: /Weekly issue/, expanded: false }));
+      const detail = within(screen.getByRole("region", { name: "Issue detail" }));
+      expect(detail.queryByRole("button", { name: "Headline" })).toBeNull();
+      expect(detail.getByRole("button", { name: "To-Do" })).toBeInTheDocument();
+      expect(detail.getByRole("button", { name: "Rock" })).toBeInTheDocument();
+      cleanup();
+    }
+    const gm = setup(one, { ...info, key: "bcs-gm", name: "BCS GM L10" });
+    await gm.open(/IDS · Issues/);
+    await gm.user.click(screen.getByRole("button", { name: /Weekly issue/, expanded: false }));
     expect(within(screen.getByRole("region", { name: "Issue detail" })).getByRole("button", { name: "Headline" })).toBeInTheDocument();
   });
 });

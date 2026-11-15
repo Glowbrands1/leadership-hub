@@ -125,8 +125,9 @@ describe("partner operations", () => {
     expect(r.leader).toBeTruthy();
     // Changed on purpose 13 Nov 2026 (the STC DM L10's leader asked): no Headlines, IDS 65, "AI Best Practice", and
     // Sarah, Shelley and Rachael on the page; Madeline still leads it. Ask Sunny gets all of it from here.
-    expect(r.agenda.map((a) => `${a.key} ${a.minutes}`)).toEqual(["business-best 5", "scorecard 5", "rocks 5", "todos 5", "ids 65", "conclude 5"]);
-    expect(r.agenda[0].title).toBe("Segue · AI Best Practice");
+    // Changed again on purpose 15 Nov 2026 (the owner's request): its Bloom Growth agenda, titles and minutes.
+    expect(r.agenda.map((a) => `${a.key} ${a.minutes}`)).toEqual(["business-best 5", "scorecard 10", "rocks 8", "todos 5", "ids 25", "conclude 5"]);
+    expect(r.agenda[0].title).toBe("AI Best Practice");
     expect(r.hints["business-best"]).toBe("Round-robin: each person shares one AI best practice, then you check them off.");
     expect(r.members.map((m) => [m.name, m.role])).toEqual([["Sarah Cotton", ""], ["Shelley Harrison", "District Manager"], ["Rachael Dugan", ""]]);
     expect(r.leader).toBe("Madeline Patterson");
@@ -134,8 +135,11 @@ describe("partner operations", () => {
     expect(r.reference).toBe(false);
     expect(Object.keys(r).sort()).toEqual(["agenda", "hints", "leader", "members", "reference"]);
     expect(rosterFor("leadership")!.reference).toBe(true);
-    expect(rosterFor("bcs-dm")!.agenda).toHaveLength(7);
-    expect(rosterFor("bcs-dm")!.hints["business-best"]).toBe("Round-robin: each person shares one business best, then you check them off.");
+    // Changed on purpose 15 Nov 2026 (the owner's request): the BCS DM L10 runs its Bloom Growth agenda (six sections,
+    // AI Share first) instead of the full seven; Ask Bubbles gets it from here.
+    expect(rosterFor("bcs-dm")!.agenda.map((a) => `${a.title} ${a.minutes}`)).toEqual(["AI Share 5", "Metrics 5", "Rocks 5", "To-dos 5", "Issues 45", "Wrap-up 5"]);
+    expect(rosterFor("bcs-dm")!.hints["business-best"]).toBe("Round-robin: each person shares one AI use or tip, then you check them off.");
+    expect(rosterFor("bcs-gm")!.hints["business-best"]).toBe("Round-robin: each person shares one business best, then you check them off.");
     expect(rosterFor("not-a-meeting")).toBeNull();
   });
 

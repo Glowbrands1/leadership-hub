@@ -22,9 +22,10 @@ describe("Leadership L10 agenda", () => {
     expect(a.reduce((t, s) => t + s.minutes, 0)).toBe(90);
     expect(MEETING_CATALOG.leadership.cadence).toBe("Mondays · 90 min");
   });
-  it("leaves the BCS and Maintenance agendas as they were (all seven, IDS 60, 90 minutes in all)", () => {
-    // Was checked on stc-dm until 13 Nov 2026; the STC DM L10 has its own agenda now (below).
-    for (const key of ["bcs-dm", "bcs-gm", "maintenance"]) {
+  it("leaves the BCS GM and Maintenance agendas as they were (all seven, IDS 60, 90 minutes in all)", () => {
+    // Was checked on stc-dm until 13 Nov 2026 and on bcs-dm until 15 Nov 2026; both DM L10s now run their Bloom Growth
+    // agendas (below).
+    for (const key of ["bcs-gm", "maintenance"]) {
       const a = agendaFor(key);
       expect(a.map((s) => s.key)).toEqual(["business-best", "scorecard", "rocks", "headlines", "todos", "ids", "conclude"]);
       expect(a[0].title).toBe("Segue · Business Best");
@@ -34,17 +35,27 @@ describe("Leadership L10 agenda", () => {
   });
 });
 
-describe("STC DM L10 agenda (its leader's request, 13 Nov 2026)", () => {
-  it("has no Headlines; its 5 minutes go to IDS (65), so it stays 90 minutes", () => {
+// Changed on purpose 15 Nov 2026 (the owner's request): the DM L10s follow their Bloom Growth agendas exactly, as QA read
+// them from Bloom. Until then the STC DM L10 ran "Segue · AI Best Practice 5 … IDS · Issues 65" (13 Nov 2026) and the
+// BCS DM L10 the full seven-section agenda.
+describe("DM L10 agendas follow Bloom Growth (the owner's request, 15 Nov 2026)", () => {
+  it("STC DM L10 (Bloom 1675): AI Best Practice 5, Scorecard 10, Rock Review 8, To-do List 5, IDS 25, Conclude 5", () => {
     const a = agendaFor("stc-dm");
-    expect(a.map((s) => `${s.title} ${s.minutes}`)).toEqual(["Segue · AI Best Practice 5", "Scorecard 5", "Rock Review 5", "To-Do List 5", "IDS · Issues 65", "Conclude 5"]);
-    expect(a.reduce((t, s) => t + s.minutes, 0)).toBe(90);
-    expect(MEETING_CATALOG["stc-dm"].cadence).toBe("Tuesdays · 90 min");
+    expect(a.map((s) => `${s.title} ${s.minutes}`)).toEqual(["AI Best Practice 5", "Scorecard 10", "Rock Review 8", "To-do List 5", "IDS 25", "Conclude 5"]);
+    expect(a.map((s) => s.key)).toEqual(["business-best", "scorecard", "rocks", "todos", "ids", "conclude"]);
   });
-  it("its segue asks for an AI best practice; every other meeting keeps Business Best", () => {
+  it("BCS DM L10 (Bloom 121717): AI Share 5, Metrics 5, Rocks 5, To-dos 5, Issues 45, Wrap-up 5; no Headlines", () => {
+    const a = agendaFor("bcs-dm");
+    expect(a.map((s) => `${s.title} ${s.minutes}`)).toEqual(["AI Share 5", "Metrics 5", "Rocks 5", "To-dos 5", "Issues 45", "Wrap-up 5"]);
+    // The Hub's own keys, so saved meetings and ?view= links are unchanged.
+    expect(a.map((s) => s.key)).toEqual(["business-best", "scorecard", "rocks", "todos", "ids", "conclude"]);
+  });
+  it("their round-robin is about AI; every other meeting keeps Business Best", () => {
     expect(segueName("stc-dm")).toBe("AI Best Practice");
+    expect(segueName("bcs-dm")).toBe("AI Share");
     expect(sectionHintsFor("stc-dm")["business-best"]).toBe("Round-robin: each person shares one AI best practice, then you check them off.");
-    for (const key of ["leadership", "bcs-dm", "bcs-gm", "maintenance"]) expect(segueName(key)).toBe("Business Best");
+    expect(sectionHintsFor("bcs-dm")["business-best"]).toBe("Round-robin: each person shares one AI use or tip, then you check them off.");
+    for (const key of ["leadership", "bcs-gm", "maintenance"]) expect(segueName(key)).toBe("Business Best");
     for (const key of ["leadership", "maintenance"]) expect(sectionHintsFor(key)).toBe(SECTION_HINTS);
     // The segue hint differs, and (no ranking on its IDS) the IDS hint.
     expect({ ...sectionHintsFor("stc-dm"), "business-best": "", ids: "" }).toEqual({ ...SECTION_HINTS, "business-best": "", ids: "" });
