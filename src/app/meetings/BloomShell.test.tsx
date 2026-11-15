@@ -111,6 +111,26 @@ describe("Bloom-style meeting pages: what every page shares", () => {
     expect(bar.getByRole("textbox", { name: "New Issue" })).toHaveValue("");
   });
 
+  it('the New Issue bar is inline at the top of each page, not pinned to the bottom ("why is the issue at the bottom? It should be at the top")', async () => {
+    const { user } = setup("stc-dm");
+    const bar = () => screen.getByRole("form", { name: "New Issue" });
+    // The segue page: right under the "Round-robin: check off each attendee as they share" banner.
+    const banner = screen.getByText("Round-robin: check off each attendee as they share.").parentElement!;
+    expect(banner.nextElementSibling).toBe(bar());
+    expect(bar().className).not.toMatch(/\bfixed\b/);
+    expect(bar()).not.toHaveAttribute("data-page-fab");
+    // Every other agenda page: right after the section's title and hint.
+    for (const section of [/Scorecard/, /Rock Review/, /To-do List/, /· IDS/, /Conclude/]) {
+      await user.click(within(screen.getByRole("region", { name: "Agenda" })).getAllByRole("button", { name: section })[0]);
+      const heading = screen.getByRole("heading", { level: 2, name: new RegExp(section.source.replace("· ", "")) });
+      expect(heading.parentElement!.nextElementSibling, `${section}`).toBe(bar());
+    }
+    // The "i" shortcut still goes to it.
+    (document.activeElement as HTMLElement | null)?.blur();
+    await user.keyboard("i");
+    expect(within(bar()).getByRole("textbox", { name: "New Issue" })).toHaveFocus();
+  });
+
   it("other meetings keep their page as it was: Add to IDS, and no notes, summary or bar", () => {
     setup("leadership");
     expect(screen.getAllByRole("button", { name: "Add to IDS" }).length).toBeGreaterThan(0);
