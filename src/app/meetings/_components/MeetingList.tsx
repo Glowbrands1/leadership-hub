@@ -44,8 +44,23 @@ interface Row {
  * its attendees' initials. The database decides which meetings this person can open; those link to the meeting as
  * before. The others are listed without a link at all (the row words are public text; no meeting data is passed in).
  */
-export function MeetingList({ meetings }: { meetings: MeetingInfo[] }) {
-  const [query, setQuery] = useState("");
+export function MeetingList({
+  meetings,
+  variant = "page",
+  query: outerQuery,
+}: {
+  meetings: MeetingInfo[];
+  /**
+   * "flyout": the sidebar pop-up's compact list (the owner's feedback, 15 Nov 2026): no card of its own (the pop-up is
+   * the card), tighter padding and rows, and the search box lives in the pop-up's header (pass `query`).
+   */
+  variant?: "page" | "flyout";
+  /** The search text when the search box is outside the list (the pop-up's header). */
+  query?: string;
+}) {
+  const [ownQuery, setQuery] = useState("");
+  const query = outerQuery ?? ownQuery;
+  const compact = variant === "flyout";
   const [tab, setTab] = useState<"mine" | "others">("mine");
   const [az, setAz] = useState(false);
   const ids = useId();
@@ -63,15 +78,17 @@ export function MeetingList({ meetings }: { meetings: MeetingInfo[] }) {
   const title = current === "mine" ? "My meetings" : "Others";
 
   return (
-    <section aria-labelledby={`${ids}-h`} className="glass flex flex-col gap-4 rounded-3xl p-5">
-      <div className="flex flex-wrap items-center gap-3">
-        {/* The page header already says "Meetings" in large type; this names the panel for screen readers. */}
-        <h2 id={`${ids}-h`} className="sr-only">
-          Meetings
-        </h2>
-        <span className="flex-1" />
-        <input type="search" aria-label="Search by title or attendee" placeholder="Search by title or attendee" value={query} onChange={(e) => setQuery(e.target.value)} className={cx(inputClass, "w-full sm:w-72")} />
-      </div>
+    <section aria-labelledby={`${ids}-h`} className={compact ? "flex flex-col gap-2 px-4 py-3" : "glass flex flex-col gap-4 rounded-3xl p-5"}>
+      {/* The page header (or the pop-up's) already says "Meetings" in large type; this names the panel for screen readers. */}
+      <h2 id={`${ids}-h`} className="sr-only">
+        Meetings
+      </h2>
+      {outerQuery === undefined && (
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="flex-1" />
+          <input type="search" aria-label="Search by title or attendee" placeholder="Search by title or attendee" value={query} onChange={(e) => setQuery(e.target.value)} className={cx(inputClass, "w-full sm:w-72")} />
+        </div>
+      )}
       {hasOthers && (
         <div role="tablist" aria-label="Meeting lists" className="flex gap-1 border-b border-line">
           {(
@@ -97,8 +114,8 @@ export function MeetingList({ meetings }: { meetings: MeetingInfo[] }) {
       )}
       <div id={`${ids}-panel`} role={hasOthers ? "tabpanel" : undefined} aria-labelledby={hasOthers ? `${ids}-tab-${current}` : undefined} className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
-          <h3 className="m-0 flex-1 text-sm font-bold tracking-[0.06em] text-muted uppercase">{title}</h3>
-          <button type="button" aria-pressed={az} onClick={() => setAz((v) => !v)} title={az ? "Back to the usual order" : "Sort A–Z"} className={cx("min-h-9 rounded-lg px-2.5 text-xs font-bold", az ? "bg-ink text-gold-head" : "bg-cream text-muted hover:text-ink")}>
+          <h3 className={cx("m-0 flex-1 font-bold tracking-[0.06em] text-muted uppercase", compact ? "text-xs" : "text-sm")}>{title}</h3>
+          <button type="button" aria-pressed={az} onClick={() => setAz((v) => !v)} title={az ? "Back to the usual order" : "Sort A–Z"} className={cx("rounded-lg px-2.5 text-xs font-bold", compact ? "min-h-8" : "min-h-9", az ? "bg-ink text-gold-head" : "bg-cream text-muted hover:text-ink")}>
             A–Z
           </button>
         </div>
@@ -108,7 +125,7 @@ export function MeetingList({ meetings }: { meetings: MeetingInfo[] }) {
         ) : (
           <ul aria-label={title} className="m-0 flex list-none flex-col p-0">
             {shown.map((r) => (
-              <MeetingRow key={r.info.key} row={r} />
+              <MeetingRow key={r.info.key} row={r} compact={compact} />
             ))}
           </ul>
         )}
@@ -117,9 +134,9 @@ export function MeetingList({ meetings }: { meetings: MeetingInfo[] }) {
   );
 }
 
-function MeetingRow({ row: { info: m, locked, attendees } }: { row: Row }) {
+function MeetingRow({ row: { info: m, locked, attendees }, compact = false }: { row: Row; compact?: boolean }) {
   return (
-    <li data-locked={locked ? "true" : undefined} className={cx("flex items-center gap-3 border-t border-rule py-2.5 first:border-t-0", locked && "text-muted")}>
+    <li data-locked={locked ? "true" : undefined} className={cx("flex items-center gap-3 border-t border-rule first:border-t-0", compact ? "py-2" : "py-2.5", locked && "text-muted")}>
       <div className="min-w-0 flex-1">
         {locked ? (
           <span className="flex items-center gap-2 font-semibold">
