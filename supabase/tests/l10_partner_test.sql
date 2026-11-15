@@ -286,9 +286,11 @@ select pg_temp.expect_error($q$select public.l10_partner_load_meeting('ask-bubbl
 select pg_temp.expect_error($q$select public.l10_partner_save_meeting('ask-bubbles', 'p1@example.test', 'stc-dm', 2, '{}')$q$, '42501');
 select pg_temp.expect_error($q$select * from public.l10_partner_history_list('ask-bubbles', 'p1@example.test', 'stc-dm')$q$, '42501');
 do $$ begin
-  if jsonb_array_length(public.l10_partner_whoami('ask-bubbles', 'p1@example.test') -> 'meetings') <> 0 then raise exception 'another partner sees stc-dm'; end if;
+  -- Since 20261204120000 Ask Bubbles is allowlisted for bcs-dm (p1 holds that role too), so these checks are about
+  -- stc-dm specifically: Ask Bubbles never sees or reads it. Ask Bubbles' own access is in l10_partner_bubbles_test.sql.
+  if (public.l10_partner_whoami('ask-bubbles', 'p1@example.test') -> 'meetings') @> '[{"key":"stc-dm"}]' then raise exception 'another partner sees stc-dm'; end if;
   if jsonb_array_length(public.l10_partner_whoami('ask-sunny', 'p1@example.test') -> 'meetings') <> 1 then raise exception 'ask-sunny lost stc-dm'; end if;
-  if public.l10_partner_notifications_unread_count('ask-bubbles', 'lead@example.test') <> 0 then raise exception 'another partner reads stc-dm notes'; end if;
+  if exists (select 1 from public.l10_partner_notifications_list('ask-bubbles', 'lead@example.test', 200, false) n where n.meeting_key = 'stc-dm') then raise exception 'another partner reads stc-dm notes'; end if;
   if (public.l10_partner_load_meeting('ask-sunny', 'p1@example.test', 'stc-dm') ->> 'version')::int < 1 then raise exception 'ask-sunny cannot load stc-dm'; end if;
 end $$;
 
