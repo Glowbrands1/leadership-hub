@@ -289,7 +289,7 @@ export function makeAppTools(load: AppLoaders) {
     }),
     draftNote: tool({
       description:
-        "Prepare a hub notification (a note in the bell) from the person to one or more teammates, for when they ask you to email, message, notify, tell, remind, ping or assign something to someone. This does NOT send anything: it puts a note card in the chat where the person checks the recipients and the text, then presses Send themselves. Recipients are matched to real accounts on the meeting's member list; names that match nobody or several people are left for the person to pick on the card.",
+        "Prepare a hub notification (a note in the bell) from the person to one or more teammates, for when they ask you to email, message, notify, tell, remind, ping or assign something to someone. This does NOT send anything: it puts a note card in the chat where the person checks the recipients and the text, then presses Send themselves. Recipients are matched to real accounts on the meeting's member list; names that match nobody or several people are left for the person to pick on the card. When the person @-mentions someone and asks them to do something (e.g. \"@Full Name add to your to do\"), call this in the same reply without asking for details first, with the request worded as a note (e.g. \"Please add this to your to-do list: …\"); at most one short follow-up question may come after the card. Hub admins can be recipients in every meeting.",
       inputSchema: z.object({
         to: z
           .array(z.string().min(1).max(80))

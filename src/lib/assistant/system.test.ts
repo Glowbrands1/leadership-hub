@@ -39,6 +39,16 @@ describe("system prompt", () => {
     expect(prompt).not.toMatch(/cannot change data, send email or notify anyone/);
     expect(prompt).toMatch(/"@Full Name" in a message means the person picked that teammate/);
   });
+  it('"@Name add to your to do" drafts the note card at once, asks at most one question after it, and never sends (QA, 15 Nov 2026)', () => {
+    // The owner typed "@Name add to your to do" in the L10 assistant and it asked for details instead of drafting a card.
+    // Ask Sunny and Ask Bubbles pass this same prompt through (ops.ts), so the rule lives here once.
+    const prompt = buildSystemPrompt({ pathname: "/meetings/stc-dm", date: "2026-11-15" });
+    expect(prompt).toMatch(/@-mentions someone and asks them to do something[^.]*call draftNote in that same reply, before asking anything/);
+    expect(prompt).toContain("Please add this to your to-do list: …");
+    expect(prompt).toMatch(/Do not ask for details first/);
+    expect(prompt).toMatch(/at most one short follow-up question after the card/);
+    expect(prompt).toMatch(/Never say a note was sent/);
+  });
   it("dates the day in Central time, not UTC", () => {
     expect(centralToday(new Date("2026-11-10T04:18:00Z"))).toBe("2026-11-09"); // 10:18 PM CT the evening before
     expect(centralToday(new Date("2026-11-10T15:00:00Z"))).toBe("2026-11-10");

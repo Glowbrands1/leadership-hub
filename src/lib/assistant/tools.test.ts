@@ -170,6 +170,18 @@ describe("draftNote: prepares a note card, never sends", () => {
     expect(r.message).toBe("Please review the Lawrence lease before Tuesday.");
     expect(r.people.map((p: { id: string }) => p.id)).toEqual(["u-pat", "u-sam", "u-sal"]);
   });
+  it('"@Quinn Harper add to your to do": the description says to draft at once, and a Hub admin on the people list resolves (QA, 15 Nov 2026)', async () => {
+    const d = makeAppTools(loaders()).draftNote.description ?? "";
+    expect(d).toMatch(/call this in the same reply without asking for details first/);
+    expect(d).toContain("Please add this to your to-do list: …");
+    expect(d).toMatch(/at most one short follow-up question/);
+    expect(d).toMatch(/does NOT send anything/);
+    // The people list comes from the database (l10_meeting_people), which adds hub_admin holders to every meeting's list;
+    // draftNote matches against that list as given, with no members-only filter of its own.
+    const people = [{ id: "u-pat", name: "Pat Example" }, { id: "u-quinn", name: "Quinn Harper" }];
+    const r = await draft({ to: ["Quinn Harper"], message: "Please add this to your to-do list: confirm the holiday hours" }, { listMeetingPeople: async () => people });
+    expect(r).toMatchObject({ status: "draft_not_sent", to: [{ id: "u-quinn", name: "Quinn Harper" }], unclear: [] });
+  });
   it("makes no card when the member list cannot be read", async () => {
     const r = await draft({ to: ["Pat"], message: "hi" }, { listMeetingPeople: async () => [] });
     expect(r.status).toBeUndefined();
