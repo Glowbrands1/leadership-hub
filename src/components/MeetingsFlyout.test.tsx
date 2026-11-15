@@ -2,7 +2,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MEETING_CATALOG, MEETING_KEYS } from "@/lib/meetings/config";
+import { MeetingList } from "@/app/meetings/_components/MeetingList";
 import { Sidebar } from "./Sidebar";
+
+const MeetingListOnPage = () => <MeetingList meetings={MEETING_KEYS.map((key) => ({ key, ...MEETING_CATALOG[key] }))} />;
 
 // The sidebar's Meetings item opens the meetings list as a pop-up over the page (the owner's request, 15 Nov 2026).
 let path = "/";
@@ -87,6 +90,36 @@ describe("Sidebar Meetings pop-up", () => {
     const { user, dialog } = await open();
     await user.type(within(dialog).getByRole("searchbox", { name: "Search by title or attendee" }), "maint");
     expect(within(dialog).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/meetings/maintenance"]);
+  });
+
+  it("is compact (the owner's feedback, 15 Nov 2026): search on the header row before ✕, no nested card, and only the page right of the sidebar is dimmed", async () => {
+    const { dialog } = await open();
+    // Header row: "Meetings", the search, then ✕ — in that order, in one row.
+    const header = dialog.querySelector("#meetings-flyout-title")!.parentElement!;
+    const search = within(header).getByRole("searchbox", { name: "Search by title or attendee" });
+    const close = within(header).getByRole("button", { name: "Close meetings" });
+    expect(search.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(dialog).getAllByRole("searchbox")).toHaveLength(1); // the list has no search of its own here
+    // The list has no glass card, border or shadow of its own, and tighter padding and rows.
+    const section = within(dialog).getByRole("list", { name: "My meetings" }).closest("section")!;
+    expect(section.className).not.toMatch(/glass|rounded-3xl|shadow/);
+    expect(section.className).toContain("px-4 py-3");
+    expect(within(dialog).getAllByRole("listitem").find((li) => li.querySelector("a"))!.className).toContain("py-2");
+    expect(within(dialog).getByRole("heading", { name: "My meetings", level: 3 }).parentElement).toContainElement(within(dialog).getByRole("button", { name: "A–Z" }));
+    // About 440px wide, as tall as its content (no full-height panel), and the dim and blur leave the sidebar alone.
+    expect(dialog.className).toContain("w-[min(440px,");
+    expect(dialog.className).not.toMatch(/inset-y-0/);
+    expect(dialog.className).toContain("max-h-[calc(100dvh-");
+    const dim = screen.getByTestId("meetings-flyout-dim");
+    expect(dim.className).toContain("backdrop-blur-sm");
+    expect(dim.style.left).toBe(dialog.style.left);
+    expect(screen.getByTestId("meetings-flyout-backdrop").className).not.toMatch(/blur|bg-ink/);
+  });
+
+  it("the Meetings page keeps its own card and search", () => {
+    // Unchanged on /meetings: the list's glass card, with its own search box.
+    render(<MeetingListOnPage />);
+    expect(screen.getByRole("searchbox", { name: "Search by title or attendee" }).closest("section")!.className).toContain("glass");
   });
 
   it("says so when the meetings cannot be loaded", async () => {

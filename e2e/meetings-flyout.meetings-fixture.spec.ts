@@ -7,16 +7,30 @@ test("desktop (1440x900): the pop-up opens over Home from the sidebar's edge; +N
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const sidebar = (await page.locator("aside").first().boundingBox())!;
-  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Meetings" }).click();
+  const item = page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Meetings" });
+  const itemBox = (await item.boundingBox())!;
+  await item.click();
   const dialog = page.getByRole("dialog", { name: "Meetings" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("searchbox", { name: "Search by title or attendee" })).toBeVisible();
   await expect(page).toHaveURL(/\/$/); // still on Home
   // Measured once the slide-in has finished.
-  await expect.poll(async () => Math.round((await dialog.boundingBox())!.x)).toBe(Math.round(sidebar.x + sidebar.width));
+  // Compact (the owner's feedback, 15 Nov 2026): just right of the sidebar, about 440px wide, level with the Meetings item,
+  // and only as tall as its rows (five meetings here), not the window's full height.
+  await expect.poll(async () => Math.round((await dialog.boundingBox())!.x)).toBe(Math.round(sidebar.x + sidebar.width) + 8);
   const box = (await dialog.boundingBox())!;
-  expect(Math.round(box.width)).toBe(560);
-  expect(Math.round(box.height)).toBe(900);
+  expect(Math.round(box.width)).toBe(440);
+  expect(Math.abs(box.y - itemBox.y)).toBeLessThanOrEqual(12);
+  expect(box.height).toBeLessThan(900 - box.y);
+  expect(box.height).toBeLessThan(600);
+  // The search sits on the header row, beside ✕.
+  const search = (await dialog.getByRole("searchbox", { name: "Search by title or attendee" }).boundingBox())!;
+  const close = (await dialog.getByRole("button", { name: "Close meetings" }).boundingBox())!;
+  expect(Math.abs(search.y + search.height / 2 - (close.y + close.height / 2))).toBeLessThanOrEqual(2);
+  expect(search.x).toBeLessThan(close.x);
+  // Only the page right of the sidebar is dimmed and blurred; the navigation stays readable.
+  const dim = (await page.getByTestId("meetings-flyout-dim").boundingBox())!;
+  expect(Math.round(dim.x)).toBe(Math.round(sidebar.x + sidebar.width));
   // The +N list on the last row is on top of everything, inside the pop-up too.
   const more = dialog.getByRole("button", { name: /^Show all \d+ attendees of / }).last();
   await more.click();

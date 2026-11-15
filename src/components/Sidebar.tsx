@@ -79,16 +79,19 @@ export function Sidebar({
   const pathname = usePathname();
   // The Meetings item opens the meetings list as a pop-up over the page (the owner's request, 15 Nov 2026); a click
   // with a modifier key (new tab or window) still follows the link, and /meetings stays a page.
-  const [flyoutLeft, setFlyoutLeft] = useState<number | null>(null);
+  const [flyout, setFlyout] = useState<{ left: number; top: number } | null>(null);
+  const flyoutLeft = flyout?.left ?? null;
   const meetingsLink = useRef<HTMLAnchorElement | null>(null);
   const openFlyout = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     meetingsLink.current = e.currentTarget;
-    setFlyoutLeft(e.currentTarget.closest("aside")?.getBoundingClientRect().right ?? 0);
+    // The panel starts level with the Meetings item, moved up when that would leave it too little room below.
+    const item = e.currentTarget.getBoundingClientRect();
+    setFlyout({ left: e.currentTarget.closest("aside")?.getBoundingClientRect().right ?? 0, top: Math.round(Math.max(12, Math.min(item.top - 8, window.innerHeight - 420))) });
   };
   const closeFlyout = useCallback(() => {
-    setFlyoutLeft(null);
+    setFlyout(null);
     requestAnimationFrame(() => meetingsLink.current?.focus());
   }, []);
   // Signed-out and no-access visitors get the bare page: no navigation to places they cannot open.
@@ -167,7 +170,7 @@ export function Sidebar({
         {/* The very last thing on the rail. Meetings-only people get no way out of /meetings, so no switcher for them. */}
         {mode === "full" && <AppSwitchMenu />}
       </div>
-      {flyoutLeft !== null && <MeetingsFlyout left={flyoutLeft} load={loadMeetings} onClose={closeFlyout} />}
+      {flyoutLeft !== null && <MeetingsFlyout left={flyoutLeft} top={flyout?.top} load={loadMeetings} onClose={closeFlyout} />}
     </aside>
   );
 }
