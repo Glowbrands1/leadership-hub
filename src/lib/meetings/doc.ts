@@ -298,7 +298,7 @@ export function sortIssues(issues: Issue[]): Issue[] {
 export function toggleSolved(issues: Issue[], id: string, session: string, now: string = new Date().toISOString()): Issue[] {
   return issues.map((i) => {
     if (i.id !== id) return i;
-    const base = withoutKey(withoutKey(withoutKey(i, "rank"), "votes"), "resolvedAt");
+    const base = withoutKey(withoutKey(withoutKey(withoutKey(i, "rank"), "rankSession"), "votes"), "resolvedAt");
     return i.resolved ? { ...base, resolved: false, resolvedSession: null } : { ...base, resolved: true, resolvedSession: session, resolvedAt: now };
   });
 }
@@ -316,6 +316,38 @@ export function recentlySolved(issues: Issue[]): Issue[] {
     .map((i, n) => ({ i, n }))
     .sort((a, b) => at(b.i) - at(a.i) || a.n - b.n)
     .map((x) => x.i);
+}
+
+/*
+ * Facilitator numbering (the Leadership L10; the owner's request, 15 Nov 2026). The facilitator gives this meeting's
+ * 1, 2 and 3 on the list itself: each number belongs to one open short-term issue at a time, and only in the session it
+ * was set in (`rank` + `rankSession`), so the next meeting starts unnumbered and an old number never shows as current.
+ */
+
+/** This issue's number in this meeting session, if any. */
+export function currentNumber(i: Issue, session: string): Rank | null {
+  if (i.resolved || issueTerm(i) !== "short" || i.rankSession !== session) return null;
+  return RANKS.includes(i.rank as Rank) ? (i.rank as Rank) : null;
+}
+
+/**
+ * Gives `n` to the issue for this session: any other issue holding `n` in this session gives it up. Pressing the
+ * issue's own number again clears it. Other sessions' numbers (and old shared ranks) are left as they are.
+ */
+export function setNumber(issues: Issue[], id: string, n: Rank, session: string): Issue[] {
+  const target = issues.find((i) => i.id === id);
+  if (!target) return issues;
+  const clearing = currentNumber(target, session) === n;
+  return issues.map((i) => {
+    if (i.id === id) return clearing ? withoutKey(withoutKey(i, "rank"), "rankSession") : { ...i, rank: n, rankSession: session };
+    if (!clearing && currentNumber(i, session) === n) return withoutKey(withoutKey(i, "rank"), "rankSession");
+    return i;
+  });
+}
+
+/** This session's numbered issues, 1 → 3. */
+export function numberedIssues(issues: Issue[], session: string): Issue[] {
+  return issues.filter((i) => currentNumber(i, session) !== null).sort((a, b) => currentNumber(a, session)! - currentNumber(b, session)!);
 }
 
 function withoutKey<T extends object>(o: T, key: string): T {

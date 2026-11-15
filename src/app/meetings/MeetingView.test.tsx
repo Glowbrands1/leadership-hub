@@ -172,23 +172,24 @@ describe("MeetingView", () => {
     expect(save.mock.calls[1][1]).toBe(4);
   });
 
-  it("ranks the top three, solves, and converts an issue", async () => {
+  // Changed on purpose (15 Nov 2026): the Leadership L10 numbers this meeting's 1, 2 and 3 on the list (the owner's
+  // request) instead of per-person ranking, which the Maintenance L10 keeps (MeetingSections.test.tsx "issue rank control").
+  it("numbers an issue #1, which moves to the top with its notes open; converts it", async () => {
     const save = vi.fn().mockResolvedValue(ok(4));
     const user = setup(save);
     await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
-    await user.click(screen.getByRole("button", { name: "Rank by you: none: Second issue" }));
-    const open = within(screen.getByRole("list", { name: "Open issues" }));
-    expect(open.getAllByRole("listitem")[0]).toHaveTextContent("Second issue");
-    // The room's #1 moves to the top and says so.
-    await user.click(screen.getByRole("button", { name: "Priority 1 Second issue" }));
-    // The notes open inside that issue's row, not at the bottom of the page.
-    expect(within(open.getAllByRole("listitem")[0]).getByRole("region", { name: "Issue detail" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Rank by you/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "1: Second issue" }));
+    const top = within(screen.getByRole("list", { name: "This meeting's 1, 2 and 3" }));
+    expect(top.getAllByRole("listitem")[0]).toHaveTextContent("Priority 1 Second issue");
+    // The #1's notes are open inside its row, not at the bottom of the page.
+    expect(within(top.getAllByRole("listitem")[0]).getByRole("region", { name: "Issue detail" })).toBeInTheDocument();
     await user.click(within(screen.getByRole("region", { name: "Issue detail" })).getByRole("button", { name: "To-Do" }));
     await waitFor(() => expect(save).toHaveBeenCalled());
-    const sent = save.mock.calls.at(-1)![2] as { todos: { text: string; owner: string }[]; issues: { id: string; votes?: unknown; resolved: boolean }[] };
+    const sent = save.mock.calls.at(-1)![2] as { todos: { text: string; owner: string }[]; issues: { id: string; rank?: number; rankSession?: string; resolved: boolean }[] };
     expect(sent.todos[0]).toMatchObject({ text: "Second issue", owner: "—" });
-    // The vote is stored under the person; converting does not solve it.
-    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ votes: { u1: { rank: 1, name: "pat@example.com" } }, resolved: false });
+    // The number is stored on the issue with this meeting's session; converting does not solve it.
+    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ rank: 1, rankSession: "pending", resolved: false });
   });
 
   it("edits a scorecard cell and adds a week", async () => {

@@ -192,9 +192,23 @@ export const SECTION_HINTS: Record<AgendaKey, string> = {
  */
 export const IDS_WITHOUT_RANKING: readonly string[] = ["stc-dm", "bcs-dm", "bcs-gm"];
 
-export function idsRanking(key: string | undefined): boolean {
-  return !IDS_WITHOUT_RANKING.includes(key ?? "");
+/**
+ * The meetings where the facilitator numbers this meeting's 1, 2 and 3 on the list itself, instead of per-person ranking
+ * (the owner's request, 15 Nov 2026): the Leadership L10. Its stored per-person votes stay in the data, unused.
+ */
+export const IDS_FACILITATOR_NUMBERING: readonly string[] = ["leadership"];
+
+export function idsNumbering(key: string | undefined): boolean {
+  return IDS_FACILITATOR_NUMBERING.includes(key ?? "");
 }
+
+/** Per-person ranking ("Everyone's top three", Rank buttons): the meetings that neither skip ranking nor number it. */
+export function idsRanking(key: string | undefined): boolean {
+  return !IDS_WITHOUT_RANKING.includes(key ?? "") && !idsNumbering(key);
+}
+
+/** The IDS hint where the facilitator numbers the list. */
+export const IDS_HINT_NUMBERING = "Identify, Discuss, Solve. Number this meeting's 1, 2 and 3 on the list, then work them in that order.";
 
 /** The IDS hint for a meeting without ranking. */
 export const IDS_HINT_NO_RANKING = "Identify, Discuss, Solve. Work each issue through, then press Solve.";
@@ -204,7 +218,8 @@ export function sectionHintsFor(key: string): Record<AgendaKey, string> {
   let hints = SECTION_HINTS;
   if (key === "stc-dm") hints = { ...hints, "business-best": "Round-robin: each person shares one AI best practice, then you check them off." };
   if (key === "bcs-dm") hints = { ...hints, "business-best": "Round-robin: each person shares one AI use or tip, then you check them off." };
-  if (!idsRanking(key)) hints = { ...hints, ids: IDS_HINT_NO_RANKING };
+  if (idsNumbering(key)) hints = { ...hints, ids: IDS_HINT_NUMBERING };
+  else if (!idsRanking(key)) hints = { ...hints, ids: IDS_HINT_NO_RANKING };
   return hints;
 }
 

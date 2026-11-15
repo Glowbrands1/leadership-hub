@@ -92,6 +92,11 @@ export interface Issue {
    * list only while nobody has voted, and is shown as the "previous shared order".
    */
   rank?: number;
+  /**
+   * Facilitator numbering (the Leadership L10, 15 Nov 2026): the meeting session `rank` was set in. A number counts only
+   * in that session, so the next meeting starts unnumbered. A `rank` without it is the old shared rank above.
+   */
+  rankSession?: string;
   /** Per-person ranking: each person's own 1, 2 or 3 on this issue, keyed by their user id (see doc.ts voting). */
   votes?: Record<string, IssueVote>;
   resolved: boolean;

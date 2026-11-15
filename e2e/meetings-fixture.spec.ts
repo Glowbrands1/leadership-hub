@@ -42,7 +42,9 @@ test("End meeting & save recap from the prompt, then the recaps list has it", as
   await expect(page.getByTestId("recap-auto-saved")).toHaveCount(0);
 });
 
-test("per-person ranking: two people rank, the table shows each person's 1-2-3, the room's top moves up; the old shared rank is kept until then", async ({ browser, baseURL }) => {
+// Changed on purpose (15 Nov 2026): the Leadership L10 numbers this meeting's 1, 2 and 3 on the list (the owner's
+// request) instead of per-person ranking; the Maintenance L10's per-person ranking is covered by layout and unit tests.
+test("facilitator numbering: one person numbers the list, the other sees it and moves a number; the old shared rank is not shown as current", async ({ browser, baseURL }) => {
   const as = async (who: string) => {
     const context = await browser.newContext();
     await context.addCookies([{ name: "fixture-viewer", value: who, url: baseURL! }]);
@@ -60,38 +62,31 @@ test("per-person ranking: two people rank, the table shows each person's 1-2-3, 
     return { page, context };
   };
   const curt = await as("Curt");
-  const table = (p: typeof curt.page) => p.getByRole("region", { name: "Everyone's top three" });
-  const picks = (p: typeof curt.page, who: string) => table(p).getByTestId("priority-row").filter({ has: p.getByRole("rowheader", { name: new RegExp(`^${who}`) }) });
-  const top = (p: typeof curt.page) => p.getByRole("list", { name: "Open issues" }).getByRole("listitem").first();
-  await expect(curt.page.getByRole("region", { name: "Ranking overview" })).toHaveCount(0);
-  // Nobody has voted: the old shared rank 1 is still at the top of the list.
-  await expect(table(curt.page).getByTestId("rank-previous")).toBeVisible();
-  await expect(top(curt.page)).toContainText("Priority 1 Sample open issue two");
-  await curt.page.getByRole("button", { name: "Rank by you: none: Sample open issue one" }).click();
-  await expect(curt.page.getByRole("button", { name: "Rank by you: 1: Sample open issue one" })).toHaveAttribute("aria-pressed", "true");
-  await expect(top(curt.page)).toContainText("Priority 1 Sample open issue one");
+  const top = (p: typeof curt.page) => p.getByRole("list", { name: "This meeting's 1, 2 and 3" });
+  await expect(curt.page.getByRole("region", { name: "Everyone's top three" })).toHaveCount(0);
+  await expect(curt.page.getByRole("button", { name: /^Rank by you/ })).toHaveCount(0);
+  // The fixture's old shared rank 1 (issue two) is not this meeting's number.
+  await expect(top(curt.page).getByTestId("number-pill")).toHaveCount(0);
+  await curt.page.getByRole("button", { name: "1: Sample open issue one" }).click();
+  await expect(top(curt.page).getByRole("listitem").first()).toContainText("Priority 1 Sample open issue one");
+  // The #1 is worked first: its discussion notes are open.
+  await expect(top(curt.page).getByRole("listitem").first().getByLabel("Discussion notes")).toBeVisible();
   await expect(curt.page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
 
   const marissa = await as("Marissa");
-  await expect(picks(marissa.page, "Curt").getByRole("cell").first()).toHaveText("Sample open issue one");
-  await expect(picks(marissa.page, "Marissa").getByRole("rowheader")).toContainText("Not ranked yet");
-  // Marissa's own control is empty: Curt's vote is not hers.
-  await marissa.page.getByRole("button", { name: "Rank by you: none: Sample open issue two" }).click();
-  await marissa.page.getByRole("button", { name: "Rank by you: none: Sample open issue one" }).click();
-  await expect(picks(marissa.page, "Marissa").getByRole("cell")).toHaveText(["Sample open issue two", "Sample open issue one", "—"]);
+  await expect(top(marissa.page).getByRole("listitem").first()).toContainText("Priority 1 Sample open issue one");
+  // Giving 1 to issue two takes it off issue one.
+  await marissa.page.getByRole("button", { name: "1: Sample open issue two" }).click();
+  await marissa.page.getByRole("button", { name: "2: Sample open issue one" }).click();
+  await expect(top(marissa.page).getByRole("listitem")).toHaveText([/Priority 1 Sample open issue two/, /Priority 2 Sample open issue one/]);
   await expect(marissa.page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
 
-  // Curt reloads: both people's picks are there, his own pick is still his.
+  // Curt reloads and sees the same numbers; pressing 2 again clears it.
   await curt.page.reload();
   await curt.page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: /IDS · Issues/ }).click();
-  await expect(picks(curt.page, "Marissa").getByRole("cell").first()).toHaveText("Sample open issue two");
-  await expect(curt.page.getByRole("button", { name: "Rank by you: 1: Sample open issue one" })).toBeVisible();
-  // One #1 each: a tie on #1 votes goes to #2 votes, so issue one (Curt's #1, Marissa's #2) leads.
-  await expect(top(curt.page)).toContainText("Priority 1 Sample open issue one");
-  // Clicking his rank again clears only his vote: Marissa's #1 now leads.
-  await curt.page.getByRole("button", { name: "Rank by you: 1: Sample open issue one" }).click();
-  await expect(picks(curt.page, "Curt").getByRole("rowheader")).toContainText("Not ranked yet");
-  await expect(top(curt.page)).toContainText("Priority 1 Sample open issue two");
+  await expect(top(curt.page).getByRole("listitem")).toHaveText([/Priority 1 Sample open issue two/, /Priority 2 Sample open issue one/]);
+  await curt.page.getByRole("button", { name: "2: Sample open issue one" }).click();
+  await expect(top(curt.page).getByRole("listitem")).toHaveText([/Priority 1 Sample open issue two/]);
   await curt.context.close();
   await marissa.context.close();
 });
