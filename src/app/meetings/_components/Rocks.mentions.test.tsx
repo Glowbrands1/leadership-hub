@@ -24,7 +24,7 @@ describe("Rocks: @ people in milestones and notes", () => {
   it("offers the people of the meeting in a new milestone, an existing milestone and the notes, and stores a mention token", async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    await user.click(screen.getByRole("button", { name: "Expand Grow" }));
+    await user.click(screen.getByRole("button", { name: "Edit Grow" })); // the rock opens in the side panel now, not inline (QA, 15 Nov 2026), so its row button reads "Edit …" instead of "Expand …"
 
     await user.type(screen.getByRole("combobox", { name: "Milestone text" }), " ask @sa");
     await user.click(within(screen.getByRole("listbox", { name: "People you can mention" })).getByRole("option", { name: "Sam Sample" }));
@@ -41,7 +41,7 @@ describe("Rocks: @ people in milestones and notes", () => {
   it("an ordinary Enter in Add milestone still adds the milestone", async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    await user.click(screen.getByRole("button", { name: "Expand Grow" }));
+    await user.click(screen.getByRole("button", { name: "Edit Grow" })); // the rock opens in the side panel now, not inline (QA, 15 Nov 2026), so its row button reads "Edit …" instead of "Expand …"
     await user.type(screen.getByRole("combobox", { name: "Add milestone" }), "Second step{Enter}");
     expect(screen.getByTestId("stored").textContent).toContain("Second step");
   });
