@@ -28,8 +28,10 @@ const recap = (over: Partial<RecapRow> = {}): RecapRow => ({
     { text: "Call the landlord", owner: "Bo Lark", due: "Next wk" },
     { text: "Post the schedule", owner: "Avery Quill" },
   ],
-  resolved_issues: ["Front desk coverage"],
+  resolved_issues: [{ title: "Front desk coverage", owner: "Bo Lark" }, "Old style title"],
   notes: "Talked about the holiday hours",
+  todos_done: 3,
+  todos_total: 4,
   ...over,
 });
 
@@ -75,12 +77,13 @@ describe("Bloom-style Conclude", () => {
     await open(/Conclude/);
     const summary = within(screen.getByTestId("last-meeting-conclusion"));
     const stats = summary.getAllByRole("definition").map((d) => d.textContent);
-    expect(stats).toEqual(["8.5", "—", "1", "58m"]);
+    expect(stats).toEqual(["8.5", "75%", "2", "58m"]);
     expect(summary.getAllByRole("term").map((d) => d.textContent)).toEqual(["Meeting rating", "To-dos completed", "Issues solved", "Total time"]);
     expect(within(summary.getByRole("list", { name: "Feedback" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["9Avery Quill", "8Bo Lark"]);
     const todos = summary.getByRole("group", { name: "To-dos by owner" });
     expect(todos.textContent).toBe("AQAvery QuillOrder towels11-20-2026Post the scheduleBLBo LarkCall the landlordNext wk");
-    expect(within(summary.getByRole("list", { name: "Issues solved" })).getByText("Front desk coverage")).toBeInTheDocument();
+    // By owner; an issue from an older recap (a plain title) has none.
+    expect(summary.getByRole("group", { name: "Issues solved by owner" }).textContent).toBe("BLBo LarkFront desk coverageUUnassignedOld style title");
     expect(summary.getByText("Talked about the holiday hours")).toBeInTheDocument();
     // No End meeting button before the meeting starts.
     expect(screen.queryByRole("button", { name: /End meeting/ })).toBeNull();
@@ -100,5 +103,13 @@ describe("Bloom-style Conclude", () => {
     await open(/Conclude/);
     expect(screen.queryByTestId("last-meeting-conclusion")).toBeNull();
     expect(screen.getByLabelText("Cascading message")).toBeInTheDocument();
+  });
+});
+
+describe("Bloom-style Conclude on an older recap", () => {
+  it("shows a dash for To-dos completed when the recap has no counts", async () => {
+    const { open } = setup("stc-dm", { recaps: [recap({ todos_done: null, todos_total: null })] });
+    await open(/Conclude/);
+    expect(within(screen.getByTestId("last-meeting-conclusion")).getAllByRole("definition")[1]).toHaveTextContent("—");
   });
 });
