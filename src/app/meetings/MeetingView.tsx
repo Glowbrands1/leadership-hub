@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button, ButtonLink, Card, Modal, cx } from "@/components/ui";
-import { agendaFor, hasReference, MEETING_LEADER, MEMBERS, sectionHintsFor, segueName, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
+import { agendaFor, cadenceLabel, hasReference, MEETING_LEADER, MEMBERS, sectionHintsFor, segueName, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
 import { buildRecap, displayName, effectiveAttendees, keepHiddenAttendees, markRecapped, newItemId } from "@/lib/meetings/doc";
 import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, plannedSeconds, isReferenceView, readTimer, resumedTimer, startMeeting, type View } from "@/lib/meetings/timer";
 import type { LoadedMeeting, MeetingInfo } from "@/lib/meetings/types";
@@ -266,7 +266,7 @@ export function MeetingView({
           <h1 className="m-0 mt-0.5 text-[26px] font-bold">{info.name}</h1>
           <p className="m-0 text-sm text-muted">
             {dateLabel ? `${dateLabel} · ` : ""}
-            {info.team} · {info.cadence}
+            {info.team} · {cadenceLabel(info.key, info.cadence)}
             {!live && MEETING_LEADER[key] ? ` · Usually led by ${displayName(MEETING_LEADER[key])}` : ""}
           </p>
         </div>
@@ -535,10 +535,10 @@ export function MeetingView({
             <fieldset disabled={!!readOnly} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
             {view === "business-best" && <BusinessBest attendees={attendees} onChange={(next) => edit((d) => ({ ...d, attendees: keepHiddenAttendees(d.attendees, next) }))} />}
             {view === "scorecard" && <Scorecard doc={doc} edit={edit} people={people} />}
-            {view === "rocks" && <Rocks rocks={doc.rocks} onChange={(rocks) => edit((d) => ({ ...d, rocks }))} people={people} today={today} />}
+            {view === "rocks" && <Rocks rocks={doc.rocks} onChange={(rocks) => edit((d) => ({ ...d, rocks }))} people={people} today={today} saveStatus={statusText(status)} />}
             {view === "headlines" && <Headlines headlines={doc.headlines} onChange={(headlines) => edit((d) => ({ ...d, headlines }))} author={people[0] ?? ""} />}
             {view === "todos" && <Todos todos={doc.todos} onChange={(todos) => edit((d) => ({ ...d, todos }))} people={people} today={today} />}
-            {view === "ids" && <Ids doc={doc} edit={edit} session={timer.sessionId ?? "pending"} meetingKey={info.key} voter={{ id: viewer.id, name: viewer.name || viewer.label }} attendees={attendees} addedBy={myName} />}
+            {view === "ids" && <Ids doc={doc} edit={edit} session={timer.sessionId ?? "pending"} meetingKey={info.key} voter={{ id: viewer.id, name: viewer.name || viewer.label }} attendees={attendees} addedBy={myName} headlines={agenda.some((a) => a.key === "headlines")} />}
             {view === "conclude" && (
               <Conclude
                 meetingKey={info.key}

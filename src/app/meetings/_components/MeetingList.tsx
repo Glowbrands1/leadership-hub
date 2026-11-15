@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { cx, inputClass } from "@/components/ui";
-import { MEMBERS, isMeetingKey, pickerEntries } from "@/lib/meetings/config";
+import { MEMBERS, cadenceLabel, isMeetingKey, pickerEntries } from "@/lib/meetings/config";
 import { displayName } from "@/lib/meetings/doc";
 import type { MeetingInfo } from "@/lib/meetings/types";
 
@@ -132,7 +132,7 @@ function MeetingRow({ row: { info: m, locked, attendees } }: { row: Row }) {
           </Link>
         )}
         <p className="m-0 truncate text-xs text-muted">
-          {m.team} · {m.cadence}
+          {m.team} · {cadenceLabel(m.key, m.cadence)}
         </p>
       </div>
       {attendees.length > 0 && <Attendees meeting={m.name} names={attendees} />}

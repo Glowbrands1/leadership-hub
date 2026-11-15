@@ -97,7 +97,7 @@ describe("MeetingView, read-only: due-status colours", () => {
     ];
     const user = userEvent.setup();
     render(<MeetingView info={{ ...info, key: "stc-dm" }} initial={{ version: 2, updatedAt: null, doc }} viewer={viewer} pollMs={0} today="2026-10-26" readOnly={{ version: 2, savedAtLabel: "x", historyHref: "/h" }} />);
-    await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /To-Do List/ }));
+    await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /To-do List/i }) /* "To-do List" in the STC DM L10's Bloom agenda since 15 Nov 2026 */);
     const row = (t: string) => within(screen.getByText(t).closest("li")!);
     expect(row("Late to-do").getByText("Overdue")).toBeInTheDocument();
     expect(row("Soon to-do").getByText("Due soon")).toBeInTheDocument();
@@ -134,7 +134,7 @@ describe("MeetingView: opening on a reference view", () => {
     expect(agenda.queryByRole("button", { name: "Business Plan" })).toBeNull();
     expect(agenda.queryByRole("button", { name: "Accountability Chart" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Accountability Chart" })).toBeNull();
-    expect(screen.getByRole("heading", { level: 2, name: /Segue/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: /AI Best Practice/ })).toBeInTheDocument(); // the first section; titled "AI Best Practice" (no "Segue ·") since its Bloom agenda, 15 Nov 2026
   });
 
   it("the Leadership L10 keeps its Reference block", () => {

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { SaveOutcome } from "@/lib/meetings/data.server";
@@ -29,11 +29,11 @@ const base = () => ({
 });
 const ok = (version: number): SaveOutcome => ({ ok: true, version, updatedAt: "2026-11-01T00:00:00Z" });
 
-function setup(docOverride: Record<string, unknown> = {}) {
+function setup(docOverride: Record<string, unknown> = {}, meeting: MeetingInfo = info) {
   const save = vi.fn().mockResolvedValue(ok(4));
   const initial: LoadedMeeting = { version: 3, updatedAt: null, doc: { ...base(), ...docOverride } };
   const user = userEvent.setup();
-  render(<MeetingView info={info} initial={initial} save={save as unknown as SaveFn} end={vi.fn() as unknown as EndFn} viewer={{ id: "u", label: "u" }} pollMs={0} debounceMs={0} today="2026-11-01" />);
+  render(<MeetingView info={meeting} initial={initial} save={save as unknown as SaveFn} end={vi.fn() as unknown as EndFn} viewer={{ id: "u", label: "u" }} pollMs={0} debounceMs={0} today="2026-11-01" />);
   const open = (name: RegExp) => user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name }));
   const lastDoc = async () => {
     await waitFor(() => expect(save).toHaveBeenCalled());
@@ -63,7 +63,7 @@ describe("rock sections", () => {
   it("adds, ticks and removes milestones, and edits notes", async () => {
     const { user, open, lastDoc } = setup();
     await open(/Rock Review/);
-    await user.click(screen.getByRole("button", { name: /Expand Company rock/ }));
+    await user.click(screen.getByRole("button", { name: "Edit Company rock" })); // the rock opens in the side panel now, not inline (QA, 15 Nov 2026), so its row button reads "Edit …" instead of "Expand …"
     await user.type(screen.getByLabelText("Add milestone"), "Second step{Enter}");
     await user.click(screen.getByRole("checkbox", { name: "Milestone done: First step" }));
     await user.type(screen.getByLabelText("Notes for Company rock"), "a note");
@@ -84,7 +84,7 @@ describe("rock sections", () => {
   it("archives and restores, duplicates a company rock to a person without ticked milestones, and deletes", async () => {
     const { user, open, lastDoc } = setup();
     await open(/Rock Review/);
-    await user.click(screen.getByRole("button", { name: /Expand Company rock/ }));
+    await user.click(screen.getByRole("button", { name: "Edit Company rock" })); // the rock opens in the side panel now, not inline (QA, 15 Nov 2026), so its row button reads "Edit …" instead of "Expand …"
     await user.selectOptions(screen.getByLabelText("Duplicate Company rock to"), "Curt Bowen");
     await waitFor(async () => expect((await lastDoc()).rocks).toHaveLength(3));
     const copy = (await lastDoc()).rocks[2];
@@ -94,7 +94,7 @@ describe("rock sections", () => {
     await waitFor(async () => expect((await lastDoc()).rocks[0].archived).toBe(true));
     expect(screen.getByRole("button", { name: "Show archived (1)" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show archived (1)" }));
-    await user.click(screen.getAllByRole("button", { name: /Expand Company rock/ })[0]); // the card comes back collapsed (the Company section is listed first)
+    await user.click(screen.getAllByRole("button", { name: "Edit Company rock" })[0]); // the Company section is listed first; the rock opens in the side panel now, not inline (QA, 15 Nov 2026), so its row button reads "Edit …" instead of "Expand …"
     await user.click(screen.getByRole("button", { name: "Restore rock" }));
     await waitFor(async () => expect((await lastDoc()).rocks[0].archived).toBeFalsy());
     await user.click(screen.getByRole("button", { name: "Delete rock" }));
@@ -402,5 +402,114 @@ describe("who added an issue", () => {
     await user.click(screen.getAllByRole("button", { name: /Add to IDS/ })[0]);
     await user.type(screen.getByLabelText("Short issue title"), "Parked from the scorecard{Enter}");
     await waitFor(async () => expect((await lastDoc()).issues.at(-1)).toMatchObject({ title: "Parked from the scorecard", addedBy: "Avery Quill" }));
+  });
+});
+
+describe("IDS: move between the lists from the row, and no headlines where the meeting has none (15 Nov 2026)", () => {
+  const issues = [
+    { id: "a1", title: "Weekly issue", notes: "", resolved: false },
+    { id: "a2", title: "Parked issue", notes: "", resolved: false, term: "long" },
+    { id: "a3", title: "Done issue", notes: "", resolved: true, resolvedAt: "2026-11-10T12:00:00.000Z" },
+  ];
+
+  it("each open row has Long-term / Short term next to Solve; it moves the issue and the tab counts follow", async () => {
+    const { user, open, lastDoc } = setup({ issues });
+    await open(/IDS · Issues/);
+    expect(screen.getByRole("tab", { name: "Short term (1)" })).toBeInTheDocument();
+    const shortRow = within(screen.getByRole("list", { name: "Open issues" })).getByRole("listitem");
+    const buttons = within(shortRow).getAllByRole("button").map((b) => b.textContent);
+    expect(buttons.indexOf("Long-term")).toBe(buttons.indexOf("Solve") + 1); // next to Solve, before Delete
+    expect(buttons.indexOf("Delete")).toBeGreaterThan(buttons.indexOf("Long-term"));
+    await user.click(within(shortRow).getByRole("button", { name: "Move to long-term: Weekly issue" }));
+    expect(screen.getByRole("tab", { name: "Short term (0)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Long-term (2)" })).toBeInTheDocument();
+    await waitFor(async () => expect((await lastDoc()).issues.find((i: { id: string }) => i.id === "a1").term).toBe("long"));
+    // And back from the Long-term tab.
+    await user.click(screen.getByRole("tab", { name: "Long-term (2)" }));
+    await user.click(within(screen.getByRole("list", { name: "Long-term issues" })).getByRole("button", { name: "Move to short term: Parked issue" }));
+    expect(screen.getByRole("tab", { name: "Short term (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Long-term (1)" })).toBeInTheDocument();
+  });
+
+  it("solved rows have no move button", async () => {
+    const { user, open } = setup({ issues });
+    await open(/IDS · Issues/);
+    await user.click(screen.getByRole("tab", { name: "Recently solved (1)" }));
+    const solved = within(screen.getByRole("list", { name: "Solved issues" })).getByRole("listitem");
+    expect(within(solved).queryByRole("button", { name: /^Move to/ })).toBeNull();
+  });
+
+  // Changed on purpose 15 Nov 2026: the BCS DM L10 took its Bloom Growth agenda, which has no Headlines, so the button goes
+  // there too (QA asked to check it); the BCS GM L10 keeps Headlines and the button.
+  it("Convert to Headline shows only where the meeting has a Headlines section: not the STC or BCS DM L10s, still BCS GM", async () => {
+    const one = { issues: [issues[0]] };
+    for (const [key, name, ids] of [["stc-dm", "STC DM L10", /· IDS/], ["bcs-dm", "BCS DM L10", /· Issues/]] as const) {
+      const dm = setup(one, { ...info, key, name });
+      await dm.open(ids);
+      await dm.user.click(screen.getByRole("button", { name: /Weekly issue/, expanded: false }));
+      const detail = within(screen.getByRole("region", { name: "Issue detail" }));
+      expect(detail.queryByRole("button", { name: "Headline" })).toBeNull();
+      expect(detail.getByRole("button", { name: "To-Do" })).toBeInTheDocument();
+      expect(detail.getByRole("button", { name: "Rock" })).toBeInTheDocument();
+      cleanup();
+    }
+    const gm = setup(one, { ...info, key: "bcs-gm", name: "BCS GM L10" });
+    await gm.open(/IDS · Issues/);
+    await gm.user.click(screen.getByRole("button", { name: /Weekly issue/, expanded: false }));
+    expect(within(screen.getByRole("region", { name: "Issue detail" })).getByRole("button", { name: "Headline" })).toBeInTheDocument();
+  });
+});
+
+// QA, 15 Nov 2026: Rock Review edits a rock in a panel on the right (a goal drawer), not inline under the rock.
+describe("rock review side panel", () => {
+  const panel = () => screen.getByRole("dialog", { name: "Edit rock" });
+  it("clicking a rock opens the panel with its fields, and the list stays", async () => {
+    const { user, open } = setup();
+    await open(/Rock Review/);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Edit Company rock" }));
+    const p = within(panel());
+    expect(p.getByLabelText("Rock title")).toHaveValue("Company rock");
+    expect(p.getByLabelText("Owner of Company rock")).toHaveValue("Company");
+    expect(p.getByLabelText("Due date of Company rock")).toBeInTheDocument();
+    expect(p.getByLabelText("Status of Company rock")).toHaveValue("on-track");
+    expect(p.getByRole("checkbox", { name: "Milestone done: First step" })).toBeInTheDocument();
+    expect(p.getByLabelText("Add milestone")).toBeInTheDocument();
+    expect(p.getByLabelText("Notes for Company rock")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Company rock" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Edit Marissa rock" })).toHaveAttribute("aria-expanded", "false");
+  });
+  it("edits in the panel save through the same path", async () => {
+    const { user, open, lastDoc } = setup();
+    await open(/Rock Review/);
+    await user.click(screen.getByRole("button", { name: "Edit Company rock" }));
+    await user.click(within(panel()).getByRole("checkbox", { name: "Milestone done: First step" }));
+    await waitFor(async () => expect((await lastDoc()).rocks[0].milestones[0].done).toBe(true));
+    await user.selectOptions(within(panel()).getByLabelText("Status of Company rock"), "off-track");
+    await waitFor(async () => expect((await lastDoc()).rocks[0].status).toBe("off-track"));
+    // It autosaves (no Save button); the footer repeats the meeting's save status quietly, as in Bloom's goal drawer.
+    expect(within(panel()).queryByRole("button", { name: /^Save/ })).toBeNull();
+    await waitFor(() => expect(within(panel()).getByTestId("rock-panel-save-status")).toHaveTextContent("All changes saved"));
+  });
+  it("closes with the close button and with Esc, and focus goes back to the rock", async () => {
+    const { user, open } = setup();
+    await open(/Rock Review/);
+    await user.click(screen.getByRole("button", { name: "Edit Company rock" }));
+    await user.click(screen.getByRole("button", { name: "Close rock editor" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Edit Company rock" }));
+    expect(panel()).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit Company rock" })).toHaveFocus());
+  });
+  it("only one rock is open at a time", async () => {
+    const { user, open } = setup();
+    await open(/Rock Review/);
+    await user.click(screen.getByRole("button", { name: "Edit Company rock" }));
+    await user.click(screen.getByRole("button", { name: "Edit Marissa rock" }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(within(panel()).getByLabelText("Rock title")).toHaveValue("Marissa rock");
+    expect(screen.getByRole("button", { name: "Edit Company rock" })).toHaveAttribute("aria-expanded", "false");
   });
 });

@@ -32,7 +32,7 @@ describe("attachments know which meeting they are in", () => {
     const save = vi.fn().mockResolvedValue({ ok: true, version: 4, updatedAt: "2026-11-01T00:00:00Z" });
     const user = userEvent.setup();
     render(<MeetingView info={info} initial={{ version: 3, updatedAt: null, doc }} save={save as unknown as SaveFn} end={vi.fn() as unknown as EndFn} viewer={{ id: "u", label: "u" }} pollMs={0} debounceMs={0} today="2026-11-01" />);
-    await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
+    await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /· IDS/ }) /* the STC DM L10's IDS is "IDS" since its Bloom agenda (15 Nov 2026) */);
     await user.click(screen.getByRole("button", { name: "Issue with a file" }));
     const pdf = new File(["%PDF-1.7 test"], "notes.pdf", { type: "application/pdf" });
     await user.upload(screen.getByTestId("shared-files-input"), pdf);
