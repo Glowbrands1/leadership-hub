@@ -325,6 +325,22 @@ describe("recap", () => {
     expect(buildRecap(readDoc({ meetingNotes: "   " }), attendees, "pending", "S1")).not.toHaveProperty("notes");
     expect(buildRecap(readDoc({}), attendees, "pending", "S1")).not.toHaveProperty("notes");
   });
+  it("counts the meeting's to-dos done of all, and keeps each solved issue's owner when it has one (15 Nov 2026)", () => {
+    const d = readDoc({
+      todos: [
+        { id: "t1", text: "a", owner: "Pat", done: true, due: "Next wk" },
+        { id: "t2", text: "b", owner: "Pat", done: false, due: "Next wk" },
+        { id: "t3", text: "c", owner: "Sam", done: true, due: "Next wk" },
+      ],
+      issues: [
+        { id: "i1", title: "With owner", resolved: true, resolvedSession: "pending", notes: "", owner: "Sam Sample" },
+        { id: "i2", title: "No owner", resolved: true, resolvedSession: "pending", notes: "" },
+      ],
+    });
+    const r = buildRecap(d, attendees, "pending", "S1");
+    expect([r.todosDone, r.todosTotal]).toEqual([2, 3]);
+    expect(r.resolvedIssues).toEqual([{ title: "With owner", owner: "Sam Sample" }, "No owner"]);
+  });
   it("has no average when nobody rated", () => {
     expect(buildRecap(readDoc({}), attendees.map((a) => ({ ...a, rating: null })), "pending", "S1").ratingAvg).toBeNull();
   });

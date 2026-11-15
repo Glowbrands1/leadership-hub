@@ -1,6 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
-import type { LoadedMeeting, MeetingInfo, RecapRow } from "../meetings/types";
+import { solvedOwner, solvedTitle, type LoadedMeeting, type MeetingInfo, type RecapRow } from "../meetings/types";
 import type { SalonDataset } from "../salon/types";
 import { hasReference } from "../meetings/config";
 import { NOTE_MAX, NOTE_MAX_PEOPLE, resolveRecipients, type NoteDraft } from "./notes";
@@ -150,7 +150,9 @@ export function summarizeRecaps(recaps: RecapRow[], opts: { date?: string; limit
     rating: r.rating_avg,
     minutes: Math.round(r.duration_seconds / 60),
     attendees: r.attendees.map((a) => `${a.name}${a.rating === null ? "" : ` (${a.rating})`}`),
-    issuesSolved: r.resolved_issues,
+    issuesSolved: (r.resolved_issues ?? []).map((s) => (solvedOwner(s) ? `${solvedTitle(s)} (${solvedOwner(s)})` : solvedTitle(s))),
+    ...(typeof r.todos_done === "number" && typeof r.todos_total === "number" ? { todosDone: `${r.todos_done} of ${r.todos_total}` } : {}),
+    ...(r.notes ? { notes: r.notes } : {}),
     openTodos: r.open_todos.map((t) => `${t.text ?? ""}${t.owner ? ` (${t.owner})` : ""}${t.dueDate || t.due ? `, due ${t.dueDate || t.due}` : ""}`),
     cascadingMessage: r.cascade,
     autoSaved: r.auto_saved === true,
