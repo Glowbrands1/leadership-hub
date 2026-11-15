@@ -45,24 +45,35 @@ function setup(key: string, over: { doc?: Record<string, unknown>; recaps?: Reca
     await waitFor(() => expect(save).toHaveBeenCalled());
     return save.mock.calls.at(-1)![2] as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   };
-  return { user, open, lastDoc };
+  return { user, open, lastDoc, save };
 }
 
 describe("Bloom-style Segue", () => {
-  it("shows last week's feedback on top, then this week's question (saved as segueQuestion), then the round-robin", async () => {
+  it("shows last week's feedback on top, then this week's icebreaker question (saved as segueQuestion), then the round-robin", async () => {
     const { user, lastDoc } = setup("stc-dm", { recaps: [recap()], doc: { segueQuestion: "What AI tool saved you time?" } });
     const feedback = screen.getByRole("region", { name: "Last week's feedback" });
     expect(within(feedback).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["9Avery Quill", "8Bo Lark"]);
     expect(feedback).toHaveTextContent("Meeting rating 8.5");
-    const question = within(screen.getByRole("region", { name: "This week's question" })).getByLabelText("This week's question");
+    const question = within(screen.getByRole("region", { name: "This week's icebreaker question" })).getByLabelText("This week's icebreaker question");
     expect(question).toHaveValue("What AI tool saved you time?");
     await user.type(question, " And how?");
     await waitFor(async () => expect((await lastDoc()).segueQuestion).toBe("What AI tool saved you time? And how?"));
     // The round-robin list is still there, below.
     expect(screen.getByText(/Round-robin: check off each attendee/)).toBeInTheDocument();
     // Order on the page: feedback, question, round-robin.
-    const order = [feedback, screen.getByRole("region", { name: "This week's question" }), screen.getByText(/Round-robin: check off each attendee/)];
+    const order = [feedback, screen.getByRole("region", { name: "This week's icebreaker question" }), screen.getByText(/Round-robin: check off each attendee/)];
     for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("the icebreaker question shows the save status under it, so typing visibly saves (the owner thought it did not, 15 Nov 2026)", async () => {
+    const { user, save } = setup("stc-dm");
+    const box = within(screen.getByRole("region", { name: "This week's icebreaker question" }));
+    expect(box.getByRole("heading", { name: "THIS WEEK'S ICEBREAKER QUESTION" })).toBeInTheDocument();
+    const field = box.getByLabelText("This week's icebreaker question");
+    expect(field).toHaveAttribute("placeholder", "Add this week's icebreaker question…");
+    await user.type(field, "Best tool this week?");
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    await waitFor(() => expect(box.getByTestId("segue-save-status")).toHaveTextContent("All changes saved"));
   });
 
   it("with no past feedback, says where to give it", () => {
@@ -99,7 +110,7 @@ describe("Bloom-style Conclude", () => {
   it("other meetings keep their Segue and Conclude as they were", async () => {
     const { open } = setup("leadership", { recaps: [recap({ meeting_key: "leadership" })] });
     expect(screen.queryByRole("region", { name: "Last week's feedback" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "This week's question" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "This week's icebreaker question" })).toBeNull();
     await open(/Conclude/);
     expect(screen.queryByTestId("last-meeting-conclusion")).toBeNull();
     expect(screen.getByLabelText("Cascading message")).toBeInTheDocument();
