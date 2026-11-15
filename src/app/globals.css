@@ -82,6 +82,56 @@
   }
 }
 
+/*
+ * THE SCORECARD'S ACCENTS, AS TOKENS (the owner's request, 15 Nov 2026). The current week's shading and the six owner
+ * avatar colours are derived from the app's accent (gold and bronze here), and components name them only through data
+ * attributes, never as literal colours, so Ask Sunny (yellow) and Ask Bubbles (teal) re-declare the same names inside
+ * `.hub-l10` with their own accent. Owner text contrast (initials): 1–3 ink on gold tints ≥ 10:1, 4 gold on ink 10.9:1,
+ * 5 white on bronze 5.07:1, 6 bronze-deep on white 6.6:1. The current week: ink text on the tint, white on the dark head.
+ */
+:root {
+  --week-current: color-mix(in srgb, var(--color-gold-head) 18%, white);
+  --week-current-head: color-mix(in srgb, var(--color-gold) 30%, var(--color-ink));
+  --owner-1-bg: color-mix(in srgb, var(--color-gold-head) 25%, white);
+  --owner-1-ink: var(--color-ink);
+  --owner-2-bg: color-mix(in srgb, var(--color-gold-head) 55%, white);
+  --owner-2-ink: var(--color-ink);
+  --owner-3-bg: var(--color-gold-head);
+  --owner-3-ink: var(--color-ink);
+  --owner-4-bg: var(--color-ink);
+  --owner-4-ink: var(--color-gold-head);
+  --owner-5-bg: var(--color-bronze);
+  --owner-5-ink: white;
+  --owner-6-bg: white;
+  --owner-6-ink: var(--color-bronze-deep);
+}
+
+/* The current week's column: its header and every cell (an empty cell's box lets the shade through). */
+th[data-current-week] {
+  background-color: var(--week-current-head);
+  color: white;
+}
+td[data-current-week] {
+  background-color: var(--week-current);
+}
+td[data-current-week] [data-tone="empty"] {
+  background-color: transparent;
+}
+
+/* An owner's avatar, and a faint bar on the left of each of their rows, in the owner's colour (lib/meetings/bloom.ts ownerColor). */
+[data-owner-color="1"] { background-color: var(--owner-1-bg); color: var(--owner-1-ink); }
+[data-owner-color="2"] { background-color: var(--owner-2-bg); color: var(--owner-2-ink); }
+[data-owner-color="3"] { background-color: var(--owner-3-bg); color: var(--owner-3-ink); }
+[data-owner-color="4"] { background-color: var(--owner-4-bg); color: var(--owner-4-ink); }
+[data-owner-color="5"] { background-color: var(--owner-5-bg); color: var(--owner-5-ink); }
+[data-owner-color="6"] { background-color: var(--owner-6-bg); color: var(--owner-6-ink); box-shadow: inset 0 0 0 1px var(--owner-6-ink); }
+[data-owner-row="1"] > td:first-child { box-shadow: inset 3px 0 0 var(--owner-1-bg); }
+[data-owner-row="2"] > td:first-child { box-shadow: inset 3px 0 0 var(--owner-2-bg); }
+[data-owner-row="3"] > td:first-child { box-shadow: inset 3px 0 0 var(--owner-3-bg); }
+[data-owner-row="4"] > td:first-child { box-shadow: inset 3px 0 0 var(--owner-4-bg); }
+[data-owner-row="5"] > td:first-child { box-shadow: inset 3px 0 0 var(--owner-5-bg); }
+[data-owner-row="6"] > td:first-child { box-shadow: inset 3px 0 0 var(--owner-6-ink); }
+
 :root:has([data-page-fab]) {
   --assistant-bottom: calc(var(--fab-bottom) + var(--fab-h) + var(--fab-gap));
 }
