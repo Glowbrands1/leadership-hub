@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { AUTO_SAVED_LABEL } from "@/lib/meetings/autosave";
 import { formatDuration, formatHeld } from "@/lib/meetings/doc";
 import { solvedOwner, solvedTitle } from "@/lib/meetings/types";
+import { todosCompletedPct } from "@/lib/meetings/past";
 import { listMeetingPeople, listMyMeetings, listRecaps, loadMeeting, viewerIsHubAdmin } from "@/lib/meetings/data.server";
 import { pastMeetings } from "@/lib/meetings/past";
 import { formatCentral } from "@/lib/meetings/when";
@@ -171,6 +172,15 @@ async function RecapList({ searchParams }: { searchParams: Promise<{ meeting?: s
                 <dt className="text-[11px] font-bold tracking-wide text-muted uppercase">Issues solved</dt>
                 <dd className="m-0 text-3xl font-bold">{r.resolved_issues?.length ?? 0}</dd>
               </div>
+              {/* Recaps saved from 15 Nov 2026 record how many of the meeting's to-dos were done; older ones show nothing here. */}
+              {todosCompletedPct(r) !== null && (
+                <div>
+                  <dt className="text-[11px] font-bold tracking-wide text-muted uppercase">To-dos completed</dt>
+                  <dd className="m-0 text-3xl font-bold" data-testid="recap-todos-completed">
+                    {todosCompletedPct(r)}%
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt className="text-[11px] font-bold tracking-wide text-muted uppercase">Attendees</dt>
                 <dd className="m-0">
