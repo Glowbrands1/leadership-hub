@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { SaveOutcome } from "@/lib/meetings/data.server";
@@ -29,11 +29,11 @@ const base = () => ({
 });
 const ok = (version: number): SaveOutcome => ({ ok: true, version, updatedAt: "2026-11-01T00:00:00Z" });
 
-function setup(docOverride: Record<string, unknown> = {}) {
+function setup(docOverride: Record<string, unknown> = {}, meeting: MeetingInfo = info) {
   const save = vi.fn().mockResolvedValue(ok(4));
   const initial: LoadedMeeting = { version: 3, updatedAt: null, doc: { ...base(), ...docOverride } };
   const user = userEvent.setup();
-  render(<MeetingView info={info} initial={initial} save={save as unknown as SaveFn} end={vi.fn() as unknown as EndFn} viewer={{ id: "u", label: "u" }} pollMs={0} debounceMs={0} today="2026-11-01" />);
+  render(<MeetingView info={meeting} initial={initial} save={save as unknown as SaveFn} end={vi.fn() as unknown as EndFn} viewer={{ id: "u", label: "u" }} pollMs={0} debounceMs={0} today="2026-11-01" />);
   const open = (name: RegExp) => user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name }));
   const lastDoc = async () => {
     await waitFor(() => expect(save).toHaveBeenCalled());
@@ -402,5 +402,56 @@ describe("who added an issue", () => {
     await user.click(screen.getAllByRole("button", { name: /Add to IDS/ })[0]);
     await user.type(screen.getByLabelText("Short issue title"), "Parked from the scorecard{Enter}");
     await waitFor(async () => expect((await lastDoc()).issues.at(-1)).toMatchObject({ title: "Parked from the scorecard", addedBy: "Avery Quill" }));
+  });
+});
+
+describe("IDS: move between the lists from the row, and no headlines where the meeting has none (15 Nov 2026)", () => {
+  const issues = [
+    { id: "a1", title: "Weekly issue", notes: "", resolved: false },
+    { id: "a2", title: "Parked issue", notes: "", resolved: false, term: "long" },
+    { id: "a3", title: "Done issue", notes: "", resolved: true, resolvedAt: "2026-11-10T12:00:00.000Z" },
+  ];
+
+  it("each open row has Long-term / Short term next to Solve; it moves the issue and the tab counts follow", async () => {
+    const { user, open, lastDoc } = setup({ issues });
+    await open(/IDS · Issues/);
+    expect(screen.getByRole("tab", { name: "Short term (1)" })).toBeInTheDocument();
+    const shortRow = within(screen.getByRole("list", { name: "Open issues" })).getByRole("listitem");
+    const buttons = within(shortRow).getAllByRole("button").map((b) => b.textContent);
+    expect(buttons.indexOf("Long-term")).toBe(buttons.indexOf("Solve") + 1); // next to Solve, before Delete
+    expect(buttons.indexOf("Delete")).toBeGreaterThan(buttons.indexOf("Long-term"));
+    await user.click(within(shortRow).getByRole("button", { name: "Move to long-term: Weekly issue" }));
+    expect(screen.getByRole("tab", { name: "Short term (0)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Long-term (2)" })).toBeInTheDocument();
+    await waitFor(async () => expect((await lastDoc()).issues.find((i: { id: string }) => i.id === "a1").term).toBe("long"));
+    // And back from the Long-term tab.
+    await user.click(screen.getByRole("tab", { name: "Long-term (2)" }));
+    await user.click(within(screen.getByRole("list", { name: "Long-term issues" })).getByRole("button", { name: "Move to short term: Parked issue" }));
+    expect(screen.getByRole("tab", { name: "Short term (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Long-term (1)" })).toBeInTheDocument();
+  });
+
+  it("solved rows have no move button", async () => {
+    const { user, open } = setup({ issues });
+    await open(/IDS · Issues/);
+    await user.click(screen.getByRole("tab", { name: "Recently solved (1)" }));
+    const solved = within(screen.getByRole("list", { name: "Solved issues" })).getByRole("listitem");
+    expect(within(solved).queryByRole("button", { name: /^Move to/ })).toBeNull();
+  });
+
+  it("Convert to Headline shows only where the meeting has a Headlines section: not the STC DM L10, still BCS DM", async () => {
+    const one = { issues: [issues[0]] };
+    const stc = setup(one, { ...info, key: "stc-dm", name: "STC DM L10" });
+    await stc.open(/IDS · Issues/);
+    await stc.user.click(screen.getByRole("button", { name: /Weekly issue/, expanded: false }));
+    const stcDetail = within(screen.getByRole("region", { name: "Issue detail" }));
+    expect(stcDetail.queryByRole("button", { name: "Headline" })).toBeNull();
+    expect(stcDetail.getByRole("button", { name: "To-Do" })).toBeInTheDocument();
+    expect(stcDetail.getByRole("button", { name: "Rock" })).toBeInTheDocument();
+    cleanup();
+    const bcs = setup(one, { ...info, key: "bcs-dm", name: "BCS DM L10" });
+    await bcs.open(/IDS · Issues/);
+    await bcs.user.click(screen.getByRole("button", { name: /Weekly issue/, expanded: false }));
+    expect(within(screen.getByRole("region", { name: "Issue detail" })).getByRole("button", { name: "Headline" })).toBeInTheDocument();
   });
 });
