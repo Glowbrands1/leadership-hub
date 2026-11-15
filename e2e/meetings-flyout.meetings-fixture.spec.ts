@@ -12,8 +12,9 @@ test("desktop (1440x900): the pop-up opens over Home from the sidebar's edge; +N
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("searchbox", { name: "Search by title or attendee" })).toBeVisible();
   await expect(page).toHaveURL(/\/$/); // still on Home
+  // Measured once the slide-in has finished.
+  await expect.poll(async () => Math.round((await dialog.boundingBox())!.x)).toBe(Math.round(sidebar.x + sidebar.width));
   const box = (await dialog.boundingBox())!;
-  expect(Math.abs(box.x - (sidebar.x + sidebar.width))).toBeLessThanOrEqual(2);
   expect(Math.round(box.width)).toBe(560);
   expect(Math.round(box.height)).toBe(900);
   // The +N list on the last row is on top of everything, inside the pop-up too.
@@ -39,8 +40,8 @@ test("phone (390x844): the pop-up is a full-screen sheet; the close button close
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Meetings" }).click();
   const dialog = page.getByRole("dialog", { name: "Meetings" });
   await expect(dialog.getByRole("searchbox", { name: "Search by title or attendee" })).toBeVisible();
-  const box = (await dialog.boundingBox())!;
-  expect([Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)]).toEqual([0, 0, 390, 844]);
+  // Measured once the slide-in has finished.
+  await expect.poll(async () => { const b = (await dialog.boundingBox())!; return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; }).toEqual([0, 0, 390, 844]);
   await page.screenshot({ path: testInfo.outputPath("meetings-flyout-390.png") });
   await dialog.getByRole("button", { name: "Close meetings" }).click();
   await expect(dialog).toHaveCount(0);
