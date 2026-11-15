@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
-import { hasReference, isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
+import { bloomStyle, hasReference, isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
 import { hubAuthEnabled } from "@/lib/hub-auth";
 import { businessDate } from "@/lib/meetings/dueStatus";
-import { getViewer, listMeetingPeople, listMyMeetings, loadMeeting } from "@/lib/meetings/data.server";
+import { getViewer, listMeetingPeople, listMyMeetings, listRecaps, loadMeeting } from "@/lib/meetings/data.server";
 import { endMeetingAction, loadMeetingAction, saveMeetingAction } from "../actions";
 import { MeetingView } from "../MeetingView";
 
@@ -60,6 +60,7 @@ async function Meeting({ params, searchParams }: { params: Promise<{ key: string
       </Card>
     );
   }
-  const [viewer, mentionPeople] = await Promise.all([getViewer(), listMeetingPeople(key)]);
-  return <MeetingView initialView={initialView} mentionPeople={mentionPeople} info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} canSignOut={hubAuthEnabled(process.env)} dateLabel={dateLabel(new Date())} serverTime={new Date().getTime()} today={businessDate()} />;
+  // A Bloom-style meeting (the DM L10s) shows "Last meeting's summary"; a recap list that fails to load just leaves it empty.
+  const [viewer, mentionPeople, recaps] = await Promise.all([getViewer(), listMeetingPeople(key), bloomStyle(key) ? listRecaps(key) : null]);
+  return <MeetingView initialView={initialView} mentionPeople={mentionPeople} info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} canSignOut={hubAuthEnabled(process.env)} dateLabel={dateLabel(new Date())} serverTime={new Date().getTime()} today={businessDate()} recaps={recaps?.ok ? recaps.recaps : []} />;
 }

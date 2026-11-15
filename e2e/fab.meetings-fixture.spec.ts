@@ -37,8 +37,9 @@ for (const [label, size] of [
   test.describe(`${label} (${size.width}px)`, () => {
     test.use({ viewport: size });
 
+    // On the BCS GM L10 since 15 Nov 2026: the DM L10s have the New Issue bar instead of Add to IDS (below).
     test("meeting sections: the bubble sits above Add to IDS, never over it", async ({ page }) => {
-      await page.goto("/meetings/stc-dm");
+      await page.goto("/meetings/bcs-gm");
       const fab = page.getByRole("button", { name: "Add to IDS" });
       await expect(fab).toBeVisible();
       const agenda = page.getByRole("region", { name: "Agenda" });
@@ -53,6 +54,19 @@ for (const [label, size] of [
           expect(b.y + b.height).toBeLessThanOrEqual(f.y);
           await expectBubbleClear(page, `${section} (${y})`);
         }
+      }
+    });
+
+    test("a Bloom-style meeting: the bubble sits above the New Issue bar and covers none of it", async ({ page }) => {
+      await page.goto("/meetings/stc-dm");
+      const bar = page.getByRole("form", { name: "New Issue" });
+      await expect(bar).toBeVisible();
+      for (const section of [/Scorecard/, /· IDS/, /To-do List/]) {
+        await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: section }).first().click();
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        const [b, f] = [(await page.getByTestId("assistant-launcher").boundingBox())!, (await bar.boundingBox())!];
+        expect(b.y + b.height, `${section}`).toBeLessThanOrEqual(f.y);
+        await expectBubbleClear(page, `${section}`);
       }
     });
 
