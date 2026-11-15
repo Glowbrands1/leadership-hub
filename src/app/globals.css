@@ -86,6 +86,22 @@
   --assistant-bottom: calc(var(--fab-bottom) + var(--fab-h) + var(--fab-gap));
 }
 
+/*
+ * A side panel (Rock Review's editor, [data-side-panel]) sits on the right, above the page and below the assistant.
+ * The floating buttons move left of it on wider screens; on a phone the panel is a full-width sheet and they step aside.
+ */
+@media (min-width: 40rem) {
+  :root:has([data-side-panel]) {
+    --fab-right: calc(min(460px, 100vw) + 1.25rem);
+  }
+}
+@media (max-width: 39.999rem) {
+  :root:has([data-side-panel]) [data-page-fab],
+  :root:has([data-side-panel]) [data-testid="assistant-launcher"] {
+    visibility: hidden;
+  }
+}
+
 @layer base {
   html {
     background: var(--color-sand);
