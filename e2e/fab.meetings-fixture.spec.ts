@@ -37,13 +37,13 @@ for (const [label, size] of [
   test.describe(`${label} (${size.width}px)`, () => {
     test.use({ viewport: size });
 
+    // On the BCS GM L10 since 15 Nov 2026: the DM L10s have the New Issue bar instead of Add to IDS (below).
     test("meeting sections: the bubble sits above Add to IDS, never over it", async ({ page }) => {
-      await page.goto("/meetings/stc-dm");
+      await page.goto("/meetings/bcs-gm");
       const fab = page.getByRole("button", { name: "Add to IDS" });
       await expect(fab).toBeVisible();
       const agenda = page.getByRole("region", { name: "Agenda" });
-      // The STC DM L10's Bloom agenda titles since 15 Nov 2026 ("IDS", "To-do List"; they were "IDS · Issues", "To-Do List").
-      for (const section of [/Scorecard/, /· IDS/, /To-do List/]) {
+      for (const section of [/Scorecard/, /IDS · Issues/, /To-Do List/]) {
         await agenda.getByRole("button", { name: section }).first().click();
         for (const y of ["top", "bottom"] as const) {
           await page.evaluate((to) => window.scrollTo(0, to === "top" ? 0 : document.documentElement.scrollHeight), y);
@@ -53,6 +53,19 @@ for (const [label, size] of [
           expect(b.y + b.height).toBeLessThanOrEqual(f.y);
           await expectBubbleClear(page, `${section} (${y})`);
         }
+      }
+    });
+
+    test("a Bloom-style meeting: the bubble sits above the New Issue bar and covers none of it", async ({ page }) => {
+      await page.goto("/meetings/stc-dm");
+      const bar = page.getByRole("form", { name: "New Issue" });
+      await expect(bar).toBeVisible();
+      for (const section of [/Scorecard/, /· IDS/, /To-do List/]) {
+        await page.getByRole("region", { name: "Agenda" }).getByRole("button", { name: section }).first().click();
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        const [b, f] = [(await page.getByTestId("assistant-launcher").boundingBox())!, (await bar.boundingBox())!];
+        expect(b.y + b.height, `${section}`).toBeLessThanOrEqual(f.y);
+        await expectBubbleClear(page, `${section}`);
       }
     });
 

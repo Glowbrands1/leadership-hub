@@ -1,0 +1,116 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { SaveOutcome } from "@/lib/meetings/data.server";
+import { mmddyyyy } from "@/lib/meetings/bloom";
+import type { LoadedMeeting, MeetingInfo, RecapRow } from "@/lib/meetings/types";
+import type { EndFn } from "./_components/Conclude";
+import { MeetingView } from "./MeetingView";
+import type { SaveFn } from "./useMeetingSync";
+
+// The parts every page of a Bloom-style meeting shares (the DM L10s; the owner's request, 15 Nov 2026): Meeting Notes
+// under the agenda, "Last meeting's summary" on top, and the New Issue bar at the bottom. Synthetic data only.
+const info = (key: string, name: string): MeetingInfo => ({ key, name, team: "Test team", cadence: "Tuesdays · 90 min", description: "" });
+const ok = (version: number): SaveOutcome => ({ ok: true, version, updatedAt: "2026-11-01T00:00:00Z" });
+const recap = (over: Partial<RecapRow> = {}): RecapRow => ({
+  id: "r1",
+  meeting_key: "stc-dm",
+  session_id: "s1",
+  held_at: "2026-11-10T16:00:00Z",
+  rating_avg: 8.5,
+  attendee_count: 2,
+  duration_seconds: 3480,
+  cascade: "Share the new schedule",
+  attendees: [
+    { name: "Avery Quill", rating: 9 },
+    { name: "Bo Lark", rating: 8 },
+  ],
+  open_todos: [],
+  resolved_issues: ["Front desk coverage"],
+  ...over,
+});
+
+function setup(key = "stc-dm", over: { doc?: Record<string, unknown>; recaps?: RecapRow[] } = {}) {
+  const save = vi.fn().mockResolvedValue(ok(4));
+  const initial: LoadedMeeting = { version: 3, updatedAt: null, doc: over.doc ?? {} };
+  const user = userEvent.setup();
+  render(<MeetingView info={info(key, "Test L10")} initial={initial} save={save as unknown as SaveFn} end={vi.fn() as unknown as EndFn} viewer={{ id: "u", label: "u" }} pollMs={0} debounceMs={0} today="2026-11-15" recaps={over.recaps} />);
+  const lastDoc = async () => {
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    return save.mock.calls.at(-1)![2] as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  };
+  return { user, save, lastDoc };
+}
+
+describe("Bloom-style meeting pages: what every page shares", () => {
+  for (const key of ["stc-dm", "bcs-dm"]) {
+    it(`${key}: Meeting Notes under the agenda opens the shared notes pad in a side panel; it saves as meetingNotes; Esc closes it`, async () => {
+      const { user, lastDoc } = setup(key, { doc: { meetingNotes: "Earlier note" } });
+      const agenda = within(screen.getByRole("region", { name: "Agenda" }));
+      const button = agenda.getByRole("button", { name: /Meeting Notes/ });
+      await user.click(button);
+      const panel = screen.getByRole("dialog", { name: "Meeting Notes" });
+      const field = within(panel).getByLabelText("Meeting notes");
+      expect(field).toHaveValue("Earlier note");
+      await user.type(field, " and more");
+      await waitFor(async () => expect((await lastDoc()).meetingNotes).toBe("Earlier note and more"));
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog", { name: "Meeting Notes" })).toBeNull();
+      await waitFor(() => expect(button).toHaveFocus());
+    });
+  }
+
+  it("Last meeting's summary is collapsed by default and opens on the most recent meeting", async () => {
+    // A Bloom import from before the recap: the recap (newer) is the one shown.
+    const { user } = setup("stc-dm", { recaps: [recap()], doc: { meetingHistory: [{ id: "b1", source: "bloom-growth", startedAt: "2026-10-01T16:00:00Z", endedAt: null, attendees: [], issuesSolvedCount: 3 }] } });
+    const card = screen.getByRole("region", { name: "Last meeting's summary" });
+    const toggle = within(card).getByRole("button", { name: /Last meeting's summary/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(card).queryByTestId("last-meeting-summary")).toBeNull();
+    expect(toggle).toHaveTextContent(mmddyyyy("2026-11-10T16:00:00Z"));
+    await user.click(toggle);
+    const body = within(within(card).getByTestId("last-meeting-summary"));
+    expect(body.getByText("Meeting rating").nextSibling).toHaveTextContent("8.5");
+    expect(body.getByText("Issues solved").nextSibling).toHaveTextContent("1");
+    expect(body.getByText("Total time").nextSibling).toHaveTextContent("58m");
+    expect(body.getByText("Front desk coverage")).toBeInTheDocument();
+    expect(body.getByText("Share the new schedule")).toBeInTheDocument();
+    expect(within(body.getByRole("list", { name: "Ratings" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["9Avery Quill", "8Bo Lark"]);
+  });
+
+  it("Last meeting's summary says so when there is no past meeting yet", async () => {
+    const { user } = setup("bcs-dm");
+    await user.click(screen.getByRole("button", { name: /Last meeting's summary/ }));
+    expect(screen.getByText(/No past meeting yet/)).toBeInTheDocument();
+  });
+
+  it("the New Issue bar replaces the floating Add to IDS: owner, the issue, Enter; it saves with the owner and who added it", async () => {
+    const { user, lastDoc } = setup("stc-dm");
+    expect(screen.queryByRole("button", { name: "Add to IDS" })).toBeNull();
+    const bar = within(screen.getByRole("form", { name: "New Issue" }));
+    const owners = within(bar.getByLabelText("Issue owner")).getAllByRole("option").map((o) => o.textContent);
+    expect(owners.length).toBeGreaterThan(1);
+    await user.selectOptions(bar.getByLabelText("Issue owner"), owners[1]!);
+    await user.type(bar.getByRole("textbox", { name: "New Issue" }), "Late shift handover{Enter}");
+    await waitFor(async () => expect((await lastDoc()).issues.at(-1)).toMatchObject({ title: "Late shift handover", owner: owners[1], resolved: false }));
+    expect(bar.getByRole("textbox", { name: "New Issue" })).toHaveValue("");
+  });
+
+  it("other meetings keep their page as it was: Add to IDS, and no notes, summary or bar", () => {
+    setup("leadership");
+    expect(screen.getAllByRole("button", { name: "Add to IDS" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("form", { name: "New Issue" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Last meeting's summary" })).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Agenda" })).queryByRole("button", { name: /Meeting Notes/ })).toBeNull();
+  });
+});
+
+describe("mmddyyyy", () => {
+  it("shows dates as Bloom does", () => {
+    expect(mmddyyyy("2026-11-03")).toBe("11-03-2026");
+    expect(mmddyyyy("11/3/2026")).toBe("11-03-2026");
+    // A time is read in Central: 03:00 UTC on 4 Nov is still 3 Nov there.
+    expect(mmddyyyy("2026-11-04T03:00:00Z")).toBe("11-03-2026");
+    expect(mmddyyyy("")).toBe("");
+  });
+});

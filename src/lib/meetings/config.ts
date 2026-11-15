@@ -150,6 +150,9 @@ const BLOOM_AGENDAS: Record<string, AgendaSection[]> = {
   ],
 };
 
+/** The meetings whose pages are laid out like Bloom Growth's (the owner's request, 15 Nov 2026): the DM L10s. */
+export const bloomStyle = (key: string): boolean => key in BLOOM_AGENDAS;
+
 /**
  * The leadership meeting has no Headlines and no To-Do List; their 10 minutes go to IDS (70), so it is the 90 minutes
  * its cadence says ("Mondays · 90 min"). The DM L10s follow their Bloom Growth agendas (above). The others run the full
