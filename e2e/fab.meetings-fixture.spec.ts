@@ -43,8 +43,9 @@ for (const [label, size] of [
       const fab = page.getByRole("button", { name: "Add to IDS" });
       await expect(fab).toBeVisible();
       const agenda = page.getByRole("region", { name: "Agenda" });
-      // The STC DM L10's Bloom agenda titles since 15 Nov 2026 ("IDS", "To-do List"; they were "IDS · Issues", "To-Do List").
-      for (const section of [/Scorecard/, /· IDS/, /To-do List/]) {
+      // The BCS GM L10's own agenda titles. (#83 and #85 merged into main as the BCS GM page with the STC DM L10's
+      // Bloom titles, "IDS" and "To-do List", which this page does not have, so the test could not pass.)
+      for (const section of [/Scorecard/, /IDS · Issues/, /To-Do List/]) {
         await agenda.getByRole("button", { name: section }).first().click();
         for (const y of ["top", "bottom"] as const) {
           await page.evaluate((to) => window.scrollTo(0, to === "top" ? 0 : document.documentElement.scrollHeight), y);
