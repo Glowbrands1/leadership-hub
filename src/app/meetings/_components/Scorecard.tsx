@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button, cx, inputClass } from "@/components/ui";
+import { inWeek, initials, weekRange } from "@/lib/meetings/bloom";
 import { addWeek, cellTone, formatValue, newestFirst, newItemId, parseCell, setCell, shortDate, type CellTone } from "@/lib/meetings/doc";
 import type { MeetingDoc, MetricFormat, ScorecardRow } from "@/lib/meetings/types";
 
@@ -13,7 +14,16 @@ const TONE: Record<CellTone, string> = {
   good: "font-semibold text-green-700",
 };
 
-function Cell({ row, week, label, onCommit }: { row: ScorecardRow; week: number; label: string; onCommit: (v: number | null) => void }) {
+/** Bloom-style cells (the DM L10s): tinted green on goal, red off goal, and an empty box for a week not entered yet. */
+const BLOOM_TONE: Record<CellTone, string> = {
+  empty: "border border-dashed border-line bg-white text-muted",
+  negative: "bg-[#fbe4e4] font-semibold text-[#8a1c1c]",
+  bad: "bg-[#fbe4e4] font-semibold text-[#8a1c1c]",
+  near: "bg-[#fbe4e4] text-[#8a1c1c]",
+  good: "bg-[#e1f1e4] font-semibold text-[#154a21]",
+};
+
+function Cell({ row, week, label, onCommit, bloom = false }: { row: ScorecardRow; week: number; label: string; onCommit: (v: number | null) => void; bloom?: boolean }) {
   const value = row.weeks[week] ?? null;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -48,14 +58,14 @@ function Cell({ row, week, label, onCommit }: { row: ScorecardRow; week: number;
       }}
       aria-label={`${row.metric} ${label}: ${formatValue(value, row.format)}`}
       data-tone={tone}
-      className={cx("min-h-9 w-full min-w-[64px] rounded-md px-1.5 py-1 text-right font-mono text-sm whitespace-nowrap hover:ring-2 hover:ring-gold/60", TONE[tone])}
+      className={cx("min-h-9 w-full min-w-[64px] rounded-md px-1.5 py-1 text-right font-mono text-sm whitespace-nowrap hover:ring-2 hover:ring-gold/60", bloom ? BLOOM_TONE[tone] : TONE[tone])}
     >
-      {formatValue(value, row.format)}
+      {bloom && value == null ? "" : formatValue(value, row.format)}
     </button>
   );
 }
 
-export function Scorecard({ doc, edit, people }: { doc: MeetingDoc; edit: (fn: (d: MeetingDoc) => MeetingDoc) => void; people: string[] }) {
+export function Scorecard({ doc, edit, people, bloom = false, today = "" }: { doc: MeetingDoc; edit: (fn: (d: MeetingDoc) => MeetingDoc) => void; people: string[]; /** Laid out like Bloom Growth's scorecard (the DM L10s). */ bloom?: boolean; today?: string }) {
   const order = newestFirst(doc);
   const [metric, setMetric] = useState("");
   const [owner, setOwner] = useState(people[0] ?? "");
@@ -89,7 +99,9 @@ export function Scorecard({ doc, edit, people }: { doc: MeetingDoc; edit: (fn: (
           Add week
         </Button>
       </div>
-      {doc.scorecard.length === 0 ? (
+      {doc.scorecard.length > 0 && bloom ? (
+        <BloomTable doc={doc} edit={edit} order={order} today={today} />
+      ) : doc.scorecard.length === 0 ? (
         <p className="m-0 rounded-[10px] border border-dashed border-line p-4 text-sm text-muted">No metrics yet. Add the first one below.</p>
       ) : (
         <div className="overflow-x-auto rounded-[10px] border border-line bg-white shadow-card">
@@ -165,3 +177,72 @@ export function Scorecard({ doc, edit, people }: { doc: MeetingDoc; edit: (fn: (
 }
 
 const tableHead = "bg-ink text-xs font-bold tracking-[0.06em] text-gold-head";
+
+/**
+ * The scorecard as Bloom Growth lays it out (the DM L10s; the owner's request, 15 Nov 2026): Who (the owner's initials,
+ * full name on hover), Metric, Goal, then the weeks newest first, each headed by its range ("2 Nov / 8 Nov") with this
+ * week shaded. Rows are grouped by owner with a gap between groups; older weeks scroll sideways. Same cells, same saves.
+ */
+function BloomTable({ doc, edit, order, today }: { doc: MeetingDoc; edit: (fn: (d: MeetingDoc) => MeetingDoc) => void; order: number[]; today: string }) {
+  const groups = new Map<string, ScorecardRow[]>();
+  for (const r of doc.scorecard) groups.set(r.owner, [...(groups.get(r.owner) ?? []), r]);
+  const current = (i: number) => inWeek(doc.weekEndings[i], today);
+  return (
+    <div className="overflow-x-auto rounded-[10px] border border-line bg-white shadow-card" data-testid="bloom-scorecard">
+      <table className="w-full border-collapse text-sm">
+        <thead>
+          <tr className={tableHead}>
+            <th scope="col" className="sticky left-0 z-10 w-12 bg-ink px-3 py-2.5 text-left">
+              Who
+            </th>
+            <th scope="col" className="px-3 py-2.5 text-left">
+              Metric
+            </th>
+            <th scope="col" className="px-3 py-2.5 text-left">
+              Goal
+            </th>
+            {order.map((i) => (
+              <th key={i} scope="col" data-current={current(i) ? "true" : undefined} className={cx("px-2 py-2.5 text-right font-mono whitespace-nowrap", current(i) && "bg-gold/30 text-white")}>
+                {weekRange(doc.weekEndings[i])}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        {[...groups].map(([owner, rows]) => (
+          <tbody key={owner} aria-label={`${owner}'s metrics`} className="border-t-[10px] border-cream first-of-type:border-t-0">
+            {rows.map((r) => (
+              <tr key={r.id} className="border-t border-rule">
+                <td className="sticky left-0 z-10 bg-white px-3 py-2">
+                  <span title={owner} className="flex size-8 items-center justify-center rounded-full bg-cream text-[11px] font-bold">
+                    <span aria-hidden>{initials(owner)}</span>
+                    <span className="sr-only">{owner}</span>
+                  </span>
+                </td>
+                <td className="min-w-[170px] px-3 py-2 font-semibold">
+                  <span className="flex items-center justify-between gap-2">
+                    {r.metric}
+                    <button
+                      type="button"
+                      aria-label={`Remove metric ${r.metric}`}
+                      title="Remove metric"
+                      className="rounded px-1 text-xs text-muted hover:bg-cream hover:text-[#8a1c1c] print:hidden"
+                      onClick={() => edit((d) => ({ ...d, scorecard: d.scorecard.filter((x) => x.id !== r.id) }))}
+                    >
+                      ✕
+                    </button>
+                  </span>
+                </td>
+                <td className="px-3 py-2 font-mono whitespace-nowrap text-muted">{r.goal}</td>
+                {order.map((i) => (
+                  <td key={i} className={cx("px-1 py-1", current(i) && "bg-gold/15")}>
+                    <Cell bloom row={r} week={i} label={weekRange(doc.weekEndings[i]) || `week ${i + 1}`} onCommit={(v) => edit((d) => setCell(d, r.id, i, v))} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
+  );
+}
