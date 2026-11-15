@@ -165,6 +165,18 @@ run("Ask Sunny → Hub, end to end", () => {
     expect(notes.map((n) => [n.kind, n.excerpt, n.actor_name])).toEqual([["message", "Please send the plan", "Ava Ember"]]);
   });
 
+  it("a Hub admin is a note recipient: '@Ada Admin add this to your to do' resolves to them and the note reaches their bell", async () => {
+    // QA, 15 Nov 2026: "@Name add to your to do" must give a note card, and Hub admins must resolve as recipients. The
+    // admin holds no meeting role, only hub_admin; the people list (and so draftNote's matching) includes them.
+    const drafted = await call({ op: "assistant-tool", email: "ava.e2e@example.test", key: "stc-dm", tool: "draftNote", input: { to: ["Ada Admin"], message: "Please add this to your to-do list: confirm the holiday hours" } });
+    const card = (drafted.body as { result: { status: string; to: { id: string; name: string }[]; unclear: unknown[] } }).result;
+    expect(card).toMatchObject({ status: "draft_not_sent", to: [{ id: ADA, name: "Ada Admin" }], unclear: [] });
+    const sent = await call({ op: "send-note", email: "ava.e2e@example.test", key: "stc-dm", recipientIds: [ADA], text: "Please add this to your to-do list: confirm the holiday hours", ref: "e2e_note_admin" });
+    expect(sent.body).toEqual({ ok: true, results: [{ id: ADA, name: "Ada Admin", status: "sent" }] });
+    const notes = await asHubUser<{ excerpt: string }[]>(ADA, `select jsonb_agg(to_jsonb(t)) as v from public.notifications_list() t where t.kind = 'message'`);
+    expect(notes.map((n) => n.excerpt)).toContain("Please add this to your to-do list: confirm the holiday hours");
+  });
+
   it("nothing reaches another meeting: the Leadership L10 is refused for every operation", async () => {
     for (const op of [
       { op: "load", key: "leadership" },
