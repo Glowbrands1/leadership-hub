@@ -50,6 +50,12 @@ describe("Bloom-style meeting pages: what every page shares", () => {
       const button = agenda.getByRole("button", { name: /Meeting Notes/ });
       await user.click(button);
       const panel = screen.getByRole("dialog", { name: "Meeting Notes" });
+      // Not inside the agenda card: a fixed panel there was pinned to the card and showed on the left, half off-screen
+      // (the owner's report, 15 Nov 2026). It is portalled to the page instead, with its title next to the close button.
+      expect(screen.getByRole("region", { name: "Agenda" }).contains(panel)).toBe(false);
+      expect(panel.parentElement).toBe(document.body);
+      expect(within(panel).getByRole("heading", { name: "Meeting Notes" })).toBeInTheDocument();
+      expect(within(panel).getByRole("button", { name: "Close meeting notes" })).toBeInTheDocument();
       const field = within(panel).getByLabelText("Meeting notes");
       expect(field).toHaveValue("Earlier note");
       await user.type(field, " and more");
