@@ -78,6 +78,15 @@ describe("Bloom-style meeting pages: what every page shares", () => {
     expect(within(body.getByRole("list", { name: "Ratings" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["9Avery Quill", "8Bo Lark"]);
   });
 
+  it("Last meeting's summary renders solved issues stored as { title, owner } (newer recaps) as well as plain titles", async () => {
+    const { user } = setup("stc-dm", { recaps: [recap({ resolved_issues: [{ title: "Door lock", owner: "Bo Lark" }, "Old style title"] })] });
+    await user.click(screen.getByRole("button", { name: /Last meeting's summary/ }));
+    const body = within(screen.getByTestId("last-meeting-summary"));
+    expect(body.getByText("Door lock")).toBeInTheDocument();
+    expect(body.getByText("Old style title")).toBeInTheDocument();
+    expect(body.getByText("Issues solved").nextSibling).toHaveTextContent("2");
+  });
+
   it("Last meeting's summary says so when there is no past meeting yet", async () => {
     const { user } = setup("bcs-dm");
     await user.click(screen.getByRole("button", { name: /Last meeting's summary/ }));
