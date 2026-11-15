@@ -112,12 +112,14 @@ export const AGENDA: AgendaSection[] = [
 
 /**
  * Whether a meeting shows the Reference views (Business Plan and Accountability Chart). The STC DM L10 does not (its
- * leader's request, 13 Nov 2026): its page has no Reference block, refuses those views, its report leaves them out,
+ * leader's request, 13 Nov 2026), nor the BCS DM L10 (the owner's decision, 15 Nov 2026,
+ * supabase/migrations/20261204120000_l10_partner_ask_bubbles.sql): such a meeting's page has no Reference block, refuses those views, its report leaves them out,
  * the assistant will not read them, and the database keeps them out of everything it sends for that meeting
  * (supabase/migrations/20261203120000_l10_stc_dm_no_reference.sql). Leadership L10 members and hub admins keep the
  * company Business Plan and org chart through the Leadership L10, unchanged.
  */
-export const hasReference = (key: string): boolean => key !== "stc-dm";
+export const NO_REFERENCE: readonly string[] = ["stc-dm", "bcs-dm"];
+export const hasReference = (key: string): boolean => !NO_REFERENCE.includes(key);
 
 /** What each person shares in the segue: "Business Best", except the STC DM L10's "AI Best Practice". */
 export function segueName(key: string): string {
