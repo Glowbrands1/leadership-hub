@@ -8,7 +8,7 @@ import { FIXTURE_MEETINGS, fixtureDoc } from "../meetings/fixture";
 import type { RecapRow } from "../meetings/types";
 import sample from "../salon/sample-dataset.json";
 import type { SalonDataset } from "../salon/types";
-import { makeAppTools, summarizeRecaps, summarizeSalons, type AppLoaders } from "./app-tools";
+import { daysUntil, makeAppTools, summarizeRecaps, summarizeSalons, type AppLoaders } from "./app-tools";
 
 const RECAPS: RecapRow[] = [
   { id: "a", meeting_key: "leadership", session_id: "s1", held_at: "2026-11-02T15:00:00Z", rating_avg: 10, attendee_count: 3, duration_seconds: 4560, cascade: "Cascade A", attendees: [{ name: "Curt Bowen", rating: 10 }], open_todos: [{ text: "Call landlord", owner: "Marissa", dueDate: "2026-11-09" }], resolved_issues: ["company rocks?", "Tiffany AI"] },
@@ -87,6 +87,46 @@ describe("live app tools", () => {
     expect(summarizeSalons(ds, "hvac", code)[0]).toHaveProperty("units");
     const t = makeAppTools(loaders({ loadSalons: async () => ({ ok: false, reason: "Salon Details is locked for this person." }) }));
     expect((await run(t, "getSalonDetails", { part: "leases" })).data.error).toMatch(/locked/);
+  });
+
+  // A leadership request (16 Nov 2026): the assistant should know everything Salon Details and Leases show, e.g. what is
+  // expiring and how big a room is.
+  it("getSalonDetails: rooms with dimensions and beds, data gaps, lease actions and billbacks", () => {
+    const ds = sample as unknown as SalonDataset;
+    const code = Object.keys(ds.SALONS)[0];
+    const [rooms] = summarizeSalons(ds, "rooms", code) as any[];
+    expect(rooms.code).toBe(code);
+    expect(rooms.rooms.length).toBe(ds.SALONS[code].rooms.length);
+    const withBed = rooms.rooms.find((r: any) => r.beds.length > 0);
+    expect(withBed.dimensions).toBeTruthy();
+    expect(withBed.beds[0]).toHaveProperty("serial");
+    expect(withBed.beds[0]).toHaveProperty("model");
+    expect(rooms).toHaveProperty("fixtures");
+    const [gaps] = summarizeSalons(ds, "gaps", code) as any[];
+    expect(gaps.dataGaps).toEqual(ds.SALONS[code].gaps);
+    const [all] = summarizeSalons(ds, "actions", undefined, "2026-09-01") as any[];
+    expect(all.leaseActions).toHaveLength(ds.ACTIONS.length);
+    expect(all.billbacks).toHaveLength(ds.BILLBACKS.length);
+    expect(all.leaseActions[0].daysUntilDue).toBe(daysUntil(ds.ACTIONS[0].due, "2026-09-01"));
+  });
+
+  it("getSalonDetails: days left on each lease, and withinDays lists only what is expiring, soonest first", async () => {
+    expect(daysUntil("2026-11-26", "2026-11-16")).toBe(10);
+    expect(daysUntil("2026-11-06", "2026-11-16")).toBe(-10);
+    expect(daysUntil("TBD", "2026-11-16")).toBeNull();
+    const ds = sample as unknown as SalonDataset;
+    const today = "2026-11-16";
+    const leases = summarizeSalons(ds, "leases", undefined, today) as any[];
+    const withLease = leases.filter((l) => l.expires);
+    expect(withLease.every((l) => l.daysUntilExpiry === daysUntil(l.expires, today))).toBe(true);
+    const soon = summarizeSalons(ds, "leases", undefined, today, 365) as any[];
+    const first = (r: any) => Math.min(...[r.daysUntilExpiry, r.daysUntilNoticeDeadline].filter((v) => typeof v === "number"));
+    expect(soon.every((r) => first(r) <= 365)).toBe(true);
+    expect(soon.map(first)).toEqual([...soon.map(first)].sort((a, b) => a - b));
+    expect(soon.length).toBeLessThan(leases.length + 1);
+    const t = makeAppTools(loaders());
+    const r = await run(t, "getSalonDetails", { part: "leases", withinDays: 0 });
+    expect(r.data.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it("getTracker returns the live tracker document", async () => {

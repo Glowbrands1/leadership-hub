@@ -4,6 +4,7 @@ import { solvedOwner, solvedTitle, type LoadedMeeting, type MeetingInfo, type Re
 import type { SalonDataset } from "../salon/types";
 import { hasReference } from "../meetings/config";
 import { NOTE_MAX, NOTE_MAX_PEOPLE, resolveRecipients, type NoteDraft } from "./notes";
+import { centralToday } from "../next-l10";
 
 /**
  * The Leadership Assistant's read-only window onto the hub's LIVE data: the same loaders the pages use, called as the
@@ -161,15 +162,65 @@ export function summarizeRecaps(recaps: RecapRow[], opts: { date?: string; limit
 
 /* ── Salon Details ─────────────────────────────────────────── */
 
-const SALON_PARTS = ["overview", "leases", "hvac"] as const;
+const SALON_PARTS = ["overview", "leases", "hvac", "rooms", "gaps", "actions"] as const;
 type SalonPart = (typeof SALON_PARTS)[number];
 
-export function summarizeSalons(ds: SalonDataset, part: SalonPart, salon?: string) {
+/** Whole days from today (YYYY-MM-DD) to an ISO date; null when the date is not YYYY-MM-DD (e.g. "TBD"). Negative = past. */
+export function daysUntil(date: string | undefined, today: string): number | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date ?? "");
+  const t = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today);
+  if (!d || !t) return null;
+  return Math.round((Date.UTC(+d[1], +d[2] - 1, +d[3]) - Date.UTC(+t[1], +t[2] - 1, +t[3])) / 86_400_000);
+}
+
+/**
+ * What the assistant reads from Salon Details. `today` (YYYY-MM-DD, Central) lets it say how many days are left on a
+ * lease or notice deadline instead of doing date maths itself. A leadership request (16 Nov 2026): the assistant should
+ * know everything the Salon Details and Leases pages show (rooms and their sizes, beds and serial numbers, data gaps,
+ * lease actions and billbacks, what is expiring).
+ */
+export function summarizeSalons(ds: SalonDataset, part: SalonPart, salon?: string, today = "", withinDays?: number) {
   const q = salon?.trim().toLowerCase();
   const salons = Object.values(ds.SALONS ?? {}).filter((s) => !q || s.code.toLowerCase() === q || s.name.toLowerCase().includes(q) || s.address.toLowerCase().includes(q));
   const leaseOf = (code: string) => ds.LEASES?.[code];
+  if (part === "rooms") {
+    return salons.map((s) => ({
+      salon: s.name,
+      code: s.code,
+      sqft: s.sqft,
+      rooms: s.rooms.map((r) => ({
+        room: r.label || (r.id ? `Rm ${r.id}` : null),
+        dimensions: r.dims ?? null,
+        level: ds.MODELS?.[r.equip?.[0]?.model ?? ""]?.level ?? r.level,
+        ...(r.inactive ? { inactive: true } : {}),
+        ...(r.standUp ? { standUp: true } : {}),
+        ...(r.mapDesc ? { description: r.mapDesc } : {}),
+        beds: (r.equip ?? []).map((e) => {
+          const m = ds.MODELS?.[e.model];
+          return { model: m?.name ?? e.model, maker: m?.maker ?? null, serial: e.sn, sessionTime: e.time || m?.time || null, variant: e.variant || null, manufactured: e.mfg ?? null, installed: e.installed ?? null, assetTag: e.asset ?? null, notes: e.notes, lamps: m?.lamps?.map(([position, quantity, wattage, partNumber, description]) => ({ position, quantity, wattage, partNumber, description })) ?? [] };
+        }),
+      })),
+      fixtures: s.fixCounts,
+      tvs: s.tv,
+      removedBeds: s.removed,
+    }));
+  }
+  if (part === "gaps") {
+    return salons.map((s) => ({ salon: s.name, code: s.code, dataGaps: s.gaps, leaseHvacGaps: leaseOf(s.code)?.hvacLease?.gaps ?? [] }));
+  }
+  if (part === "actions") {
+    const codes = new Set(salons.map((s) => s.code));
+    const actions = (ds.ACTIONS ?? []).filter((a) => !q || a.codes.some((c) => codes.has(c)));
+    const billbacks = (ds.BILLBACKS ?? []).filter((b) => !q || codes.has(b.code));
+    return [
+      {
+        leaseActions: actions.map((a) => ({ action: a.action, location: a.location, codes: a.codes, why: a.why, owner: a.owner, due: a.due, daysUntilDue: daysUntil(a.due, today), status: a.status })),
+        billbacks: billbacks.map((b) => ({ code: b.code, store: b.store, what: b.what, low: b.low, high: b.high, who: b.who, status: b.status, notes: b.notes })),
+      },
+    ];
+  }
   if (part === "leases") {
-    return salons.map((s) => {
+    const rows = salons.map((s) => {
       const l = leaseOf(s.code);
       if (!l) return { salon: s.name, code: s.code, lease: null };
       return {
@@ -177,15 +228,21 @@ export function summarizeSalons(ds: SalonDataset, part: SalonPart, salon?: strin
         code: s.code,
         landlord: l.landlordFull || l.landlord,
         expires: l.expires,
+        daysUntilExpiry: daysUntil(l.expires, today),
         noticeDeadline: l.noticeDeadline,
+        daysUntilNoticeDeadline: daysUntil(l.noticeDeadline, today),
         options: l.options,
         status: l.status,
         requiredAction: l.requiredAction,
         owner: l.owner,
         termNote: l.termNote,
-        ...(q ? { hvacResponsibility: l.hvacLease, cam: l.cam, quickAnswers: l.quick, documents: l.documents } : { hvac: l.quick?.service, replacement: l.quick?.replacement }),
+        ...(q ? { hvacResponsibility: l.hvacLease, cam: l.cam, quickAnswers: l.quick, documents: l.documents, directory: l.directory, serviceContract: l.service, center: l.center, share: l.share, optionsNote: l.optionsNote } : { hvac: l.quick?.service, replacement: l.quick?.replacement }),
       };
     });
+    // "What is expiring?": only leases whose expiry or notice deadline falls within the window (past dates included), soonest first.
+    if (withinDays == null) return rows;
+    const soonest = (r: (typeof rows)[number]) => Math.min(...["daysUntilExpiry", "daysUntilNoticeDeadline"].map((k) => (r as Record<string, unknown>)[k]).filter((v): v is number => typeof v === "number"));
+    return rows.filter((r) => soonest(r) <= withinDays).sort((a, b) => soonest(a) - soonest(b));
   }
   if (part === "hvac") {
     return salons.map((s) => ({
@@ -207,6 +264,7 @@ export function summarizeSalons(ds: SalonDataset, part: SalonPart, salon?: strin
     rooms: s.rooms.length,
     hvacUnits: s.hvac.filter((u) => !u.retired).length,
     leaseExpires: leaseOf(s.code)?.expires ?? null,
+    daysUntilLeaseExpiry: daysUntil(leaseOf(s.code)?.expires, today),
     dataGaps: s.gaps.length,
     asOf: s.asOf,
   }));
@@ -261,20 +319,22 @@ export function makeAppTools(load: AppLoaders) {
     }),
     getSalonDetails: tool({
       description:
-        "Read Salon Details (live): every salon's address, size, rooms and data gaps; the real lease terms (landlord, expiry, notice deadline, options, required action, HVAC and CAM responsibilities); or the HVAC units (make, model, tons, age). Pass a salon name or code for full detail on one salon.",
+        "Read Salon Details and Leases (live), everything those pages show. part: overview (address, phone, square footage, room and HVAC counts, lease expiry with days left); rooms (every room's dimensions, tanning level, beds with model, maker, serial number, session time, manufactured/installed dates, lamps and notes; fixtures, TVs, removed beds); leases (landlord, expiry and notice deadline with days left, options, status, required action; with a salon: HVAC and CAM terms, quick answers, documents, directory, service contract); hvac (units: make, model, tons, age, lease minimum tons); gaps (the data gaps lists); actions (lease action items with due dates and days left, and billbacks). For \"what is expiring\" use part leases with withinDays. Pass a salon name or code for one salon.",
       inputSchema: z.object({
-        part: z.enum(SALON_PARTS).optional().describe("overview (default) | leases | hvac"),
+        part: z.enum(SALON_PARTS).optional().describe("overview (default) | rooms | leases | hvac | gaps | actions"),
         salon: z.string().max(80).optional().describe("Salon name, code or part of the address. Omit for all salons."),
+        withinDays: z.number().int().min(0).max(3650).optional().describe("leases only: just the leases whose expiry or notice deadline is within this many days (or already past), soonest first."),
       }),
-      execute: async ({ part = "overview", salon }): Promise<ToolResult> => {
-        const label = { overview: "Salons", leases: "Leases", hvac: "HVAC" }[part];
+      execute: async ({ part = "overview", salon, withinDays }): Promise<ToolResult> => {
+        const label = { overview: "Salons", leases: "Leases", hvac: "HVAC", rooms: "Rooms & equipment", gaps: "Data gaps", actions: "Lease actions" }[part];
         const res = await load.loadSalons();
         if (!res.ok) return { source: `Salon Details · ${label}`, href: "/salon/details", data: { error: unavailable(res.reason) } };
-        const rows = summarizeSalons(res.data, part, salon);
+        const today = centralToday();
+        const rows = summarizeSalons(res.data, part, salon, today, part === "leases" ? withinDays : undefined);
         return {
           source: `Salon Details · ${label}${salon ? `, ${salon}` : ""}`,
           href: "/salon/details",
-          data: { [part === "overview" ? "salons" : part]: rows, ...(rows.length === 0 ? { error: `No salon matches "${salon}".` } : {}), note: "Live data from Salon Details." },
+          data: { today, [part === "overview" ? "salons" : part]: rows, ...(rows.length === 0 ? { error: withinDays != null && part === "leases" ? `No lease expires or has a notice deadline within ${withinDays} days.` : `No salon matches "${salon}".` } : {}), note: "Live data from Salon Details." },
         };
       },
     }),
