@@ -183,6 +183,17 @@ export function SalonDetailsApp({
   const tabs = salon ? SALON_TABS : PORT_TABS;
   const activeTab = tabs.some((t) => t[0] === view.tab) ? view.tab : tabs[0][0];
 
+  // Phones: the tabs are one row that scrolls sideways (salon-details.css), so the selected tab is scrolled into the
+  // middle of that row (sideways only; the page itself does not move). Wider screens wrap the tabs and never scroll.
+  useEffect(() => {
+    const list = document.getElementById("tabs");
+    const tab = document.getElementById(`stc-tab-${activeTab}`);
+    if (!list || !tab || list.scrollWidth <= list.clientWidth) return;
+    const l = list.getBoundingClientRect();
+    const t = tab.getBoundingClientRect();
+    list.scrollLeft += t.left - l.left - (l.width - t.width) / 2;
+  }, [activeTab, view.salon]);
+
   return (
     <Ctx value={ctx}>
       <div className={`stc ${className}`} data-testid="salon-details" data-sample={sample || undefined}>

@@ -66,6 +66,11 @@ test.describe("phone (390x844)", () => {
     expect(new Set(aligns)).toEqual(new Set(["left"]));
     await page.evaluate(() => window.scrollTo(0, 800));
     expect((await page.locator("aside").first().boundingBox())!.y).toBe(0);
+    // The assistant bubble is 48px on a phone, in the corner (the owner's screenshots, 16 Nov 2026).
+    const bubble = (await page.getByTestId("assistant-launcher").boundingBox())!;
+    expect([Math.round(bubble.width), Math.round(bubble.height)]).toEqual([48, 48]);
+    expect(390 - (bubble.x + bubble.width)).toBeLessThanOrEqual(16);
+    expect(844 - (bubble.y + bubble.height)).toBeLessThanOrEqual(16);
     await page.getByRole("button", { name: "Menu" }).click();
     await page.screenshot({ path: testInfo.outputPath("phone-menu.png") });
   });

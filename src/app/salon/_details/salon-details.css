@@ -509,6 +509,41 @@
   .stc .tab{padding:0 12px}
 }
 
+/* Phones (below 847px, the Hub's phone breakpoint; the owner's screenshots, 16 Nov 2026). From 847px nothing here applies. */
+@media (width < 847px){
+  /* Header: address, phone and size each on their own row (no separator dots starting a line), Copy right after its
+     text, and the sheet date and source tab on one left edge. */
+  .stc .head .sub{flex-direction:column;align-items:flex-start;gap:4px}
+  .stc .head .sub .sep{display:none}
+  .stc .head .sub .copy{white-space:nowrap}
+  .stc .asof{text-align:left}
+  /* Tabs: one row that scrolls sideways (snapping to each tab) instead of four ragged rows; the selected tab is scrolled
+     into view (SalonDetailsApp). */
+  .stc .tabs{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;border-radius:999px}
+  .stc .tab{flex:none;scroll-snap-align:start}
+  /* HVAC "Who pays, per the lease": one column, so the long answers read as sentences. */
+  .stc .who{grid-template-columns:1fr}
+  /* A salon's tables (Dimensions, removed equipment): each row is a card, fields labelled from data-label, nothing off
+     to the side. */
+  .stc table.stack-phone{display:block;min-width:0;width:100%}
+  .stc table.stack-phone thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .stc table.stack-phone tbody{display:block}
+  .stc table.stack-phone tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;padding:12px 14px;border-top:1px solid var(--line)}
+  .stc table.stack-phone tbody tr:first-child{border-top:0}
+  .stc table.stack-phone tbody td{display:block;padding:0;border:0;min-width:0;overflow-wrap:anywhere;text-align:left}
+  .stc table.stack-phone td[data-label]::before{content:attr(data-label);display:block;margin-bottom:2px;font-family:var(--stc-font-display);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+  .stc table.stack-phone td.wide{grid-column:1 / -1}
+  .stc table.stack-phone td:empty{display:none}
+  /* One even card per row: the zebra stripe and the hover/focus tint go on the row, not on each cell (QA). */
+  .stc table.stack-phone tbody tr td,
+  .stc table.stack-phone tbody tr:nth-child(odd) td,
+  .stc table.stack-phone tr.clickable:hover td,
+  .stc table.stack-phone tr.clickable:focus-visible td{background:transparent}
+  .stc table.stack-phone tbody tr:nth-child(odd){background:rgb(255 255 255 / .3)}
+  .stc table.stack-phone tr.clickable:hover,
+  .stc table.stack-phone tr.clickable:focus-visible{background:rgb(251 243 213 / .8)}
+}
+
 /* Print: plain paper, no glass. */
 @media print{
   .stc .rail,.stc .head,.stc .card,.stc .detail,.stc .plan,.stc .soon-card,.stc .tabs,

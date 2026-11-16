@@ -159,7 +159,7 @@ function Overview({ s }: { s: Salon }) {
         <div className="card">
           <h3>Equipment mix</h3>
           <div className="tbl-wrap">
-            <table className="dims">
+            <table className="dims stack-phone">
               <thead>
                 <tr>
                   <th>Level</th>
@@ -175,18 +175,18 @@ function Overview({ s }: { s: Salon }) {
                   const names = [...new Set(rs.flatMap((r) => equip(r, data.MODELS).map((e) => e.m.name)))].join(", ");
                   return (
                     <RowButton key={k} onActivate={() => setTab("equipment")}>
-                      <td>
+                      <td data-label="Level">
                         <LevelChip level={k} withTag={false} />
                       </td>
-                      <td className="dim">{rs.length}</td>
-                      <td>
+                      <td className="dim" data-label="Qty">{rs.length}</td>
+                      <td className="wide" data-label="Rooms">
                         Rm{" "}
                         {rs
                           .map((r) => r.id!)
                           .sort((a, b) => Number(a) - Number(b))
                           .join(", ")}
                       </td>
-                      <td>{names}</td>
+                      <td className="wide" data-label="Model">{names}</td>
                     </RowButton>
                   );
                 })}
@@ -599,7 +599,7 @@ function EquipmentPanel({ s }: { s: Salon }) {
             </div>
           ) : null}
           <div className="tbl-wrap">
-            <table className="dims">
+            <table className="dims stack-phone">
               <thead>
                 <tr>
                   <th>Was in</th>
@@ -611,10 +611,10 @@ function EquipmentPanel({ s }: { s: Salon }) {
               <tbody>
                 {s.removed.map((x, i) => (
                   <tr key={i}>
-                    <td className="num">Rm {x.rm}</td>
-                    <td className="mono">{x.sn || "—"}</td>
-                    <td>{LEVELS[x.level as keyof typeof LEVELS] ? <LevelChip level={x.level} withTag={false} /> : "—"}</td>
-                    <td>{x.note || "—"}</td>
+                    <td className="num" data-label="Was in">Rm {x.rm}</td>
+                    <td className="mono" data-label="Serial">{x.sn || "—"}</td>
+                    <td data-label="Level color">{LEVELS[x.level as keyof typeof LEVELS] ? <LevelChip level={x.level} withTag={false} /> : "—"}</td>
+                    <td className="wide" data-label="Note">{x.note || "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -675,7 +675,7 @@ function Dimensions({ s }: { s: Salon }) {
         </div>
       ) : null}
       <div className="tbl-wrap">
-        <table className="dims">
+        <table className="dims stack-phone">
           <thead>
             <tr>
               <th>Room</th>
@@ -689,9 +689,9 @@ function Dimensions({ s }: { s: Salon }) {
               const es = equip(r, data.MODELS);
               return (
                 <RowButton key={i} onActivate={() => goRoom(roomKey(r))}>
-                  <td className="num">{r.id ? r.id : r.label}</td>
-                  <td className="dim">{r.dims ? r.dims : <span style={ink3}>—</span>}</td>
-                  <td>
+                  <td className="num" data-label="Room">{r.id ? r.id : r.label}</td>
+                  <td className="dim" data-label="Dimensions">{r.dims ? r.dims : <span style={ink3}>—</span>}</td>
+                  <td data-label="Level">
                     {r.level === "util" ? (
                       <span style={ink3}>Support{r.label && r.id ? " · " + r.label : ""}</span>
                     ) : r.level === "empty" ? (
@@ -700,7 +700,7 @@ function Dimensions({ s }: { s: Salon }) {
                       <LevelChip level={r.level} withTag={false} />
                     )}
                   </td>
-                  <td>{es.map((e) => e.m.name).join(" + ") || r.mapDesc || ""}</td>
+                  <td className="wide" data-label="Equipment">{es.map((e) => e.m.name).join(" + ") || r.mapDesc || ""}</td>
                 </RowButton>
               );
             })}

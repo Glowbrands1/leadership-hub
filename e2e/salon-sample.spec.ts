@@ -187,3 +187,79 @@ test.describe("Salon Details with sample data", () => {
     await expect(page.getByRole("heading", { level: 2 })).toHaveText(sample.SALONS[codes[4]].name);
   });
 });
+
+// Salon Details on a phone (the owner's iPhone screenshots, 16 Nov 2026): at 390px every tab fits, the tabs are one
+// sideways-scrolling row with the selected tab in view, and the header has no line that starts with a separator dot.
+test.describe("phone (390x844) @mobile", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("every tab of a salon fits: no sideways scroll, the panel inside the screen, the tabs one scrolling row", async ({ page }) => {
+    const code = codes[0];
+    for (const tab of SALON_TABS) {
+      await page.goto(`/salon?salon=${code}&tab=${tab}`);
+      await page.waitForLoadState("networkidle");
+      const panel = page.locator("#stc-panel");
+      await expect(panel).toHaveAttribute("data-panel", tab);
+      await expect(panel).toBeVisible();
+      const m = await page.evaluate(() => {
+        const d = document.documentElement;
+        const list = document.querySelector('[role="tablist"]')!;
+        const tabs = [...list.querySelectorAll('[role="tab"]')].map((t) => t.getBoundingClientRect());
+        const sel = list.querySelector('[aria-selected="true"]')!.getBoundingClientRect();
+        const l = list.getBoundingClientRect();
+        return {
+          page: [d.scrollWidth, d.clientWidth],
+          rows: new Set(tabs.map((r) => Math.round(r.top))).size,
+          scrolls: list.scrollWidth > list.clientWidth,
+          selectedInView: sel.left >= l.left - 1 && sel.right <= l.right + 1,
+          panelRight: document.getElementById("stc-panel")!.getBoundingClientRect().right,
+        };
+      });
+      expect(m.page[0], `${tab}: page scrolls sideways`).toBe(m.page[1]);
+      expect(m.rows, `${tab}: tabs on more than one row`).toBe(1);
+      expect(m.scrolls, `${tab}: the tab row scrolls`).toBe(true);
+      expect(m.selectedInView, `${tab}: the selected tab is in view`).toBe(true);
+      expect(m.panelRight, `${tab}: panel past the screen`).toBeLessThanOrEqual(390);
+      // Stacked table cards are one even block: no cell has its own background (the stripe is on the row).
+      const cellBgs = await page.locator(".stc table.stack-phone tbody td").evaluateAll((tds) => [...new Set(tds.map((td) => getComputedStyle(td).backgroundColor))]);
+      expect(cellBgs.filter((b) => b !== "rgba(0, 0, 0, 0)"), `${tab}: a stacked cell has its own background`).toEqual([]);
+    }
+  });
+
+  test("the header stacks address, phone and size with no line starting with a dot; sheet and source share a left edge", async ({ page }) => {
+    await page.goto(`/salon?salon=${codes[0]}&tab=overview`);
+    await page.waitForLoadState("networkidle");
+    const head = page.locator("#head");
+    await expect(head).toBeVisible();
+    const lines = (await head.innerText()).split("\n").map((l) => l.trim()).filter(Boolean);
+    expect(lines.filter((l) => l.startsWith("·"))).toEqual([]);
+    const [sheet, source] = await head.locator(".asof").evaluate((el) => {
+      const r = document.createRange();
+      const first = el.firstChild!;
+      r.selectNodeContents(first);
+      const a = r.getBoundingClientRect().left;
+      const texts = [...el.childNodes].filter((n) => n.nodeType === 3 && /Source tab/.test(n.textContent ?? ""));
+      r.selectNodeContents(texts[0]);
+      return [a, r.getBoundingClientRect().left];
+    });
+    expect(Math.abs(sheet - source)).toBeLessThanOrEqual(1);
+  });
+
+  test("the HVAC who-pays answers are one column; the assistant bubble is 48px in the corner", async ({ page }) => {
+    await page.goto(`/salon?salon=${codes[0]}&tab=hvac`);
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("#stc-panel")).toBeVisible();
+    const who = page.locator(".stc .who").first();
+    if (await who.count()) {
+      const lefts = await who.locator(":scope > div").evaluateAll((els) => [...new Set(els.map((e) => Math.round(e.getBoundingClientRect().left)))]);
+      expect(lefts).toHaveLength(1);
+    }
+    // The bubble only shows where the assistant is set up (not in this sample build); e2e/mobile.meetings-fixture.spec.ts checks it too.
+    const launcher = page.getByTestId("assistant-launcher");
+    if (await launcher.count()) {
+      const bubble = (await launcher.boundingBox())!;
+      expect([Math.round(bubble.width), Math.round(bubble.height)]).toEqual([48, 48]);
+      expect(390 - (bubble.x + bubble.width)).toBeLessThanOrEqual(16);
+    }
+  });
+});
