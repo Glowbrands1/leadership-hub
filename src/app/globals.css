@@ -352,6 +352,8 @@ td[data-current-week] [data-tone="empty"] {
     display: block;
     padding: 0;
     border: 0;
+    /* One even card per row: any stripe or hover tint is on the row itself. */
+    background: transparent;
     min-width: 0;
     overflow-wrap: anywhere;
     /* Every field starts at its column's left edge (the owner's report, 16 Nov 2026). The number cells' text-right! is

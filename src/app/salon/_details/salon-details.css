@@ -534,6 +534,14 @@
   .stc table.stack-phone td[data-label]::before{content:attr(data-label);display:block;margin-bottom:2px;font-family:var(--stc-font-display);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
   .stc table.stack-phone td.wide{grid-column:1 / -1}
   .stc table.stack-phone td:empty{display:none}
+  /* One even card per row: the zebra stripe and the hover/focus tint go on the row, not on each cell (QA). */
+  .stc table.stack-phone tbody tr td,
+  .stc table.stack-phone tbody tr:nth-child(odd) td,
+  .stc table.stack-phone tr.clickable:hover td,
+  .stc table.stack-phone tr.clickable:focus-visible td{background:transparent}
+  .stc table.stack-phone tbody tr:nth-child(odd){background:rgb(255 255 255 / .3)}
+  .stc table.stack-phone tr.clickable:hover,
+  .stc table.stack-phone tr.clickable:focus-visible{background:rgb(251 243 213 / .8)}
 }
 
 /* Print: plain paper, no glass. */

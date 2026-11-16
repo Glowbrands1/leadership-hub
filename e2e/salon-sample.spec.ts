@@ -220,6 +220,9 @@ test.describe("phone (390x844) @mobile", () => {
       expect(m.scrolls, `${tab}: the tab row scrolls`).toBe(true);
       expect(m.selectedInView, `${tab}: the selected tab is in view`).toBe(true);
       expect(m.panelRight, `${tab}: panel past the screen`).toBeLessThanOrEqual(390);
+      // Stacked table cards are one even block: no cell has its own background (the stripe is on the row).
+      const cellBgs = await page.locator(".stc table.stack-phone tbody td").evaluateAll((tds) => [...new Set(tds.map((td) => getComputedStyle(td).backgroundColor))]);
+      expect(cellBgs.filter((b) => b !== "rgba(0, 0, 0, 0)"), `${tab}: a stacked cell has its own background`).toEqual([]);
     }
   });
 
