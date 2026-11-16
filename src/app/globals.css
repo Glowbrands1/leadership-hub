@@ -341,6 +341,9 @@ td[data-current-week] [data-tone="empty"] {
     border: 0;
     min-width: 0;
     overflow-wrap: anywhere;
+    /* Every field starts at its column's left edge (the owner's report, 16 Nov 2026). The number cells' text-right! is
+       an important utility, which an unlayered rule cannot beat; HomeView gives those cells max-[847px]:text-left!. */
+    text-align: left;
   }
   .stack-on-phone tbody > tr > :first-child,
   .stack-on-phone tbody > tr > [colspan] {
@@ -348,6 +351,7 @@ td[data-current-week] [data-tone="empty"] {
   }
   .stack-on-phone td[data-label]::before {
     content: attr(data-label);
+    font-family: var(--font-sans);
     display: block;
     margin-bottom: 0.125rem;
     font-size: 11px;

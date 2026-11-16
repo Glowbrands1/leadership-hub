@@ -60,6 +60,10 @@ test.describe("phone (390x844)", () => {
     // Each card labels its fields (the column name, drawn from data-label).
     const label = await first.locator('td[data-label="Company"]').evaluate((td) => getComputedStyle(td, "::before").content);
     expect(label).toBe('"Company"');
+    // Every field, numbers included, starts at its column's left edge (the owner's report, 16 Nov 2026: right-aligned
+    // MTD sales / tans did not line up with the other fields).
+    const aligns = await first.locator("td").evaluateAll((tds) => tds.map((td) => getComputedStyle(td).textAlign));
+    expect(new Set(aligns)).toEqual(new Set(["left"]));
     await page.evaluate(() => window.scrollTo(0, 800));
     expect((await page.locator("aside").first().boundingBox())!.y).toBe(0);
     await page.getByRole("button", { name: "Menu" }).click();
