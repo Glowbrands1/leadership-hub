@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Sidebar } from "./Sidebar";
 
@@ -156,5 +157,79 @@ describe("activeHref", () => {
     expect(activeHref("/meetings/leadership")).toBe("/meetings");
     expect(activeHref("/")).toBe("/");
     expect(activeHref("/meetingsx")).toBeNull();
+  });
+});
+
+// Phones (below 847px; a leadership member's request via the owner, 16 Nov 2026): the sidebar is a slim bar with a Menu button
+// that opens the nav as a sheet. The layout is CSS (checked at 390px in e2e/mobile.meetings-fixture.spec.ts); these
+// check the behaviour.
+describe("Sidebar on a phone: the Menu button", () => {
+  const menu = () => screen.getByRole("button", { name: "Menu" });
+  const sheet = () => document.getElementById("hub-menu")!;
+  const setPhone = (phone: boolean) =>
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: phone && q.includes("847"), media: q, addEventListener() {}, removeEventListener() {} }));
+
+  it("opens and closes the sheet with the nav items (same groups), the footer and Switch app; focus goes in and back", async () => {
+    const user = userEvent.setup();
+    render(<Sidebar footer={<a href="/account/password">Change password</a>} />);
+    expect(menu()).toHaveAttribute("aria-expanded", "false");
+    expect(menu()).toHaveAttribute("aria-controls", "hub-menu");
+    expect(sheet().dataset.open).toBe("false");
+    await user.click(menu());
+    expect(menu()).toHaveAttribute("aria-expanded", "true");
+    expect(sheet().dataset.open).toBe("true");
+    const s = within(sheet());
+    expect(within(s.getByRole("navigation", { name: "Primary" })).getAllByRole("link").map((a) => a.textContent)).toEqual(["Home", "Meetings", "Business Plan", "Reference", "Quarterly Tracker", "Org Chart", "Salon Details", "Leases", "Financials"]);
+    expect(s.getByText("Overview")).toBeTruthy();
+    expect(s.getByText("Operations")).toBeTruthy();
+    expect(s.getByRole("link", { name: "Change password" })).toBeTruthy();
+    expect(s.getByRole("button", { name: /Switch app/ })).toBeTruthy();
+    expect(sheet().contains(document.activeElement)).toBe(true);
+    await user.click(menu());
+    expect(menu()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("Esc closes it and focus goes back to the Menu button; so does a tap outside", async () => {
+    const user = userEvent.setup();
+    render(<Sidebar />);
+    await user.click(menu());
+    await user.keyboard("{Escape}");
+    expect(menu()).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() => expect(menu()).toHaveFocus());
+    await user.click(menu());
+    await user.click(screen.getByTestId("hub-menu-backdrop"));
+    expect(menu()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("a link closes it, and on a phone Meetings goes to /meetings (no pop-up)", async () => {
+    setPhone(true);
+    path = "/";
+    const user = userEvent.setup();
+    render(<Sidebar loadMeetings={vi.fn()} />);
+    await user.click(menu());
+    const meetings = within(sheet()).getByRole("link", { name: "Meetings" });
+    let followed = false;
+    const onClick = (e: MouseEvent) => {
+      followed = !e.defaultPrevented;
+      e.preventDefault(); // jsdom: stop the navigation itself
+    };
+    document.addEventListener("click", onClick);
+    await user.click(meetings);
+    document.removeEventListener("click", onClick);
+    expect(followed).toBe(true);
+    expect(screen.queryByRole("dialog", { name: "Meetings" })).toBeNull();
+    expect(menu()).toHaveAttribute("aria-expanded", "false");
+    vi.unstubAllGlobals();
+    path = "/meetings";
+  });
+
+  it("is not shown on a meeting page (the slim meeting bar is unchanged) and has no Menu while the roles load without a footer", () => {
+    path = "/meetings/stc-dm";
+    const { unmount } = render(<Sidebar />);
+    expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
+    unmount();
+    path = "/meetings";
+    render(<Sidebar mode="pending" />);
+    expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
   });
 });

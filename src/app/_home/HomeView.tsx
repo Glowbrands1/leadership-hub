@@ -105,7 +105,8 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
           <CardTitle>Locations</CardTitle>
         </div>
         <div className="overflow-x-auto">
-          <table className={cx(tableClass, reporting ? "min-w-[980px]" : "min-w-[760px]")} aria-label="Locations">
+          {/* On a phone each location is a stacked card (globals.css .stack-on-phone): nothing cut off, no sideways scroll. */}
+          <table className={cx(tableClass, "stack-on-phone", reporting ? "min-w-[980px]" : "min-w-[760px]")} aria-label="Locations">
             <thead className={tableHeadClass}>
               <tr>
                 <th scope="col">LOCATION</th>
@@ -137,9 +138,9 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
                       </span>
                     )}
                   </td>
-                  <td>{companyName(loc.company)}</td>
-                  <td>{loc.state}</td>
-                  <td>
+                  <td data-label="Company">{companyName(loc.company)}</td>
+                  <td data-label="State">{loc.state}</td>
+                  <td data-label="HVAC">
                     {loc.salonCode ? (
                       <Link
                         href={salonLink(loc.salonCode, "hvac")}
@@ -155,7 +156,7 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
                       </span>
                     )}
                   </td>
-                  <td>
+                  <td data-label="Floorplan">
                     {loc.salonCode ? (
                       <Link href={salonLink(loc.salonCode, "plan")} className="font-semibold text-bronze-deep hover:underline" aria-label={`Floorplan for ${loc.name}`}>
                         View
@@ -166,7 +167,7 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
                       </span>
                     )}
                   </td>
-                  <td data-testid={`lease-${loc.id}`}>
+                  <td data-label="Leases" data-testid={`lease-${loc.id}`}>
                     {loc.salonCode ? (
                       <LeaseCell code={loc.salonCode} name={loc.name} expires={leases[loc.salonCode]} todayIso={todayIso} />
                     ) : (
@@ -176,12 +177,12 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
                     )}
                   </td>
                   {reporting && (
-                    <td className={numClass} aria-label={reporting.byLocation[loc.id] ? undefined : "No data"}>
+                    <td data-label="MTD sales" className={numClass} aria-label={reporting.byLocation[loc.id] ? undefined : "No data"}>
                       {reporting.byLocation[loc.id]?.revenue != null ? formatValue(reporting.byLocation[loc.id].revenue, "currency").replace(/\.\d\d$/, "") : NO_DATA}
                     </td>
                   )}
                   {reporting && (
-                    <td className={numClass} aria-label={reporting.byLocation[loc.id] ? undefined : "No data"}>
+                    <td data-label="MTD tans" className={numClass} aria-label={reporting.byLocation[loc.id] ? undefined : "No data"}>
                       {reporting.byLocation[loc.id]?.tans != null ? formatValue(reporting.byLocation[loc.id].tans, "count") : NO_DATA}
                     </td>
                   )}
