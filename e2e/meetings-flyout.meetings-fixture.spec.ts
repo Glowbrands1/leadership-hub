@@ -48,16 +48,13 @@ test("desktop (1440x900): the pop-up opens over Home from the sidebar's edge; +N
   await expect(page.getByRole("dialog", { name: "Meetings" })).toHaveCount(0);
 });
 
-test("phone (390x844): the pop-up is a full-screen sheet; the close button closes it", async ({ page }, testInfo) => {
+// Changed on purpose (16 Nov 2026, a leadership member's request via the owner): on a phone the sidebar is a slim bar with a Menu,
+// and Meetings there is a plain link to /meetings with no pop-up (e2e/mobile.meetings-fixture.spec.ts covers the Menu).
+test("phone (390x844): Meetings in the Menu goes to /meetings, with no pop-up", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
+  await page.getByRole("button", { name: "Menu" }).click();
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Meetings" }).click();
-  const dialog = page.getByRole("dialog", { name: "Meetings" });
-  await expect(dialog.getByRole("searchbox", { name: "Search by title or attendee" })).toBeVisible();
-  // Measured once the slide-in has finished.
-  await expect.poll(async () => { const b = (await dialog.boundingBox())!; return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; }).toEqual([0, 0, 390, 844]);
-  await page.screenshot({ path: testInfo.outputPath("meetings-flyout-390.png") });
-  await dialog.getByRole("button", { name: "Close meetings" }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/meetings$/);
+  await expect(page.getByRole("dialog", { name: "Meetings" })).toHaveCount(0);
 });

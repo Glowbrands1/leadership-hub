@@ -68,7 +68,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback={<Sidebar mode="pending" />}>
             <Navigation />
           </Suspense>
-          <main id="main" className="box-border scroll-mt-6 flex min-w-0 flex-[999_1_600px] flex-col gap-5 px-4 py-6 sm:px-6 sm:py-7 lg:px-8">
+          <main id="main" className="box-border scroll-mt-6 flex min-w-0 flex-[999_1_600px] flex-col gap-5 px-4 py-6 sm:px-6 sm:py-7 lg:px-8 max-[847px]:scroll-mt-16 max-[847px]:pb-24">
             {children}
           </main>
         </div>

@@ -305,3 +305,55 @@ td[data-current-week] [data-tone="empty"] {
     display: none !important;
   }
 }
+
+/*
+ * PHONES (below 847px, the sidebar's breakpoint; a leadership member's request via the owner, 16 Nov 2026): a wide table marked
+ * `.stack-on-phone` shows each row as a stacked card (the first cell across the top, the others in two columns, each
+ * with its column name from `data-label`), so nothing is cut off and the page never scrolls sideways. The header row
+ * stays for screen readers only. From 847px the table is exactly as before.
+ */
+@media (width < 847px) {
+  table.stack-on-phone {
+    display: block;
+    min-width: 0;
+  }
+  .stack-on-phone thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .stack-on-phone tbody {
+    display: block;
+  }
+  .stack-on-phone tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem 1rem;
+    padding: 0.875rem 1.25rem;
+    border-top: 1px solid color-mix(in srgb, var(--color-line) 50%, transparent);
+  }
+  .stack-on-phone tbody > tr > :is(td, th) {
+    display: block;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .stack-on-phone tbody > tr > :first-child,
+  .stack-on-phone tbody > tr > [colspan] {
+    grid-column: 1 / -1;
+  }
+  .stack-on-phone td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.125rem;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+}
