@@ -15,6 +15,8 @@ import { formatLongDate } from "@/lib/format";
 import { STALE_AFTER_DAYS, daysOld, formatValue, type HomeReporting } from "@/lib/reporting/view-model";
 
 const NO_DATA = "—";
+/** On a phone the Locations rows are stacked cards (globals.css .stack-on-phone): numbers start at the left like every other field. */
+const PHONE_LEFT = "max-[847px]:text-left!";
 
 /** `reporting` is null unless Reporting is switched on, the person may read it, and a Sales Totals report has arrived: then Home is exactly as it always was. */
 export interface HomeFigures {
@@ -177,12 +179,12 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
                     )}
                   </td>
                   {reporting && (
-                    <td data-label="MTD sales" className={numClass} aria-label={reporting.byLocation[loc.id] ? undefined : "No data"}>
+                    <td data-label="MTD sales" className={cx(numClass, PHONE_LEFT)} aria-label={reporting.byLocation[loc.id] ? undefined : "No data"}>
                       {reporting.byLocation[loc.id]?.revenue != null ? formatValue(reporting.byLocation[loc.id].revenue, "currency").replace(/\.\d\d$/, "") : NO_DATA}
                     </td>
                   )}
                   {reporting && (
-                    <td data-label="MTD tans" className={numClass} aria-label={reporting.byLocation[loc.id] ? undefined : "No data"}>
+                    <td data-label="MTD tans" className={cx(numClass, PHONE_LEFT)} aria-label={reporting.byLocation[loc.id] ? undefined : "No data"}>
                       {reporting.byLocation[loc.id]?.tans != null ? formatValue(reporting.byLocation[loc.id].tans, "count") : NO_DATA}
                     </td>
                   )}
