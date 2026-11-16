@@ -146,7 +146,7 @@ export function Sidebar({
   const items = navItems(mode, showReporting);
   const hasMenu = items.length > 0 || !!footer || mode === "full";
   return (
-    <aside className="glass sticky top-6 m-6 mr-0 box-border flex max-h-[calc(100vh-48px)] flex-[0_0_224px] flex-col gap-5 overflow-y-auto px-3.5 py-5 print:hidden max-[847px]:top-0 max-[847px]:z-40 max-[847px]:m-0 max-[847px]:h-14 max-[847px]:max-h-none max-[847px]:w-full max-[847px]:flex-none max-[847px]:basis-full max-[847px]:flex-row max-[847px]:items-center max-[847px]:gap-2 max-[847px]:overflow-visible max-[847px]:rounded-none max-[847px]:px-3 max-[847px]:py-0">
+    <aside className="glass sticky top-6 m-6 mr-0 box-border flex max-h-[calc(100vh-48px)] flex-[0_0_224px] flex-col gap-5 overflow-y-auto px-3.5 py-5 print:hidden max-[847px]:top-0 max-[847px]:z-40 max-[847px]:m-0 max-[847px]:h-14 max-[847px]:max-h-none max-[847px]:w-full max-[847px]:flex-none max-[847px]:basis-full max-[847px]:flex-row max-[847px]:items-center max-[847px]:gap-2 max-[847px]:overflow-visible max-[847px]:rounded-none max-[847px]:border-x-0 max-[847px]:border-t-0 max-[847px]:border-b max-[847px]:border-line max-[847px]:bg-cream max-[847px]:px-3 max-[847px]:py-0 max-[847px]:shadow-[0_4px_12px_-6px_rgb(10_10_10/0.18)]">
       <div className="flex items-center justify-between gap-2 max-[847px]:min-w-0 max-[847px]:flex-1">
         {/* The LH mark is drawn with ::before so the link's text stays "JB & Associates Leadership Hub". */}
         <Link

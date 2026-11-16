@@ -17,6 +17,9 @@ test.describe("phone (390x844)", () => {
       const bar = page.locator("aside").first();
       await expect(bar).toBeVisible();
       expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(56);
+      // Opaque on a phone, so page text never shows through it while scrolling (QA, 16 Nov 2026); desktop keeps the glass.
+      const bg = await bar.evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(bg, `${path} bar background`).toMatch(/^rgb\(/); // rgb(…), not rgba(… , <1)
       await expect(page.getByRole("button", { name: "Menu" })).toBeVisible();
       const [scrollW, clientW] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
       expect(scrollW, `${path} scrolls sideways`).toBe(clientW);
@@ -71,4 +74,6 @@ test("desktop (1360px): the sidebar is the rail as before; no Menu button", asyn
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
   const rail = (await page.locator("aside").first().boundingBox())!;
   expect([Math.round(rail.x), Math.round(rail.y), Math.round(rail.width)]).toEqual([24, 24, 224]);
+  // The rail keeps its translucent glass on desktop.
+  expect(await page.locator("aside").first().evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/^rgba\(.*, 0\.\d+\)$/);
 });
