@@ -75,6 +75,19 @@
   }
 }
 
+/*
+ * Phones (below 847px; the owner's screenshots, 16 Nov 2026): the assistant bubble is 48px (AssistantBubble
+ * max-[847px]:size-12) and sits in the corner, clear of the safe areas, so it covers less of a card mid-scroll; main's
+ * phone bottom padding (layout.tsx) lets the last card scroll clear of it.
+ */
+@media (width < 847px) {
+  :root {
+    --assistant-size: 3rem;
+    --fab-right: calc(0.75rem + env(safe-area-inset-right, 0px));
+    --fab-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 /* On a phone the mention picker is a bottom sheet: the bubble steps aside while it is open. */
 @media (max-width: 39.999rem) {
   :root:has([data-bottom-sheet]) [data-testid="assistant-launcher"] {

@@ -41,7 +41,7 @@ export function AssistantBubble() {
         // A toggle: hiding keeps the conversation exactly as it was, across pages, until New chat.
         onClick={() => (open ? close() : openPanel())}
         data-testid="assistant-launcher"
-        className="fixed right-(--fab-right) bottom-(--assistant-bottom) z-50 inline-flex size-14 items-center justify-center rounded-full bg-ink text-gold-head shadow-float transition-[translate,box-shadow] hover:shadow-float-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze motion-safe:hover:-translate-y-0.5 [&[aria-expanded=true]]:max-sm:hidden"
+        className="fixed right-(--fab-right) bottom-(--assistant-bottom) z-50 inline-flex size-14 items-center max-[847px]:size-12 justify-center rounded-full bg-ink text-gold-head shadow-float transition-[translate,box-shadow] hover:shadow-float-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze motion-safe:hover:-translate-y-0.5 [&[aria-expanded=true]]:max-sm:hidden"
       >
         <SparkleIcon width={26} height={26} />
       </button>

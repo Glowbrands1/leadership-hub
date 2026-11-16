@@ -124,6 +124,32 @@ describe("SalonDetailsApp", () => {
   });
 });
 
+describe("SalonDetailsApp on a phone (the owner's screenshots, 16 Nov 2026)", () => {
+  it("the Dimensions table is marked to stack on phones, and every cell names its column; the header separators are only dots", async () => {
+    const user = setup();
+    await user.click(within(rail()).getByRole("button", { name: /Testville/ }));
+    await user.click(screen.getByRole("tab", { name: "Dimensions" }));
+    const table = within(panel()).getByRole("table");
+    expect(table.classList.contains("stack-phone")).toBe(true);
+    for (const row of within(table).getAllByRole("row").slice(1)) {
+      expect([...row.querySelectorAll("td")].map((td) => td.dataset.label)).toEqual(["Room", "Dimensions", "Level", "Equipment"]);
+    }
+    // The dots between address, phone and size are their own elements, so phones can hide them (salon-details.css).
+    for (const sep of document.querySelectorAll("#head .sub .sep")) expect(sep.textContent).toBe("·");
+  });
+
+  it("the tabs keep tablist semantics: one tablist, every tab a button with aria-selected and aria-controls", async () => {
+    const user = setup();
+    await user.click(within(rail()).getByRole("button", { name: /Testville/ }));
+    const list = screen.getByRole("tablist", { name: "Sections" });
+    const tabs = within(list).getAllByRole("tab");
+    expect(tabs).toHaveLength(11);
+    for (const t of tabs) expect(t).toHaveAttribute("aria-controls", "stc-panel");
+    await user.click(screen.getByRole("tab", { name: "Lease" }));
+    expect(tabs.filter((t) => t.getAttribute("aria-selected") === "true").map((t) => t.textContent)).toEqual(["Lease"]);
+  });
+});
+
 describe("SalonDetailsApp with sample data", () => {
   it("labels every view as sample data", async () => {
     const user = userEvent.setup();
