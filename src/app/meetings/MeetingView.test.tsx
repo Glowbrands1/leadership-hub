@@ -54,8 +54,9 @@ describe("MeetingView", () => {
     expect(agenda.queryByText(/Headlines/)).not.toBeInTheDocument();
     expect(agenda.queryByText(/To-Do List/)).not.toBeInTheDocument();
     unmount();
-    // Was bcs-dm until 15 Nov 2026, when the BCS DM L10 took its Bloom Growth agenda ("To-dos", no Headlines; below).
-    const other = render(<MeetingView info={info("bcs-gm", "G")} initial={loaded()} save={asSave(vi.fn())} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} today="2026-11-01" />);
+    // Was bcs-dm until 15 Nov 2026, when the BCS DM L10 took its Bloom Growth agenda ("To-dos", no Headlines; below),
+    // and bcs-gm until 17 Nov 2026, when the BCS GM L10 took Segue, Scorecard, To-dos, IDS, Conclude.
+    const other = render(<MeetingView info={info("maintenance", "G")} initial={loaded()} save={asSave(vi.fn())} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} today="2026-11-01" />);
     expect(within(screen.getByRole("region", { name: "Agenda" })).getByText(/To-Do List/)).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Agenda" })).getByText(/Headlines/)).toBeInTheDocument();
     other.unmount();
@@ -97,7 +98,8 @@ describe("MeetingView", () => {
     // IDS: no ranking in this meeting (the team's choice, 14 Nov 2026), and the hint does not mention it.
     await user.click(agenda.getByRole("button", { name: /· IDS/ }));
     expect(screen.queryByRole("region", { name: "Everyone's top three" })).not.toBeInTheDocument();
-    expect(screen.getByText("Identify, Discuss, Solve. Work each issue through, then press Solve.")).toBeInTheDocument();
+    // Changed on purpose 17 Nov 2026: the Bloom-style meetings number their issues (1, 2, 3 …).
+    expect(screen.getByText("Identify, Discuss, Solve. Number the issues 1, 2, 3 in the order to work them, then solve them in that order.")).toBeInTheDocument();
   });
 
   it("saves an edit on top of the loaded version and only then says saved", async () => {
@@ -174,22 +176,24 @@ describe("MeetingView", () => {
 
   // Changed on purpose (15 Nov 2026): the Leadership L10 numbers this meeting's 1, 2 and 3 on the list (the owner's
   // request) instead of per-person ranking, which the Maintenance L10 keeps (MeetingSections.test.tsx "issue rank control").
-  it("numbers an issue #1, which moves to the top with its notes open; converts it", async () => {
+  // Changed on purpose 17 Nov 2026 (the owner: "I also don't love the current 1/2/3 setup on the Leadership L10 and
+  // would like that revised"): the three 1 / 2 / 3 buttons became one numbered circle per issue (1, 2, 3 …, as on the
+  // DM L10s); numbered issues move to the top of the list.
+  it("numbers an issue 1, which moves to the top; converts it", async () => {
     const save = vi.fn().mockResolvedValue(ok(4));
     const user = setup(save);
     await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
     expect(screen.queryByRole("button", { name: /^Rank by you/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "1: Second issue" }));
-    const top = within(screen.getByRole("list", { name: "This meeting's 1, 2 and 3" }));
-    expect(top.getAllByRole("listitem")[0]).toHaveTextContent("Priority 1 Second issue");
-    // The #1's notes are open inside its row, not at the bottom of the page.
-    expect(within(top.getAllByRole("listitem")[0]).getByRole("region", { name: "Issue detail" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Set priority: Second issue" }));
+    const top = within(screen.getByRole("list", { name: "Open issues" })).getAllByRole("listitem")[0];
+    expect(within(top).getByRole("button", { name: "Priority 1: Second issue" })).toHaveTextContent("1");
+    await user.click(within(top).getByRole("button", { name: "Second issue", expanded: false }));
     await user.click(within(screen.getByRole("region", { name: "Issue detail" })).getByRole("button", { name: "To-Do" }));
     await waitFor(() => expect(save).toHaveBeenCalled());
-    const sent = save.mock.calls.at(-1)![2] as { todos: { text: string; owner: string }[]; issues: { id: string; rank?: number; rankSession?: string; resolved: boolean }[] };
+    const sent = save.mock.calls.at(-1)![2] as { todos: { text: string; owner: string }[]; issues: { id: string; priorityNumber?: number; resolved: boolean }[] };
     expect(sent.todos[0]).toMatchObject({ text: "Second issue", owner: "—" });
-    // The number is stored on the issue with this meeting's session; converting does not solve it.
-    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ rank: 1, rankSession: "pending", resolved: false });
+    // The number is stored on the issue; converting does not solve it.
+    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ priorityNumber: 1, resolved: false });
   });
 
   it("numbers given before Start are still there after Start (QA, 15 Nov 2026)", async () => {
@@ -197,15 +201,14 @@ describe("MeetingView", () => {
     const user = setup(save);
     const agenda = () => within(screen.getByRole("region", { name: "Agenda" }));
     await user.click(agenda().getByRole("button", { name: /IDS · Issues/ }));
-    await user.click(screen.getByRole("button", { name: "1: Second issue" }));
-    await user.click(screen.getByRole("button", { name: "2: First issue" }));
+    await user.click(screen.getByRole("button", { name: "Set priority: Second issue" }));
+    await user.click(screen.getByRole("button", { name: "Set priority: First issue" }));
     await user.click(screen.getByRole("button", { name: "Start meeting" }));
     await user.click(agenda().getByRole("button", { name: /IDS · Issues/ }));
-    const top = within(screen.getByRole("list", { name: "This meeting's 1, 2 and 3" }));
-    expect(top.getAllByRole("listitem").map((li) => li.querySelector("button[aria-expanded]")!.textContent)).toEqual(["Priority 1 Second issue", "Priority 2 First issue"]);
+    expect(screen.getAllByTestId("priority-number").slice(0, 2).map((b) => b.getAttribute("aria-label"))).toEqual(["Priority 1: Second issue", "Priority 2: First issue"]);
     await waitFor(() => expect(save).toHaveBeenCalled());
-    const sent = save.mock.calls.at(-1)![2] as { timer: { sessionId: string }; issues: { id: string; rank?: number; rankSession?: string }[] };
-    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ rank: 1, rankSession: sent.timer.sessionId });
+    const sent = save.mock.calls.at(-1)![2] as { issues: { id: string; priorityNumber?: number }[] };
+    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ priorityNumber: 1 });
   });
 
   it("edits a scorecard cell and adds a week", async () => {

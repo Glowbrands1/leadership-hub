@@ -104,7 +104,9 @@ describe("quarterly report sections", () => {
   it("every meeting gets its own sections; the company placeholders are in the Leadership report only", () => {
     const own = ["Goals", "Business Plan", "Organizational Chart", "Issues", "Metrics", "Meeting Recaps"];
     expect(reportSections("leadership").map((s) => s.title)).toEqual([...own, "Quarterly Tracker", "Annual Goals & Measurables", "3-Year Glide Path", "Team Health", "Long-term Issues", "People & Seats", "Marketing by Brand"]);
-    for (const key of ["bcs-gm", "maintenance"]) expect(reportSections(key).map((s) => s.title)).toEqual(own);
+    for (const key of ["maintenance"]) expect(reportSections(key).map((s) => s.title)).toEqual(own);
+    // 17 Nov 2026: the BCS GM L10 and the STC SD L10s have no Reference and no rocks, so no Goals page either.
+    for (const key of ["bcs-gm", "stc-sd-one"]) expect(reportSections(key).map((s) => s.title)).toEqual(["Issues", "Metrics", "Meeting Recaps"]);
     // Changed on purpose: the STC DM L10 (13 Nov 2026) and the BCS DM L10 (15 Nov 2026, owner's decision) have no
     // Reference, so their reports have no Business Plan or org chart.
     for (const key of ["stc-dm", "bcs-dm"]) expect(reportSections(key).map((s) => s.title)).toEqual(["Goals", "Issues", "Metrics", "Meeting Recaps"]);

@@ -36,12 +36,13 @@ function setup(key: string) {
 }
 
 describe("Bloom-style IDS", () => {
-  it("has the three tabs with counts, and each row a ! circle, the owner's initials, the title, Solve and the term button", async () => {
+  // Changed on purpose 17 Nov 2026 (the DM L10 run-through): the "!" toggle became a numbered circle (1, 2, 3 …).
+  it("has the three tabs with counts, and each row a priority circle, the owner's initials, the title, Solve and the term button", async () => {
     const { open } = setup("stc-dm");
     await open();
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Short term (3)", "Long-term (1)", "Recently solved (1)"]);
     const row = within(within(screen.getByRole("tabpanel")).getAllByRole("listitem").find((li) => li.textContent?.includes("First issue"))!);
-    expect(row.getByRole("button", { name: "Priority: First issue" })).toHaveAttribute("aria-pressed", "false");
+    expect(row.getByRole("button", { name: "Set priority: First issue" })).toHaveAttribute("aria-pressed", "false");
     expect(row.getByTitle("Ann Owner")).toHaveTextContent("AO");
     expect(row.getByRole("button", { name: "Solve First issue" })).toBeInTheDocument();
     expect(row.getByRole("button", { name: "Move to long-term: First issue" })).toBeInTheDocument();
@@ -50,15 +51,15 @@ describe("Bloom-style IDS", () => {
     expect(second.getByTitle("Added by Zed Adder")).toHaveTextContent("ZA");
   });
 
-  it("the ! issues come first; Oldest / Newest orders the rest; ! saves on the issue", async () => {
+  it("numbered issues come first, then the old ! issues; Oldest / Newest orders the rest; the number saves on the issue", async () => {
     const { user, open, lastDoc, titles } = setup("bcs-dm");
     await open();
     expect(titles()).toEqual(["Third issue", "First issue", "Second issue"]);
     await user.selectOptions(screen.getByLabelText("Sort issues"), "newest");
     expect(titles()).toEqual(["Third issue", "Second issue", "First issue"]);
-    await user.click(screen.getByRole("button", { name: "Priority: First issue" }));
-    await waitFor(async () => expect((await lastDoc()).issues.find((i: { id: string }) => i.id === "i1").priority).toBe(true));
-    expect(titles()).toEqual(["Third issue", "First issue", "Second issue"]);
+    await user.click(screen.getByRole("button", { name: "Set priority: First issue" }));
+    await waitFor(async () => expect((await lastDoc()).issues.find((i: { id: string }) => i.id === "i1").priorityNumber).toBe(1));
+    expect(titles()).toEqual(["First issue", "Third issue", "Second issue"]);
   });
 
   it("the quick-add has an owner picker; the new issue saves with its owner", async () => {
@@ -73,7 +74,7 @@ describe("Bloom-style IDS", () => {
   });
 
   it("other meetings keep IDS as it was", async () => {
-    const { user } = setup("bcs-gm");
+    const { user } = setup("maintenance"); // Was bcs-gm until 17 Nov 2026, when the BCS GM L10 lost its Reference views and rocks (Segue, Scorecard, To-dos, IDS, Conclude).
     await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
     expect(screen.queryByLabelText("Sort issues")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Priority:/ })).toBeNull();

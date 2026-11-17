@@ -5,7 +5,8 @@ import confetti from "canvas-confetti";
 import { Button, cx, inputClass } from "@/components/ui";
 import { MentionField, MentionText, useMentionPlain, useMentionRoster } from "@/components/Mentions";
 import { SharedFiles } from "./SharedFiles";
-import { RANKS, canVote, currentNumber, groupRanks, numberedIssues, setNumber, issueTerm, myRank, newItemId, picksByVoter, recentlySolved, searchIssues, sortIssues, toggleSolved, toggleVote, usesPreviousOrder, type Rank, type Voter } from "@/lib/meetings/doc";
+import { orderByPriority, priorityNumbers, togglePriorityNumber, withoutPriorityNumber } from "@/lib/meetings/bloom";
+import { RANKS, canVote, groupRanks, issueTerm, myRank, newItemId, picksByVoter, recentlySolved, searchIssues, sortIssues, toggleSolved, toggleVote, usesPreviousOrder, type Rank, type Voter } from "@/lib/meetings/doc";
 import type { Attendee, Headline, Issue, IssueTerm, MeetingDoc, Rock, Todo } from "@/lib/meetings/types";
 import { idsNumbering, idsRanking } from "@/lib/meetings/config";
 
@@ -19,6 +20,7 @@ function withTerm(i: Issue, term: IssueTerm): Issue {
   delete copy.votes;
   delete copy.rank;
   delete copy.rankSession;
+  delete copy.priorityNumber;
   return copy as Issue;
 }
 
@@ -129,6 +131,7 @@ export function Ids({
   addedBy = "",
   headlines = true,
   bloom = false,
+  rocks = true,
   people = [],
 }: {
   doc: MeetingDoc;
@@ -145,16 +148,22 @@ export function Ids({
   headlines?: boolean;
   /**
    * Laid out like Bloom Growth's Issues page (the DM L10s; the owner's request, 15 Nov 2026): an owner picker when
-   * adding, a "!" priority mark and the owner's initials on each row, and an Oldest / Newest sort.
+   * adding, a priority number (1, 2, 3 …, 17 Nov 2026; it replaced the "!" mark) and the owner's initials on each row,
+   * and an Oldest / Newest sort.
    */
   bloom?: boolean;
+  /** Whether the meeting's agenda has a Rocks section (not the GM / SD L10s); without one, no "Convert to Rock". */
+  rocks?: boolean;
   /** The meeting's people, for the owner picker. */
   people?: string[];
 }) {
   // The DM-type L10s work IDS without ranking (config.ts IDS_WITHOUT_RANKING).
   const ranking = idsRanking(meetingKey);
-  // The Leadership L10: the facilitator numbers this meeting's 1, 2 and 3 on the list (config.ts IDS_FACILITATOR_NUMBERING).
-  const numbering = idsNumbering(meetingKey);
+  // The Leadership L10 (config.ts IDS_FACILITATOR_NUMBERING) and the Bloom-style meetings number the list: press an
+  // issue's circle to give it the next number (1, 2, 3 …); numbered issues sit on top in that order (17 Nov 2026: the
+  // DM L10 run-through, "assign topics a priority of 1, 2, 3, etc.", and the owner's "I also don't love the current
+  // 1/2/3 setup on the Leadership L10", which was three fixed 1 / 2 / 3 buttons on each issue).
+  const numbering = idsNumbering(meetingKey) || bloom;
   const plain = useMentionPlain();
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
@@ -166,19 +175,26 @@ export function Ids({
   const [newestFirst, setNewestFirst] = useState(false);
 
   const setIssues = (fn: (xs: Issue[]) => Issue[]) => edit((d) => ({ ...d, issues: fn(d.issues) }));
-  // Numbering: the list in the order issues were added (open first); its numbered issues are shown above it.
+  // Numbering: the list in the order issues were added (open first), Oldest or Newest first on the Bloom-style pages,
+  // with the numbered issues on top in their order.
   const sorted = numbering ? [...doc.issues.filter((i) => !i.resolved), ...doc.issues.filter((i) => i.resolved)] : sortIssues(doc.issues);
-  // Bloom-style: Oldest (the order they were added) or Newest first, with the "!" issues on top.
-  const ordered = bloom ? [...(newestFirst ? [...sorted].reverse() : sorted)].sort((a, b) => Number(!!b.priority) - Number(!!a.priority)) : sorted;
+  const ordered = numbering ? orderByPriority(bloom && newestFirst ? [...sorted].reverse() : sorted) : sorted;
+  const numbers = numbering ? priorityNumbers(doc.issues) : new Map<string, number>();
   const filtered = searchIssues(ordered, query);
   const roomRanks = groupRanks(doc.issues);
   const shortTerm = filtered.filter((i) => !i.resolved && issueTerm(i) === "short");
-  const numbered = numbering ? numberedIssues(filtered, session) : [];
-  const unnumbered = numbering ? shortTerm.filter((i) => currentNumber(i, session) === null) : shortTerm;
   const longTerm = filtered.filter((i) => !i.resolved && issueTerm(i) === "long");
   const solved = recentlySolved(filtered);
   const lists: Record<IdsTab, Issue[]> = { short: shortTerm, long: longTerm, solved };
   const patch = (id: string, p: Partial<Issue>) => setIssues((xs) => xs.map((i) => (i.id === id ? { ...i, ...p } : i)));
+
+  /** Solve or reopen. A solved issue gives up its number, so the next one becomes #1; solving the opened issue opens the next numbered one. */
+  const solve = (issue: Issue) => {
+    if (!issue.resolved) confetti();
+    const next = !issue.resolved && numbering && activeId === issue.id ? shortTerm.find((x) => x.id !== issue.id && numbers.has(x.id)) : undefined;
+    setIssues((xs) => toggleSolved(xs, issue.id, session).map((x) => (x.id === issue.id ? withoutPriorityNumber(x) : x)));
+    if (next) setActiveId(next.id);
+  };
 
   const add = () => {
     const t = text.trim();
@@ -201,10 +217,7 @@ export function Ids({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <MentionField aria-label="Issue title" value={active.title} onChange={(v) => patch(active.id, { title: v })} wrapperClassName="min-w-[220px]" className="w-full text-lg font-bold" />
         <div className="flex gap-2">
-          <Button variant={active.resolved ? "secondary" : "primary"} onClick={() => {
-            if (!active.resolved) confetti();
-            setIssues((xs) => toggleSolved(xs, active.id, session));
-          }}>
+          <Button variant={active.resolved ? "secondary" : "primary"} onClick={() => solve(active)}>
             {active.resolved ? "Reopen" : "Solve"}
           </Button>
           <Button variant="outline" className="text-[#8a1c1c]" onClick={() => remove(active.id)}>
@@ -224,9 +237,12 @@ export function Ids({
         <Button variant="outline" onClick={() => edit((d) => ({ ...d, todos: [...d.todos, { id: newItemId(), text: active.title, owner: "—", due: "Next wk", done: false } as Todo] }))}>
           To-Do
         </Button>
-        <Button variant="outline" onClick={() => edit((d) => ({ ...d, rocks: [...d.rocks, { id: newItemId(), title: active.title, owner: "Company", status: "on-track", milestones: [] } as Rock] }))}>
-          Rock
-        </Button>
+        {/* Only where the meeting has a Rocks section (not the GM / SD L10s): it would land in a hidden list. */}
+        {rocks && (
+          <Button variant="outline" onClick={() => edit((d) => ({ ...d, rocks: [...d.rocks, { id: newItemId(), title: active.title, owner: "Company", status: "on-track", milestones: [] } as Rock] }))}>
+            Rock
+          </Button>
+        )}
         {/* Only where the meeting has a Headlines section (not the STC DM or Leadership L10): it would land in a hidden list. */}
         {headlines && (
           <Button variant="outline" onClick={() => edit((d) => ({ ...d, headlines: [...d.headlines, { id: newItemId(), kind: "customer", text: active.title, author: "IDS" } as Headline] }))}>
@@ -244,40 +260,26 @@ export function Ids({
 
   const row = (i: Issue) => {
     const room = roomRanks.get(i.id);
-    const number = numbering ? currentNumber(i, session) : null;
-    // This meeting's #1 is worked first: highlighted, with its discussion notes open.
-    const isTop = number === 1;
-    const isActive = i.id === activeId || isTop;
+    const number = numbers.get(i.id) ?? null;
+    const isActive = i.id === activeId;
     return (
       <li key={i.id} data-number={number ?? undefined} className={cx("rounded-[10px] border shadow-card", isActive ? "border-bronze bg-sunny" : "border-line bg-white")}>
         <div className="flex flex-wrap items-center gap-2 p-2.5">
+          {/* The priority number (1, 2, 3 …): press to give the issue the next number, press again to clear it. Open short-term issues only. */}
           {numbering && !i.resolved && issueTerm(i) === "short" && (
-            <span role="group" aria-label={`Number for this meeting: ${plain(i.title)}`} className="flex flex-none overflow-hidden rounded-full border border-line bg-white">
-              {RANKS.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  aria-pressed={number === n}
-                  aria-label={`${n}: ${plain(i.title)}`}
-                  title={number === n ? `This meeting's #${n}. Click again to clear it.` : `Make this this meeting's #${n}`}
-                  onClick={() => setIssues((xs) => setNumber(xs, i.id, n, session))}
-                  className={cx("flex h-9 w-9 items-center justify-center text-sm font-bold transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bronze", n > 1 && "border-l border-line", number === n ? "bg-ink text-gold-head" : "text-muted hover:bg-cream hover:text-ink")}
-                >
-                  {n}
-                </button>
-              ))}
-            </span>
-          )}
-          {bloom && (
             <button
               type="button"
-              aria-pressed={!!i.priority}
-              aria-label={`Priority: ${plain(i.title)}`}
-              title={i.priority ? "Priority. Click to clear." : "Mark as a priority"}
-              onClick={() => patch(i.id, { priority: !i.priority })}
-              className={cx("flex size-8 flex-none items-center justify-center rounded-full border-2 text-sm font-extrabold", i.priority ? "border-[#b42323] bg-[#b42323] text-white" : "border-line bg-white text-muted hover:border-[#b42323] hover:text-[#b42323]")}
+              aria-pressed={number !== null}
+              aria-label={number !== null ? `Priority ${number}: ${plain(i.title)}` : `Set priority: ${plain(i.title)}`}
+              title={number !== null ? `Priority ${number}. Click to clear it.` : "Click to give this issue the next priority number"}
+              data-testid="priority-number"
+              onClick={() => setIssues((xs) => togglePriorityNumber(xs, i.id))}
+              className={cx(
+                "flex size-8 flex-none items-center justify-center rounded-full border-2 font-mono text-sm font-extrabold",
+                number !== null ? "border-[#b42323] bg-[#b42323] text-white" : "border-line bg-white text-muted hover:border-[#b42323] hover:text-[#b42323]",
+              )}
             >
-              !
+              {number ?? (i.priority ? "!" : "")}
             </button>
           )}
           {bloom && i.owner && (
@@ -323,13 +325,6 @@ export function Ids({
             onClick={() => setActiveId(i.id === activeId ? null : i.id)}
             className={cx("min-w-[140px] flex-1 text-left text-sm", i.resolved && "text-muted line-through")}
           >
-            {number && (
-              <>
-                <span data-testid="number-pill" className="mr-1.5 inline-flex items-center rounded-full bg-gold px-2 py-0.5 align-middle text-[11px] font-extrabold whitespace-nowrap text-ink">
-                  Priority {number}
-                </span>{" "}
-              </>
-            )}
             {/* The room's top three (from everyone's ranks), worked in this order. */}
             {ranking && room && (
               <>
@@ -358,10 +353,7 @@ export function Ids({
             </span>
           ) : (
             <>
-              <Button variant="outline" aria-label={`${i.resolved ? "Reopen" : "Solve"} ${plain(i.title)}`} onClick={() => {
-                if (!i.resolved) confetti();
-                setIssues((xs) => toggleSolved(xs, i.id, session));
-              }}>
+              <Button variant="outline" aria-label={`${i.resolved ? "Reopen" : "Solve"} ${plain(i.title)}`} onClick={() => solve(i)}>
                 {i.resolved ? "Reopen" : "Solve"}
               </Button>
               {/* Move between the lists right from the row (also in the opened issue). Solved issues stay where they are. */}
@@ -426,25 +418,9 @@ export function Ids({
       </div>
       {ranking && tab === "short" && <PriorityTable issues={doc.issues.filter((i) => issueTerm(i) === "short")} attendees={attendees} />}
       <div role="tabpanel" id={`ids-panel-${tab}`} aria-labelledby={`ids-tab-${tab}`} className="flex flex-col gap-4">
-        {numbering && tab === "short" && (
-          <section aria-labelledby="ids-numbered-h" className="flex flex-col gap-2">
-            <h3 id="ids-numbered-h" className="m-0 text-xs font-bold tracking-[0.06em] text-muted">
-              THIS MEETING&rsquo;S 1, 2 AND 3 <span className="font-normal tracking-normal">— set on the list, then worked in this order</span>
-            </h3>
-            <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="This meeting's 1, 2 and 3">
-              {numbered.map(row)}
-              {numbered.length === 0 && <li className="rounded-[10px] border border-dashed border-line p-4 text-sm text-muted">No numbers yet. Press 1, 2 or 3 on an issue below.</li>}
-            </ul>
-          </section>
-        )}
-        {numbering && tab === "short" && (
-          <h3 className="m-0 text-xs font-bold tracking-[0.06em] text-muted">
-            REST OF THE LIST <span className="font-normal tracking-normal">— not yet numbered for this meeting</span>
-          </h3>
-        )}
         <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label={tab === "short" ? "Open issues" : tab === "long" ? "Long-term issues" : "Solved issues"}>
-          {(tab === "short" ? unnumbered : lists[tab]).map(row)}
-          {(tab === "short" ? unnumbered : lists[tab]).length === 0 && (
+          {lists[tab].map(row)}
+          {lists[tab].length === 0 && (
             <li className="rounded-[10px] border border-dashed border-line p-4 text-sm text-muted">
               {query ? (tab === "solved" ? "No solved issues match." : "No open issues match.") : tab === "short" ? "No open issues. Nice work." : tab === "long" ? "No long-term issues." : "No solved issues yet."}
             </li>

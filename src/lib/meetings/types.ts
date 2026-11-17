@@ -103,8 +103,13 @@ export interface Issue {
   addedBy?: string;
   /** Who owns the issue (the New Issue bar's owner picker on the Bloom-style meetings, 15 Nov 2026). */
   owner?: string;
-  /** Flagged with the "!" priority mark (the Bloom-style meetings, 15 Nov 2026). */
+  /** Flagged with the "!" priority mark (the Bloom-style meetings, 15 Nov 2026). Replaced by `priorityNumber`; still read. */
   priority?: boolean;
+  /**
+   * The IDS priority number (1, 2, 3 …) pressed on the list (17 Nov 2026; the same field in Ask Sunny and Ask Bubbles).
+   * It only orders the issues: the number shown is worked out from it (bloom.ts `priorityNumbers`).
+   */
+  priorityNumber?: number;
   resolvedSession?: string | null;
   /** Which IDS list an open issue sits on. Missing means "short" (every issue written before the split). */
   term?: IssueTerm;

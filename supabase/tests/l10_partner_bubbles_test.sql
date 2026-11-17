@@ -31,13 +31,13 @@ exception when others then
   if sqlstate <> code then raise exception 'expected error % but got % (%): %', code, sqlstate, sqlerrm, stmt; end if;
 end $$;
 
--- 1. The allowlist: exactly ask-sunny -> stc-dm and ask-bubbles -> bcs-dm.
+-- 1. The allowlist: ask-sunny -> stc-dm and the three STC SD L10s; ask-bubbles -> bcs-dm and bcs-gm. Changed on purpose
+--    17 Nov 2026 (20261207120000): the GM L10 in Ask Bubbles and the SD L10s in Ask Sunny; still nothing else.
 do $$ begin
-  if (select count(*) from l10.partner_meetings where partner_id = 'ask-bubbles') <> 1
-     or not exists (select 1 from l10.partner_meetings where partner_id = 'ask-bubbles' and meeting_key = 'bcs-dm') then
-    raise exception 'ask-bubbles allowlist is not exactly bcs-dm';
+  if (select array_agg(meeting_key order by meeting_key) from l10.partner_meetings where partner_id = 'ask-bubbles') <> array['bcs-dm', 'bcs-gm'] then
+    raise exception 'ask-bubbles allowlist is not exactly bcs-dm and bcs-gm';
   end if;
-  if exists (select 1 from l10.partner_meetings where partner_id = 'ask-sunny' and meeting_key <> 'stc-dm') then
+  if (select array_agg(meeting_key order by meeting_key) from l10.partner_meetings where partner_id = 'ask-sunny') <> array['stc-dm', 'stc-sd-one', 'stc-sd-three', 'stc-sd-two'] then
     raise exception 'ask-sunny allowlist widened';
   end if;
 end $$;
@@ -94,7 +94,8 @@ end $$;
 reset role;
 do $$ begin
   if (select data -> 'vto' from l10.meeting_state where meeting_key = 'bcs-dm') <> '{"stored":true}'::jsonb then raise exception 'stored bcs-dm plan was changed'; end if;
-  if not l10.reference_hidden('bcs-dm') or not l10.reference_hidden('stc-dm') or l10.reference_hidden('leadership') or l10.reference_hidden('bcs-gm') then raise exception 'reference_hidden keys wrong'; end if;
+  -- bcs-gm lost its Reference on 17 Nov 2026 (20261207120000); leadership keeps it.
+  if not l10.reference_hidden('bcs-dm') or not l10.reference_hidden('stc-dm') or l10.reference_hidden('leadership') or not l10.reference_hidden('bcs-gm') then raise exception 'reference_hidden keys wrong'; end if;
 end $$;
 set role service_role;
 

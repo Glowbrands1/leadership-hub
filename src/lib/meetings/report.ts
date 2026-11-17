@@ -1,5 +1,5 @@
 import { cellTone, displayName, formatDuration, formatHeld, formatValue, rockSections, shortDate, type CellTone } from "./doc";
-import { hasReference } from "./config";
+import { hasReference, hasRocks } from "./config";
 import { childrenOf, readSeats, type Seat } from "./seats";
 import type { Issue, MeetingDoc, RecapRow, Rock, ScorecardRow, Vto } from "./types";
 import { rockGroups, rockScore, type Status as TStatus, type TRock, type TrackerV2 } from "@/lib/tracker/v2";
@@ -300,7 +300,8 @@ export function trackerGoals(t: TrackerV2, quarter: string): (GoalsSection & { p
 /** The report's sections in order for one meeting. */
 export function reportSections(key: string): { id: string; title: string }[] {
   // A meeting without the Reference views (the STC DM L10) prints no Business Plan or Organizational Chart either.
-  const own = MEETING_SECTIONS.filter((s) => hasReference(key) || (s.id !== "business-plan" && s.id !== "org-chart"));
+  // One without rocks (the BCS GM and STC SD L10s, 17 Nov 2026) prints no Goals page.
+  const own = MEETING_SECTIONS.filter((s) => (hasReference(key) || (s.id !== "business-plan" && s.id !== "org-chart")) && (hasRocks(key) || s.id !== "goals"));
   return [...own, ...(hasCompanyPages(key) ? NOT_TRACKED.map((t) => ({ id: t.id, title: t.title })) : [])];
 }
 

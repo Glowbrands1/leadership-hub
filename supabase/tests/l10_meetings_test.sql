@@ -70,7 +70,8 @@ select pg_temp.expect_error($$select public.l10_save_meeting('bcs-dm', 0, jsonb_
 
 -- 6. hub_admin sees and saves every meeting.
 do $$ begin
-  if (select count(*) from public.l10_my_meetings()) <> 5 then raise exception 'hub_admin should see 5 meetings'; end if;
+  -- Every meeting (five until the STC SD L10s were added, 17 Nov 2026).
+  if (select count(*) from public.l10_my_meetings()) <> (select count(*) from l10.meetings) or (select count(*) from l10.meetings) < 5 then raise exception 'hub_admin should see every meeting'; end if;
   perform public.l10_save_meeting('maintenance', 0, '{"ok":true}');
 end $$;
 
@@ -218,7 +219,7 @@ select pg_temp.expect_error($$select public.l10_end_meeting('stc-dm','ROLE-3',''
 -- a hub admin sees and ends every meeting
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a4');
 do $$ begin
-  if (select count(*) from public.l10_my_meetings()) <> 5 then raise exception 'hub_admin lists all five'; end if;
+  if (select count(*) from public.l10_my_meetings()) <> (select count(*) from l10.meetings) then raise exception 'hub_admin lists every meeting'; end if;
   if (public.l10_load_meeting('stc-dm')->>'version')::int <> 1 then raise exception 'hub_admin reads stc-dm'; end if;
   perform public.l10_end_meeting('bcs-gm', 'ROLE-4', '', null, 0, '[]', '[]', '[]');
   if (select count(distinct meeting_key) from public.l10_list_recaps(null, 200)) < 3 then raise exception 'hub_admin lists recaps of every meeting'; end if;

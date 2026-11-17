@@ -25,15 +25,16 @@ describe("MeetingList", () => {
     expect(screen.getByText("Executive Team · Mondays · 90 min")).toBeInTheDocument();
   });
 
-  it("a stc-dm-only manager: My meetings (1) links to it; Others (4) lists the rest with no link at all", async () => {
+  // Others grew from 4 to 7 on 17 Nov 2026 (the three STC SD L10s).
+  it("a stc-dm-only manager: My meetings (1) links to it; Others (7) lists the rest with no link at all", async () => {
     const user = userEvent.setup();
     render(<MeetingList meetings={[info("stc-dm")]} />);
     expect(screen.getByRole("tab", { name: "My meetings (1)" })).toHaveAttribute("aria-selected", "true");
     expect(links()).toEqual(["/meetings/stc-dm"]);
-    await user.click(screen.getByRole("tab", { name: "Others (4)" }));
+    await user.click(screen.getByRole("tab", { name: "Others (7)" }));
     expect(links()).toEqual([]);
     const rows = within(screen.getByRole("list", { name: "Others" })).getAllByRole("listitem").filter((li) => li.dataset.locked);
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(7);
     for (const row of rows) {
       expect(row.innerHTML).not.toMatch(/href=/);
       expect(row).toHaveTextContent("locked: you are not a member of this meeting");
@@ -47,11 +48,13 @@ describe("MeetingList", () => {
     const search = screen.getByRole("searchbox", { name: "Search by title or attendee" });
     await user.type(search, "maint");
     expect(links()).toEqual(["/meetings/maintenance"]);
-    // An attendee only on the STC DM L10 (by full name, and by first name).
-    const only = MEMBERS["stc-dm"].find((p) => MEETING_KEYS.every((k) => k === "stc-dm" || !MEMBERS[k].includes(p)))!;
+    // An attendee on the STC DM L10 and her own SD L10 only (by full name, and by first name). Was the STC DM L10 alone
+    // until 17 Nov 2026, when each STC DM got her district's SD L10.
+    const only = MEMBERS["stc-sd-one"][0];
+    expect(MEETING_KEYS.filter((k) => MEMBERS[k].includes(only))).toEqual(["stc-dm", "stc-sd-one"]);
     await user.clear(search);
     await user.type(search, displayName(only));
-    expect(links()).toEqual(["/meetings/stc-dm"]);
+    expect(links()).toEqual(["/meetings/stc-dm", "/meetings/stc-sd-one"]);
     await user.clear(search);
     await user.type(search, only.toLowerCase());
     expect(links()).toContain("/meetings/stc-dm");

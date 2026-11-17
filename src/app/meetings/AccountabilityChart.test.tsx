@@ -10,7 +10,8 @@ import type { SaveFn } from "./useMeetingSync";
 // Synthetic data only.
 // A meeting with the Reference views. This was "stc-dm" until 13 Nov 2026, when the STC DM L10 lost its Reference
 // (config.ts hasReference), then "bcs-dm" until 15 Nov 2026, when the BCS DM L10 lost it too; "bcs-gm" keeps it.
-const info: MeetingInfo = { key: "bcs-gm", name: "Test meeting", team: "Test team", cadence: "Tuesdays", description: "" };
+// Was bcs-gm until 17 Nov 2026, when the BCS GM L10 lost its Reference views and rocks (Segue, Scorecard, To-dos, IDS, Conclude).
+const info: MeetingInfo = { key: "maintenance", name: "Test meeting", team: "Test team", cadence: "Tuesdays", description: "" };
 const ok = (version: number): SaveOutcome => ({ ok: true, version, updatedAt: "2026-11-01T00:00:00Z" });
 
 function setup(seats: unknown[] = [], save = vi.fn().mockResolvedValue(ok(2))) {
@@ -38,7 +39,7 @@ describe("Accountability chart in a meeting", () => {
     expect(screen.getByLabelText("Seat title for Sample Sales")).toBeInTheDocument();
     await waitFor(() => expect(save).toHaveBeenCalled());
     const [key, version, saved] = save.mock.calls.at(-1)!;
-    expect(key).toBe("bcs-gm");
+    expect(key).toBe("maintenance");
     expect(save.mock.calls[0][1]).toBe(1);
     expect(version).toBeGreaterThanOrEqual(1);
     expect(saved.extraKept).toEqual({ a: 1 });

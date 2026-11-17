@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { Card } from "@/components/ui";
 import { viewerIsAdmin } from "@/lib/access.server";
 import { summarizeChange } from "@/lib/meetings/changes";
-import { isMeetingKey } from "@/lib/meetings/config";
+import { MEETING_KEYS, isMeetingKey } from "@/lib/meetings/config";
 import { getVersionRange, listHistory, listMyMeetings } from "@/lib/meetings/data.server";
 import { formatCentral } from "@/lib/meetings/when";
 import { HistoryList } from "../../_components/HistoryList";
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Version history" };
 const PAGE = 25;
 
 export function generateStaticParams() {
-  return ["leadership", "stc-dm", "bcs-dm", "bcs-gm", "maintenance"].map((key) => ({ key }));
+  return MEETING_KEYS.map((key) => ({ key }));
 }
 
 export default function HistoryPage({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {

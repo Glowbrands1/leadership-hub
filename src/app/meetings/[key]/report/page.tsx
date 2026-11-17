@@ -10,7 +10,7 @@ const cx = (...classes: (string | false | null | undefined)[]) => classes.filter
 import { PrintButton } from "../../_components/PrintButton";
 import { readDoc } from "@/lib/meetings/doc";
 import type { CellTone } from "@/lib/meetings/doc";
-import { hasReference, isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
+import { hasReference, hasRocks, isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
 import { listMyMeetings, listRecaps, loadMeeting } from "@/lib/meetings/data.server";
 import { loadTracker } from "@/lib/tracker/data.server";
 import {
@@ -257,6 +257,8 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
         </nav>
       </section>
 
+      {/* The BCS GM and STC SD L10s run without rocks, so their reports have no Goals page (config.ts hasRocks). */}
+      {hasRocks(key) && (
       <Sheet id="goals" title="Goals" subtitle={subtitle}>
         <p className="m-0 text-sm font-semibold" data-testid="rocks-done">
           {fromTracker
@@ -284,6 +286,7 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
           ))}
         </div>
       </Sheet>
+      )}
 
       {/* The STC DM L10 has no Reference views, so its report has no Business Plan or org chart (config.ts hasReference). */}
       {hasReference(key) && (
