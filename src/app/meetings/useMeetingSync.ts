@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readDoc } from "@/lib/meetings/doc";
-import { mergeThreeWay } from "@/lib/meetings/merge";
+import { mergeThreeWay, sameJson } from "@/lib/meetings/merge";
 import type { SaveOutcome } from "@/lib/meetings/data.server";
 import type { LoadedMeeting, MeetingDoc } from "@/lib/meetings/types";
 
@@ -40,7 +40,7 @@ export interface Conflict {
   theirs: MeetingDoc;
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const same = sameJson;
 
 /**
  * Keeps one meeting's document in step with the database.
@@ -173,7 +173,10 @@ export function useMeetingSync({ meetingKey, initial, save, load, serverTime, po
     const next = choice === "mine" ? c.mine : c.theirs;
     docRef.current = next;
     setDoc(next);
-    if (choice === "mine") {
+    // "Their version" only settles the clashing values: any other change of mine was merged in and still needs saving.
+    // Until it is saved this screen counts as edited and stops following the meeting, so every later tap would clash
+    // again with an ever older copy. Save it now so the screen is back in step and keeps following along.
+    if (choice === "mine" || !same(next, baseRef.current.doc)) {
       setStatus({ kind: "saving" });
       setTick((t) => t + 1);
     } else {
