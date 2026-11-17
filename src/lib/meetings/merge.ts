@@ -16,7 +16,22 @@ export interface MergeResult {
 type Json = unknown;
 
 const isObject = (v: Json): v is Record<string, Json> => !!v && typeof v === "object" && !Array.isArray(v);
-const equal = (a: Json, b: Json) => JSON.stringify(a) === JSON.stringify(b);
+/** Same data, whatever order the keys of each object are in (a merge can rebuild an object with its keys reordered). */
+export function sameJson(a: Json, b: Json): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((x, i) => sameJson(x, b[i]));
+  }
+  if (isObject(a) && isObject(b)) {
+    // Keys holding undefined are left out, as JSON leaves them out.
+    const ka = Object.keys(a).filter((k) => a[k] !== undefined);
+    const kb = Object.keys(b).filter((k) => b[k] !== undefined);
+    return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && sameJson(a[k], b[k]));
+  }
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+const equal = sameJson;
 const hasIds = (a: Json[]) => a.length > 0 && a.every((x) => isObject(x) && typeof x.id === "string");
 
 export type Prefer = "remote" | "local";
