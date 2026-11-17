@@ -75,6 +75,21 @@ export const FULL_NAMES: Record<string, string> = {
   Crystal: "Crystal Robinson",
   Amber: "Amber Krueger",
   Shelley: "Shelley Harrison",
+  // STC Salon Directors (Woven, 17 Nov 2026), on their district's SD L10.
+  Kivryn: "Kivryn Belville",
+  Sydney: "Sydney Young",
+  Taylor: "Taylor Garcia",
+  Machelle: "Machelle Jewett",
+  Kammala: "Kammala Ruckle",
+  Savana: "Savana Sonier",
+  Courtnee: "Courtnee Bond",
+  Kristin: "Kristin Foltz",
+  Kailey: "Kailey Sejkora",
+  Veronica: "Veronica Farris",
+  // BCS General Managers (Woven, 17 Nov 2026), on the BCS GM L10.
+  Andrea: "Andrea Roe",
+  Isabelle: "Isabelle Nelson",
+  Jordan: "Jordan Bolte",
 };
 
 const LEADERS = ["Curt", "Marissa", "Maddie"];
@@ -90,12 +105,15 @@ export const MEMBERS: Record<MeetingKey, string[]> = {
   leadership: [...LEADERS],
   "stc-dm": ["Sarah", "Shelley", "Rachael"],
   "bcs-dm": [...LEADERS, "Colene", "DJ", "Amber", "Crystal"],
-  "bcs-gm": [...LEADERS],
+  // The BCS General Managers in Woven (17 Nov 2026), with the leaders.
+  "bcs-gm": [...LEADERS, "Andrea", "Isabelle", "Jordan"],
   maintenance: [...LEADERS, "Jon", "Caden"],
-  // Each district's DM hosts its SD L10 (17 Nov 2026); the salon directors join the list as they are given the role.
-  "stc-sd-one": ["Rachael"],
-  "stc-sd-two": ["Sarah"],
-  "stc-sd-three": ["Shelley"],
+  // Each district's DM hosts its SD L10 with the district's Salon Directors (Woven, 17 Nov 2026), by their primary salon:
+  // one: Manhattan, Lincoln O Street (also Pine Lake), Lincoln 27th, Grand Island, Kearney; two: Omaha Pacific (also
+  // Maple and Center), St. Joseph, Liberty, Wornall; three: Lawrence (also Overland Park; Shawnee has no SD in Woven).
+  "stc-sd-one": ["Rachael", "Kivryn", "Sydney", "Taylor", "Machelle", "Kammala"],
+  "stc-sd-two": ["Sarah", "Savana", "Courtnee", "Kristin", "Kailey"],
+  "stc-sd-three": ["Shelley", "Veronica"],
 };
 
 /** Who runs each meeting live. */

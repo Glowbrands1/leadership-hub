@@ -28,7 +28,10 @@ describe("readDoc", () => {
 
 describe("attendees", () => {
   it("come from the meeting's own members, not one global list", () => {
-    expect(effectiveAttendees("bcs-gm", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"]);
+    // Changed on purpose 17 Nov 2026: the BCS GM L10 shows its General Managers (from Woven) after the leaders, and each
+    // STC SD L10 its DM and the district's Salon Directors.
+    expect(effectiveAttendees("bcs-gm", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson", "Andrea Roe", "Isabelle Nelson", "Jordan Bolte"]);
+    expect(effectiveAttendees("stc-sd-three", []).map((a) => a.name)).toEqual(["Shelley Harrison", "Veronica Farris"]);
     expect(effectiveAttendees("maintenance", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson", "Jon", "Caden"]);
     expect(effectiveAttendees("bcs-dm", [])).toHaveLength(7);
     // Changed on purpose 13 Nov 2026: the STC DM L10 shows Sarah, Shelley and Rachael only, and has no Headlines (its leader asked).
