@@ -25,21 +25,13 @@ describe("MeetingList", () => {
     expect(screen.getByText("Executive Team · Mondays · 90 min")).toBeInTheDocument();
   });
 
-  // Others grew from 4 to 7 on 17 Nov 2026 (the three STC SD L10s).
-  it("a stc-dm-only manager: My meetings (1) links to it; Others (7) lists the rest with no link at all", async () => {
-    const user = userEvent.setup();
+  // Changed on purpose 18 Nov 2026 (the owner: "make sure not attendees cant see these meetings"): no "Others" list of
+  // locked meetings (their names and attendees); only the person's own meetings are listed.
+  it("a stc-dm-only manager sees only the STC DM L10: no Others tab, no other meeting's name or attendees", () => {
     render(<MeetingList meetings={[info("stc-dm")]} />);
-    expect(screen.getByRole("tab", { name: "My meetings (1)" })).toHaveAttribute("aria-selected", "true");
     expect(links()).toEqual(["/meetings/stc-dm"]);
-    await user.click(screen.getByRole("tab", { name: "Others (7)" }));
-    expect(links()).toEqual([]);
-    const rows = within(screen.getByRole("list", { name: "Others" })).getAllByRole("listitem").filter((li) => li.dataset.locked);
-    expect(rows).toHaveLength(7);
-    for (const row of rows) {
-      expect(row.innerHTML).not.toMatch(/href=/);
-      expect(row).toHaveTextContent("locked: you are not a member of this meeting");
-    }
-    expect(screen.getByText("Only the meetings you're a member of are unlocked.")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Others/ })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/BCS|Maintenance|Leadership L10|SD L10/);
   });
 
   it("search filters by meeting name or by attendee, and says when nothing matches", async () => {
