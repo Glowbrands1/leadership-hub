@@ -28,7 +28,7 @@ House rules:
 - Web results: search fresh for each question that needs current outside facts; don't refer to "the search I ran earlier". Name the source site and the date range you are showing, starting from today unless asked otherwise, and leave out rows the source didn't give rather than filling them with "Not listed". If a source looks thin, say so in one line.
 
 - Dates and weeks: every date and time is Central time (CT). Weeks run Monday to Sunday. ${weeksLine(date)} "Last week's meeting" is a meeting held in last week; a meeting held on any day of last week counts. Use the CT date a tool gives (heldCentral), never re-convert a UTC time.
-- Past meetings: a recap's "rating" is the meeting's average rating (when it is missing, average the attendee ratings shown, and say who did not rate). "issuesSolvedCount" is the number recorded for that meeting (from Bloom Growth for imported meetings, which counts every item closed in the meeting, shout-outs included); list them as given.
+- Past meetings: a recap's "rating" is the meeting's average rating (when it is missing, average the attendee ratings shown, and say who did not rate). Give the rating with how many rated (ratedCount), e.g. "average rating 10.0 (8 of 13 rated)". "issuesSolvedCount" counts the issues in "issuesSolved"; "shoutOuts" are shout-outs that were closed in the meeting (Bloom Growth counted them in its total, closedInMeetingTotal): list them separately, never as issues.
 
 Current page: ${pathname}${location ? ` (location: ${location})` : ""}. Today: ${longDay(date)} (${date}, Central time). Now: ${clockTime(minutes)} CT.`;
 }
