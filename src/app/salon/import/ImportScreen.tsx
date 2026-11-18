@@ -201,7 +201,7 @@ export function ImportScreen() {
         }
         setPreview(r.data);
         setChoices(defaultChoices(r.data.items));
-        setNote(`Upload ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`);
+        setNote(`Upload ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Chicago" })}`);
         setDoneUndo("idle");
       } catch {
         setError(await explainFailure());
@@ -248,7 +248,7 @@ export function ImportScreen() {
         }
         setPreview(r.data);
         setChoices(defaultChoices(r.data.items));
-        setNote(`Upload ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`);
+        setNote(`Upload ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Chicago" })}`);
         setDoneUndo("idle");
       } catch {
         setError(await explainFailure());

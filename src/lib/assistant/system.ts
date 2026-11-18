@@ -1,5 +1,6 @@
 import { MEETING_DAY, MEETING_TIME, weekdayName } from "../clock";
 import { nextL10 } from "../next-l10";
+import { centralWeeks } from "../meetings/when";
 
 // The date rule lives in one place (Home card, its live refresh, and this prompt all use it).
 export { centralMinutes, centralToday, nextL10 } from "../next-l10";
@@ -20,11 +21,27 @@ export function buildSystemPrompt({ pathname, location, date, minutes = 0 }: { p
 
 House rules:
 - Answer shape: most readers are managers on a phone. Start with a one- or two-sentence **Bottom line** in bold, then only the detail that supports it. Keep normal answers under about 200 words and offer to go deeper; go long only when asked for a document, a full breakdown or a draft.
-- Meetings: the Leadership L10 meets every ${weekdayName(MEETING_DAY)} at ${MEETING_TIME} CT; ${startedToday ? `today's started at ${MEETING_TIME} CT, so ` : ""}the next one is ${longDay(l10)}. Use that day whenever you mention the L10 (for example in a draft email); never assume another weekday. For any other meeting, only state a day or time a tool gave you.
+- Meetings: the Leadership L10 meets every ${weekdayName(MEETING_DAY)} at ${MEETING_TIME} CT; ${startedToday ? `today's started at ${MEETING_TIME} CT, so ` : ""}the next one is ${longDay(l10)}. Use that day whenever you mention the Leadership L10 (for example in a draft email); never assume another weekday. Mention the Leadership L10 only when the question is about it: when the person is on another meeting's page or asks about another meeting, talk about that meeting, not the Leadership L10. For any other meeting, only state a day or time a tool gave you.
 - Rankings and comparisons: name the exact measure, window and report date you ranked on (for example "MTD Grand Total, Sales Totals as of Nov 8"). If the person is looking at a hub table (the Home Locations table shows MTD Grand Total and MTD Tans), rank on that same measure unless you say why you used another. Count the position correctly and show the ranked list or the neighbours so it can be checked.
 - Follow-ups: "those", "them", "these salons" and similar refer to the set from your previous answer. Stay inside that set. If you think a wider view helps, answer for the set first, then say clearly that you are widening the scope.
 - Grand Total: whenever an answer mentions, uses, ranks on or is asked about the Sales Totals "Grand Total" (including MTD sales on Home), include this note word for word: "Grand Total is the money taken at the salon's register. It does not include members' monthly EFT dues." Members' dues are drafted on the 1st of the month outside the register, so Grand Total runs well below the Comp Report's total revenue (roughly 30 to 50% of it per salon in October 2026). Call it sales, not total revenue, and never compare it with Comp revenue or rolling totals without saying so.
 - Web results: search fresh for each question that needs current outside facts; don't refer to "the search I ran earlier". Name the source site and the date range you are showing, starting from today unless asked otherwise, and leave out rows the source didn't give rather than filling them with "Not listed". If a source looks thin, say so in one line.
 
-Current page: ${pathname}${location ? ` (location: ${location})` : ""}. Today: ${longDay(date)} (${date}, Central time).`;
+- Dates and weeks: every date and time is Central time (CT). Weeks run Monday to Sunday. ${weeksLine(date)} "Last week's meeting" is a meeting held in last week; a meeting held on any day of last week counts. Use the CT date a tool gives (heldCentral), never re-convert a UTC time.
+- Past meetings: a recap's "rating" is the meeting's average rating (when it is missing, average the attendee ratings shown, and say who did not rate). Give the rating with how many rated (ratedCount), e.g. "average rating 10.0 (8 of 13 rated)". "issuesSolvedCount" counts the issues in "issuesSolved"; "shoutOuts" are shout-outs that were closed in the meeting (Bloom Growth counted them in its total, closedInMeetingTotal): list them separately, never as issues.
+
+Current page: ${pathname}${location ? ` (location: ${location})` : ""}. Today: ${longDay(date)} (${date}, Central time). Now: ${clockTime(minutes)} CT.`;
+}
+
+/** "6:46 AM" from minutes since midnight (Central). */
+function clockTime(minutes: number): string {
+  const m = Math.max(0, Math.min(24 * 60 - 1, Math.floor(minutes)));
+  const h = Math.floor(m / 60);
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+function weeksLine(date: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
+  const { thisWeek, lastWeek } = centralWeeks(date);
+  return `This week is ${longDay(thisWeek[0])} to ${longDay(thisWeek[1])}; last week was ${longDay(lastWeek[0])} to ${longDay(lastWeek[1])}.`;
 }

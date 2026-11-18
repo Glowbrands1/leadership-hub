@@ -2,9 +2,10 @@ import { tool } from "ai";
 import { z } from "zod";
 import { solvedOwner, solvedTitle, type LoadedMeeting, type MeetingInfo, type RecapRow } from "../meetings/types";
 import type { SalonDataset } from "../salon/types";
-import { hasReference } from "../meetings/config";
+import { cadenceLabel, hasReference } from "../meetings/config";
 import { NOTE_MAX, NOTE_MAX_PEOPLE, resolveRecipients, type NoteDraft } from "./notes";
 import { centralToday } from "../next-l10";
+import { centralDate, formatCentral } from "../meetings/when";
 
 /**
  * The Leadership Assistant's read-only window onto the hub's LIVE data: the same loaders the pages use, called as the
@@ -119,7 +120,7 @@ export function summarizeMeeting(info: MeetingInfo, loaded: LoadedMeeting, part:
   const plan = () => (typeof d.vto === "object" && d.vto ? d.vto : {});
   const seats = () => arr(d.seats);
 
-  const base = { meeting: info.name, team: info.team, cadence: info.cadence, lastSaved: loaded.updatedAt, note: "Live data from the hub (what the meeting page shows now)." };
+  const base = { meeting: info.name, team: info.team, cadence: cadenceLabel(info.key, info.cadence), lastSaved: loaded.updatedAt, note: "Live data from the hub (what the meeting page shows now)." };
   const href = part === "plan" ? "/business-plan" : part === "seats" ? "/org-chart" : `/meetings/${info.key}`;
   const label = { overview: "Overview", scorecard: `Scorecard, last ${SCORECARD_WEEKS} weeks`, rocks: "Rocks", todos: "To-dos", issues: "Issues", headlines: "Headlines", plan: "Business plan", seats: "Seats" }[part];
   let data: Record<string, unknown>;
@@ -142,16 +143,38 @@ export function summarizeMeeting(info: MeetingInfo, loaded: LoadedMeeting, part:
 
 /* ── Past meeting recaps ───────────────────────────────────── */
 
+/** A recap's average rating: the saved one, else the average of the attendees who rated (2 decimals), else null. */
+function recapRating(r: RecapRow): number | null {
+  const saved = r.rating_avg === null || r.rating_avg === undefined ? null : Number(r.rating_avg);
+  if (saved !== null && Number.isFinite(saved)) return saved;
+  const given = (r.attendees ?? []).map((a) => a.rating).filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+  return given.length ? Math.round((given.reduce((t, x) => t + x, 0) / given.length) * 100) / 100 : null;
+}
+
+/** "Shout out to …" items that Bloom Growth closed as issues: listed apart, so the issues solved add up to their count. */
+export const isShoutOut = (title: string): boolean => /^\s*shout[\s-]?outs?\b/i.test(title);
+
+function solvedSplit(r: RecapRow) {
+  const label = (s: RecapRow["resolved_issues"][number]) => (solvedOwner(s) ? `${solvedTitle(s)} (${solvedOwner(s)})` : solvedTitle(s));
+  const all = r.resolved_issues ?? [];
+  const issues = all.filter((s) => !isShoutOut(solvedTitle(s))).map(label);
+  const shoutOuts = all.filter((s) => isShoutOut(solvedTitle(s))).map(label);
+  return { issuesSolvedCount: issues.length, issuesSolved: issues, ...(shoutOuts.length ? { shoutOuts, closedInMeetingTotal: all.length } : {}) };
+}
+
 export function summarizeRecaps(recaps: RecapRow[], opts: { date?: string; limit: number }) {
   const sorted = [...recaps].filter((r) => !r.deleted_at).sort((a, b) => b.held_at.localeCompare(a.held_at));
-  const picked = opts.date ? sorted.filter((r) => r.held_at.slice(0, 10) === opts.date) : sorted.slice(0, opts.limit);
+  const picked = opts.date ? sorted.filter((r) => centralDate(r.held_at) === opts.date) : sorted.slice(0, opts.limit);
   return picked.map((r) => ({
     held: r.held_at,
+    heldCentral: formatCentral(r.held_at),
+    heldDate: centralDate(r.held_at),
     meeting: r.meeting_key,
-    rating: r.rating_avg,
+    rating: recapRating(r),
+    ratedCount: `${(r.attendees ?? []).filter((a) => typeof a.rating === "number").length} of ${(r.attendees ?? []).length} rated`,
+    ...solvedSplit(r),
     minutes: Math.round(r.duration_seconds / 60),
     attendees: r.attendees.map((a) => `${a.name}${a.rating === null ? "" : ` (${a.rating})`}`),
-    issuesSolved: (r.resolved_issues ?? []).map((s) => (solvedOwner(s) ? `${solvedTitle(s)} (${solvedOwner(s)})` : solvedTitle(s))),
     ...(typeof r.todos_done === "number" && typeof r.todos_total === "number" ? { todosDone: `${r.todos_done} of ${r.todos_total}` } : {}),
     ...(r.notes ? { notes: r.notes } : {}),
     openTodos: r.open_todos.map((t) => `${t.text ?? ""}${t.owner ? ` (${t.owner})` : ""}${t.dueDate || t.due ? `, due ${t.dueDate || t.due}` : ""}`),
@@ -309,7 +332,7 @@ export function makeAppTools(load: AppLoaders) {
         const res = await load.listRecaps(picked.meeting.key);
         if (!res.ok) return { source: `${picked.meeting.name} · Past meetings`, href, data: { error: failText(res.reason) } };
         const recaps = summarizeRecaps(res.recaps, { date, limit });
-        const dates = res.recaps.filter((r) => !r.deleted_at).map((r) => r.held_at.slice(0, 10));
+        const dates = res.recaps.filter((r) => !r.deleted_at).map((r) => centralDate(r.held_at));
         return {
           source: `${picked.meeting.name} · Past meetings${date ? `, ${date}` : ""}`,
           href,
