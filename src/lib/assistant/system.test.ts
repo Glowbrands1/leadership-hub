@@ -53,4 +53,9 @@ describe("system prompt", () => {
     expect(centralToday(new Date("2026-11-10T04:18:00Z"))).toBe("2026-11-09"); // 10:18 PM CT the evening before
     expect(centralToday(new Date("2026-11-10T15:00:00Z"))).toBe("2026-11-10");
   });
+  it('names this week and last week in Central (QA, 18 Nov 2026: "the most recent GM meeting was Nov 10, not last week")', () => {
+    const prompt = buildSystemPrompt({ pathname: "/meetings/bcs-gm", date: "2026-11-18" });
+    expect(prompt).toContain("This week is Monday, November 16, 2026 to Sunday, November 22, 2026; last week was Monday, November 9, 2026 to Sunday, November 15, 2026.");
+    expect(prompt).toContain("every date and time is Central time (CT)");
+  });
 });

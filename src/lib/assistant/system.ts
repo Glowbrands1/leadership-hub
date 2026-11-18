@@ -1,5 +1,6 @@
 import { MEETING_DAY, MEETING_TIME, weekdayName } from "../clock";
 import { nextL10 } from "../next-l10";
+import { centralWeeks } from "../meetings/when";
 
 // The date rule lives in one place (Home card, its live refresh, and this prompt all use it).
 export { centralMinutes, centralToday, nextL10 } from "../next-l10";
@@ -26,5 +27,14 @@ House rules:
 - Grand Total: whenever an answer mentions, uses, ranks on or is asked about the Sales Totals "Grand Total" (including MTD sales on Home), include this note word for word: "Grand Total is the money taken at the salon's register. It does not include members' monthly EFT dues." Members' dues are drafted on the 1st of the month outside the register, so Grand Total runs well below the Comp Report's total revenue (roughly 30 to 50% of it per salon in October 2026). Call it sales, not total revenue, and never compare it with Comp revenue or rolling totals without saying so.
 - Web results: search fresh for each question that needs current outside facts; don't refer to "the search I ran earlier". Name the source site and the date range you are showing, starting from today unless asked otherwise, and leave out rows the source didn't give rather than filling them with "Not listed". If a source looks thin, say so in one line.
 
+- Dates and weeks: every date and time is Central time (CT). Weeks run Monday to Sunday. ${weeksLine(date)} "Last week's meeting" is a meeting held in last week; a meeting held on any day of last week counts. Use the CT date a tool gives (heldCentral), never re-convert a UTC time.
+- Past meetings: a recap's "rating" is the meeting's average rating (when it is missing, average the attendee ratings shown, and say who did not rate). "issuesSolvedCount" is the number recorded for that meeting (from Bloom Growth for imported meetings, which counts every item closed in the meeting, shout-outs included); list them as given.
+
 Current page: ${pathname}${location ? ` (location: ${location})` : ""}. Today: ${longDay(date)} (${date}, Central time).`;
+}
+
+function weeksLine(date: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
+  const { thisWeek, lastWeek } = centralWeeks(date);
+  return `This week is ${longDay(thisWeek[0])} to ${longDay(thisWeek[1])}; last week was ${longDay(lastWeek[0])} to ${longDay(lastWeek[1])}.`;
 }

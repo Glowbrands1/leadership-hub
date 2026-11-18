@@ -78,6 +78,24 @@ describe("live app tools", () => {
     expect((await run(t, "getMeetingRecaps", { date: "2020-01-01" })).data.error).toMatch(/No recap saved for 2020-01-01/);
   });
 
+  // QA run-through (18 Nov 2026) of the BCS GM L10 assistant, in the Hub and Ask Bubbles: "the Nov 10 meeting has no overall
+  // rating saved" although the page shows 10, and "the most recent GM meeting was Nov 10, not last week". The owner: "the
+  // timezone for all should be in CT".
+  it("getMeetingRecaps: the average rating from the attendees when none is saved, and the day and time in Central", () => {
+    const gm: RecapRow[] = [
+      { id: "g1", meeting_key: "bcs-gm", session_id: "bloom-mi1", held_at: "2026-11-10T20:34:11Z", rating_avg: null, attendee_count: 3, duration_seconds: 1815, cascade: "", attendees: [{ name: "Store A", rating: 10 }, { name: "Leader", rating: null }, { name: "Store B", rating: 10 }], open_todos: [], resolved_issues: [{ owner: "A", title: "One" }, { owner: "B", title: "Two" }] },
+      // 8:30 PM CT on Mon 9 Nov is already the 10th in UTC.
+      { id: "g2", meeting_key: "bcs-gm", session_id: "s-late", held_at: "2026-11-10T02:30:00Z", rating_avg: 9, attendee_count: 1, duration_seconds: 600, cascade: "", attendees: [], open_todos: [], resolved_issues: [] },
+    ];
+    const [nov10] = summarizeRecaps(gm, { date: "2026-11-10", limit: 6 });
+    expect(nov10.rating).toBe(10);
+    expect(nov10.issuesSolvedCount).toBe(2);
+    expect(nov10.heldDate).toBe("2026-11-10");
+    expect(nov10.heldCentral).toMatch(/^Tue, Nov 10, 2026, 2:34 PM C[SD]T$/);
+    expect(summarizeRecaps(gm, { date: "2026-11-10", limit: 6 })).toHaveLength(1);
+    expect(summarizeRecaps(gm, { date: "2026-11-09", limit: 6 }).map((r) => r.heldDate)).toEqual(["2026-11-09"]);
+  });
+
   it("getSalonDetails: overview, leases and HVAC from the dataset, one salon in full", async () => {
     const ds = sample as unknown as SalonDataset;
     const code = Object.keys(ds.SALONS)[0];
