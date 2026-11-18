@@ -47,18 +47,13 @@ export interface PickerEntry {
 }
 
 /**
- * The cards on the meetings page: all five meetings in Lovable's order, those the database lists as open and the rest
- * locked. Someone who can open no meeting at all gets nothing (the page says they are not on any meeting yet).
- * The database list alone decides what is open; the catalog only supplies the words on a locked card.
+ * The meetings on the meetings page: ONLY the ones the database lists as open for this person, in Lovable's order, then
+ * any unknown ones. (Until 18 Nov 2026 every other meeting was listed too, locked, under "Others", with its name and
+ * attendees; the owner: "make sure not attendees cant see these meetings". Hub admins are listed every meeting by the
+ * database, so they still see all.) `locked` is always false; it stays in the shape for the list component.
  */
 export function pickerEntries(allowed: { key: string; name: string; team: string; cadence: string; description: string }[]): PickerEntry[] {
-  if (allowed.length === 0) return [];
-  const open = new Map(allowed.map((m) => [m.key, m]));
-  const known: PickerEntry[] = MEETING_KEYS.map((key) => {
-    const mine = open.get(key);
-    return mine ? { info: mine, locked: false } : { info: { key, ...MEETING_CATALOG[key] }, locked: true };
-  });
-  return [...known, ...orderMeetings(allowed.filter((m) => !isMeetingKey(m.key))).map((info) => ({ info, locked: false }))];
+  return orderMeetings(allowed).map((info) => ({ info, locked: false }));
 }
 
 export const FULL_NAMES: Record<string, string> = {
