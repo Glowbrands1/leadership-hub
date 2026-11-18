@@ -5,7 +5,7 @@ import confetti from "canvas-confetti";
 import { Button, cx, inputClass } from "@/components/ui";
 import { MentionField, MentionText, useMentionPlain, useMentionRoster } from "@/components/Mentions";
 import { SharedFiles } from "./SharedFiles";
-import { orderByPriority, priorityNumbers, togglePriorityNumber, withoutPriorityNumber } from "@/lib/meetings/bloom";
+import { byPriority, priorityNumbers, togglePriority } from "@/lib/meetings/priority";
 import { RANKS, canVote, groupRanks, issueTerm, myRank, newItemId, picksByVoter, recentlySolved, searchIssues, sortIssues, toggleSolved, toggleVote, usesPreviousOrder, type Rank, type Voter } from "@/lib/meetings/doc";
 import type { Attendee, Headline, Issue, IssueTerm, MeetingDoc, Rock, Todo } from "@/lib/meetings/types";
 import { idsNumbering, idsRanking } from "@/lib/meetings/config";
@@ -20,7 +20,6 @@ function withTerm(i: Issue, term: IssueTerm): Issue {
   delete copy.votes;
   delete copy.rank;
   delete copy.rankSession;
-  delete copy.priorityNumber;
   return copy as Issue;
 }
 
@@ -178,8 +177,8 @@ export function Ids({
   // Numbering: the list in the order issues were added (open first), Oldest or Newest first on the Bloom-style pages,
   // with the numbered issues on top in their order.
   const sorted = numbering ? [...doc.issues.filter((i) => !i.resolved), ...doc.issues.filter((i) => i.resolved)] : sortIssues(doc.issues);
-  const ordered = numbering ? orderByPriority(bloom && newestFirst ? [...sorted].reverse() : sorted) : sorted;
   const numbers = numbering ? priorityNumbers(doc.issues) : new Map<string, number>();
+  const ordered = numbering ? byPriority(bloom && newestFirst ? [...sorted].reverse() : sorted, numbers) : sorted;
   const filtered = searchIssues(ordered, query);
   const roomRanks = groupRanks(doc.issues);
   const shortTerm = filtered.filter((i) => !i.resolved && issueTerm(i) === "short");
@@ -192,7 +191,7 @@ export function Ids({
   const solve = (issue: Issue) => {
     if (!issue.resolved) confetti();
     const next = !issue.resolved && numbering && activeId === issue.id ? shortTerm.find((x) => x.id !== issue.id && numbers.has(x.id)) : undefined;
-    setIssues((xs) => toggleSolved(xs, issue.id, session).map((x) => (x.id === issue.id ? withoutPriorityNumber(x) : x)));
+    setIssues((xs) => toggleSolved(xs, issue.id, session));
     if (next) setActiveId(next.id);
   };
 
@@ -273,13 +272,13 @@ export function Ids({
               aria-label={number !== null ? `Priority ${number}: ${plain(i.title)}` : `Set priority: ${plain(i.title)}`}
               title={number !== null ? `Priority ${number}. Click to clear it.` : "Click to give this issue the next priority number"}
               data-testid="priority-number"
-              onClick={() => setIssues((xs) => togglePriorityNumber(xs, i.id))}
+              onClick={() => setIssues((xs) => togglePriority(xs, i.id))}
               className={cx(
                 "flex size-8 flex-none items-center justify-center rounded-full border-2 font-mono text-sm font-extrabold",
                 number !== null ? "border-[#b42323] bg-[#b42323] text-white" : "border-line bg-white text-muted hover:border-[#b42323] hover:text-[#b42323]",
               )}
             >
-              {number ?? (i.priority ? "!" : "")}
+              {number ?? ""}
             </button>
           )}
           {bloom && i.owner && (

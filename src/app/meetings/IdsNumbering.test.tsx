@@ -92,8 +92,8 @@ describe("IDS numbering: the Leadership L10", () => {
     expect(circles()).toEqual(["1", "2", "3", ""]);
     // Stored on the issue; stored per-person votes are left in the data, unused.
     const last = saved.at(-1)!.issues;
-    expect(last.find((i) => i.id === "c")).toMatchObject({ priorityNumber: 1 });
-    expect(last.find((i) => i.id === "a")).not.toHaveProperty("priorityNumber");
+    expect(last.find((i) => i.id === "c")).toMatchObject({ priority: true, priorityOrder: 1 });
+    expect(last.find((i) => i.id === "a")).not.toHaveProperty("priority");
     expect(last.find((i) => i.id === "d")!.votes).toEqual({ u9: { rank: 1, name: "Bo Lark" } });
   });
 
@@ -111,7 +111,7 @@ describe("IDS numbering: the Leadership L10", () => {
   });
 
   it("numbers stay on the issues from one meeting to the next until they are solved or cleared", () => {
-    const numbered = ISSUES.map((i) => (i.id === "b" ? { ...i, priorityNumber: 1 } : i));
+    const numbered = ISSUES.map((i) => (i.id === "b" ? { ...i, priority: true, priorityOrder: 1 } : i));
     render(<Harness session="s-this-week" issues={numbered} />);
     expect(titles("Open issues")[0]).toBe("Bravo issue");
     expect(circles()[0]).toBe("1");

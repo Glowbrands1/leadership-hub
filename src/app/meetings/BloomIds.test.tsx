@@ -58,8 +58,9 @@ describe("Bloom-style IDS", () => {
     await user.selectOptions(screen.getByLabelText("Sort issues"), "newest");
     expect(titles()).toEqual(["Third issue", "Second issue", "First issue"]);
     await user.click(screen.getByRole("button", { name: "Set priority: First issue" }));
-    await waitFor(async () => expect((await lastDoc()).issues.find((i: { id: string }) => i.id === "i1").priorityNumber).toBe(1));
-    expect(titles()).toEqual(["First issue", "Third issue", "Second issue"]);
+    await waitFor(async () => expect((await lastDoc()).issues.find((i: { id: string }) => i.id === "i1")).toMatchObject({ priority: true, priorityOrder: 1 }));
+    // The old "!" issue counts as picked first (the apps' priority.ts), so it stays 1 and First issue is 2.
+    expect(titles()).toEqual(["Third issue", "First issue", "Second issue"]);
   });
 
   it("the quick-add has an owner picker; the new issue saves with its owner", async () => {

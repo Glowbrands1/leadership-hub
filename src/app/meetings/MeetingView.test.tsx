@@ -190,10 +190,10 @@ describe("MeetingView", () => {
     await user.click(within(top).getByRole("button", { name: "Second issue", expanded: false }));
     await user.click(within(screen.getByRole("region", { name: "Issue detail" })).getByRole("button", { name: "To-Do" }));
     await waitFor(() => expect(save).toHaveBeenCalled());
-    const sent = save.mock.calls.at(-1)![2] as { todos: { text: string; owner: string }[]; issues: { id: string; priorityNumber?: number; resolved: boolean }[] };
+    const sent = save.mock.calls.at(-1)![2] as { todos: { text: string; owner: string }[]; issues: { id: string; priority?: boolean; priorityOrder?: number; resolved: boolean }[] };
     expect(sent.todos[0]).toMatchObject({ text: "Second issue", owner: "—" });
     // The number is stored on the issue; converting does not solve it.
-    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ priorityNumber: 1, resolved: false });
+    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ priority: true, priorityOrder: 1, resolved: false });
   });
 
   it("numbers given before Start are still there after Start (QA, 15 Nov 2026)", async () => {
@@ -207,8 +207,8 @@ describe("MeetingView", () => {
     await user.click(agenda().getByRole("button", { name: /IDS · Issues/ }));
     expect(screen.getAllByTestId("priority-number").slice(0, 2).map((b) => b.getAttribute("aria-label"))).toEqual(["Priority 1: Second issue", "Priority 2: First issue"]);
     await waitFor(() => expect(save).toHaveBeenCalled());
-    const sent = save.mock.calls.at(-1)![2] as { issues: { id: string; priorityNumber?: number }[] };
-    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ priorityNumber: 1 });
+    const sent = save.mock.calls.at(-1)![2] as { issues: { id: string; priority?: boolean; priorityOrder?: number }[] };
+    expect(sent.issues.find((i) => i.id === "i2")).toMatchObject({ priority: true, priorityOrder: 1 });
   });
 
   it("edits a scorecard cell and adds a week", async () => {
