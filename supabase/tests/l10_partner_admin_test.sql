@@ -32,7 +32,8 @@ do $$ begin
   if (public.l10_partner_whoami('ask-sunny', 'mem@example.test') ->> 'is_hub_admin')::boolean is not false then raise exception 'member flagged as admin'; end if;
   if (public.l10_partner_whoami('ask-sunny', 'nobody@example.test') ->> 'is_hub_admin')::boolean is not false then raise exception 'unknown flagged'; end if;
   -- Still only the allowlist, admin or not.
-  if jsonb_array_length(public.l10_partner_whoami('ask-sunny', 'adm@example.test') -> 'meetings') <> 1 then raise exception 'admin sees more than stc-dm'; end if;
+  -- (stc-dm, plus the three SD L10s since 17 Nov 2026.)
+  if jsonb_array_length(public.l10_partner_whoami('ask-sunny', 'adm@example.test') -> 'meetings') <> (select count(*) from l10.partner_meetings where partner_id = 'ask-sunny') then raise exception 'admin sees more than the allowlist'; end if;
 end $$;
 
 -- 2. Delete / restore a recap: hub admins only, only for an allowlisted meeting, only as the right partner.

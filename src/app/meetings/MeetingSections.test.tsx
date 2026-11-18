@@ -441,7 +441,9 @@ describe("IDS: move between the lists from the row, and no headlines where the m
 
   // Changed on purpose 15 Nov 2026: the BCS DM L10 took its Bloom Growth agenda, which has no Headlines, so the button goes
   // there too (QA asked to check it); the BCS GM L10 keeps Headlines and the button.
-  it("Convert to Headline shows only where the meeting has a Headlines section: not the STC or BCS DM L10s, still BCS GM", async () => {
+  // Changed on purpose 17 Nov 2026: the BCS GM L10 runs Segue, Scorecard, To-dos, IDS, Conclude (no Headlines, no Rocks),
+  // so the meeting that keeps Headlines here is the Maintenance L10, and the GM L10 has neither button.
+  it("Convert to Headline shows only where the meeting has a Headlines section: not the STC or BCS DM L10s, still Maintenance", async () => {
     const one = { issues: [issues[0]] };
     for (const [key, name, ids] of [["stc-dm", "STC DM L10", /· IDS/], ["bcs-dm", "BCS DM L10", /· Issues/]] as const) {
       const dm = setup(one, { ...info, key, name });
@@ -453,10 +455,18 @@ describe("IDS: move between the lists from the row, and no headlines where the m
       expect(detail.getByRole("button", { name: "Rock" })).toBeInTheDocument();
       cleanup();
     }
-    const gm = setup(one, { ...info, key: "bcs-gm", name: "BCS GM L10" });
-    await gm.open(/IDS · Issues/);
-    await gm.user.click(screen.getByRole("button", { name: /Weekly issue/, expanded: false }));
+    const m = setup(one, { ...info, key: "maintenance", name: "Maintenance L10" });
+    await m.open(/IDS · Issues/);
+    await m.user.click(screen.getByRole("button", { name: /Weekly issue/, expanded: false }));
     expect(within(screen.getByRole("region", { name: "Issue detail" })).getByRole("button", { name: "Headline" })).toBeInTheDocument();
+    cleanup();
+    const gm = setup(one, { ...info, key: "bcs-gm", name: "BCS GM L10" });
+    await gm.open(/· IDS/);
+    await gm.user.click(screen.getByRole("button", { name: /Weekly issue/, expanded: false }));
+    const gmDetail = within(screen.getByRole("region", { name: "Issue detail" }));
+    expect(gmDetail.queryByRole("button", { name: "Headline" })).toBeNull();
+    expect(gmDetail.queryByRole("button", { name: "Rock" })).toBeNull();
+    expect(gmDetail.getByRole("button", { name: "To-Do" })).toBeInTheDocument();
   });
 });
 

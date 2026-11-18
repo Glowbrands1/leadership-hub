@@ -4,9 +4,17 @@
  * by first name, as Lovable did; FULL_NAMES gives the name shown on the page
  * (exactly as Lovable had them, including the ones that are still a first name).
  */
-export type MeetingKey = "leadership" | "stc-dm" | "bcs-dm" | "bcs-gm" | "maintenance";
+export type MeetingKey = "leadership" | "stc-dm" | "bcs-dm" | "bcs-gm" | "maintenance" | StcSdKey;
 
-export const MEETING_KEYS: readonly MeetingKey[] = ["leadership", "stc-dm", "bcs-dm", "bcs-gm", "maintenance"];
+/**
+ * The three STC SD L10s, one meeting space per district (the owner, 17 Nov 2026: "Ask Sunny will need three separate
+ * district meeting spaces ... Each district needs its own attendees, scorecard, to-dos, IDS list, and meeting history").
+ * Keys are letters only (the database's key rule); MEMBERS and MEETING_LEADER say whose district each is.
+ */
+export type StcSdKey = "stc-sd-one" | "stc-sd-two" | "stc-sd-three";
+export const STC_SD_KEYS: readonly StcSdKey[] = ["stc-sd-one", "stc-sd-two", "stc-sd-three"];
+
+export const MEETING_KEYS: readonly MeetingKey[] = ["leadership", "stc-dm", "bcs-dm", "bcs-gm", "maintenance", ...STC_SD_KEYS];
 
 export function isMeetingKey(value: string): value is MeetingKey {
   return (MEETING_KEYS as readonly string[]).includes(value);
@@ -28,6 +36,9 @@ export const MEETING_CATALOG: Record<MeetingKey, { name: string; team: string; c
   "bcs-dm": { name: "BCS DM L10", team: "BCS District Managers", cadence: "Tuesdays · 90 min", description: "BCS district operations, staffing, and regional priorities." },
   "bcs-gm": { name: "BCS GM L10", team: "BCS General Managers", cadence: "Wednesdays · 60 min", description: "BCS GM-level performance, escalations, and store priorities." },
   maintenance: { name: "Maintenance L10", team: "Maintenance Crew", cadence: "Thursdays · 60 min", description: "Preventive maintenance, work orders, and equipment health." },
+  "stc-sd-one": { name: "Rachael's SD L10", team: "STC Salon Directors · Rachael's district", cadence: "Weekly · 60 min", description: "Manhattan, Lincoln O Street, Lincoln 27th, Lincoln Pine Lake, Grand Island and Kearney." },
+  "stc-sd-two": { name: "Sarah's SD L10", team: "STC Salon Directors · Sarah's district", cadence: "Weekly · 60 min", description: "Omaha Maple, Omaha Center, Omaha Pacific, St. Joseph, Liberty and Wornall." },
+  "stc-sd-three": { name: "Shelley's SD L10", team: "STC Salon Directors · Shelley's district", cadence: "Weekly · 60 min", description: "Lawrence, Overland Park and Shawnee." },
 };
 
 export interface PickerEntry {
@@ -64,6 +75,21 @@ export const FULL_NAMES: Record<string, string> = {
   Crystal: "Crystal Robinson",
   Amber: "Amber Krueger",
   Shelley: "Shelley Harrison",
+  // STC Salon Directors (Woven, 17 Nov 2026), on their district's SD L10.
+  Kivryn: "Kivryn Belville",
+  Sydney: "Sydney Young",
+  Taylor: "Taylor Garcia",
+  Machelle: "Machelle Jewett",
+  Kammala: "Kammala Ruckle",
+  Savana: "Savana Sonier",
+  Courtnee: "Courtnee Bond",
+  Kristin: "Kristin Foltz",
+  Kailey: "Kailey Sejkora",
+  Veronica: "Veronica Farris",
+  // BCS General Managers (Woven, 17 Nov 2026), on the BCS GM L10.
+  Andrea: "Andrea Roe",
+  Isabelle: "Isabelle Nelson",
+  Jordan: "Jordan Bolte",
 };
 
 const LEADERS = ["Curt", "Marissa", "Maddie"];
@@ -79,8 +105,15 @@ export const MEMBERS: Record<MeetingKey, string[]> = {
   leadership: [...LEADERS],
   "stc-dm": ["Sarah", "Shelley", "Rachael"],
   "bcs-dm": [...LEADERS, "Colene", "DJ", "Amber", "Crystal"],
-  "bcs-gm": [...LEADERS],
+  // The BCS General Managers in Woven (17 Nov 2026), with the leaders.
+  "bcs-gm": [...LEADERS, "Andrea", "Isabelle", "Jordan"],
   maintenance: [...LEADERS, "Jon", "Caden"],
+  // Each district's DM hosts its SD L10 with the district's Salon Directors (Woven, 17 Nov 2026), by their primary salon:
+  // one: Manhattan, Lincoln O Street (also Pine Lake), Lincoln 27th, Grand Island, Kearney; two: Omaha Pacific (also
+  // Maple and Center), St. Joseph, Liberty, Wornall; three: Lawrence (also Overland Park; Shawnee has no SD in Woven).
+  "stc-sd-one": ["Rachael", "Kivryn", "Sydney", "Taylor", "Machelle", "Kammala"],
+  "stc-sd-two": ["Sarah", "Savana", "Courtnee", "Kristin", "Kailey"],
+  "stc-sd-three": ["Shelley", "Veronica"],
 };
 
 /** Who runs each meeting live. */
@@ -90,6 +123,9 @@ export const MEETING_LEADER: Record<MeetingKey, string> = {
   "bcs-dm": "Marissa",
   "bcs-gm": "Marissa",
   maintenance: "Marissa",
+  "stc-sd-one": "Rachael",
+  "stc-sd-two": "Sarah",
+  "stc-sd-three": "Shelley",
 };
 
 export type AgendaKey = "business-best" | "scorecard" | "rocks" | "headlines" | "todos" | "ids" | "conclude";
@@ -118,10 +154,25 @@ export const AGENDA: AgendaSection[] = [
  * (supabase/migrations/20261203120000_l10_stc_dm_no_reference.sql). Leadership L10 members and hub admins keep the
  * company Business Plan and org chart through the Leadership L10, unchanged.
  */
-export const NO_REFERENCE: readonly string[] = ["stc-dm", "bcs-dm"];
+export const NO_REFERENCE: readonly string[] = ["stc-dm", "bcs-dm", "bcs-gm", ...STC_SD_KEYS];
 export const hasReference = (key: string): boolean => !NO_REFERENCE.includes(key);
 
 /** What each person shares in the segue: "Business Best", except the DM L10s' AI round (their Bloom Growth agendas). */
+/**
+ * The BCS GM L10 and the STC SD L10s (17 Nov 2026: "We don't use rocks at the GM/SD level, so the agenda for both should
+ * be: 1. Segue 2. Scorecard 3. To-dos 4. IDS 5. Conclude"), in their 60 minutes.
+ */
+const NO_ROCKS_AGENDA: AgendaSection[] = [
+  { key: "business-best", title: "Segue", minutes: 5 },
+  { key: "scorecard", title: "Scorecard", minutes: 5 },
+  { key: "todos", title: "To-dos", minutes: 5 },
+  { key: "ids", title: "IDS", minutes: 40 },
+  { key: "conclude", title: "Conclude", minutes: 5 },
+];
+
+/** The meetings without rocks: no Rock Review, no "Convert to Rock", no Goals page in the report. */
+export const hasRocks = (key: string): boolean => agendaFor(key).some((a) => a.key === "rocks");
+
 export function segueName(key: string): string {
   return key === "stc-dm" ? "AI Best Practice" : key === "bcs-dm" ? "AI Share" : "Business Best";
 }
@@ -148,6 +199,10 @@ const BLOOM_AGENDAS: Record<string, AgendaSection[]> = {
     { key: "ids", title: "Issues", minutes: 45 },
     { key: "conclude", title: "Wrap-up", minutes: 5 },
   ],
+  "bcs-gm": NO_ROCKS_AGENDA,
+  "stc-sd-one": NO_ROCKS_AGENDA,
+  "stc-sd-two": NO_ROCKS_AGENDA,
+  "stc-sd-three": NO_ROCKS_AGENDA,
 };
 
 /** The meetings whose pages are laid out like Bloom Growth's (the owner's request, 15 Nov 2026): the DM L10s. */
@@ -190,7 +245,7 @@ export const SECTION_HINTS: Record<AgendaKey, string> = {
  * The meetings that work IDS without ranking (no "Everyone's top three", Rank buttons or Priority badges), as they did
  * in Bloom Growth: the DM-type L10s (the team's choice, 14 Nov 2026). The others keep ranking.
  */
-export const IDS_WITHOUT_RANKING: readonly string[] = ["stc-dm", "bcs-dm", "bcs-gm"];
+export const IDS_WITHOUT_RANKING: readonly string[] = ["stc-dm", "bcs-dm", "bcs-gm", ...STC_SD_KEYS];
 
 /**
  * The meetings where the facilitator numbers this meeting's 1, 2 and 3 on the list itself, instead of per-person ranking
@@ -208,7 +263,7 @@ export function idsRanking(key: string | undefined): boolean {
 }
 
 /** The IDS hint where the facilitator numbers the list. */
-export const IDS_HINT_NUMBERING = "Identify, Discuss, Solve. Number this meeting's 1, 2 and 3 on the list, then work them in that order.";
+export const IDS_HINT_NUMBERING = "Identify, Discuss, Solve. Number the issues 1, 2, 3 in the order to work them, then solve them in that order.";
 
 /** The IDS hint for a meeting without ranking. */
 export const IDS_HINT_NO_RANKING = "Identify, Discuss, Solve. Work each issue through, then press Solve.";
@@ -218,7 +273,8 @@ export function sectionHintsFor(key: string): Record<AgendaKey, string> {
   let hints = SECTION_HINTS;
   if (key === "stc-dm") hints = { ...hints, "business-best": "Round-robin: each person shares one AI best practice, then you check them off." };
   if (key === "bcs-dm") hints = { ...hints, "business-best": "Round-robin: each person shares one AI use or tip, then you check them off." };
-  if (idsNumbering(key)) hints = { ...hints, ids: IDS_HINT_NUMBERING };
+  // The Bloom-style meetings number their issues too (17 Nov 2026).
+  if (idsNumbering(key) || bloomStyle(key)) hints = { ...hints, ids: IDS_HINT_NUMBERING };
   else if (!idsRanking(key)) hints = { ...hints, ids: IDS_HINT_NO_RANKING };
   return hints;
 }

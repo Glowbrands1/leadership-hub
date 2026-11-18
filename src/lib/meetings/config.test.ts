@@ -3,9 +3,10 @@ import { MEETING_CATALOG, MEETING_KEYS, orderMeetings, pickerEntries } from "./c
 
 describe("orderMeetings", () => {
   it("puts the meetings in Lovable's order, not the database's alphabetical order", () => {
-    const fromDatabase = ["bcs-dm", "bcs-gm", "leadership", "maintenance", "stc-dm"].map((key) => ({ key }));
-    expect(orderMeetings(fromDatabase).map((m) => m.key)).toEqual(["leadership", "stc-dm", "bcs-dm", "bcs-gm", "maintenance"]);
-    expect(MEETING_KEYS).toEqual(["leadership", "stc-dm", "bcs-dm", "bcs-gm", "maintenance"]);
+    // The three STC SD L10s were added after Lovable's five (17 Nov 2026).
+    const fromDatabase = ["bcs-dm", "bcs-gm", "leadership", "maintenance", "stc-dm", "stc-sd-one", "stc-sd-three", "stc-sd-two"].map((key) => ({ key }));
+    expect(orderMeetings(fromDatabase).map((m) => m.key)).toEqual(["leadership", "stc-dm", "bcs-dm", "bcs-gm", "maintenance", "stc-sd-one", "stc-sd-two", "stc-sd-three"]);
+    expect(MEETING_KEYS).toEqual(["leadership", "stc-dm", "bcs-dm", "bcs-gm", "maintenance", "stc-sd-one", "stc-sd-two", "stc-sd-three"]);
   });
   it("shows only the meetings it is given, in that order, and leaves unknown ones last", () => {
     expect(orderMeetings([{ key: "maintenance" }, { key: "somewhere-new" }, { key: "stc-dm" }]).map((m) => m.key)).toEqual(["stc-dm", "maintenance", "somewhere-new"]);
@@ -28,7 +29,7 @@ describe("pickerEntries", () => {
   });
   it("locks the meetings the database did not list, keeping the order", () => {
     const e = pickerEntries([info("stc-dm")]);
-    expect(e.map((x) => [x.info.key, x.locked])).toEqual([["leadership", true], ["stc-dm", false], ["bcs-dm", true], ["bcs-gm", true], ["maintenance", true]]);
+    expect(e.map((x) => [x.info.key, x.locked])).toEqual([["leadership", true], ["stc-dm", false], ["bcs-dm", true], ["bcs-gm", true], ["maintenance", true], ["stc-sd-one", true], ["stc-sd-two", true], ["stc-sd-three", true]]);
   });
   it("gives nothing to someone who can open no meeting", () => {
     expect(pickerEntries([])).toEqual([]);
@@ -38,9 +39,9 @@ describe("pickerEntries", () => {
     expect(e[1].info.name).toBe("Renamed in the database");
     expect(Object.keys(e[0].info).sort()).toEqual(["cadence", "description", "key", "name", "team"]);
   });
-  it("keeps an unknown open meeting from the database after the five", () => {
+  it("keeps an unknown open meeting from the database after the known ones", () => {
     const e = pickerEntries([info("leadership"), { key: "extra", name: "Extra", team: "T", cadence: "C", description: "D" }]);
     expect(e.at(-1)).toMatchObject({ locked: false, info: { key: "extra" } });
-    expect(e).toHaveLength(6);
+    expect(e).toHaveLength(MEETING_KEYS.length + 1);
   });
 });

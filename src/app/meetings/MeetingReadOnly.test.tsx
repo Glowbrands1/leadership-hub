@@ -135,10 +135,11 @@ describe("MeetingView, read-only: issue ranks saved before per-person ranking", 
     const user = userEvent.setup();
     render(<MeetingView info={info} initial={{ version: 2, updatedAt: null, doc }} viewer={viewer} pollMs={0} today="2026-10-26" readOnly={{ version: 2, savedAtLabel: "x", historyHref: "/h" }} />);
     await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
-    expect(screen.queryByTestId("number-pill")).toBeNull();
+    // Since 17 Nov 2026 the number comes from the issue's priority mark and priorityOrder (a numbered circle); an old shared rank is none.
+    expect(screen.getAllByTestId("priority-number").map((b) => b.textContent)).toEqual(["", "", ""]);
     expect(screen.queryByTestId("rank-previous")).toBeNull();
     expect(within(screen.getByRole("list", { name: "Open issues" })).getAllByRole("listitem").map((li) => li.querySelector("button[aria-expanded]")!.textContent)).toEqual(["Old second", "Old first", "Earlier meeting's #1"]);
-    for (const b of screen.getAllByRole("button", { name: /^[123]: / })) expect(b).toBeDisabled();
+    for (const b of screen.getAllByRole("button", { name: /^Set priority: / })) expect(b).toBeDisabled();
   });
 });
 

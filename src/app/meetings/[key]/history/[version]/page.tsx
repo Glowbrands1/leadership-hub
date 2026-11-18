@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
 import { businessDate } from "@/lib/meetings/dueStatus";
-import { isMeetingKey } from "@/lib/meetings/config";
+import { MEETING_KEYS, isMeetingKey } from "@/lib/meetings/config";
 import { getVersion, getViewer, listHistory, listMeetingPeople, listMyMeetings } from "@/lib/meetings/data.server";
 import { formatCentral } from "@/lib/meetings/when";
 import { MeetingView } from "../../../MeetingView";
@@ -12,7 +12,7 @@ import { MeetingView } from "../../../MeetingView";
 export const metadata: Metadata = { title: "Version history" };
 
 export function generateStaticParams() {
-  return ["leadership", "stc-dm", "bcs-dm", "bcs-gm", "maintenance"].map((key) => ({ key, version: "1" }));
+  return MEETING_KEYS.map((key) => ({ key, version: "1" }));
 }
 
 export default function VersionPage({ params }: { params: Promise<{ key: string; version: string }> }) {

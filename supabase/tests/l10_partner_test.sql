@@ -120,7 +120,8 @@ begin
     raise exception 'p1 should see stc-dm only: %', w -> 'meetings';
   end if;
   if jsonb_array_length(public.l10_partner_whoami('ask-sunny', 'lead@example.test') -> 'meetings') <> 1 then raise exception 'leader sees more than stc-dm'; end if;
-  if jsonb_array_length(public.l10_partner_whoami('ask-sunny', 'adm@example.test') -> 'meetings') <> 1 then raise exception 'hub_admin sees more than the allowlist'; end if;
+  -- A hub admin sees exactly ask-sunny's allowlist (stc-dm, plus the three SD L10s since 17 Nov 2026).
+  if jsonb_array_length(public.l10_partner_whoami('ask-sunny', 'adm@example.test') -> 'meetings') <> (select count(*) from l10.partner_meetings where partner_id = 'ask-sunny') then raise exception 'hub_admin sees more than the allowlist'; end if;
   if jsonb_array_length(public.l10_partner_whoami('ask-sunny', 'lo@example.test') -> 'meetings') <> 0 then raise exception 'leadership-only person sees a meeting'; end if;
   if jsonb_array_length(public.l10_partner_whoami('ask-sunny', 'p3@example.test') -> 'meetings') <> 0 then raise exception 'expired role still opens stc-dm'; end if;
   w := public.l10_partner_whoami('ask-sunny', 'nobody@example.test');

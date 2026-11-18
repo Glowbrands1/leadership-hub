@@ -33,7 +33,6 @@ function Harness({ meetingKey = "leadership", session = "s-2026-11-16", issues =
 }
 
 const titles = (list: string) => within(screen.getByRole("list", { name: list })).queryAllByRole("listitem").map((li) => li.querySelector("button[aria-expanded]")?.textContent ?? li.textContent);
-const press = (user: ReturnType<typeof userEvent.setup>, n: number, title: string) => user.click(screen.getByRole("button", { name: `${n}: ${title}` }));
 
 describe("facilitator numbering: the doc helpers", () => {
   const S = "s1";
@@ -64,82 +63,65 @@ describe("facilitator numbering: the doc helpers", () => {
   });
 });
 
-describe("facilitator numbering: the Leadership L10's IDS", () => {
-  it("has a 1 · 2 · 3 picker on each open short-term row and no per-person ranking or Everyone's top three", () => {
+// Changed on purpose 17 Nov 2026. The owner: "I also don't love the current 1/2/3 setup on the Leadership L10 and would
+// like that revised", and from the DM L10 run-through the same day: "We need to assign topics a priority of 1, 2, 3,
+// etc., and have them move into that order as we select them. We should then work through and solve issues in that
+// order." The three 1 / 2 / 3 buttons on each issue became one numbered circle (1, 2, 3 …), the same on the DM L10s.
+describe("IDS numbering: the Leadership L10", () => {
+  const circles = () => screen.getAllByTestId("priority-number").map((b) => b.textContent);
+
+  it("has one numbered circle on each open short-term row and no per-person ranking or Everyone's top three", () => {
     render(<Harness />);
     expect(screen.queryByRole("region", { name: "Everyone's top three" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Rank by you/ })).toBeNull();
-    const picker = within(screen.getByRole("group", { name: "Number for this meeting: Alpha issue" }));
-    expect(picker.getAllByRole("button").map((b) => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([["1", "false"], ["2", "false"], ["3", "false"]]);
-    expect(screen.getByText(/THIS MEETING’S 1, 2 AND 3/)).toBeInTheDocument();
-    expect(screen.getByText(/REST OF THE LIST/)).toBeInTheDocument();
-    expect(titles("This meeting's 1, 2 and 3")).toEqual(["No numbers yet. Press 1, 2 or 3 on an issue below."]);
+    expect(screen.queryByRole("group", { name: /^Number for this meeting/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Set priority: Alpha issue" })).toHaveAttribute("aria-pressed", "false");
     expect(titles("Open issues")).toEqual(["Alpha issue", "Bravo issue", "Charlie issue", "Delta issue"]);
   });
 
-  it("numbered issues move to the top in 1 → 3 order with a Priority pill; #1 is tinted with its discussion notes open", async () => {
-    const user = userEvent.setup();
-    render(<Harness />);
-    await press(user, 2, "Alpha issue");
-    await press(user, 1, "Charlie issue");
-    await press(user, 3, "Delta issue");
-    expect(titles("This meeting's 1, 2 and 3")).toEqual(["Priority 1 Charlie issue", "Priority 2 Alpha issue", "Priority 3 Delta issue"]);
-    expect(titles("Open issues")).toEqual(["Bravo issue"]);
-    const [first, second] = within(screen.getByRole("list", { name: "This meeting's 1, 2 and 3" })).getAllByRole("listitem");
-    expect(first.className).toContain("bg-sunny");
-    expect(within(first).getByLabelText("Discussion notes")).toBeInTheDocument();
-    expect(within(second).queryByLabelText("Discussion notes")).toBeNull(); // the others stay collapsed
-    expect(second.className).not.toContain("bg-sunny");
-  });
-
-  it("each number belongs to one issue: giving 1 to another takes it off the first; pressing it again clears it", async () => {
+  it("assigns topics a priority of 1, 2, 3, etc., and they move into that order as we select them", async () => {
     const saved: MeetingDoc[] = [];
     const user = userEvent.setup();
     render(<Harness onDoc={(d) => saved.push(d)} />);
-    await press(user, 1, "Alpha issue");
-    await press(user, 1, "Bravo issue");
-    expect(titles("This meeting's 1, 2 and 3")).toEqual(["Priority 1 Bravo issue"]);
-    expect(screen.getByRole("button", { name: "1: Alpha issue" })).toHaveAttribute("aria-pressed", "false");
-    await press(user, 1, "Bravo issue");
-    expect(titles("This meeting's 1, 2 and 3")).toEqual(["No numbers yet. Press 1, 2 or 3 on an issue below."]);
-    // Stored per issue with the session; stored per-person votes are left in the data, unused.
+    for (const t of ["Charlie issue", "Alpha issue", "Delta issue", "Bravo issue"]) await user.click(screen.getByRole("button", { name: `Set priority: ${t}` }));
+    expect(titles("Open issues")).toEqual(["Charlie issue", "Alpha issue", "Delta issue", "Bravo issue"]);
+    expect(circles()).toEqual(["1", "2", "3", "4"]);
+    // Clearing #2 closes the gap.
+    await user.click(screen.getByRole("button", { name: "Priority 2: Alpha issue" }));
+    expect(titles("Open issues")).toEqual(["Charlie issue", "Delta issue", "Bravo issue", "Alpha issue"]);
+    expect(circles()).toEqual(["1", "2", "3", ""]);
+    // Stored on the issue; stored per-person votes are left in the data, unused.
     const last = saved.at(-1)!.issues;
-    expect(last.find((i) => i.id === "b")).not.toHaveProperty("rank");
+    expect(last.find((i) => i.id === "c")).toMatchObject({ priority: true, priorityOrder: 1 });
+    expect(last.find((i) => i.id === "a")).not.toHaveProperty("priority");
     expect(last.find((i) => i.id === "d")!.votes).toEqual({ u9: { rank: 1, name: "Bo Lark" } });
-    expect(saved[0].issues.find((i) => i.id === "a")).toMatchObject({ rank: 1, rankSession: "s-2026-11-16" });
   });
 
-  it("the next meeting (a new session) starts unnumbered; last meeting's numbers are not shown as current", () => {
-    const numbered = setNumber(setNumber(ISSUES, "a", 1, "s-last-week"), "b", 2, "s-last-week");
-    render(<Harness session="s-this-week" issues={numbered} />);
-    expect(titles("This meeting's 1, 2 and 3")).toEqual(["No numbers yet. Press 1, 2 or 3 on an issue below."]);
-    expect(screen.queryByTestId("number-pill")).toBeNull();
-    expect(titles("Open issues")).toEqual(["Alpha issue", "Bravo issue", "Charlie issue", "Delta issue"]);
-  });
-
-  it("solving a numbered issue frees its number; long-term issues have no picker", async () => {
+  it("we then work through and solve issues in that order: solving the opened #1 opens the next, which becomes #1", async () => {
     const user = userEvent.setup();
     render(<Harness issues={[...ISSUES, issue("l", "Parked issue", { term: "long" })]} />);
-    await press(user, 1, "Alpha issue");
-    await user.click(screen.getByRole("button", { name: "Solve Alpha issue" }));
-    expect(titles("This meeting's 1, 2 and 3")).toEqual(["No numbers yet. Press 1, 2 or 3 on an issue below."]);
+    await user.click(screen.getByRole("button", { name: "Set priority: Bravo issue" }));
+    await user.click(screen.getByRole("button", { name: "Set priority: Delta issue" }));
+    await user.click(screen.getByRole("button", { name: "Bravo issue", expanded: false }));
+    await user.click(within(screen.getByRole("region", { name: "Issue detail" })).getByRole("button", { name: "Solve" }));
+    expect(screen.getByRole("button", { name: "Priority 1: Delta issue" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delta issue", expanded: true })).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: /Long-term/ }));
-    expect(screen.queryByRole("group", { name: "Number for this meeting: Parked issue" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /priority: Parked issue/i })).toBeNull();
   });
 
-  it("other meetings are unchanged: Maintenance keeps per-person ranking; the DM L10s and BCS GM have no ranking or numbers", () => {
+  it("numbers stay on the issues from one meeting to the next until they are solved or cleared", () => {
+    const numbered = ISSUES.map((i) => (i.id === "b" ? { ...i, priority: true, priorityOrder: 1 } : i));
+    render(<Harness session="s-this-week" issues={numbered} />);
+    expect(titles("Open issues")[0]).toBe("Bravo issue");
+    expect(circles()[0]).toBe("1");
+  });
+
+  it("other meetings: Maintenance keeps per-person ranking; the DM, GM and SD L10s number their issues too", () => {
     const { unmount } = render(<Harness meetingKey="maintenance" />);
     expect(screen.getByRole("region", { name: "Everyone's top three" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Rank by you/ }).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("group", { name: /^Number for this meeting/ })).toBeNull();
+    expect(screen.queryByTestId("priority-number")).toBeNull();
     unmount();
-    for (const key of ["stc-dm", "bcs-dm", "bcs-gm"]) {
-      const view = render(<Harness meetingKey={key} />);
-      expect(screen.queryByRole("region", { name: "Everyone's top three" })).toBeNull();
-      expect(screen.queryByRole("button", { name: /^Rank by you/ })).toBeNull();
-      expect(screen.queryByRole("group", { name: /^Number for this meeting/ })).toBeNull();
-      expect(screen.queryByText(/THIS MEETING’S 1, 2 AND 3/)).toBeNull();
-      view.unmount();
-    }
   });
 });

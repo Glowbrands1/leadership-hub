@@ -5,7 +5,10 @@ describe("IDS ranking", () => {
   it("is off for the DM-type L10s (STC DM, BCS DM, BCS GM), with a hint that does not mention it; on for the others", () => {
     for (const key of ["stc-dm", "bcs-dm", "bcs-gm"]) {
       expect(idsRanking(key)).toBe(false);
-      expect(sectionHintsFor(key).ids).toBe(IDS_HINT_NO_RANKING);
+      // Changed on purpose 17 Nov 2026: these Bloom-style meetings number their issues (1, 2, 3 …), so they take the
+      // numbering hint (IDS_HINT_NO_RANKING stays for any meeting that neither ranks nor numbers).
+      expect(IDS_HINT_NO_RANKING).not.toMatch(/rank/i);
+      expect(sectionHintsFor(key).ids).toBe(IDS_HINT_NUMBERING);
       expect(sectionHintsFor(key).ids).not.toMatch(/rank/i);
     }
     // Changed on purpose (15 Nov 2026): the Leadership L10 moved from per-person ranking to facilitator numbering on the
@@ -26,10 +29,10 @@ describe("Leadership L10 agenda", () => {
     expect(a.reduce((t, s) => t + s.minutes, 0)).toBe(90);
     expect(MEETING_CATALOG.leadership.cadence).toBe("Mondays · 90 min");
   });
-  it("leaves the BCS GM and Maintenance agendas as they were (all seven, IDS 60, 90 minutes in all)", () => {
-    // Was checked on stc-dm until 13 Nov 2026 and on bcs-dm until 15 Nov 2026; both DM L10s now run their Bloom Growth
-    // agendas (below).
-    for (const key of ["bcs-gm", "maintenance"]) {
+  it("leaves the Maintenance agenda as it was (all seven, IDS 60, 90 minutes in all)", () => {
+    // Was checked on stc-dm until 13 Nov 2026, on bcs-dm until 15 Nov 2026 and on bcs-gm until 17 Nov 2026; those now run
+    // their own agendas (below).
+    for (const key of ["maintenance"]) {
       const a = agendaFor(key);
       expect(a.map((s) => s.key)).toEqual(["business-best", "scorecard", "rocks", "headlines", "todos", "ids", "conclude"]);
       expect(a[0].title).toBe("Segue · Business Best");
@@ -74,5 +77,24 @@ describe("cadence line (QA, 15 Nov 2026)", () => {
     expect(cadenceLabel("bcs-dm", MEETING_CATALOG["bcs-dm"].cadence)).toBe("Tuesdays · 70 min");
     for (const key of ["stc-dm", "bcs-dm"]) expect(cadenceLabel(key, "Tuesdays")).toBe(`Tuesdays · ${agendaFor(key).reduce((t, a) => t + a.minutes, 0)} min`);
     for (const key of ["leadership", "bcs-gm", "maintenance"] as const) expect(cadenceLabel(key, MEETING_CATALOG[key].cadence)).toBe(MEETING_CATALOG[key].cadence);
+  });
+});
+
+// 17 Nov 2026: "Let's also proceed with building out GM L10 in Bubbles and SD L10 in Ask Sunny. We don't use rocks at the
+// GM/SD level, so the agenda for both should be: 1. Segue 2. Scorecard 3. To-dos 4. IDS 5. Conclude".
+describe("the BCS GM L10 and the STC SD L10s", () => {
+  it("run Segue, Scorecard, To-dos, IDS, Conclude in 60 minutes, Bloom-style, without rocks, Reference or ranking", async () => {
+    const { STC_SD_KEYS, bloomStyle, hasReference, hasRocks, idsRanking, cadenceLabel } = await import("./config");
+    expect(STC_SD_KEYS).toEqual(["stc-sd-one", "stc-sd-two", "stc-sd-three"]);
+    for (const key of ["bcs-gm", ...STC_SD_KEYS]) {
+      expect(agendaFor(key).map((s) => s.title)).toEqual(["Segue", "Scorecard", "To-dos", "IDS", "Conclude"]);
+      expect(agendaFor(key).reduce((t, s) => t + s.minutes, 0)).toBe(60);
+      expect(bloomStyle(key)).toBe(true);
+      expect(hasReference(key)).toBe(false);
+      expect(hasRocks(key)).toBe(false);
+      expect(idsRanking(key)).toBe(false);
+      expect(cadenceLabel(key, "Wednesdays · 90 min")).toBe("Wednesdays · 60 min");
+    }
+    for (const key of ["leadership", "stc-dm", "bcs-dm", "maintenance"]) expect(hasRocks(key)).toBe(true);
   });
 });
