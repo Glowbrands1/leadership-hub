@@ -3,7 +3,7 @@ import { agendaFor } from "./config";
 import { mergeThreeWay } from "./merge";
 import {
   buildRecap, markRecapped, formatDuration, formatHeld,
-  addWeek, canVote, cellTone, duplicateRock, groupRanks, myRank, previousOrder, tallyVotes, toggleVote, usesPreviousOrder, effectiveAttendees, formatValue, newestFirst, nextWeekEnding, parseCell, parseMention,
+  addWeek, canVote, cellTone, hasGoal, isMiss, duplicateRock, groupRanks, myRank, previousOrder, tallyVotes, toggleVote, usesPreviousOrder, effectiveAttendees, formatValue, newestFirst, nextWeekEnding, parseCell, parseMention,
   readDoc, keepHiddenAttendees, rockSections, searchIssues, setCell, shortDate, sortIssues, sortTodos, toggleSolved, issueTerm, recentlySolved,
 } from "./doc";
 import type { Issue, Rock, ScorecardRow } from "./types";
@@ -110,6 +110,17 @@ describe("scorecard", () => {
     expect(cellTone(row(), null)).toBe("empty");
     expect(cellTone(row({ bidirectional: true, higherIsBetter: false, goalValue: 18 }), 25)).toBe("good");
     expect(cellTone(row({ higherIsBetter: false, goalValue: 18 }), 25)).toBe("bad");
+  });
+  it('a metric with no goal is never green or red ("leave goals blank", owner, 18 Nov 2026: the STC SD L10 scorecards)', () => {
+    const blank = row({ goal: "", goalValue: 0 });
+    expect(cellTone(blank, 12.5)).toBe("plain");
+    expect(cellTone(blank, 0)).toBe("plain");
+    expect(cellTone(blank, null)).toBe("empty");
+    expect(cellTone(blank, -3)).toBe("negative");
+    expect(cellTone(row({ goal: "   ", goalValue: 0, higherIsBetter: false }), 40)).toBe("plain");
+    expect(isMiss(blank, 12.5)).toBe(false);
+    expect(hasGoal(blank)).toBe(false);
+    expect(hasGoal(row())).toBe(true);
   });
   it("black band: within 10% of the goal below it (above it when lower is better), edges included", () => {
     const hi = row({ goalValue: 100, goal: "≥ 100" });
