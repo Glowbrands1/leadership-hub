@@ -90,6 +90,18 @@ export const FULL_NAMES: Record<string, string> = {
   Andrea: "Andrea Roe",
   Isabelle: "Isabelle Nelson",
   Jordan: "Jordan Bolte",
+  // Woven, 18 Nov 2026: the Assistant Salon Directors who run a salon with no Salon Director (Lincoln Pine Lake, Omaha
+  // Maple, Omaha Center, Shawnee), on their district's SD L10.
+  Kateryna: "Kateryna Wiggam",
+  Erin: "Erin Nelson",
+  Grace: "Grace Heusinkvelt",
+  Kaitlyn: "Kaitlyn Mazzei",
+  // Woven, 18 Nov 2026: the BCS General Manager missing from the GM L10 (Kearney), and the Assistant General Managers
+  // who run a store with no General Manager (Grand Island, Omaha Dodge, Dawley Farms).
+  Erika: "Erika Smith",
+  Aliza: "Aliza Bourne",
+  Ella: "Ella Johnson",
+  Jessa: "Jessa McTighe",
 };
 
 const LEADERS = ["Curt", "Marissa", "Maddie"];
@@ -106,14 +118,18 @@ export const MEMBERS: Record<MeetingKey, string[]> = {
   "stc-dm": ["Sarah", "Shelley", "Rachael"],
   "bcs-dm": [...LEADERS, "Colene", "DJ", "Amber", "Crystal"],
   // The BCS General Managers in Woven (17 Nov 2026), with the leaders.
-  "bcs-gm": [...LEADERS, "Andrea", "Isabelle", "Jordan"],
+  // 18 Nov 2026 (the owner: "make sure they can all rate the meeting ... in the drop down"): every store's GM in Woven,
+  // the AGM where a store has no GM, and the BCS leaders who attend the GM meeting in Bloom Growth (meeting 82548) and
+  // own its open issues (Crystal, Amber), so each is in the ratings and the owner drop-downs.
+  "bcs-gm": [...LEADERS, "Colene", "DJ", "Amber", "Crystal", "Andrea", "Isabelle", "Erika", "Jordan", "Aliza", "Ella", "Jessa"],
   maintenance: [...LEADERS, "Jon", "Caden"],
   // Each district's DM hosts its SD L10 with the district's Salon Directors (Woven, 17 Nov 2026), by their primary salon:
   // one: Manhattan, Lincoln O Street (also Pine Lake), Lincoln 27th, Grand Island, Kearney; two: Omaha Pacific (also
   // Maple and Center), St. Joseph, Liberty, Wornall; three: Lawrence (also Overland Park; Shawnee has no SD in Woven).
-  "stc-sd-one": ["Rachael", "Kivryn", "Sydney", "Taylor", "Machelle", "Kammala"],
-  "stc-sd-two": ["Sarah", "Savana", "Courtnee", "Kristin", "Kailey"],
-  "stc-sd-three": ["Shelley", "Veronica"],
+  // 18 Nov 2026: plus the Assistant Salon Director who runs each salon with no SD (Pine Lake; Maple and Center; Shawnee).
+  "stc-sd-one": ["Rachael", "Kivryn", "Sydney", "Taylor", "Machelle", "Kammala", "Kateryna"],
+  "stc-sd-two": ["Sarah", "Savana", "Courtnee", "Kristin", "Kailey", "Erin", "Grace"],
+  "stc-sd-three": ["Shelley", "Veronica", "Kaitlyn"],
 };
 
 /** Who runs each meeting live. */

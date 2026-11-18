@@ -30,12 +30,29 @@ describe("attendees", () => {
   it("come from the meeting's own members, not one global list", () => {
     // Changed on purpose 17 Nov 2026: the BCS GM L10 shows its General Managers (from Woven) after the leaders, and each
     // STC SD L10 its DM and the district's Salon Directors.
-    expect(effectiveAttendees("bcs-gm", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson", "Andrea Roe", "Isabelle Nelson", "Jordan Bolte"]);
-    expect(effectiveAttendees("stc-sd-three", []).map((a) => a.name)).toEqual(["Shelley Harrison", "Veronica Farris"]);
+    // Changed on purpose 18 Nov 2026 (the owner: "check woven, make sure they can all rate the meeting ... in the drop
+    // down"): the GM L10 adds the BCS leaders who attend it in Bloom Growth, Kearney's GM and the AGMs of the stores
+    // with no GM; each SD L10 adds the ASD who runs a salon with no Salon Director.
+    expect(effectiveAttendees("bcs-gm", []).map((a) => a.name)).toEqual([
+      "Curt Bowen", "Marissa Lempka", "Madeline Patterson", "Colene Schildt", "DJ Wade", "Amber Krueger", "Crystal Robinson",
+      "Andrea Roe", "Isabelle Nelson", "Erika Smith", "Jordan Bolte", "Aliza Bourne", "Ella Johnson", "Jessa McTighe",
+    ]);
+    expect(effectiveAttendees("stc-sd-three", []).map((a) => a.name)).toEqual(["Shelley Harrison", "Veronica Farris", "Kaitlyn Mazzei"]);
     expect(effectiveAttendees("maintenance", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson", "Jon", "Caden"]);
     expect(effectiveAttendees("bcs-dm", [])).toHaveLength(7);
     // Changed on purpose 13 Nov 2026: the STC DM L10 shows Sarah, Shelley and Rachael only, and has no Headlines (its leader asked).
     expect(effectiveAttendees("stc-dm", []).map((a) => a.name)).toEqual(["Sarah Cotton", "Shelley Harrison", "Rachael Dugan"]);
+  });
+  it('everyone in Woven who runs a store or salon is listed, so each can rate the meeting and own items ("check woven, make sure they can all rate the meeting", 18 Nov 2026)', () => {
+    const names = (key: Parameters<typeof effectiveAttendees>[0]) => effectiveAttendees(key, []).map((a) => a.name);
+    expect(names("stc-sd-one")).toContain("Kateryna Wiggam"); // Lincoln Pine Lake
+    expect(names("stc-sd-two")).toEqual(expect.arrayContaining(["Erin Nelson", "Grace Heusinkvelt"])); // Omaha Maple, Omaha Center
+    expect(names("stc-sd-three")).toContain("Kaitlyn Mazzei"); // Shawnee
+    expect(names("bcs-gm")).toEqual(expect.arrayContaining(["Erika Smith", "Aliza Bourne", "Ella Johnson", "Jessa McTighe", "Crystal Robinson", "Amber Krueger"]));
+    for (const key of ["bcs-gm", "stc-sd-one", "stc-sd-two", "stc-sd-three"] as const) {
+      expect(names(key).every((n) => n.includes(" "))).toBe(true); // a full name for every first name
+      expect(new Set(names(key)).size).toBe(names(key).length);
+    }
   });
   it("keep each person's saved state by name", () => {
     const saved = [{ id: "x", name: "Curt Bowen", role: "Visionary", shared: true, rating: 9 }];
