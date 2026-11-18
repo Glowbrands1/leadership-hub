@@ -27,21 +27,23 @@ describe("pickerEntries", () => {
     expect(e.map((x) => x.info.key)).toEqual([...MEETING_KEYS]);
     expect(e.every((x) => !x.locked)).toBe(true);
   });
-  it("locks the meetings the database did not list, keeping the order", () => {
+  // Changed on purpose 18 Nov 2026 (the owner: "make sure not attendees cant see these meetings"): the meetings the
+  // database did not list are left out entirely, not shown locked.
+  it("lists only the meetings the database listed for this person, nothing about the others", () => {
     const e = pickerEntries([info("stc-dm")]);
-    expect(e.map((x) => [x.info.key, x.locked])).toEqual([["leadership", true], ["stc-dm", false], ["bcs-dm", true], ["bcs-gm", true], ["maintenance", true], ["stc-sd-one", true], ["stc-sd-two", true], ["stc-sd-three", true]]);
+    expect(e.map((x) => [x.info.key, x.locked])).toEqual([["stc-dm", false]]);
+    expect(JSON.stringify(e)).not.toContain("BCS");
   });
   it("gives nothing to someone who can open no meeting", () => {
     expect(pickerEntries([])).toEqual([]);
   });
-  it("uses the database's words for open meetings and only the public catalog words for locked ones", () => {
+  it("uses the database's words for the meetings it lists", () => {
     const e = pickerEntries([{ ...info("stc-dm"), name: "Renamed in the database" }]);
-    expect(e[1].info.name).toBe("Renamed in the database");
-    expect(Object.keys(e[0].info).sort()).toEqual(["cadence", "description", "key", "name", "team"]);
+    expect(e[0].info.name).toBe("Renamed in the database");
   });
   it("keeps an unknown open meeting from the database after the known ones", () => {
     const e = pickerEntries([info("leadership"), { key: "extra", name: "Extra", team: "T", cadence: "C", description: "D" }]);
     expect(e.at(-1)).toMatchObject({ locked: false, info: { key: "extra" } });
-    expect(e).toHaveLength(MEETING_KEYS.length + 1);
+    expect(e).toHaveLength(2);
   });
 });
