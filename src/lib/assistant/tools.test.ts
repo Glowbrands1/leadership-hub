@@ -91,7 +91,7 @@ describe("live app tools", () => {
     expect(nov10.rating).toBe(10);
     expect(nov10.issuesSolvedCount).toBe(2);
     expect(nov10.heldDate).toBe("2026-11-10");
-    expect(nov10.heldCentral).toMatch(/^Tue, Nov 10, 2026, 2:34 PM C[SD]T$/);
+    expect(nov10.heldCentral).toBe("Tue, Nov 10, 2026, 2:34 PM CT");
     expect(summarizeRecaps(gm, { date: "2026-11-10", limit: 6 })).toHaveLength(1);
     expect(summarizeRecaps(gm, { date: "2026-11-09", limit: 6 }).map((r) => r.heldDate)).toEqual(["2026-11-09"]);
   });

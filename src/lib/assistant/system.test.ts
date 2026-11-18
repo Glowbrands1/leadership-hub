@@ -58,4 +58,10 @@ describe("system prompt", () => {
     expect(prompt).toContain("This week is Monday, November 16, 2026 to Sunday, November 22, 2026; last week was Monday, November 9, 2026 to Sunday, November 15, 2026.");
     expect(prompt).toContain("every date and time is Central time (CT)");
   });
+  it('knows the time of day in CT, and keeps the Leadership L10 out of other meetings (QA, 18 Nov 2026)', () => {
+    const prompt = buildSystemPrompt({ pathname: "/meetings/bcs-gm", date: "2026-11-18", minutes: 6 * 60 + 46 });
+    expect(prompt).toContain("Now: 6:46 AM CT.");
+    expect(buildSystemPrompt({ pathname: "/", date: "2026-11-18", minutes: 13 * 60 + 5 })).toContain("Now: 1:05 PM CT.");
+    expect(prompt).toContain("Mention the Leadership L10 only when the question is about it");
+  });
 });
