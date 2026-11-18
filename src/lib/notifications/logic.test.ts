@@ -19,6 +19,11 @@ describe("notification text", () => {
     expect(timeAgo("2026-10-30T12:00:00Z", now)).toBe("2 d ago");
     expect(timeAgo("nope", now)).toBe("");
   });
+  it('shows an older date in Central time, whatever the viewer\'s zone ("the timezone for all should be in CT", owner, 18 Nov 2026)', () => {
+    const now = Date.parse("2026-11-18T12:00:00Z");
+    // 03:00 UTC on 1 Oct is still 30 Sep (10 PM) in Central.
+    expect(timeAgo("2026-10-01T03:00:00Z", now)).toBe("Sep 30");
+  });
   it("caps the bell number", () => {
     expect([badgeText(0), badgeText(-1), badgeText(7), badgeText(99), badgeText(100), badgeText(Number.NaN)]).toEqual(["", "", "7", "99", "99+", ""]);
   });
