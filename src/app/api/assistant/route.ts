@@ -12,6 +12,8 @@ import { after } from "next/server";
 import { makeReportingTool } from "@/lib/assistant/reporting-tool";
 import { appLoaders } from "@/lib/assistant/app-loaders.server";
 import { makeAppTools } from "@/lib/assistant/app-tools";
+import { makeGoogleReviewsTool } from "@/lib/assistant/google-reviews-tool";
+import { loadAppReviews } from "@/lib/partner/app-reviews.server";
 import { loadReporting } from "@/lib/reporting/data.server";
 
 // Node.js is the default runtime (the `runtime` segment option is not allowed with Cache Components).
@@ -136,6 +138,8 @@ export async function POST(req: Request) {
       ...makeAppTools(appLoaders),
       // Real Reporting figures, read as the signed-in person through the Reporting page's own loader (the database decides access).
       getSalonReports: makeReportingTool(loadReporting),
+      // Google reviews, live from Ask Sunny and Ask Bubbles through each app's signed read (every Hub user sees both brands).
+      getGoogleReviews: makeGoogleReviewsTool(loadAppReviews),
     },
     stopWhen: isStepCount(MAX_STEPS),
     maxOutputTokens: MAX_OUTPUT_TOKENS,
