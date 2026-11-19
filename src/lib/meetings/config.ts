@@ -97,6 +97,13 @@ export const FULL_NAMES: Record<string, string> = {
   Aliza: "Aliza Bourne",
   Ella: "Ella Johnson",
   Jessa: "Jessa McTighe",
+  // Woven, 19 Nov 2026 (Madeline's attendee list for each district meeting): the Assistant Salon Directors not yet on an
+  // SD L10. Brandi is Woven's Brandi Algya (the list's "Brandi young").
+  Brandi: "Brandi Algya",
+  Allison: "Allison Brandt",
+  Kylie: "Kylie Burt",
+  Aundasey: "Aundasey Wilson",
+  Carly: "Carly Dolt",
 };
 
 const LEADERS = ["Curt", "Marissa", "Maddie"];
@@ -122,8 +129,10 @@ export const MEMBERS: Record<MeetingKey, string[]> = {
   // one: Manhattan, Lincoln O Street (also Pine Lake), Lincoln 27th, Grand Island, Kearney; two: Omaha Pacific (also
   // Maple and Center), St. Joseph, Liberty, Wornall; three: Lawrence (also Overland Park; Shawnee has no SD in Woven).
   // 18 Nov 2026: plus the Assistant Salon Director who runs each salon with no SD (Pine Lake; Maple and Center; Shawnee).
-  "stc-sd-one": ["Rachael", "Kivryn", "Sydney", "Taylor", "Machelle", "Kammala", "Kateryna"],
-  "stc-sd-two": ["Sarah", "Savana", "Courtnee", "Kristin", "Kailey", "Erin", "Grace"],
+  // 19 Nov 2026, Madeline's attendee list ("We will have SD and ASD roles on these for the STC side"): every SD and ASD
+  // she named, in her order, after the DM who hosts it. Their titles (SD, ASD, District Manager) are in KNOWN_ROLES.
+  "stc-sd-one": ["Rachael", "Kivryn", "Sydney", "Brandi", "Kateryna", "Taylor", "Machelle", "Kammala", "Allison"],
+  "stc-sd-two": ["Sarah", "Savana", "Courtnee", "Erin", "Kristin", "Kailey", "Kylie", "Aundasey", "Carly", "Grace"],
   "stc-sd-three": ["Shelley", "Veronica", "Kaitlyn"],
 };
 
@@ -296,4 +305,13 @@ export const KNOWN_ROLES: Record<string, string> = {
   "Marissa Lempka": "Integrator",
   "Madeline Patterson": "Operations",
   "Shelley Harrison": "District Manager",
+  // The STC SD L10s show each person's role under their name (Madeline, 19 Nov 2026: "SD and ASD roles"), from Woven.
+  "Sarah Cotton": "District Manager",
+  "Rachael Dugan": "District Manager",
+  ...Object.fromEntries(
+    ["Kivryn", "Sydney", "Taylor", "Machelle", "Kammala", "Savana", "Courtnee", "Kristin", "Kailey", "Veronica"].map((f) => [FULL_NAMES[f], "SD"]),
+  ),
+  ...Object.fromEntries(
+    ["Brandi", "Kateryna", "Allison", "Erin", "Kylie", "Aundasey", "Carly", "Grace", "Kaitlyn"].map((f) => [FULL_NAMES[f], "ASD"]),
+  ),
 };
