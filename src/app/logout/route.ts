@@ -12,7 +12,8 @@ export async function POST(request: Request) {
   }
   if (hubAuthEnabled(process.env)) {
     const supabase = await createRequestClient(supabaseConfig(process.env)!);
-    await supabase.auth.signOut();
+    // This browser only. The default ("global") also ended the person's sessions on their phone and other browsers.
+    await supabase.auth.signOut({ scope: "local" });
   }
   // Relative, so it follows whichever host the browser used.
   return new NextResponse(null, { status: 303, headers: { location: "/login" } });
