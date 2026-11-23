@@ -154,7 +154,7 @@ function Pill({
   return (
     <span
       className={cx(
-        "inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold whitespace-nowrap ring-1 ring-ink/10",
+        "inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ring-1 ring-ink/10",
         className,
       )}
     >
@@ -169,7 +169,7 @@ function KeyValues({ rows }: { rows: [string, Text][] }) {
     <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[minmax(120px,34%)_1fr]">
       {shown.map(([k, v]) => (
         <div key={k} className="contents">
-          <dt className="mt-2 text-[13px] text-muted sm:mt-0 sm:border-t sm:border-line/50 sm:py-2">
+          <dt className="mt-2 text-sm text-muted sm:mt-0 sm:border-t sm:border-line/50 sm:py-2">
             {k}
           </dt>
           <dd className="m-0 min-w-0 break-words sm:border-t sm:border-line/50 sm:py-2">
@@ -309,7 +309,7 @@ export function LeaseBook({ today: todayOverride }: { today?: string } = {}) {
         )}
       </div>
 
-      <footer className="flex flex-col gap-1.5 border-t border-line/60 pt-4 text-[13px] text-muted">
+      <footer className="flex flex-col gap-1.5 border-t border-line/60 pt-4 text-sm text-muted">
         <p className="m-0 max-w-[90ch]">
           Source: lease agreements, amendments, extensions, commencement
           letters, assignments and estoppels in the BCS Leases folder. Most
@@ -385,7 +385,7 @@ function Overview({
           Next notice deadline for each store, soonest first. Select a card to
           open that store&apos;s file.
         </p>
-        <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(250px,100%),1fr))] gap-3">
+        <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(270px,100%),1fr))] gap-4">
           {sorted.map((k) => {
             const s = book.stores[k];
             const d = today ? daysBetween(today, s.noticeDeadline) : null;
@@ -396,7 +396,7 @@ function Overview({
                 type="button"
                 onClick={() => onOpen(k)}
                 className={cx(
-                  "glass-tile glass-hover relative flex flex-col gap-2 overflow-hidden rounded-2xl p-4 text-left text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
+                  "glass-tile glass-hover relative flex flex-col gap-3 overflow-hidden rounded-2xl p-5 text-left text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
                 )}
               >
                 {(u === "over" || u === "soon") && (
@@ -409,43 +409,39 @@ function Overview({
                   />
                 )}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-lg font-bold tracking-tight">
-                    {s.name}
-                  </span>
+                  <span className="text-lg font-semibold">{s.name}</span>
                   {d != null && (
                     <Pill className={URGENCY_PILL[u]}>{dayLabel(d)}</Pill>
                   )}
                 </div>
                 <div>
-                  <div className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">
-                    Option notice deadline
-                  </div>
-                  <div className="font-mono text-xl font-semibold tabular-nums">
+                  <div className="text-sm text-muted">Notice deadline</div>
+                  <div className="text-[22px] leading-tight font-semibold">
                     {fmt(s.noticeDeadline)}
                   </div>
                 </div>
-                <div className="text-[13.5px] font-semibold">
-                  {s.nextAction}
-                </div>
-                <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-0.5 text-[13px]">
-                  <dt className="text-muted">Term ends</dt>
-                  <dd className="m-0 tabular-nums">{fmt(s.exp)}</dd>
-                  <dt className="text-muted">Options left</dt>
-                  <dd className="m-0 tabular-nums">
-                    {s.options.length} (to {year(s.runway)})
-                  </dd>
-                  <dt className="text-muted">Rent now</dt>
-                  <dd className="m-0 tabular-nums">
-                    {money2(s.mo)}/mo · {psf(s.psf)}/sf
-                  </dd>
-                  {s.event && (
-                    <>
-                      <dt className="text-muted">Also</dt>
-                      <dd className="m-0">
-                        {s.event.label} {fmt(s.event.date)}
+                <p className="m-0 text-sm leading-relaxed">{s.nextAction}</p>
+                <dl className="m-0 mt-auto flex flex-col text-sm leading-relaxed">
+                  {[
+                    ["Term ends", fmt(s.exp)],
+                    [
+                      "Options left",
+                      `${s.options.length} (to ${year(s.runway)})`,
+                    ],
+                    ["Monthly rent", money2(s.mo)],
+                    ["Per sq ft", `${psf(s.psf)}/yr`],
+                    ...(s.event ? [[s.event.label, fmt(s.event.date)]] : []),
+                  ].map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="flex items-baseline justify-between gap-3 border-t border-line/50 py-1.5"
+                    >
+                      <dt className="text-muted">{label}</dt>
+                      <dd className="m-0 text-right font-medium tabular-nums">
+                        {value}
                       </dd>
-                    </>
-                  )}
+                    </div>
+                  ))}
                 </dl>
               </button>
             );
@@ -462,7 +458,7 @@ function Overview({
         <div className="mt-4 overflow-x-auto">
           <Runway book={book} order={sorted} today={today} />
         </div>
-        <div className="mt-3 flex flex-wrap gap-4 text-[13px] text-muted">
+        <div className="mt-3 flex flex-wrap gap-4 text-sm text-muted">
           <LegendSwatch color="var(--color-line)">Prior term</LegendSwatch>
           <LegendSwatch color="var(--color-bronze)">Current term</LegendSwatch>
           <LegendSwatch color="var(--color-gold-head)">
@@ -702,7 +698,7 @@ function Compare({ book }: { book: LeaseBookData }) {
         <table
           className={cx(
             tableClass,
-            "min-w-[1100px] text-[13px] [&_td]:align-top [&_th]:align-top",
+            "min-w-[1100px] text-sm [&_td]:align-top [&_th]:align-top",
           )}
           aria-label="Compare lease terms"
         >
@@ -737,9 +733,7 @@ function Compare({ book }: { book: LeaseBookData }) {
                     </td>
                   );
                 })}
-                <td className="w-[200px] bg-sunny/70 text-[12.5px]">
-                  {dm.best}
-                </td>
+                <td className="w-[200px] bg-sunny/70 text-sm">{dm.best}</td>
               </tr>
             ))}
           </tbody>
@@ -758,7 +752,7 @@ function Compare({ book }: { book: LeaseBookData }) {
           </tfoot>
         </table>
       </div>
-      <p className="m-0 px-5 py-4 text-[13px] text-muted">
+      <p className="m-0 px-5 py-4 text-sm text-muted">
         Strong / Fair / Weak is our read from the tenant&apos;s side, not a
         legal opinion. Score = strong 2, fair 1, weak 0.
       </p>
@@ -771,7 +765,7 @@ function Compare({ book }: { book: LeaseBookData }) {
 function RentLadder({ book }: { book: LeaseBookData }) {
   const maxP = 40;
   const pct = (a: number, b: number) => (
-    <span className="text-[11.5px] text-muted">
+    <span className="text-xs text-muted">
       +{((b / a - 1) * 100).toFixed(1)}%
     </span>
   );
@@ -847,7 +841,7 @@ function RentLadder({ book }: { book: LeaseBookData }) {
                     {s.step ? (
                       <>
                         {psf(s.step.psf)}{" "}
-                        <span className="text-[11.5px] text-muted">
+                        <span className="text-xs text-muted">
                           {fmt(s.step.date)}
                         </span>
                       </>
@@ -870,9 +864,7 @@ function RentLadder({ book }: { book: LeaseBookData }) {
                         {psf(o[1].psf)} {pct(o[0].psf, o[1].psf)}
                       </>
                     ) : o[0]?.note ? (
-                      <span className="text-[11.5px] text-muted">
-                        {o[0].note}
-                      </span>
+                      <span className="text-xs text-muted">{o[0].note}</span>
                     ) : (
                       "—"
                     )}
@@ -930,7 +922,7 @@ function Box({
   );
 }
 
-const subTableClass = cx(tableClass, "text-[13px] [&_td]:align-top");
+const subTableClass = cx(tableClass, "text-sm [&_td]:align-top");
 
 function StoreFiles({
   book,
@@ -958,7 +950,7 @@ function StoreFiles({
     body = (
       <>
         {(s.pastNote || s.event) && (
-          <Card className="col-span-full flex flex-col gap-2 text-[13px] text-muted">
+          <Card className="col-span-full flex flex-col gap-2 text-sm text-muted">
             {s.pastNote && <p className="m-0">{s.pastNote}</p>}
             {s.event && (
               <p className="m-0">
@@ -1048,7 +1040,7 @@ function StoreFiles({
         <Card className="col-span-full overflow-hidden p-0">
           <div className="px-5 pt-5 pb-3">
             <CardTitle>Rent schedule</CardTitle>
-            <p className="m-0 mt-1 text-[13px] text-muted">
+            <p className="m-0 mt-1 text-sm text-muted">
               {f("escalation_summary")}
             </p>
           </div>
