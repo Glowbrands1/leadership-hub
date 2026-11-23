@@ -709,7 +709,7 @@ function Compare({ book }: { book: LeaseBookData }) {
           <PillTabs
             tabs={[
               { id: "all", label: "All terms" },
-              { id: "gaps", label: "Only terms with a weak lease" },
+              { id: "gaps", label: "Weak spots only" },
             ]}
             value={filter}
             onChange={setFilter}
@@ -777,28 +777,30 @@ function Compare({ book }: { book: LeaseBookData }) {
             </p>
           </div>
           <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-x-6 p-0">
-            {ks.map((k) => {
-              const [r, note] = dm.r[k];
-              return (
-                <li
-                  key={k}
-                  className="flex items-start gap-3 border-t border-line/50 py-3"
-                >
-                  <span
-                    className={cx(
-                      "mt-0.5 inline-flex w-16 shrink-0 justify-center rounded-full px-2 py-1 text-xs font-semibold ring-1",
-                      RATING[r].className,
-                    )}
+            {ks
+              .filter((k) => filter === "all" || dm.r[k][0] === "w")
+              .map((k) => {
+                const [r, note] = dm.r[k];
+                return (
+                  <li
+                    key={k}
+                    className="flex items-start gap-3 border-t border-line/50 py-3"
                   >
-                    {RATING[r].label}
-                  </span>
-                  <div className="min-w-0 text-sm leading-relaxed">
-                    <div className="font-semibold">{book.stores[k].name}</div>
-                    <div className="text-ink/80">{note}</div>
-                  </div>
-                </li>
-              );
-            })}
+                    <span
+                      className={cx(
+                        "mt-0.5 inline-flex w-16 shrink-0 justify-center rounded-full px-2 py-1 text-xs font-semibold ring-1",
+                        RATING[r].className,
+                      )}
+                    >
+                      {RATING[r].label}
+                    </span>
+                    <div className="min-w-0 text-sm leading-relaxed">
+                      <div className="font-semibold">{book.stores[k].name}</div>
+                      <div className="text-ink/80">{note}</div>
+                    </div>
+                  </li>
+                );
+              })}
           </ul>
         </Card>
       ))}
