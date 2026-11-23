@@ -54,16 +54,21 @@ describe("SettingsForm", () => {
   it("shows every kind with its default and saves a change", async () => {
     const setPref = vi.fn().mockResolvedValue({ ok: true });
     render(<SettingsForm initial={DEFAULT_PREFS} setPref={setPref} />);
-    expect(screen.getAllByRole("checkbox")).toHaveLength(8);
+    // 8 until the meeting-activity switches were added (23 Nov 2026): a to-do, rock or headline is added / done / archived.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(11);
+    for (const label of [/A to-do, rock or headline is added/, /A to-do or rock is done/, /A rock is archived/]) {
+      expect((screen.getByLabelText(label) as HTMLInputElement).checked).toBe(true);
+    }
     // Kinds the hub never sends are not offered.
     expect(screen.queryByLabelText(/An assistant suggestion is waiting/)).toBeNull();
     expect(screen.queryByLabelText(/Someone edits something of mine/)).toBeNull();
     // Notes sent through the assistant: on by default, and each person can switch them off.
     expect((screen.getByLabelText(/Someone sends me a note/) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByLabelText(/An issue is added/) as HTMLInputElement).checked).toBe(false);
+    // "An issue is added" is on by default since 23 Nov 2026 (every attendee hears about adds); switching it off saves.
+    expect((screen.getByLabelText(/An issue is added/) as HTMLInputElement).checked).toBe(true);
     await userEvent.click(screen.getByLabelText(/An issue is added/));
-    expect(setPref).toHaveBeenCalledWith("issue_added", true);
-    expect((await screen.findByRole("status")).textContent).toMatch(/An issue is added is on/);
+    expect(setPref).toHaveBeenCalledWith("issue_added", false);
+    expect((await screen.findByRole("status")).textContent).toMatch(/An issue is added is off/);
   });
   it("switches back and says so when saving fails", async () => {
     render(<SettingsForm initial={DEFAULT_PREFS} setPref={vi.fn().mockResolvedValue({ ok: false })} />);

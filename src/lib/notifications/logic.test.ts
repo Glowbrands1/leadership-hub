@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { badgeText, DEFAULT_PREFS, headline, isPrefKind, noteHref, parseNotifications, parsePrefs, timeAgo } from "./logic";
+import { VISIBLE_PREF_KINDS } from "./types";
 
 describe("notification text", () => {
   it("words each kind and shows how many changes one note stands for", () => {
@@ -31,7 +32,8 @@ describe("notification text", () => {
 
 describe("defaults and parsing", () => {
   it("matches the approved defaults", () => {
-    expect(DEFAULT_PREFS).toMatchObject({ mention: true, todo_assigned: true, rock_added: true, rock_changed: true, issue_solved: true, recap_saved: true, issue_added: false, edited: false });
+    // issue_added was off ("chatty") until Paulyne asked for every attendee to hear about adds (23 Nov 2026); see below.
+    expect(DEFAULT_PREFS).toMatchObject({ mention: true, todo_assigned: true, rock_added: true, rock_changed: true, issue_solved: true, recap_saved: true, issue_added: true, edited: false });
   });
   it("accepts only known kinds", () => {
     expect(isPrefKind("mention")).toBe(true);
@@ -70,3 +72,26 @@ describe("notes (kind message)", () => {
   });
 });
 
+// Paulyne, 23 Nov 2026: "can we get notifications for all people attendees when someone resolve or add or archived
+// something in the meeting they are attendees in". The database sends them (20261209120000); these are the words.
+describe("meeting activity for every attendee", () => {
+  it("is on by default, with a switch for each kind", () => {
+    expect(DEFAULT_PREFS).toMatchObject({ issue_added: true, issue_solved: true, item_added: true, item_resolved: true, item_archived: true });
+    for (const k of ["item_added", "item_resolved", "item_archived"]) {
+      expect(isPrefKind(k)).toBe(true);
+      expect(VISIBLE_PREF_KINDS).toContain(k);
+    }
+  });
+  it("says who added, resolved or archived what", () => {
+    expect(headline({ kind: "item_added", actor_name: "Pat Example", count: 1, item_id: "todos:t1" })).toBe("Pat Example added a to-do");
+    expect(headline({ kind: "item_added", actor_name: "Pat Example", count: 1, item_id: "headlines:h1" })).toBe("Pat Example added a headline");
+    expect(headline({ kind: "item_resolved", actor_name: "Pat Example", count: 1, item_id: "todos:t1" })).toBe("Pat Example completed a to-do");
+    expect(headline({ kind: "item_resolved", actor_name: null, count: 1, item_id: "rocks:r1" })).toBe("Someone completed a rock");
+    expect(headline({ kind: "item_archived", actor_name: "Pat Example", count: 2, item_id: "rocks:r1" })).toBe("Pat Example archived a rock (2 times)");
+    expect(headline({ kind: "issue_added", actor_name: "Pat Example", count: 1, item_id: "issues:i1" })).toBe("Pat Example added an issue");
+  });
+  it("keeps the new kinds when the bell reads them", () => {
+    const rows = parseNotifications(["item_added", "item_resolved", "item_archived"].map((kind, i) => ({ id: String(i), kind, meeting_key: "leadership", item_id: "rocks:r1" })));
+    expect(rows?.map((r) => r.kind)).toEqual(["item_added", "item_resolved", "item_archived"]);
+  });
+});
