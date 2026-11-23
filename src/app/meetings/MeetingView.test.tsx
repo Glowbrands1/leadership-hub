@@ -638,7 +638,7 @@ describe("MeetingView", () => {
       }
     });
 
-    // Changed on purpose 23 Nov 2026 (Madeline Patterson, Ask Sunny DM L10: "it moves us to the next section after a certain
+    // Changed on purpose 23 Nov 2026 (the Ask Sunny DM L10 facilitator: "it moves us to the next section after a certain
     // timeframe, even when we aren't ready yet"; the owner: prevent it in all meetings): the clock never moves the meeting on.
     it("the leader's screen stays on its section when the planned time runs out, and nothing is written for the section", async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
