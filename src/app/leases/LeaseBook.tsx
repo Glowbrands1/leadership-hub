@@ -702,10 +702,8 @@ function Compare({ book }: { book: LeaseBookData }) {
           <div className="max-w-[70ch] min-w-0">
             <CardTitle>Compare terms</CardTitle>
             <p className="m-0 mt-1 text-sm leading-relaxed text-muted">
-              How each lease treats the terms that matter most at renewal. Each
-              card shows one term, with the best version we already have
-              somewhere in the portfolio, which makes it a fair ask everywhere
-              else.
+              How each lease treats the terms that matter most at renewal, one
+              term per card.
             </p>
           </div>
           <PillTabs
@@ -772,19 +770,11 @@ function Compare({ book }: { book: LeaseBookData }) {
 
       {rows.map((dm) => (
         <Card key={dm.key} className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="max-w-[46ch] min-w-0">
-              <h3 className="m-0 text-lg font-semibold">{dm.label}</h3>
-              <p className="m-0 mt-0.5 text-sm leading-relaxed text-muted">
-                {dm.why}
-              </p>
-            </div>
-            <div className="max-w-[52ch] min-w-[min(260px,100%)] flex-1 rounded-xl bg-sunny/80 px-4 py-3 text-sm leading-relaxed ring-1 ring-gold/40">
-              <div className="text-[13px] font-semibold text-bronze-deep">
-                Best in portfolio
-              </div>
-              {dm.best}
-            </div>
+          <div className="min-w-0">
+            <h3 className="m-0 text-lg font-semibold">{dm.label}</h3>
+            <p className="m-0 mt-0.5 text-sm leading-relaxed text-muted">
+              {dm.why}
+            </p>
           </div>
           <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-x-6 p-0">
             {ks.map((k) => {
