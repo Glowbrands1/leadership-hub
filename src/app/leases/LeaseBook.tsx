@@ -1,9 +1,25 @@
 "use client";
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { Card, CardTitle, Eyebrow, KpiCard, PillTabs, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
+import {
+  Card,
+  CardTitle,
+  Eyebrow,
+  KpiCard,
+  PillTabs,
+  cardClass,
+  cx,
+  numClass,
+  tableClass,
+  tableHeadClass,
+} from "@/components/ui";
 import BOOK_JSON from "@/lib/data/lease-book.json";
-import { daysBetween, formatCurrency, formatLongDate, toIsoDate } from "@/lib/format";
+import {
+  daysBetween,
+  formatCurrency,
+  formatLongDate,
+  toIsoDate,
+} from "@/lib/format";
 
 /* ── Data ─────────────────────────────────────────────────── */
 
@@ -60,7 +76,14 @@ interface Abstract {
     notice_window: string;
     notice_deadline: string;
   }[];
-  rent_schedule?: { period_start: string; period_end: string; monthly: number | null; annual: number | null; psf_annual: number | null; note: string }[];
+  rent_schedule?: {
+    period_start: string;
+    period_end: string;
+    monthly: number | null;
+    annual: number | null;
+    psf_annual: number | null;
+    note: string;
+  }[];
   nnn_cam?: Record<string, Text>;
   sources?: { fact: string; doc: string; page_or_section: string }[];
 }
@@ -88,9 +111,12 @@ function useToday(): string | null {
   );
 }
 
-const fmt = (iso: string | null | undefined) => (iso ? formatLongDate(iso) : "—");
+const fmt = (iso: string | null | undefined) =>
+  iso ? formatLongDate(iso) : "—";
 const money2 = (n: number | null | undefined) =>
-  n == null ? "—" : `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  n == null
+    ? "—"
+    : `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const psf = (n: number) => `$${n.toFixed(2)}`;
 const year = (iso: string) => Number(iso.slice(0, 4));
 
@@ -102,7 +128,8 @@ function dayLabel(d: number) {
 }
 
 type Urgency = "over" | "soon" | "mid" | "far";
-const urgency = (d: number): Urgency => (d < 0 ? "over" : d <= 365 ? "soon" : d <= 730 ? "mid" : "far");
+const urgency = (d: number): Urgency =>
+  d < 0 ? "over" : d <= 365 ? "soon" : d <= 730 ? "mid" : "far";
 
 const URGENCY_PILL: Record<Urgency, string> = {
   over: "bg-ink text-gold-head",
@@ -117,9 +144,20 @@ const RATING: Record<Rating, { label: string; className: string }> = {
   w: { label: "Weak", className: "bg-bad text-[#111111]" },
 };
 
-function Pill({ className, children }: { className: string; children: ReactNode }) {
+function Pill({
+  className,
+  children,
+}: {
+  className: string;
+  children: ReactNode;
+}) {
   return (
-    <span className={cx("inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold whitespace-nowrap ring-1 ring-ink/10", className)}>
+    <span
+      className={cx(
+        "inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold whitespace-nowrap ring-1 ring-ink/10",
+        className,
+      )}
+    >
       {children}
     </span>
   );
@@ -131,8 +169,12 @@ function KeyValues({ rows }: { rows: [string, Text][] }) {
     <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[minmax(120px,34%)_1fr]">
       {shown.map(([k, v]) => (
         <div key={k} className="contents">
-          <dt className="mt-2 text-[13px] text-muted sm:mt-0 sm:border-t sm:border-line/50 sm:py-2">{k}</dt>
-          <dd className="m-0 min-w-0 break-words sm:border-t sm:border-line/50 sm:py-2">{String(v)}</dd>
+          <dt className="mt-2 text-[13px] text-muted sm:mt-0 sm:border-t sm:border-line/50 sm:py-2">
+            {k}
+          </dt>
+          <dd className="m-0 min-w-0 break-words sm:border-t sm:border-line/50 sm:py-2">
+            {String(v)}
+          </dd>
         </div>
       ))}
     </dl>
@@ -141,7 +183,8 @@ function KeyValues({ rows }: { rows: [string, Text][] }) {
 
 function List({ items }: { items: unknown }) {
   const list = Array.isArray(items) ? (items as string[]) : [];
-  if (list.length === 0) return <p className="m-0 text-sm text-muted">None noted.</p>;
+  if (list.length === 0)
+    return <p className="m-0 text-sm text-muted">None noted.</p>;
   return (
     <ul className="m-0 flex flex-col gap-1.5 pl-5 text-sm">
       {list.map((x, i) => (
@@ -151,7 +194,8 @@ function List({ items }: { items: unknown }) {
   );
 }
 
-const str = (v: unknown): Text => (v == null ? null : typeof v === "object" ? JSON.stringify(v) : (v as Text));
+const str = (v: unknown): Text =>
+  v == null ? null : typeof v === "object" ? JSON.stringify(v) : (v as Text);
 
 /* ── Lease book ───────────────────────────────────────────── */
 
@@ -164,7 +208,9 @@ const VIEWS = [
 type View = (typeof VIEWS)[number]["id"];
 
 export function leaseBookSummary(book: LeaseBookData, today: string) {
-  const deadlines = book.order.map((k) => daysBetween(today, book.stores[k].noticeDeadline));
+  const deadlines = book.order.map((k) =>
+    daysBetween(today, book.stores[k].noticeDeadline),
+  );
   return {
     stores: book.order.length,
     dueIn12Months: deadlines.filter((d) => d >= 0 && d <= 365).length,
@@ -191,45 +237,93 @@ export function LeaseBook({ today: todayOverride }: { today?: string } = {}) {
   }
 
   return (
-    <section aria-labelledby="lease-book-title" className="flex flex-col gap-4">
-      <header className="mt-4 flex flex-wrap items-end justify-between gap-3">
+    <section aria-label="BCS Lease Book" className="flex flex-col gap-4">
+      <header>
         <div className="min-w-0">
-          <Eyebrow>LEASE BOOK · BUFF CITY SOAP</Eyebrow>
-          <h2 id="lease-book-title" className="m-0 mt-1 text-[28px] leading-tight font-bold tracking-tight text-balance">
-            BCS Lease Book
-          </h2>
-          <p className="m-0 mt-1 max-w-[70ch] text-sm text-muted">
-            Renewal dates, option rents and key terms for all {book.order.length} stores, abstracted from the lease documents on file. Days-left counters
-            update to today&apos;s date. Built {fmt(book.builtOn)}.
+          <p className="m-0 max-w-[70ch] text-sm text-muted">
+            Renewal dates, option rents and key terms for all{" "}
+            {book.order.length} stores, abstracted from the lease documents on
+            file. Days-left counters update to today&apos;s date. Built{" "}
+            {fmt(book.builtOn)}.
           </p>
         </div>
       </header>
 
-      <section aria-label="Lease book summary" className="grid grid-cols-[repeat(auto-fit,minmax(min(210px,100%),1fr))] gap-4">
-        <KpiCard label="Stores" value={String(book.order.length)} note={`${sqft.toLocaleString()} sf`} testId="book-stores" />
-        <KpiCard label="Notices due in 12 months" value={summary ? String(summary.dueIn12Months) : "—"} testId="book-due" />
-        <KpiCard label="Notice deadlines passed" value={summary ? String(summary.passed) : "—"} testId="book-passed" />
-        <KpiCard label="Total monthly base rent" value={formatCurrency(book.order.reduce((s, k) => s + book.stores[k].mo, 0))} testId="book-rent" />
+      <section
+        aria-label="Lease book summary"
+        className="grid grid-cols-[repeat(auto-fit,minmax(min(210px,100%),1fr))] gap-4"
+      >
+        <KpiCard
+          label="Stores"
+          value={String(book.order.length)}
+          note={`${sqft.toLocaleString()} sf`}
+          testId="book-stores"
+        />
+        <KpiCard
+          label="Notices due in 12 months"
+          value={summary ? String(summary.dueIn12Months) : "—"}
+          testId="book-due"
+        />
+        <KpiCard
+          label="Notice deadlines passed"
+          value={summary ? String(summary.passed) : "—"}
+          testId="book-passed"
+        />
+        <KpiCard
+          label="Total monthly base rent"
+          value={formatCurrency(
+            book.order.reduce((s, k) => s + book.stores[k].mo, 0),
+          )}
+          testId="book-rent"
+        />
       </section>
 
-      <PillTabs tabs={VIEWS} value={view} onChange={setView} label="Lease book sections" idPrefix="book" />
+      <PillTabs
+        tabs={VIEWS}
+        value={view}
+        onChange={setView}
+        label="Lease book sections"
+        idPrefix="book"
+      />
 
-      <div role="tabpanel" id={`book-panel-${view}`} aria-labelledby={`book-tab-${view}`} className="flex flex-col gap-4">
-        {view === "overview" && <Overview book={book} today={today} onOpen={openStore} />}
+      <div
+        role="tabpanel"
+        id={`book-panel-${view}`}
+        aria-labelledby={`book-tab-${view}`}
+        className="flex flex-col gap-4"
+      >
+        {view === "overview" && (
+          <Overview book={book} today={today} onOpen={openStore} />
+        )}
         {view === "compare" && <Compare book={book} />}
         {view === "rent" && <RentLadder book={book} />}
-        {view === "files" && <StoreFiles book={book} today={today} store={store} onStore={setStore} section={section} onSection={setSection} />}
+        {view === "files" && (
+          <StoreFiles
+            book={book}
+            today={today}
+            store={store}
+            onStore={setStore}
+            section={section}
+            onSection={setSection}
+          />
+        )}
       </div>
 
       <footer className="flex flex-col gap-1.5 border-t border-line/60 pt-4 text-[13px] text-muted">
         <p className="m-0 max-w-[90ch]">
-          Source: lease agreements, amendments, extensions, commencement letters, assignments and estoppels in the BCS Leases folder. Most documents are
-          scans and were read by OCR, so confirm figures against the signed originals before sending any notice.
+          Source: lease agreements, amendments, extensions, commencement
+          letters, assignments and estoppels in the BCS Leases folder. Most
+          documents are scans and were read by OCR, so confirm figures against
+          the signed originals before sending any notice.
         </p>
         <p className="m-0 max-w-[90ch]">
-          Two leases (Empire, Kearney) contain confidentiality clauses. Keep this internal: ownership, advisors, the franchisor and lenders only.
+          Two leases (Empire, Kearney) contain confidentiality clauses. Keep
+          this internal: ownership, advisors, the franchisor and lenders only.
         </p>
-        <p className="m-0 max-w-[90ch]">This is an operating summary, not legal advice. Have counsel review any option exercise or amendment.</p>
+        <p className="m-0 max-w-[90ch]">
+          This is an operating summary, not legal advice. Have counsel review
+          any option exercise or amendment.
+        </p>
       </footer>
     </section>
   );
@@ -237,23 +331,49 @@ export function LeaseBook({ today: todayOverride }: { today?: string } = {}) {
 
 /* ── Overview: alert, renewal calendar, term runway ───────── */
 
-function Overview({ book, today, onOpen }: { book: LeaseBookData; today: string | null; onOpen: (k: string) => void }) {
-  const sorted = [...book.order].sort((a, b) => book.stores[a].noticeDeadline.localeCompare(book.stores[b].noticeDeadline));
-  const passed = today ? sorted.filter((k) => daysBetween(today, book.stores[k].noticeDeadline) < 0) : [];
+function Overview({
+  book,
+  today,
+  onOpen,
+}: {
+  book: LeaseBookData;
+  today: string | null;
+  onOpen: (k: string) => void;
+}) {
+  const sorted = [...book.order].sort((a, b) =>
+    book.stores[a].noticeDeadline.localeCompare(book.stores[b].noticeDeadline),
+  );
+  const passed = today
+    ? sorted.filter(
+        (k) => daysBetween(today, book.stores[k].noticeDeadline) < 0,
+      )
+    : [];
 
   return (
     <>
       {passed.map((k) => {
         const s = book.stores[k];
         return (
-          <div key={k} role="alert" className={cx(cardClass, "flex items-start gap-3.5 border-l-4 border-l-ink p-4")}>
-            <span aria-hidden className="mt-1.5 size-2.5 shrink-0 rounded-full bg-gold" />
+          <div
+            key={k}
+            role="alert"
+            className={cx(
+              cardClass,
+              "flex items-start gap-3.5 border-l-4 border-l-ink p-4",
+            )}
+          >
+            <span
+              aria-hidden
+              className="mt-1.5 size-2.5 shrink-0 rounded-full bg-gold"
+            />
             <p className="m-0 text-sm">
               <b>
                 {s.name} renewal notice was due {fmt(s.noticeDeadline)}.
               </b>{" "}
-              The lease ends {fmt(s.exp)} unless the option was exercised in writing. {s.noticeNote} Next move: {s.nextAction}. If it went out, file
-              the proof here; if not, extending is now the landlord&apos;s choice, not ours.
+              The lease ends {fmt(s.exp)} unless the option was exercised in
+              writing. {s.noticeNote} Next move: {s.nextAction}. If it went out,
+              file the proof here; if not, extending is now the landlord&apos;s
+              choice, not ours.
             </p>
           </div>
         );
@@ -261,7 +381,10 @@ function Overview({ book, today, onOpen }: { book: LeaseBookData; today: string 
 
       <Card>
         <CardTitle>Renewal calendar</CardTitle>
-        <p className="m-0 mt-1 text-sm text-muted">Next notice deadline for each store, soonest first. Select a card to open that store&apos;s file.</p>
+        <p className="m-0 mt-1 text-sm text-muted">
+          Next notice deadline for each store, soonest first. Select a card to
+          open that store&apos;s file.
+        </p>
         <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(250px,100%),1fr))] gap-3">
           {sorted.map((k) => {
             const s = book.stores[k];
@@ -277,17 +400,33 @@ function Overview({ book, today, onOpen }: { book: LeaseBookData; today: string 
                 )}
               >
                 {(u === "over" || u === "soon") && (
-                  <span aria-hidden className={cx("absolute inset-x-0 top-0 h-1", u === "over" ? "bg-ink" : "bg-gold")} />
+                  <span
+                    aria-hidden
+                    className={cx(
+                      "absolute inset-x-0 top-0 h-1",
+                      u === "over" ? "bg-ink" : "bg-gold",
+                    )}
+                  />
                 )}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-lg font-bold tracking-tight">{s.name}</span>
-                  {d != null && <Pill className={URGENCY_PILL[u]}>{dayLabel(d)}</Pill>}
+                  <span className="text-lg font-bold tracking-tight">
+                    {s.name}
+                  </span>
+                  {d != null && (
+                    <Pill className={URGENCY_PILL[u]}>{dayLabel(d)}</Pill>
+                  )}
                 </div>
                 <div>
-                  <div className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">Option notice deadline</div>
-                  <div className="font-mono text-xl font-semibold tabular-nums">{fmt(s.noticeDeadline)}</div>
+                  <div className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">
+                    Option notice deadline
+                  </div>
+                  <div className="font-mono text-xl font-semibold tabular-nums">
+                    {fmt(s.noticeDeadline)}
+                  </div>
                 </div>
-                <div className="text-[13.5px] font-semibold">{s.nextAction}</div>
+                <div className="text-[13.5px] font-semibold">
+                  {s.nextAction}
+                </div>
                 <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-0.5 text-[13px]">
                   <dt className="text-muted">Term ends</dt>
                   <dd className="m-0 tabular-nums">{fmt(s.exp)}</dd>
@@ -316,14 +455,19 @@ function Overview({ book, today, onOpen }: { book: LeaseBookData; today: string 
 
       <Card>
         <CardTitle>Term runway</CardTitle>
-        <p className="m-0 mt-1 text-sm text-muted">Current term, remaining options and the notice deadline that keeps each option alive.</p>
+        <p className="m-0 mt-1 text-sm text-muted">
+          Current term, remaining options and the notice deadline that keeps
+          each option alive.
+        </p>
         <div className="mt-4 overflow-x-auto">
           <Runway book={book} order={sorted} today={today} />
         </div>
         <div className="mt-3 flex flex-wrap gap-4 text-[13px] text-muted">
           <LegendSwatch color="var(--color-line)">Prior term</LegendSwatch>
           <LegendSwatch color="var(--color-bronze)">Current term</LegendSwatch>
-          <LegendSwatch color="var(--color-gold-head)">Remaining options</LegendSwatch>
+          <LegendSwatch color="var(--color-gold-head)">
+            Remaining options
+          </LegendSwatch>
           <span className="inline-flex items-center gap-1.5">
             <svg width="12" height="12" aria-hidden>
               <path d="M6 0 12 6 6 12 0 6Z" fill="var(--color-ink)" />
@@ -332,7 +476,13 @@ function Overview({ book, today, onOpen }: { book: LeaseBookData; today: string 
           </span>
           <span className="inline-flex items-center gap-1.5">
             <svg width="12" height="12" aria-hidden>
-              <circle cx="6" cy="6" r="5" fill="var(--color-warn)" stroke="var(--color-ink)" />
+              <circle
+                cx="6"
+                cy="6"
+                r="5"
+                fill="var(--color-warn)"
+                stroke="var(--color-ink)"
+              />
             </svg>
             Other key date
           </span>
@@ -342,16 +492,34 @@ function Overview({ book, today, onOpen }: { book: LeaseBookData; today: string 
   );
 }
 
-function LegendSwatch({ color, children }: { color: string; children: ReactNode }) {
+function LegendSwatch({
+  color,
+  children,
+}: {
+  color: string;
+  children: ReactNode;
+}) {
   return (
     <span className="inline-flex items-center gap-1.5">
-      <i aria-hidden className="inline-block h-2.5 w-[18px] rounded-sm" style={{ background: color }} />
+      <i
+        aria-hidden
+        className="inline-block h-2.5 w-[18px] rounded-sm"
+        style={{ background: color }}
+      />
       {children}
     </span>
   );
 }
 
-function Runway({ book, order, today }: { book: LeaseBookData; order: string[]; today: string | null }) {
+function Runway({
+  book,
+  order,
+  today,
+}: {
+  book: LeaseBookData;
+  order: string[];
+  today: string | null;
+}) {
   const y0 = 2020;
   const y1 = 2044;
   const L = 118;
@@ -369,13 +537,30 @@ function Runway({ book, order, today }: { book: LeaseBookData; order: string[]; 
   for (let y = y0; y <= y1; y += 2) years.push(y);
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Lease term timeline for ${order.length} stores`} className="block w-full min-w-[760px]">
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      role="img"
+      aria-label={`Lease term timeline for ${order.length} stores`}
+      className="block w-full min-w-[760px]"
+    >
       {years.map((y) => {
         const X = x(`${y}-01-01`);
         return (
           <g key={y}>
-            <line x1={X} x2={X} y1={top - 6} y2={H - 4} stroke="var(--color-line)" strokeOpacity={0.6} />
-            <text x={X} y={14} textAnchor="middle" className="fill-muted font-mono text-[11px]">
+            <line
+              x1={X}
+              x2={X}
+              y1={top - 6}
+              y2={H - 4}
+              stroke="var(--color-line)"
+              strokeOpacity={0.6}
+            />
+            <text
+              x={X}
+              y={14}
+              textAnchor="middle"
+              className="fill-muted font-mono text-[11px]"
+            >
               {y}
             </text>
           </g>
@@ -392,9 +577,23 @@ function Runway({ book, order, today }: { book: LeaseBookData; order: string[]; 
               {s.name}
             </text>
             {s.opened < s.termStart && (
-              <rect x={x(s.opened)} y={cy - 7} width={x(s.termStart) - x(s.opened)} height={14} rx={2} fill="var(--color-line)" />
+              <rect
+                x={x(s.opened)}
+                y={cy - 7}
+                width={x(s.termStart) - x(s.opened)}
+                height={14}
+                rx={2}
+                fill="var(--color-line)"
+              />
             )}
-            <rect x={x(s.termStart)} y={cy - 7} width={x(s.exp) - x(s.termStart)} height={14} rx={2} fill="var(--color-bronze)">
+            <rect
+              x={x(s.termStart)}
+              y={cy - 7}
+              width={x(s.exp) - x(s.termStart)}
+              height={14}
+              rx={2}
+              fill="var(--color-bronze)"
+            >
               <title>{`Current term ${fmt(s.termStart)} – ${fmt(s.exp)}`}</title>
             </rect>
             {s.options.map((o) => (
@@ -413,11 +612,23 @@ function Runway({ book, order, today }: { book: LeaseBookData; order: string[]; 
                 <title>{`Option ${fmt(o.s)} – ${fmt(o.e)} at ${psf(o.psf)}/sf`}</title>
               </rect>
             ))}
-            <path d={`M${nx} ${cy - 15} l7 7 -7 7 -7 -7Z`} fill="var(--color-ink)" stroke="white" strokeWidth={1.5}>
+            <path
+              d={`M${nx} ${cy - 15} l7 7 -7 7 -7 -7Z`}
+              fill="var(--color-ink)"
+              stroke="white"
+              strokeWidth={1.5}
+            >
               <title>{`Notice deadline ${fmt(s.noticeDeadline)}`}</title>
             </path>
             {s.event && (
-              <circle cx={x(s.event.date)} cy={cy} r={6} fill="var(--color-warn)" stroke="var(--color-ink)" strokeWidth={1}>
+              <circle
+                cx={x(s.event.date)}
+                cy={cy}
+                r={6}
+                fill="var(--color-warn)"
+                stroke="var(--color-ink)"
+                strokeWidth={1}
+              >
                 <title>{`${s.event.label} ${fmt(s.event.date)}`}</title>
               </circle>
             )}
@@ -426,8 +637,20 @@ function Runway({ book, order, today }: { book: LeaseBookData; order: string[]; 
       })}
       {today && (
         <g>
-          <line x1={x(today)} x2={x(today)} y1={top - 8} y2={H - 2} stroke="var(--color-ink)" strokeWidth={1.5} strokeDasharray="4 3" />
-          <text x={x(today) + 5} y={top - 10} className="fill-ink font-mono text-[11px] font-semibold">
+          <line
+            x1={x(today)}
+            x2={x(today)}
+            y1={top - 8}
+            y2={H - 2}
+            stroke="var(--color-ink)"
+            strokeWidth={1.5}
+            strokeDasharray="4 3"
+          />
+          <text
+            x={x(today) + 5}
+            y={top - 10}
+            className="fill-ink font-mono text-[11px] font-semibold"
+          >
             Today
           </text>
         </g>
@@ -441,17 +664,28 @@ function Runway({ book, order, today }: { book: LeaseBookData; order: string[]; 
 function Compare({ book }: { book: LeaseBookData }) {
   const [filter, setFilter] = useState<"all" | "gaps">("all");
   const ks = book.order;
-  const totals = Object.fromEntries(ks.map((k) => [k, book.dims.reduce((sum, dm) => sum + { s: 2, f: 1, w: 0 }[dm.r[k][0]], 0)]));
-  const rows = book.dims.filter((dm) => filter === "all" || ks.some((k) => dm.r[k][0] === "w"));
+  const totals = Object.fromEntries(
+    ks.map((k) => [
+      k,
+      book.dims.reduce((sum, dm) => sum + { s: 2, f: 1, w: 0 }[dm.r[k][0]], 0),
+    ]),
+  );
+  const rows = book.dims.filter(
+    (dm) => filter === "all" || ks.some((k) => dm.r[k][0] === "w"),
+  );
 
   return (
-    <section aria-label="Compare terms" className={cx(cardClass, "overflow-hidden")}>
+    <section
+      aria-label="Compare terms"
+      className={cx(cardClass, "overflow-hidden")}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
         <div className="min-w-0 max-w-[70ch]">
           <CardTitle>Compare terms</CardTitle>
           <p className="m-0 mt-1 text-sm text-muted">
-            How each lease treats the terms that matter most at renewal. The last column is the strongest version we already have somewhere in the
-            portfolio, which makes it a fair ask everywhere else.
+            How each lease treats the terms that matter most at renewal. The
+            last column is the strongest version we already have somewhere in
+            the portfolio, which makes it a fair ask everywhere else.
           </p>
         </div>
         <PillTabs
@@ -465,7 +699,13 @@ function Compare({ book }: { book: LeaseBookData }) {
         />
       </div>
       <div className="overflow-x-auto">
-        <table className={cx(tableClass, "min-w-[1100px] text-[13px] [&_td]:align-top [&_th]:align-top")} aria-label="Compare lease terms">
+        <table
+          className={cx(
+            tableClass,
+            "min-w-[1100px] text-[13px] [&_td]:align-top [&_th]:align-top",
+          )}
+          aria-label="Compare lease terms"
+        >
           <thead className={tableHeadClass}>
             <tr>
               <th scope="col">TERM</th>
@@ -482,18 +722,24 @@ function Compare({ book }: { book: LeaseBookData }) {
               <tr key={dm.key}>
                 <th scope="row" className="w-[160px]">
                   {dm.label}
-                  <small className="mt-0.5 block text-xs leading-snug font-normal text-muted">{dm.why}</small>
+                  <small className="mt-0.5 block text-xs leading-snug font-normal text-muted">
+                    {dm.why}
+                  </small>
                 </th>
                 {ks.map((k) => {
                   const [r, note] = dm.r[k];
                   return (
                     <td key={k}>
-                      <Pill className={RATING[r].className}>{RATING[r].label}</Pill>
+                      <Pill className={RATING[r].className}>
+                        {RATING[r].label}
+                      </Pill>
                       <div className="mt-1">{note}</div>
                     </td>
                   );
                 })}
-                <td className="w-[200px] bg-sunny/70 text-[12.5px]">{dm.best}</td>
+                <td className="w-[200px] bg-sunny/70 text-[12.5px]">
+                  {dm.best}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -513,7 +759,8 @@ function Compare({ book }: { book: LeaseBookData }) {
         </table>
       </div>
       <p className="m-0 px-5 py-4 text-[13px] text-muted">
-        Strong / Fair / Weak is our read from the tenant&apos;s side, not a legal opinion. Score = strong 2, fair 1, weak 0.
+        Strong / Fair / Weak is our read from the tenant&apos;s side, not a
+        legal opinion. Score = strong 2, fair 1, weak 0.
       </p>
     </section>
   );
@@ -523,22 +770,35 @@ function Compare({ book }: { book: LeaseBookData }) {
 
 function RentLadder({ book }: { book: LeaseBookData }) {
   const maxP = 40;
-  const pct = (a: number, b: number) => <span className="text-[11.5px] text-muted">+{((b / a - 1) * 100).toFixed(1)}%</span>;
-  const sorted = [...book.order].sort((a, b) => book.stores[a].psf - book.stores[b].psf);
+  const pct = (a: number, b: number) => (
+    <span className="text-[11.5px] text-muted">
+      +{((b / a - 1) * 100).toFixed(1)}%
+    </span>
+  );
+  const sorted = [...book.order].sort(
+    (a, b) => book.stores[a].psf - book.stores[b].psf,
+  );
   const totMo = book.order.reduce((sum, k) => sum + book.stores[k].mo, 0);
   const totSf = book.order.reduce((sum, k) => sum + book.stores[k].sf, 0);
 
   return (
-    <section aria-label="Rent ladder" className={cx(cardClass, "overflow-hidden")}>
+    <section
+      aria-label="Rent ladder"
+      className={cx(cardClass, "overflow-hidden")}
+    >
       <div className="px-5 py-4">
         <CardTitle>Rent ladder</CardTitle>
         <p className="m-0 mt-1 max-w-[70ch] text-sm text-muted">
-          Base rent per square foot today and in each option, before CAM, taxes and insurance. All option rents are fixed in the leases; none reset to
+          Base rent per square foot today and in each option, before CAM, taxes
+          and insurance. All option rents are fixed in the leases; none reset to
           market.
         </p>
       </div>
       <div className="overflow-x-auto">
-        <table className={cx(tableClass, "min-w-[900px]")} aria-label="Rent ladder">
+        <table
+          className={cx(tableClass, "min-w-[900px]")}
+          aria-label="Rent ladder"
+        >
           <thead className={tableHeadClass}>
             <tr>
               <th scope="col">STORE</th>
@@ -577,12 +837,19 @@ function RentLadder({ book }: { book: LeaseBookData }) {
                   <td className={numClass}>{money2(s.mo)}</td>
                   <td className={cx(numClass, "whitespace-nowrap")}>
                     {psf(s.psf)}
-                    <span aria-hidden className="ml-2 inline-block h-2 rounded-sm bg-bronze align-middle" style={{ width: (s.psf / maxP) * 80 }} />
+                    <span
+                      aria-hidden
+                      className="ml-2 inline-block h-2 rounded-sm bg-bronze align-middle"
+                      style={{ width: (s.psf / maxP) * 80 }}
+                    />
                   </td>
                   <td className={cx(numClass, "whitespace-nowrap")}>
                     {s.step ? (
                       <>
-                        {psf(s.step.psf)} <span className="text-[11.5px] text-muted">{fmt(s.step.date)}</span>
+                        {psf(s.step.psf)}{" "}
+                        <span className="text-[11.5px] text-muted">
+                          {fmt(s.step.date)}
+                        </span>
                       </>
                     ) : (
                       "—"
@@ -603,7 +870,9 @@ function RentLadder({ book }: { book: LeaseBookData }) {
                         {psf(o[1].psf)} {pct(o[0].psf, o[1].psf)}
                       </>
                     ) : o[0]?.note ? (
-                      <span className="text-[11.5px] text-muted">{o[0].note}</span>
+                      <span className="text-[11.5px] text-muted">
+                        {o[0].note}
+                      </span>
                     ) : (
                       "—"
                     )}
@@ -642,9 +911,19 @@ const SECTIONS = [
 ] as const;
 type Section = (typeof SECTIONS)[number]["id"];
 
-function Box({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
+function Box({
+  title,
+  wide,
+  children,
+}: {
+  title: string;
+  wide?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <Card className={cx("flex min-w-0 flex-col gap-2.5", wide && "col-span-full")}>
+    <Card
+      className={cx("flex min-w-0 flex-col gap-2.5", wide && "col-span-full")}
+    >
       <CardTitle>{title}</CardTitle>
       {children}
     </Card>
@@ -696,10 +975,16 @@ function StoreFiles({
             rows={[
               ["Address", f("address")],
               ["Center", f("center_name")],
-              ["Square feet", typeof a.sq_ft === "number" ? a.sq_ft.toLocaleString() : null],
+              [
+                "Square feet",
+                typeof a.sq_ft === "number" ? a.sq_ft.toLocaleString() : null,
+              ],
               ["Landlord", f("landlord_current")],
               ["Landlord history", f("landlord_history")],
-              ["Landlord notice address", f("landlord_notice_address") || "Not on file"],
+              [
+                "Landlord notice address",
+                f("landlord_notice_address") || "Not on file",
+              ],
               ["Tenant", f("tenant_entity")],
               ["Guaranty", f("guaranty_terms")],
             ]}
@@ -729,7 +1014,10 @@ function StoreFiles({
             <CardTitle>Renewal options</CardTitle>
           </div>
           <div className="overflow-x-auto">
-            <table className={cx(subTableClass, "min-w-[720px]")} aria-label="Renewal options">
+            <table
+              className={cx(subTableClass, "min-w-[720px]")}
+              aria-label="Renewal options"
+            >
               <thead className={tableHeadClass}>
                 <tr>
                   <th scope="col">OPTION</th>
@@ -760,10 +1048,15 @@ function StoreFiles({
         <Card className="col-span-full overflow-hidden p-0">
           <div className="px-5 pt-5 pb-3">
             <CardTitle>Rent schedule</CardTitle>
-            <p className="m-0 mt-1 text-[13px] text-muted">{f("escalation_summary")}</p>
+            <p className="m-0 mt-1 text-[13px] text-muted">
+              {f("escalation_summary")}
+            </p>
           </div>
           <div className="overflow-x-auto">
-            <table className={cx(subTableClass, "min-w-[720px]")} aria-label="Rent schedule">
+            <table
+              className={cx(subTableClass, "min-w-[720px]")}
+              aria-label="Rent schedule"
+            >
               <thead className={tableHeadClass}>
                 <tr>
                   <th scope="col">PERIOD</th>
@@ -787,7 +1080,9 @@ function StoreFiles({
                     </td>
                     <td className={numClass}>{money2(r.monthly)}</td>
                     <td className={numClass}>{money2(r.annual)}</td>
-                    <td className={numClass}>{r.psf_annual != null ? psf(Number(r.psf_annual)) : "—"}</td>
+                    <td className={numClass}>
+                      {r.psf_annual != null ? psf(Number(r.psf_annual)) : "—"}
+                    </td>
                     <td>{r.note}</td>
                   </tr>
                 ))}
@@ -861,7 +1156,10 @@ function StoreFiles({
           <KeyValues
             rows={[
               ["Assignment / subletting", f("assignment_subletting")],
-              ["First refusal / offer", f("right_of_first_refusal_or_offer") || "None"],
+              [
+                "First refusal / offer",
+                f("right_of_first_refusal_or_offer") || "None",
+              ],
               ["Landlord sale / financing", f("landlord_sale_or_financing")],
               ["Franchisor rider", f("franchisor_rider")],
             ]}
@@ -897,7 +1195,10 @@ function StoreFiles({
             <CardTitle>Where each fact comes from</CardTitle>
           </div>
           <div className="overflow-x-auto">
-            <table className={cx(subTableClass, "min-w-[720px]")} aria-label="Sources">
+            <table
+              className={cx(subTableClass, "min-w-[720px]")}
+              aria-label="Sources"
+            >
               <thead className={tableHeadClass}>
                 <tr>
                   <th scope="col">FACT</th>
@@ -923,7 +1224,12 @@ function StoreFiles({
 
   return (
     <>
-      <PillTabs tabs={book.order.map((k) => ({ id: k, label: book.stores[k].name }))} value={store} onChange={onStore} label="Store" />
+      <PillTabs
+        tabs={book.order.map((k) => ({ id: k, label: book.stores[k].name }))}
+        value={store}
+        onChange={onStore}
+        label="Store"
+      />
 
       <Card className="flex flex-col gap-2">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -931,16 +1237,30 @@ function StoreFiles({
             <Eyebrow>
               {s.city.toUpperCase()} · {s.center.toUpperCase()}
             </Eyebrow>
-            <h3 className="m-0 mt-1 text-[22px] leading-tight font-bold tracking-tight">{s.name}</h3>
+            <h3 className="m-0 mt-1 text-[22px] leading-tight font-bold tracking-tight">
+              {s.name}
+            </h3>
           </div>
-          {d != null && <Pill className={URGENCY_PILL[urgency(d)]}>{d < 0 ? "Notice deadline passed" : `Notice due in ${dayLabel(d)}`}</Pill>}
+          {d != null && (
+            <Pill className={URGENCY_PILL[urgency(d)]}>
+              {d < 0
+                ? "Notice deadline passed"
+                : `Notice due in ${dayLabel(d)}`}
+            </Pill>
+          )}
         </div>
         <p className="m-0 text-sm">
           <b>Next move:</b> {s.nextAction}. {s.noticeNote}
         </p>
       </Card>
 
-      <PillTabs tabs={SECTIONS} value={section} onChange={onSection} label="Lease section" idPrefix="book-section" />
+      <PillTabs
+        tabs={SECTIONS}
+        value={section}
+        onChange={onSection}
+        label="Lease section"
+        idPrefix="book-section"
+      />
 
       <div
         role="tabpanel"
