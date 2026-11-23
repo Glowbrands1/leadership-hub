@@ -23,6 +23,7 @@ import {
 import {
   daysBetween,
   formatCurrency,
+  formatDate,
   formatLongDate,
   toIsoDate,
 } from "@/lib/format";
@@ -91,6 +92,13 @@ const URGENCY: Record<
     pill: "bg-[#dcf0e3] text-[#1b5e37] ring-[#2f8f57]/30",
     card: "",
   },
+};
+/** Short status for the portfolio table, matching the colors. */
+const STATUS_LABEL: Record<Urgency, string> = {
+  over: "Notice past due",
+  soon: "Notice soon",
+  mid: "Notice in 1–2 yrs",
+  far: "Active",
 };
 const URGENCY_PILL: Record<Urgency, string> = {
   over: URGENCY.over.pill,
@@ -384,6 +392,80 @@ function Overview({
           </div>
         );
       })}
+
+      <section
+        aria-label="BCS lease portfolio"
+        className={cx(cardClass, "overflow-hidden")}
+      >
+        <div className="px-5 py-4">
+          <CardTitle>Lease portfolio</CardTitle>
+        </div>
+        <div className="overflow-x-auto">
+          <table
+            className={cx(tableClass, "min-w-[980px]")}
+            aria-label="BCS leases"
+          >
+            <thead className={tableHeadClass}>
+              <tr>
+                <th scope="col">LOCATION</th>
+                <th scope="col">LANDLORD</th>
+                <th scope="col">START</th>
+                <th scope="col">EXPIRES</th>
+                <th scope="col" className={numClass}>
+                  MONTHLY RENT
+                </th>
+                <th scope="col">NOTICE DUE</th>
+                <th scope="col">STATUS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((k) => {
+                const s = book.stores[k];
+                const d = today ? daysBetween(today, s.noticeDeadline) : null;
+                return (
+                  <tr
+                    key={k}
+                    tabIndex={0}
+                    onClick={() => onOpen(k)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onOpen(k);
+                      }
+                    }}
+                    className="cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bronze"
+                  >
+                    <th scope="row">
+                      {s.name}
+                      <div className="text-xs font-normal text-muted">
+                        {s.city}
+                      </div>
+                    </th>
+                    <td>{s.landlord}</td>
+                    <td className="font-mono whitespace-nowrap tabular-nums">
+                      {formatDate(s.termStart)}
+                    </td>
+                    <td className="font-mono whitespace-nowrap tabular-nums">
+                      {formatDate(s.exp)}
+                    </td>
+                    <td className={numClass}>{formatCurrency(s.mo)}</td>
+                    <td className="font-mono whitespace-nowrap tabular-nums">
+                      {formatDate(s.noticeDeadline)}
+                    </td>
+                    <td>
+                      {d != null && (
+                        <Pill className={URGENCY_PILL[urgency(d)]}>
+                          {STATUS_LABEL[urgency(d)]}
+                        </Pill>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <Card>
         <CardTitle>Renewal calendar</CardTitle>
@@ -702,16 +784,14 @@ function Compare({ book }: { book: LeaseBookData }) {
           <div className="max-w-[70ch] min-w-0">
             <CardTitle>Compare terms</CardTitle>
             <p className="m-0 mt-1 text-sm leading-relaxed text-muted">
-              How each lease treats the terms that matter most at renewal. Each
-              card shows one term, with the best version we already have
-              somewhere in the portfolio, which makes it a fair ask everywhere
-              else.
+              How each lease treats the terms that matter most at renewal, one
+              term per card.
             </p>
           </div>
           <PillTabs
             tabs={[
               { id: "all", label: "All terms" },
-              { id: "gaps", label: "Only terms with a weak lease" },
+              { id: "gaps", label: "Weak spots only" },
             ]}
             value={filter}
             onChange={setFilter}
@@ -772,43 +852,37 @@ function Compare({ book }: { book: LeaseBookData }) {
 
       {rows.map((dm) => (
         <Card key={dm.key} className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="max-w-[46ch] min-w-0">
-              <h3 className="m-0 text-lg font-semibold">{dm.label}</h3>
-              <p className="m-0 mt-0.5 text-sm leading-relaxed text-muted">
-                {dm.why}
-              </p>
-            </div>
-            <div className="max-w-[52ch] min-w-[min(260px,100%)] flex-1 rounded-xl bg-sunny/80 px-4 py-3 text-sm leading-relaxed ring-1 ring-gold/40">
-              <div className="text-[13px] font-semibold text-bronze-deep">
-                Best in portfolio
-              </div>
-              {dm.best}
-            </div>
+          <div className="min-w-0">
+            <h3 className="m-0 text-lg font-semibold">{dm.label}</h3>
+            <p className="m-0 mt-0.5 text-sm leading-relaxed text-muted">
+              {dm.why}
+            </p>
           </div>
           <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-x-6 p-0">
-            {ks.map((k) => {
-              const [r, note] = dm.r[k];
-              return (
-                <li
-                  key={k}
-                  className="flex items-start gap-3 border-t border-line/50 py-3"
-                >
-                  <span
-                    className={cx(
-                      "mt-0.5 inline-flex w-16 shrink-0 justify-center rounded-full px-2 py-1 text-xs font-semibold ring-1",
-                      RATING[r].className,
-                    )}
+            {ks
+              .filter((k) => filter === "all" || dm.r[k][0] === "w")
+              .map((k) => {
+                const [r, note] = dm.r[k];
+                return (
+                  <li
+                    key={k}
+                    className="flex items-start gap-3 border-t border-line/50 py-3"
                   >
-                    {RATING[r].label}
-                  </span>
-                  <div className="min-w-0 text-sm leading-relaxed">
-                    <div className="font-semibold">{book.stores[k].name}</div>
-                    <div className="text-ink/80">{note}</div>
-                  </div>
-                </li>
-              );
-            })}
+                    <span
+                      className={cx(
+                        "mt-0.5 inline-flex w-16 shrink-0 justify-center rounded-full px-2 py-1 text-xs font-semibold ring-1",
+                        RATING[r].className,
+                      )}
+                    >
+                      {RATING[r].label}
+                    </span>
+                    <div className="min-w-0 text-sm leading-relaxed">
+                      <div className="font-semibold">{book.stores[k].name}</div>
+                      <div className="text-ink/80">{note}</div>
+                    </div>
+                  </li>
+                );
+              })}
           </ul>
         </Card>
       ))}

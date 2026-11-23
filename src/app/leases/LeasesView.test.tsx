@@ -67,3 +67,19 @@ describe("Leases tabs", () => {
     expect(screen.getByRole("heading", { name: "Parties & premises" })).toBeInTheDocument();
   });
 });
+
+describe("Compare terms filter", () => {
+  it("shows only the weak ratings, and hides terms with none", async () => {
+    const user = userEvent.setup();
+    render(<LeasesView />);
+    await user.click(screen.getByRole("tab", { name: "BCS Lease Book" }));
+    await user.click(screen.getByRole("tab", { name: "Compare terms" }));
+    expect(screen.getAllByText("Strong").length).toBeGreaterThan(1);
+    expect(screen.getByRole("heading", { name: "Exclusive protection" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Weak spots only" }));
+    expect(screen.queryByRole("heading", { name: "Exclusive protection" })).not.toBeInTheDocument();
+    // Only the key's "Strong: good for us" remains; no Strong or Fair rating pills.
+    expect(screen.queryAllByText(/^Strong$/)).toHaveLength(0);
+    expect(screen.getAllByText(/^Weak$/).length).toBe(29);
+  });
+});
