@@ -13,7 +13,13 @@ import {
   tableClass,
   tableHeadClass,
 } from "@/components/ui";
-import BOOK_JSON from "@/lib/data/lease-book.json";
+import {
+  LEASE_BOOK,
+  LEASE_DOCUMENTS,
+  type Text,
+  type LeaseBookData,
+  type Rating,
+} from "@/lib/data/lease-book";
 import {
   daysBetween,
   formatCurrency,
@@ -22,81 +28,6 @@ import {
 } from "@/lib/format";
 
 /* ── Data ─────────────────────────────────────────────────── */
-
-type Rating = "s" | "f" | "w";
-
-interface BookOption {
-  s: string;
-  e: string;
-  psf: number;
-  mo: number;
-  note?: string;
-}
-
-interface BookStore {
-  name: string;
-  city: string;
-  center: string;
-  opened: string;
-  termStart: string;
-  exp: string;
-  noticeDays: number;
-  noticeDeadline: string;
-  noticeNote: string;
-  nextAction: string;
-  runway: string;
-  runwayIfLost: string;
-  options: BookOption[];
-  psf: number;
-  mo: number;
-  sf: number;
-  landlord: string;
-  pastNote?: string;
-  event?: { date: string; label: string; detail: string };
-  step?: { date: string; psf: number; mo: number };
-}
-
-interface BookDim {
-  key: string;
-  label: string;
-  why: string;
-  best: string;
-  r: Record<string, [Rating, string]>;
-}
-
-type Text = string | number | null | undefined;
-
-interface Abstract {
-  [field: string]: unknown;
-  renewal_options?: {
-    label: string;
-    term_start: string;
-    term_end: string;
-    rent_detail: string;
-    notice_window: string;
-    notice_deadline: string;
-  }[];
-  rent_schedule?: {
-    period_start: string;
-    period_end: string;
-    monthly: number | null;
-    annual: number | null;
-    psf_annual: number | null;
-    note: string;
-  }[];
-  nnn_cam?: Record<string, Text>;
-  sources?: { fact: string; doc: string; page_or_section: string }[];
-}
-
-interface LeaseBookData {
-  builtOn: string;
-  order: string[];
-  stores: Record<string, BookStore>;
-  dims: BookDim[];
-  abstracts: Record<string, Abstract>;
-}
-
-export const LEASE_BOOK = BOOK_JSON as unknown as LeaseBookData;
 
 /* ── Helpers ──────────────────────────────────────────────── */
 
@@ -277,6 +208,7 @@ const VIEWS = [
   { id: "compare", label: "Compare terms" },
   { id: "rent", label: "Rent ladder" },
   { id: "files", label: "Store files" },
+  { id: "docs", label: "Lease documents" },
 ] as const;
 type View = (typeof VIEWS)[number]["id"];
 
@@ -380,6 +312,7 @@ export function LeaseBook({ today: todayOverride }: { today?: string } = {}) {
             onSection={setSection}
           />
         )}
+        {view === "docs" && <LeaseDocuments book={book} />}
       </div>
 
       <footer className="flex flex-col gap-1.5 border-t border-line/60 pt-4 text-sm text-muted">
@@ -884,6 +817,92 @@ function Compare({ book }: { book: LeaseBookData }) {
         Strong / Fair / Weak is our read from the tenant&apos;s side, not a
         legal opinion. Score = strong 2, fair 1, weak 0.
       </p>
+    </section>
+  );
+}
+
+/* ── Lease documents ──────────────────────────────────────── */
+
+function LeaseDocuments({ book }: { book: LeaseBookData }) {
+  const total = book.order.reduce(
+    (n, k) => n + (LEASE_DOCUMENTS[k]?.length ?? 0),
+    0,
+  );
+  const uploaded = book.order.reduce(
+    (n, k) => n + (LEASE_DOCUMENTS[k]?.filter((d) => d.url).length ?? 0),
+    0,
+  );
+  return (
+    <section aria-label="Lease documents" className="flex flex-col gap-4">
+      <Card className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-[70ch] min-w-0">
+          <CardTitle>Lease documents</CardTitle>
+          <p className="m-0 mt-1 text-sm leading-relaxed text-muted">
+            The signed leases, amendments and supporting letters for each store.
+            Each opens as a PDF in a new tab once it is uploaded.
+          </p>
+        </div>
+        <span className="rounded-full bg-sunny px-3 py-1 text-sm font-semibold text-bronze-deep ring-1 ring-gold/40">
+          {uploaded} of {total} uploaded
+        </span>
+      </Card>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+        {book.order.map((k) => {
+          const s = book.stores[k];
+          const docs = LEASE_DOCUMENTS[k] ?? [];
+          return (
+            <Card key={k} className="flex flex-col gap-3">
+              <div>
+                <div className="text-sm text-muted">
+                  {s.city} · {docs.length}{" "}
+                  {docs.length === 1 ? "file" : "files"}
+                </div>
+                <h3 className="m-0 text-lg font-semibold">{s.name}</h3>
+              </div>
+              <ul className="m-0 flex list-none flex-col p-0">
+                {docs.map((d) => (
+                  <li
+                    key={d.title}
+                    className="flex items-start gap-3 border-t border-line/50 py-2.5"
+                  >
+                    <span
+                      aria-hidden
+                      className={cx(
+                        "mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold",
+                        d.url
+                          ? "bg-[#fbe1dd] text-[#8f2a1d]"
+                          : "bg-line/50 text-muted",
+                      )}
+                    >
+                      PDF
+                    </span>
+                    <div className="min-w-0 flex-1 text-sm leading-relaxed">
+                      {d.url ? (
+                        <a
+                          href={d.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-bronze-deep hover:underline"
+                        >
+                          {d.title}
+                        </a>
+                      ) : (
+                        <span className="font-medium">{d.title}</span>
+                      )}
+                      {d.note && <div className="text-muted">{d.note}</div>}
+                    </div>
+                    {!d.url && (
+                      <span className="shrink-0 pt-0.5 text-xs whitespace-nowrap text-muted">
+                        Not uploaded yet
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          );
+        })}
+      </div>
     </section>
   );
 }
