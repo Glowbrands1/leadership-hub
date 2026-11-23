@@ -23,6 +23,7 @@ import {
 import {
   daysBetween,
   formatCurrency,
+  formatDate,
   formatLongDate,
   toIsoDate,
 } from "@/lib/format";
@@ -91,6 +92,13 @@ const URGENCY: Record<
     pill: "bg-[#dcf0e3] text-[#1b5e37] ring-[#2f8f57]/30",
     card: "",
   },
+};
+/** Short status for the portfolio table, matching the colors. */
+const STATUS_LABEL: Record<Urgency, string> = {
+  over: "Notice past due",
+  soon: "Notice soon",
+  mid: "Notice in 1–2 yrs",
+  far: "Active",
 };
 const URGENCY_PILL: Record<Urgency, string> = {
   over: URGENCY.over.pill,
@@ -384,6 +392,80 @@ function Overview({
           </div>
         );
       })}
+
+      <section
+        aria-label="BCS lease portfolio"
+        className={cx(cardClass, "overflow-hidden")}
+      >
+        <div className="px-5 py-4">
+          <CardTitle>Lease portfolio</CardTitle>
+        </div>
+        <div className="overflow-x-auto">
+          <table
+            className={cx(tableClass, "min-w-[980px]")}
+            aria-label="BCS leases"
+          >
+            <thead className={tableHeadClass}>
+              <tr>
+                <th scope="col">LOCATION</th>
+                <th scope="col">LANDLORD</th>
+                <th scope="col">START</th>
+                <th scope="col">EXPIRES</th>
+                <th scope="col" className={numClass}>
+                  MONTHLY RENT
+                </th>
+                <th scope="col">NOTICE DUE</th>
+                <th scope="col">STATUS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((k) => {
+                const s = book.stores[k];
+                const d = today ? daysBetween(today, s.noticeDeadline) : null;
+                return (
+                  <tr
+                    key={k}
+                    tabIndex={0}
+                    onClick={() => onOpen(k)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onOpen(k);
+                      }
+                    }}
+                    className="cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bronze"
+                  >
+                    <th scope="row">
+                      {s.name}
+                      <div className="text-xs font-normal text-muted">
+                        {s.city}
+                      </div>
+                    </th>
+                    <td>{s.landlord}</td>
+                    <td className="font-mono whitespace-nowrap tabular-nums">
+                      {formatDate(s.termStart)}
+                    </td>
+                    <td className="font-mono whitespace-nowrap tabular-nums">
+                      {formatDate(s.exp)}
+                    </td>
+                    <td className={numClass}>{formatCurrency(s.mo)}</td>
+                    <td className="font-mono whitespace-nowrap tabular-nums">
+                      {formatDate(s.noticeDeadline)}
+                    </td>
+                    <td>
+                      {d != null && (
+                        <Pill className={URGENCY_PILL[urgency(d)]}>
+                          {STATUS_LABEL[urgency(d)]}
+                        </Pill>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <Card>
         <CardTitle>Renewal calendar</CardTitle>
