@@ -43,6 +43,38 @@ describe("useMeetingSync", () => {
   });
 });
 
+// The 23 Nov 2026 audit of every meeting tab: nothing here fails silently.
+describe("useMeetingSync, no silent failures", () => {
+  it("says so when live updates stop arriving, and when they are back", async () => {
+    const load = vi.fn<LoadFn>().mockRejectedValue(new Error("down"));
+    const { result } = renderHook(() => useMeetingSync({ meetingKey: "leadership", initial: loaded(3, base()), save: vi.fn<SaveFn>(), load, debounceMs: 0, pollMs: 10 }));
+    expect(result.current.offline).toBe(false);
+    await waitFor(() => expect(result.current.offline).toBe(true));
+    load.mockResolvedValue({ ok: true, loaded: loaded(3, base()) });
+    await waitFor(() => expect(result.current.offline).toBe(false));
+  });
+
+  it("tells the person when their change replaced someone else's (and still saves on top of theirs)", async () => {
+    const theirs = { issues: [{ ...base().issues[0], title: "Their title" }, base().issues[1]] };
+    const save = vi.fn<SaveFn>().mockResolvedValueOnce({ ok: false, kind: "stale", latest: loaded(4, theirs) }).mockResolvedValue(ok(5));
+    const { result } = renderHook(() => useMeetingSync({ meetingKey: "leadership", initial: loaded(3, base()), save, debounceMs: 0, pollMs: 0 }));
+    act(() => result.current.edit((d) => ({ ...d, issues: issues(d).map((i) => (i.id === "i1" ? { ...i, title: "My title" } : i)) })));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(result.current.mergeNote?.[0]).toMatch(/First issue|i1|issues/);
+    act(() => result.current.dismissMergeNote());
+    expect(result.current.mergeNote).toBeNull();
+  });
+
+  it("sends an edit still waiting for its save when the page is left", async () => {
+    const save = vi.fn<SaveFn>().mockResolvedValue(ok(4));
+    const { result, unmount } = renderHook(() => useMeetingSync({ meetingKey: "leadership", initial: loaded(3, base()), save, debounceMs: 60_000, pollMs: 0 }));
+    act(() => result.current.edit((d) => ({ ...d, issues: [...issues(d), { id: "i3", title: "Late", notes: "", resolved: false }] })));
+    expect(save).not.toHaveBeenCalled();
+    unmount();
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  });
+});
+
 describe("sameJson", () => {
   it("ignores the order of keys but not the order of list items", () => {
     expect(sameJson({ a: 1, b: { c: [1, 2] } }, { b: { c: [1, 2] }, a: 1 })).toBe(true);
