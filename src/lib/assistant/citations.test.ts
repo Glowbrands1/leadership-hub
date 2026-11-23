@@ -70,8 +70,8 @@ describe("labels and artifacts", () => {
 
   it("suggestions: three per route, longest prefix wins", () => {
     for (const p of ["/", "/l10", "/business-plan", "/org-chart", "/salon", "/leases", "/financials", "/unknown"]) expect(suggestionsFor(p)).toHaveLength(3);
-    expect(suggestionsFor("/leases")[0]).toBe("Which leases have notice dates in the next 60 days?");
-    expect(suggestionsFor("/leases")[1]).toBe("How should we approach a renewal negotiation in a soft retail market?");
+    expect(suggestionsFor("/leases")[0]).toBe("Which BCS leases need action first, and why?");
+    expect(suggestionsFor("/leases")[1]).toBe("Analyze our weakest lease terms and what to ask for at renewal.");
   });
 });
 

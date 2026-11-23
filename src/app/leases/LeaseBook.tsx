@@ -13,7 +13,13 @@ import {
   tableClass,
   tableHeadClass,
 } from "@/components/ui";
-import BOOK_JSON from "@/lib/data/lease-book.json";
+import {
+  LEASE_BOOK,
+  LEASE_DOCUMENTS,
+  type Text,
+  type LeaseBookData,
+  type Rating,
+} from "@/lib/data/lease-book";
 import {
   daysBetween,
   formatCurrency,
@@ -22,81 +28,6 @@ import {
 } from "@/lib/format";
 
 /* ── Data ─────────────────────────────────────────────────── */
-
-type Rating = "s" | "f" | "w";
-
-interface BookOption {
-  s: string;
-  e: string;
-  psf: number;
-  mo: number;
-  note?: string;
-}
-
-interface BookStore {
-  name: string;
-  city: string;
-  center: string;
-  opened: string;
-  termStart: string;
-  exp: string;
-  noticeDays: number;
-  noticeDeadline: string;
-  noticeNote: string;
-  nextAction: string;
-  runway: string;
-  runwayIfLost: string;
-  options: BookOption[];
-  psf: number;
-  mo: number;
-  sf: number;
-  landlord: string;
-  pastNote?: string;
-  event?: { date: string; label: string; detail: string };
-  step?: { date: string; psf: number; mo: number };
-}
-
-interface BookDim {
-  key: string;
-  label: string;
-  why: string;
-  best: string;
-  r: Record<string, [Rating, string]>;
-}
-
-type Text = string | number | null | undefined;
-
-interface Abstract {
-  [field: string]: unknown;
-  renewal_options?: {
-    label: string;
-    term_start: string;
-    term_end: string;
-    rent_detail: string;
-    notice_window: string;
-    notice_deadline: string;
-  }[];
-  rent_schedule?: {
-    period_start: string;
-    period_end: string;
-    monthly: number | null;
-    annual: number | null;
-    psf_annual: number | null;
-    note: string;
-  }[];
-  nnn_cam?: Record<string, Text>;
-  sources?: { fact: string; doc: string; page_or_section: string }[];
-}
-
-interface LeaseBookData {
-  builtOn: string;
-  order: string[];
-  stores: Record<string, BookStore>;
-  dims: BookDim[];
-  abstracts: Record<string, Abstract>;
-}
-
-export const LEASE_BOOK = BOOK_JSON as unknown as LeaseBookData;
 
 /* ── Helpers ──────────────────────────────────────────────── */
 
@@ -168,10 +99,37 @@ const URGENCY_PILL: Record<Urgency, string> = {
   far: URGENCY.far.pill,
 };
 
-const RATING: Record<Rating, { label: string; className: string }> = {
-  s: { label: "Strong", className: "bg-ink text-gold-head" },
-  f: { label: "Fair", className: "bg-warn text-warn-ink" },
-  w: { label: "Weak", className: "bg-bad text-[#111111]" },
+const RATING: Record<
+  Rating,
+  {
+    label: string;
+    meaning: string;
+    color: string;
+    ink: string;
+    className: string;
+  }
+> = {
+  s: {
+    label: "Strong",
+    meaning: "good for us",
+    color: "#2f8f57",
+    ink: "#1b5e37",
+    className: "bg-[#dcf0e3] text-[#1b5e37] ring-[#2f8f57]/30",
+  },
+  f: {
+    label: "Fair",
+    meaning: "okay, room to improve",
+    color: "#d4ad1c",
+    ink: "#6b5200",
+    className: "bg-[#faefc2] text-[#5f4900] ring-[#d4ad1c]/40",
+  },
+  w: {
+    label: "Weak",
+    meaning: "works against us",
+    color: "#c2412d",
+    ink: "#8f2a1d",
+    className: "bg-[#fbe1dd] text-[#8f2a1d] ring-[#c2412d]/30",
+  },
 };
 
 function Pill({
@@ -211,14 +169,30 @@ function KeyValues({ rows }: { rows: [string, Text][] }) {
   );
 }
 
-function List({ items }: { items: unknown }) {
+function List({
+  items,
+  marker = "var(--color-bronze)",
+}: {
+  items: unknown;
+  marker?: string;
+}) {
   const list = Array.isArray(items) ? (items as string[]) : [];
   if (list.length === 0)
     return <p className="m-0 text-sm text-muted">None noted.</p>;
   return (
-    <ul className="m-0 flex flex-col gap-1.5 pl-5 text-sm">
+    <ul className="m-0 flex list-none flex-col p-0 text-sm leading-relaxed">
       {list.map((x, i) => (
-        <li key={i}>{x}</li>
+        <li
+          key={i}
+          className="flex gap-3 border-t border-line/40 py-2 first:border-t-0 first:pt-0"
+        >
+          <span
+            aria-hidden
+            className="mt-[0.55em] size-2 shrink-0 rounded-full"
+            style={{ background: marker }}
+          />
+          <span className="min-w-0">{x}</span>
+        </li>
       ))}
     </ul>
   );
@@ -234,6 +208,7 @@ const VIEWS = [
   { id: "compare", label: "Compare terms" },
   { id: "rent", label: "Rent ladder" },
   { id: "files", label: "Store files" },
+  { id: "docs", label: "Lease documents" },
 ] as const;
 type View = (typeof VIEWS)[number]["id"];
 
@@ -337,6 +312,7 @@ export function LeaseBook({ today: todayOverride }: { today?: string } = {}) {
             onSection={setSection}
           />
         )}
+        {view === "docs" && <LeaseDocuments book={book} />}
       </div>
 
       <footer className="flex flex-col gap-1.5 border-t border-line/60 pt-4 text-sm text-muted">
@@ -708,6 +684,7 @@ function Runway({
 function Compare({ book }: { book: LeaseBookData }) {
   const [filter, setFilter] = useState<"all" | "gaps">("all");
   const ks = book.order;
+  const max = book.dims.length * 2;
   const totals = Object.fromEntries(
     ks.map((k) => [
       k,
@@ -719,91 +696,213 @@ function Compare({ book }: { book: LeaseBookData }) {
   );
 
   return (
-    <section
-      aria-label="Compare terms"
-      className={cx(cardClass, "overflow-hidden")}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
-        <div className="min-w-0 max-w-[70ch]">
-          <CardTitle>Compare terms</CardTitle>
-          <p className="m-0 mt-1 text-sm text-muted">
-            How each lease treats the terms that matter most at renewal. The
-            last column is the strongest version we already have somewhere in
-            the portfolio, which makes it a fair ask everywhere else.
-          </p>
+    <section aria-label="Compare terms" className="flex flex-col gap-4">
+      <Card className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="max-w-[70ch] min-w-0">
+            <CardTitle>Compare terms</CardTitle>
+            <p className="m-0 mt-1 text-sm leading-relaxed text-muted">
+              How each lease treats the terms that matter most at renewal. Each
+              card shows one term, with the best version we already have
+              somewhere in the portfolio, which makes it a fair ask everywhere
+              else.
+            </p>
+          </div>
+          <PillTabs
+            tabs={[
+              { id: "all", label: "All terms" },
+              { id: "gaps", label: "Only terms with a weak lease" },
+            ]}
+            value={filter}
+            onChange={setFilter}
+            label="Filter terms"
+          />
         </div>
-        <PillTabs
-          tabs={[
-            { id: "all", label: "All terms" },
-            { id: "gaps", label: "Rows with weak terms" },
-          ]}
-          value={filter}
-          onChange={setFilter}
-          label="Filter rows"
-        />
-      </div>
-      <div className="overflow-x-auto">
-        <table
-          className={cx(
-            tableClass,
-            "min-w-[1100px] text-sm [&_td]:align-top [&_th]:align-top",
-          )}
-          aria-label="Compare lease terms"
+        <ul
+          aria-label="Rating key"
+          className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-sm"
         >
-          <thead className={tableHeadClass}>
-            <tr>
-              <th scope="col">TERM</th>
-              {ks.map((k) => (
-                <th key={k} scope="col">
-                  {book.stores[k].name.toUpperCase()}
-                </th>
-              ))}
-              <th scope="col">BEST IN PORTFOLIO</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((dm) => (
-              <tr key={dm.key}>
-                <th scope="row" className="w-[160px]">
-                  {dm.label}
-                  <small className="mt-0.5 block text-xs leading-snug font-normal text-muted">
-                    {dm.why}
-                  </small>
-                </th>
-                {ks.map((k) => {
-                  const [r, note] = dm.r[k];
-                  return (
-                    <td key={k}>
-                      <Pill className={RATING[r].className}>
-                        {RATING[r].label}
-                      </Pill>
-                      <div className="mt-1">{note}</div>
-                    </td>
-                  );
-                })}
-                <td className="w-[200px] bg-sunny/70 text-sm">{dm.best}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="[&>*]:border-t [&>*]:border-line [&>*]:px-4 [&>*]:py-3 [&>*:first-child]:pl-5">
-              <th scope="row" className="text-left">
-                Tenant score
-              </th>
-              {ks.map((k) => (
-                <td key={k} className="font-mono text-xs tabular-nums">
-                  <b>{totals[k]}</b> / {book.dims.length * 2}
-                </td>
-              ))}
-              <td />
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-      <p className="m-0 px-5 py-4 text-sm text-muted">
+          {(["s", "f", "w"] as Rating[]).map((r) => (
+            <li key={r} className="inline-flex items-center gap-2">
+              <span
+                aria-hidden
+                className="size-3 rounded-full"
+                style={{ background: RATING[r].color }}
+              />
+              {RATING[r].label}: {RATING[r].meaning}
+            </li>
+          ))}
+        </ul>
+        <div>
+          <div className="mb-2 text-sm text-muted">
+            Tenant score (higher is better for us, out of {max})
+          </div>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(130px,100%),1fr))] gap-2">
+            {[...ks]
+              .sort((a, b) => totals[b] - totals[a])
+              .map((k) => {
+                const pct = totals[k] / max;
+                return (
+                  <div
+                    key={k}
+                    className="glass-tile flex items-baseline justify-between gap-2 rounded-xl px-3 py-2"
+                  >
+                    <span className="text-sm font-medium">
+                      {book.stores[k].name}
+                    </span>
+                    <span
+                      className="text-base font-semibold tabular-nums"
+                      style={{
+                        color:
+                          pct >= 0.6
+                            ? RATING.s.ink
+                            : pct >= 0.4
+                              ? RATING.f.ink
+                              : RATING.w.ink,
+                      }}
+                    >
+                      {totals[k]}
+                    </span>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      </Card>
+
+      {rows.map((dm) => (
+        <Card key={dm.key} className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="max-w-[46ch] min-w-0">
+              <h3 className="m-0 text-lg font-semibold">{dm.label}</h3>
+              <p className="m-0 mt-0.5 text-sm leading-relaxed text-muted">
+                {dm.why}
+              </p>
+            </div>
+            <div className="max-w-[52ch] min-w-[min(260px,100%)] flex-1 rounded-xl bg-sunny/80 px-4 py-3 text-sm leading-relaxed ring-1 ring-gold/40">
+              <div className="text-[13px] font-semibold text-bronze-deep">
+                Best in portfolio
+              </div>
+              {dm.best}
+            </div>
+          </div>
+          <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-x-6 p-0">
+            {ks.map((k) => {
+              const [r, note] = dm.r[k];
+              return (
+                <li
+                  key={k}
+                  className="flex items-start gap-3 border-t border-line/50 py-3"
+                >
+                  <span
+                    className={cx(
+                      "mt-0.5 inline-flex w-16 shrink-0 justify-center rounded-full px-2 py-1 text-xs font-semibold ring-1",
+                      RATING[r].className,
+                    )}
+                  >
+                    {RATING[r].label}
+                  </span>
+                  <div className="min-w-0 text-sm leading-relaxed">
+                    <div className="font-semibold">{book.stores[k].name}</div>
+                    <div className="text-ink/80">{note}</div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      ))}
+
+      <p className="m-0 text-sm text-muted">
         Strong / Fair / Weak is our read from the tenant&apos;s side, not a
         legal opinion. Score = strong 2, fair 1, weak 0.
       </p>
+    </section>
+  );
+}
+
+/* ── Lease documents ──────────────────────────────────────── */
+
+function LeaseDocuments({ book }: { book: LeaseBookData }) {
+  const total = book.order.reduce(
+    (n, k) => n + (LEASE_DOCUMENTS[k]?.length ?? 0),
+    0,
+  );
+  const uploaded = book.order.reduce(
+    (n, k) => n + (LEASE_DOCUMENTS[k]?.filter((d) => d.url).length ?? 0),
+    0,
+  );
+  return (
+    <section aria-label="Lease documents" className="flex flex-col gap-4">
+      <Card className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-[70ch] min-w-0">
+          <CardTitle>Lease documents</CardTitle>
+          <p className="m-0 mt-1 text-sm leading-relaxed text-muted">
+            The signed leases, amendments and supporting letters for each store.
+            Each opens as a PDF in a new tab once it is uploaded.
+          </p>
+        </div>
+        <span className="rounded-full bg-sunny px-3 py-1 text-sm font-semibold text-bronze-deep ring-1 ring-gold/40">
+          {uploaded} of {total} uploaded
+        </span>
+      </Card>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+        {book.order.map((k) => {
+          const s = book.stores[k];
+          const docs = LEASE_DOCUMENTS[k] ?? [];
+          return (
+            <Card key={k} className="flex flex-col gap-3">
+              <div>
+                <div className="text-sm text-muted">
+                  {s.city} · {docs.length}{" "}
+                  {docs.length === 1 ? "file" : "files"}
+                </div>
+                <h3 className="m-0 text-lg font-semibold">{s.name}</h3>
+              </div>
+              <ul className="m-0 flex list-none flex-col p-0">
+                {docs.map((d) => (
+                  <li
+                    key={d.title}
+                    className="flex items-start gap-3 border-t border-line/50 py-2.5"
+                  >
+                    <span
+                      aria-hidden
+                      className={cx(
+                        "mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold",
+                        d.url
+                          ? "bg-[#fbe1dd] text-[#8f2a1d]"
+                          : "bg-line/50 text-muted",
+                      )}
+                    >
+                      PDF
+                    </span>
+                    <div className="min-w-0 flex-1 text-sm leading-relaxed">
+                      {d.url ? (
+                        <a
+                          href={d.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-bronze-deep hover:underline"
+                        >
+                          {d.title}
+                        </a>
+                      ) : (
+                        <span className="font-medium">{d.title}</span>
+                      )}
+                      {d.note && <div className="text-muted">{d.note}</div>}
+                    </div>
+                    {!d.url && (
+                      <span className="shrink-0 pt-0.5 text-xs whitespace-nowrap text-muted">
+                        Not uploaded yet
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          );
+        })}
+      </div>
     </section>
   );
 }
@@ -1214,10 +1313,10 @@ function StoreFiles({
           <List items={a.renewal_negotiation_levers} />
         </Box>
         <Box title="Working for us">
-          <List items={a.tenant_favorable_terms} />
+          <List items={a.tenant_favorable_terms} marker="#2f8f57" />
         </Box>
         <Box title="Working against us">
-          <List items={a.landlord_favorable_terms} />
+          <List items={a.landlord_favorable_terms} marker="#c2412d" />
         </Box>
         <Box title="Other notable terms" wide>
           <List items={a.other_notable} />
@@ -1306,7 +1405,7 @@ function StoreFiles({
         role="tabpanel"
         id={`book-section-panel-${section}`}
         aria-labelledby={`book-section-tab-${section}`}
-        className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-4"
+        className="grid grid-cols-1 gap-4 xl:grid-cols-2"
       >
         {body}
       </div>
