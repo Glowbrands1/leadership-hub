@@ -7,6 +7,7 @@ import { LOCATIONS, getLocation } from "@/lib/data/locations";
 import { addMonths, formatCurrency, formatDate, formatLongDate } from "@/lib/format";
 import { useLeases } from "@/lib/hub-state";
 import { REGION_OPTIONS } from "@/lib/options";
+import { LeaseBook } from "./LeaseBook";
 import { isExpiringWithin12Months, isNoticeDueWithin90Days, leaseStatus } from "@/lib/status";
 import { newId } from "@/lib/store";
 import type { Lease, LeaseDocument, RegionFilter } from "@/lib/types";
@@ -159,6 +160,8 @@ export function LeasesView() {
           </>
         )}
       </Modal>
+
+      <LeaseBook />
 
       <AddLeaseModal
         key={String(adding)}
