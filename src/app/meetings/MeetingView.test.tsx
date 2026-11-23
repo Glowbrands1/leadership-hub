@@ -157,7 +157,9 @@ describe("MeetingView", () => {
     await waitFor(() => expect(screen.getByTestId("save-status")).toHaveAttribute("data-status", "saved"));
   });
 
-  it("asks the person when both changed the same value", async () => {
+  // Changed on purpose 23 Nov 2026 (the owner: "even if 2 people change it should be fine and no banner"; the Ask Sunny DM L10
+  // page stayed frozen behind the "Someone else changed this" banner): a clash never asks and never pauses the page.
+  it("when both changed the same value, shows no banner, keeps the page usable and saves the latest on top of theirs", async () => {
     const theirs = doc();
     (theirs as Record<string, unknown>).rocks = [{ ...theirs.rocks[0], title: "Their new title" }];
     const save = vi.fn().mockResolvedValueOnce({ ok: false, kind: "stale", latest: loaded(4, theirs) } satisfies SaveOutcome).mockResolvedValue(ok(5));
@@ -166,10 +168,9 @@ describe("MeetingView", () => {
     await user.click(screen.getByRole("button", { name: "Edit Sample company rock" })); // the rock opens in the side panel now, not inline (QA, 15 Nov 2026), so its row button reads "Edit …" instead of "Expand …"
     const title = screen.getByDisplayValue("Sample company rock");
     await user.type(title, "!");
-    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
-    expect(screen.getByRole("alert")).toHaveTextContent("Someone else changed this");
-    await user.click(screen.getByRole("button", { name: "Keep my version" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.querySelector("[inert]")).toBeNull();
     expect((save.mock.calls[1][2] as { rocks: { title: string }[] }).rocks[0].title).toBe("Sample company rock!");
     expect(save.mock.calls[1][1]).toBe(4);
   });
@@ -637,37 +638,19 @@ describe("MeetingView", () => {
       }
     });
 
-    it("only the leader advances when time runs out, once per section, and writes the new section for everyone", async () => {
+    // Changed on purpose 23 Nov 2026 (Madeline Patterson, Ask Sunny DM L10: "it moves us to the next section after a certain
+    // timeframe, even when we aren't ready yet"; the owner: prevent it in all meetings): the clock never moves the meeting on.
+    it("the leader's screen stays on its section when the planned time runs out, and nothing is written for the section", async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       try {
         const save = vi.fn().mockResolvedValue(ok(4));
         render(<MeetingView info={info("leadership", "T")} initial={withTimer(running())} save={asSave(save)} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} debounceMs={0} today="2026-11-01" />);
         await act(async () => {
-          await vi.advanceTimersByTimeAsync(305_000);
+          await vi.advanceTimersByTimeAsync(12 * 60_000);
         });
-        expect(screen.getByRole("heading", { name: "Scorecard" })).toBeInTheDocument();
-        // let the autosave that follows the section change run (it is scheduled just after the screen changes)
-        await act(async () => {
-          await vi.advanceTimersByTimeAsync(200);
-        });
-        const writes = save.mock.calls.map((c) => (c[2] as { timer: { leaderView: string } }).timer.leaderView);
-        expect(writes.at(-1)).toBe("scorecard");
-        expect(writes.filter((v) => v === "scorecard").length).toBeGreaterThan(0);
-      } finally {
-        vi.useRealTimers();
-      }
-    });
-
-    it("the leader's screen moves on when a section runs out of time, and plus five minutes holds it", async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      try {
-        // Business Best has 5 minutes planned: start the clock with 4 minutes 58 seconds already spent in this section.
-        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-        render(<MeetingView info={info("leadership", "T")} initial={withTimer(running())} save={asSave(vi.fn().mockResolvedValue(ok(4)))} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} debounceMs={0} today="2026-11-01" />);
-        await user.click(screen.getByRole("button", { name: "Add 5 minutes to this section" }));
-        expect(screen.getByTestId("section-clock")).toHaveTextContent("/ 10:00");
-        await vi.advanceTimersByTimeAsync(3000);
-        expect(screen.getByRole("heading", { name: "Segue · Business Best" })).toBeInTheDocument(); // still here
+        expect(screen.getByRole("heading", { name: "Segue · Business Best" })).toBeInTheDocument();
+        expect(screen.queryByText(/ran out of time/)).toBeNull();
+        expect(save).not.toHaveBeenCalled();
       } finally {
         vi.useRealTimers();
       }
