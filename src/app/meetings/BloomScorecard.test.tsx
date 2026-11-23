@@ -174,3 +174,20 @@ describe("week helpers", () => {
     expect(inWeek("11/15/2026", "2026-11-16")).toBe(false);
   });
 });
+
+// The 23 Nov 2026 audit: an entry that is not a number ("n/a") used to close the cell and snap back with no word.
+describe("a scorecard entry that is not a number", () => {
+  it("stays open and says so, saves nothing, and Escape cancels", async () => {
+    const { user, save, open } = setup("stc-dm");
+    await open();
+    await user.click(screen.getAllByRole("button", { name: /^Sales calls/ })[0]);
+    const input = screen.getByRole("textbox", { name: /^Sales calls/ });
+    await user.clear(input);
+    await user.type(input, "n/a{Enter}");
+    expect(screen.getByRole("alert")).toHaveTextContent("Not a number");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(save).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("textbox", { name: /^Sales calls/ })).toBeNull();
+  });
+});

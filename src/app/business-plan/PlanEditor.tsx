@@ -22,7 +22,7 @@ export function PlanEditor({ meetingKey, meetingName, initial, save, load, serve
   debounceMs?: number;
   pollMs?: number;
 }) {
-  const { doc, edit, status, conflict, resolveConflict, retry } = useMeetingSync({ meetingKey, initial, save, load, serverTime, debounceMs, pollMs });
+  const { doc, edit, status, retry } = useMeetingSync({ meetingKey, initial, save, load, serverTime, debounceMs, pollMs });
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -35,7 +35,7 @@ export function PlanEditor({ meetingKey, meetingName, initial, save, load, serve
           <Link href={`/meetings/${meetingKey}`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline print:hidden">
             Open the {meetingName}
           </Link>
-          <p role="status" aria-live="polite" data-testid="save-status" data-status={status.kind} className={cx("m-0 rounded-lg px-3 py-1.5 text-[13px] font-semibold print:hidden", status.kind === "failed" || status.kind === "conflict" ? "bg-warn text-warn-ink" : "bg-cream text-muted")}>
+          <p role="status" aria-live="polite" data-testid="save-status" data-status={status.kind} className={cx("m-0 rounded-lg px-3 py-1.5 text-[13px] font-semibold print:hidden", status.kind === "failed" ? "bg-warn text-warn-ink" : "bg-cream text-muted")}>
             {statusText(status)}
             {status.kind === "failed" && (
               <Button variant="link" className="ml-2" onClick={retry}>
@@ -46,23 +46,7 @@ export function PlanEditor({ meetingKey, meetingName, initial, save, load, serve
         </div>
       </header>
       <p className="m-0 hidden text-sm print:block">{`Business Plan · printed ${today}`}</p>
-      {conflict && (
-        <div role="alert" className="rounded-[10px] border border-warn bg-warn/30 p-4 text-sm">
-          <b>Someone else changed this while you were editing.</b> Your other changes were kept. These places were changed by both of you:
-          <ul className="my-2 list-disc pl-5">
-            {conflict.places.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="primary" onClick={() => resolveConflict("mine")}>
-              Keep my version
-            </Button>
-            <Button onClick={() => resolveConflict("theirs")}>Use their version</Button>
-          </div>
-        </div>
-      )}
-      <div inert={conflict ? true : undefined} aria-busy={conflict ? true : undefined}>
+      <div>
         <BusinessPlan meetingName={meetingName} doc={doc} edit={edit} today={today} />
       </div>
     </>
