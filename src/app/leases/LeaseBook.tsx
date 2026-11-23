@@ -131,11 +131,41 @@ type Urgency = "over" | "soon" | "mid" | "far";
 const urgency = (d: number): Urgency =>
   d < 0 ? "over" : d <= 365 ? "soon" : d <= 730 ? "mid" : "far";
 
+/** Color code for how close a notice deadline is: red past due, orange within 12 months, yellow 12–24 months, green further out. */
+const URGENCY: Record<
+  Urgency,
+  { label: string; color: string; pill: string; card: string }
+> = {
+  over: {
+    label: "Past due",
+    color: "#c2412d",
+    pill: "bg-[#fbe1dd] text-[#8f2a1d] ring-[#c2412d]/30",
+    card: "bg-[#fdf0ec]/80 ring-1 ring-[#c2412d]/40",
+  },
+  soon: {
+    label: "Due within 12 months",
+    color: "#e07b00",
+    pill: "bg-[#fde4c8] text-[#7f4400] ring-[#e07b00]/30",
+    card: "bg-[#fff5ea]/80 ring-1 ring-[#e07b00]/30",
+  },
+  mid: {
+    label: "Due in 1–2 years",
+    color: "#d4ad1c",
+    pill: "bg-[#faefc2] text-[#5f4900] ring-[#d4ad1c]/40",
+    card: "",
+  },
+  far: {
+    label: "More than 2 years out",
+    color: "#2f8f57",
+    pill: "bg-[#dcf0e3] text-[#1b5e37] ring-[#2f8f57]/30",
+    card: "",
+  },
+};
 const URGENCY_PILL: Record<Urgency, string> = {
-  over: "bg-ink text-gold-head",
-  soon: "bg-warn text-warn-ink",
-  mid: "bg-sunny text-bronze-deep",
-  far: "bg-ok text-muted",
+  over: URGENCY.over.pill,
+  soon: URGENCY.soon.pill,
+  mid: URGENCY.mid.pill,
+  far: URGENCY.far.pill,
 };
 
 const RATING: Record<Rating, { label: string; className: string }> = {
@@ -359,12 +389,12 @@ function Overview({
             role="alert"
             className={cx(
               cardClass,
-              "flex items-start gap-3.5 border-l-4 border-l-ink p-4",
+              "flex items-start gap-3.5 border-l-4 border-l-[#c2412d] p-4",
             )}
           >
             <span
               aria-hidden
-              className="mt-1.5 size-2.5 shrink-0 rounded-full bg-gold"
+              className="mt-1.5 size-2.5 shrink-0 rounded-full bg-[#c2412d]"
             />
             <p className="m-0 text-sm">
               <b>
@@ -385,6 +415,21 @@ function Overview({
           Next notice deadline for each store, soonest first. Select a card to
           open that store&apos;s file.
         </p>
+        <ul
+          aria-label="Color key"
+          className="m-0 mt-3 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-sm"
+        >
+          {(Object.keys(URGENCY) as Urgency[]).map((key) => (
+            <li key={key} className="inline-flex items-center gap-2">
+              <span
+                aria-hidden
+                className="size-3 rounded-full"
+                style={{ background: URGENCY[key].color }}
+              />
+              {URGENCY[key].label}
+            </li>
+          ))}
+        </ul>
         <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(270px,100%),1fr))] gap-4">
           {sorted.map((k) => {
             const s = book.stores[k];
@@ -396,16 +441,15 @@ function Overview({
                 type="button"
                 onClick={() => onOpen(k)}
                 className={cx(
-                  "glass-tile glass-hover relative flex flex-col gap-3 overflow-hidden rounded-2xl p-5 text-left text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
+                  "glass-tile glass-hover relative flex flex-col gap-3 overflow-hidden rounded-2xl p-5 pt-6 text-left text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
+                  d != null && URGENCY[u].card,
                 )}
               >
-                {(u === "over" || u === "soon") && (
+                {d != null && (
                   <span
                     aria-hidden
-                    className={cx(
-                      "absolute inset-x-0 top-0 h-1",
-                      u === "over" ? "bg-ink" : "bg-gold",
-                    )}
+                    className="absolute inset-x-0 top-0 h-1.5"
+                    style={{ background: URGENCY[u].color }}
                   />
                 )}
                 <div className="flex items-center justify-between gap-2">
@@ -466,9 +510,9 @@ function Overview({
           </LegendSwatch>
           <span className="inline-flex items-center gap-1.5">
             <svg width="12" height="12" aria-hidden>
-              <path d="M6 0 12 6 6 12 0 6Z" fill="var(--color-ink)" />
+              <path d="M6 0 12 6 6 12 0 6Z" fill="#e07b00" />
             </svg>
-            Notice deadline
+            Notice deadline (colored by how soon)
           </span>
           <span className="inline-flex items-center gap-1.5">
             <svg width="12" height="12" aria-hidden>
@@ -610,7 +654,11 @@ function Runway({
             ))}
             <path
               d={`M${nx} ${cy - 15} l7 7 -7 7 -7 -7Z`}
-              fill="var(--color-ink)"
+              fill={
+                today
+                  ? URGENCY[urgency(daysBetween(today, s.noticeDeadline))].color
+                  : "var(--color-ink)"
+              }
               stroke="white"
               strokeWidth={1.5}
             >
