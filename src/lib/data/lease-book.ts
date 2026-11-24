@@ -81,14 +81,24 @@ export interface LeaseBookData {
 export const LEASE_BOOK = BOOK_JSON as unknown as LeaseBookData;
 
 /**
- * The signed leases, amendments and supporting letters for each BCS store. `url` is empty until the PDF is uploaded:
- * the Lease documents tab then shows the file as "Not uploaded yet". Add a `url` (e.g. "/lease-docs/dodge-lease.pdf"
- * or a storage link) to make it open in a new tab.
+ * The signed leases, amendments and supporting letters for each BCS store. `file` names a PDF in
+ * src/lib/data/lease-docs/<store>/ (never in a public folder): it is served only to signed-in people by
+ * /leases/docs/<store>/<file>. Without `file` the Lease documents tab shows "Not uploaded yet".
  */
 export interface LeaseDocument {
   title: string;
   note?: string;
-  url?: string;
+  file?: string;
+}
+
+/** Where a document opens (inline PDF), or null when it has not been uploaded. */
+export function leaseDocumentUrl(
+  store: string,
+  doc: LeaseDocument,
+): string | null {
+  return doc.file
+    ? `/leases/docs/${encodeURIComponent(store)}/${encodeURIComponent(doc.file)}`
+    : null;
 }
 
 export const LEASE_DOCUMENTS: Record<string, LeaseDocument[]> = {
@@ -102,11 +112,18 @@ export const LEASE_DOCUMENTS: Record<string, LeaseDocument[]> = {
     { title: "4.2 Memorandum of Understanding 10.7.22" },
   ],
   bellevue: [
-    { title: "2. Lease Agreement 9.16.20" },
-    { title: "2.1 Commencement Letter 10.12.20" },
+    {
+      title: "2. Lease Agreement 9.16.20",
+      file: "2-lease-agreement-9-16-20.pdf",
+    },
+    {
+      title: "2.1 Commencement Letter 10.12.20",
+      file: "2-1-commencement-letter-10-12-20.pdf",
+    },
     {
       title: "Bellevue, two year lease extension, Aug 2025",
       note: "Extension through 2/28/2028; replaced the original options",
+      file: "bellevue-two-year-lease-extension-aug-2025.pdf",
     },
   ],
   "lees-summit": [
