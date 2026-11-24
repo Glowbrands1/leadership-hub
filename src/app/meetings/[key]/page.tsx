@@ -6,7 +6,7 @@ import { Card } from "@/components/ui";
 import { bloomStyle, hasReference, isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
 import { hubAuthEnabled } from "@/lib/hub-auth";
 import { businessDate } from "@/lib/meetings/dueStatus";
-import { getViewer, listMeetingPeople, listMyMeetings, listRecaps, loadMeeting } from "@/lib/meetings/data.server";
+import { getViewer, listMyMeetings, listRecaps, loadMeeting, loadMeetingPeople } from "@/lib/meetings/data.server";
 import { endMeetingAction, loadMeetingAction, saveMeetingAction } from "../actions";
 import { MeetingView } from "../MeetingView";
 
@@ -60,7 +60,10 @@ async function Meeting({ params, searchParams }: { params: Promise<{ key: string
       </Card>
     );
   }
-  // A Bloom-style meeting (the DM L10s) shows "Last meeting's summary"; a recap list that fails to load just leaves it empty.
-  const [viewer, mentionPeople, recaps] = await Promise.all([getViewer(), listMeetingPeople(key), bloomStyle(key) ? listRecaps(key) : null]);
-  return <MeetingView initialView={initialView} mentionPeople={mentionPeople} info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} canSignOut={hubAuthEnabled(process.env)} dateLabel={dateLabel(new Date())} serverTime={new Date().getTime()} today={businessDate()} recaps={recaps?.ok ? recaps.recaps : []} />;
+  // A Bloom-style meeting (the DM L10s) shows "Last meeting's summary". A side load that fails leaves its part empty, and
+  // the page says so ("Couldn't load ... refresh to try again") instead of looking like there is nothing (24 Nov 2026).
+  const [viewer, people, recaps] = await Promise.all([getViewer(), loadMeetingPeople(key), bloomStyle(key) ? listRecaps(key) : null]);
+  const mentionPeople = people.people;
+  const loadProblems = [...(recaps && !recaps.ok ? ["the last meeting"] : []), ...(people.ok ? [] : ["the people list"])];
+  return <MeetingView initialView={initialView} mentionPeople={mentionPeople} info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} canSignOut={hubAuthEnabled(process.env)} dateLabel={dateLabel(new Date())} serverTime={new Date().getTime()} today={businessDate()} recaps={recaps?.ok ? recaps.recaps : []} loadProblems={loadProblems} />;
 }

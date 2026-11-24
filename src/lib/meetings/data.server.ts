@@ -199,19 +199,34 @@ const fixturePersonId = (first: string) => `00000000-0000-4000-8000-${String(Obj
  * from the config, with made-up ids.
  */
 export async function listMeetingPeople(key: string): Promise<{ id: string; name: string }[]> {
+  return (await loadMeetingPeople(key)).people;
+}
+
+/**
+ * The same list, and whether it could be read: the meeting page says "Couldn't load the people list" when it could not,
+ * instead of quietly showing no @-names and no "(you)" rating row (24 Nov 2026). No config is not a failure.
+ */
+export async function loadMeetingPeople(key: string): Promise<{ ok: boolean; people: { id: string; name: string }[] }> {
   if (fixtureMode()) {
-    if (!isMeetingKey(key)) return [];
-    return MEMBERS[key].map((first) => ({ id: fixturePersonId(first), name: FULL_NAMES[first] ?? first }));
+    if (!isMeetingKey(key)) return { ok: true, people: [] };
+    return { ok: true, people: MEMBERS[key].map((first) => ({ id: fixturePersonId(first), name: FULL_NAMES[first] ?? first })) };
   }
   const config = supabaseConfig(process.env);
-  if (!config) return [];
-  const supabase = await createRequestClient(config);
-  const { data, error } = await supabase.rpc("l10_meeting_people", { p_meeting_key: key });
-  if (error || !Array.isArray(data)) return [];
-  return data.flatMap((r: unknown) => {
-    const o = r as { id?: unknown; name?: unknown };
-    return typeof o.id === "string" && typeof o.name === "string" && o.name.trim() ? [{ id: o.id, name: o.name }] : [];
-  });
+  if (!config) return { ok: true, people: [] };
+  try {
+    const supabase = await createRequestClient(config);
+    const { data, error } = await supabase.rpc("l10_meeting_people", { p_meeting_key: key });
+    if (error || !Array.isArray(data)) return { ok: false, people: [] };
+    return {
+      ok: true,
+      people: data.flatMap((r: unknown) => {
+        const o = r as { id?: unknown; name?: unknown };
+        return typeof o.id === "string" && typeof o.name === "string" && o.name.trim() ? [{ id: o.id, name: o.name }] : [];
+      }),
+    };
+  } catch {
+    return { ok: false, people: [] };
+  }
 }
 
 /**

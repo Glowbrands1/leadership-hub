@@ -30,11 +30,11 @@ const recap = (over: Partial<RecapRow> = {}): RecapRow => ({
   ...over,
 });
 
-function setup(key = "stc-dm", over: { doc?: Record<string, unknown>; recaps?: RecapRow[] } = {}) {
+function setup(key = "stc-dm", over: { doc?: Record<string, unknown>; recaps?: RecapRow[]; loadProblems?: string[] } = {}) {
   const save = vi.fn().mockResolvedValue(ok(4));
   const initial: LoadedMeeting = { version: 3, updatedAt: null, doc: over.doc ?? {} };
   const user = userEvent.setup();
-  render(<MeetingView info={info(key, "Test L10")} initial={initial} save={save as unknown as SaveFn} end={vi.fn() as unknown as EndFn} viewer={{ id: "u", label: "u" }} pollMs={0} debounceMs={0} today="2026-11-15" recaps={over.recaps} />);
+  render(<MeetingView info={info(key, "Test L10")} initial={initial} save={save as unknown as SaveFn} end={vi.fn() as unknown as EndFn} viewer={{ id: "u", label: "u" }} pollMs={0} debounceMs={0} today="2026-11-15" recaps={over.recaps} loadProblems={over.loadProblems} />);
   const lastDoc = async () => {
     await waitFor(() => expect(save).toHaveBeenCalled());
     return save.mock.calls.at(-1)![2] as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -129,6 +129,16 @@ describe("Bloom-style meeting pages: what every page shares", () => {
     (document.activeElement as HTMLElement | null)?.blur();
     await user.keyboard("i");
     expect(within(bar()).getByRole("textbox", { name: "New Issue" })).toHaveFocus();
+  });
+
+  it("a side load that failed is said, not shown as empty (24 Nov 2026)", () => {
+    setup("stc-dm", { loadProblems: ["the last meeting", "the people list"] });
+    expect(screen.getByTestId("load-problems").textContent).toBe("Couldn\u2019t load the last meeting or the people list \u2014 refresh to try again.");
+  });
+
+  it("nothing is said when every side load worked", () => {
+    setup("stc-dm");
+    expect(screen.queryByTestId("load-problems")).toBeNull();
   });
 
   it("other meetings keep their page as it was: Add to IDS, and no notes, summary or bar", () => {
