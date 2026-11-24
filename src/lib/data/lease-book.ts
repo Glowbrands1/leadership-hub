@@ -103,13 +103,28 @@ export function leaseDocumentUrl(
 
 export const LEASE_DOCUMENTS: Record<string, LeaseDocument[]> = {
   dodge: [
-    { title: "5. Lease (Beverly Hills Plaza-Omaha) 8.31.21" },
-    { title: "5.1 Lease Term Agreement 12.16.21" },
+    {
+      title: "5. Lease (Beverly Hills Plaza-Omaha) 8.31.21",
+      file: "5-lease-beverly-hills-plaza-omaha-8-31-21.pdf",
+    },
+    {
+      title: "5.1 Lease Term Agreement 12.16.21",
+      file: "5-1-lease-term-agreement-12-16-21.pdf",
+    },
   ],
   "grand-island": [
-    { title: "4. Lease Agreement (Grand Island, NE) 7.2.21" },
-    { title: "4.1 Amendment to Lease Agreement (Grand Island) 9.27.21" },
-    { title: "4.2 Memorandum of Understanding 10.7.22" },
+    {
+      title: "4. Lease Agreement (Grand Island, NE) 7.2.21",
+      file: "4-lease-agreement-grand-island-ne-7-2-21.pdf",
+    },
+    {
+      title: "4.1 Amendment to Lease Agreement (Grand Island) 9.27.21",
+      file: "4-1-amendment-to-lease-agreement-grand-island-9-27-21.pdf",
+    },
+    {
+      title: "4.2 Memorandum of Understanding 10.7.22",
+      file: "4-2-memorandum-of-understanding-10-7-22.pdf",
+    },
   ],
   bellevue: [
     {
@@ -140,22 +155,50 @@ export const LEASE_DOCUMENTS: Record<string, LeaseDocument[]> = {
     { title: "7.6 Lease Assignment -Lee's Summit 7.26.22" },
   ],
   kearney: [
-    { title: "1. Oak Park (Kearney) - BCS Lease - Final 08-27-2020" },
-    { title: "1.1 Lease Term Agreement 12.23.20" },
+    {
+      title: "1. Oak Park (Kearney) - BCS Lease - Final 08-27-2020",
+      file: "1-oak-park-kearney-bcs-lease-final-08-27-2020.pdf",
+    },
+    {
+      title: "1.1 Lease Term Agreement 12.23.20",
+      file: "1-1-lease-term-agreement-12-23-20.pdf",
+    },
     {
       title: "BCS Kearney lease renewal 10.14",
+      file: "bcs-kearney-lease-renewal-10-14.pdf",
       note: "First Amendment, Oct 2025 (renewal through 12/31/2028)",
     },
   ],
   empire: [
-    { title: "3. Shopping Center Lease Sioux Falls, SD 5.24.21" },
-    { title: "3.1 First Amendment to Lease" },
+    {
+      title: "3. Shopping Center Lease Sioux Falls, SD 5.24.21",
+      file: "3-shopping-center-lease-sioux-falls-sd-5-24-21.pdf",
+    },
+    {
+      title: "3.1 First Amendment to Lease",
+      file: "3-1-first-amendment-to-lease.pdf",
+    },
   ],
   dawley: [
-    { title: "6. Lease Agreement Sioux Falls (Dawley) 11.4.2021" },
-    { title: "6.1 Confirmation of Delivery Date 8.23.22" },
-    { title: "6.2 Certificate of Occupancy for 5902 E 18th St" },
-    { title: "6.3 LL Assignment and Assumption of Lease 12.17.2021" },
-    { title: "6.4 First Amendment to Lease Agreement 2.20.2023" },
+    {
+      title: "6. Lease Agreement Sioux Falls (Dawley) 11.4.2021",
+      file: "6-lease-agreement-sioux-falls-dawley-11-4-2021.pdf",
+    },
+    {
+      title: "6.1 Confirmation of Delivery Date 8.23.22",
+      file: "6-1-confirmation-of-delivery-date-8-23-22.pdf",
+    },
+    {
+      title: "6.2 Certificate of Occupancy for 5902 E 18th St",
+      file: "6-2-certificate-of-occupancy-for-5902-e-18th-st.pdf",
+    },
+    {
+      title: "6.3 LL Assignment and Assumption of Lease 12.17.2021",
+      file: "6-3-ll-assignment-and-assumption-of-lease-12-17-2021.pdf",
+    },
+    {
+      title: "6.4 First Amendment to Lease Agreement 2.20.2023",
+      file: "6-4-first-amendment-to-lease-agreement-2-20-2023.pdf",
+    },
   ],
 };

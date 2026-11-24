@@ -38,7 +38,7 @@ describe("getLeaseBook", () => {
     const d = r.data as { summary: { store: string }; fullAbstract: { renewal_negotiation_levers: string[] }; documentsOnFile: { title: string; uploaded: boolean }[] };
     expect(d.summary.store).toBe("Grand Island");
     expect(d.fullAbstract.renewal_negotiation_levers.length).toBeGreaterThan(0);
-    expect(d.documentsOnFile[0]).toEqual({ title: "4. Lease Agreement (Grand Island, NE) 7.2.21", note: undefined, uploaded: false });
+    expect(d.documentsOnFile[0]).toEqual({ title: "4. Lease Agreement (Grand Island, NE) 7.2.21", note: undefined, uploaded: true });
     expect((await run({ part: "store", store: "Nowhere" })).data.error).toMatch(/No BCS store/);
   });
 
