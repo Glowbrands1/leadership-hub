@@ -1,5 +1,5 @@
 {
- "builtOn": "2026-10-08",
+ "builtOn": "2026-11-24",
  "order": [
   "dodge",
   "grand-island",
@@ -101,7 +101,7 @@
    "event": {
     "date": "2028-03-31",
     "label": "Kick-out notice window closes",
-    "detail": "If Lease Year 6 gross sales (≈2/1/2027–1/31/2028) are under $1.2M, a one-time termination right opens for the first 60 days of Lease Year 7. Requires repaying the unamortized allowance (≈$49K–$63K)."
+    "detail": "If Lease Year 6 gross sales (≈2/1/2027–1/31/2028) are under $1.2M, a one-time termination right opens for the first 60 days of Lease Year 7. Requires repaying the unamortized allowance (≈$52K–$66K)."
    },
    "step": {
     "date": "2027-02-01",
@@ -677,7 +677,7 @@
    "address": "2050 NW Lowenstein Drive, Suite C, Lee's Summit (Jackson County), MO 64081",
    "center_name": "Streets of West Pryor (Lot 3 = 'Shopping Center'; building of approx. 6,807 sf shared with Starbucks and Bibibop)",
    "sq_ft": 2257,
-   "landlord_current": "2050 NW Lowenstein Dr LLC, a Missouri limited liability company (estoppel signed by Member, name OCR'd as 'Sudhis Pakelafati')",
+   "landlord_current": "2050 NW Lowenstein Dr LLC, a Missouri limited liability company (estoppel signed by Sudhir Pakalapati, Member/Manager)",
    "landlord_history": "Original landlord SWP III, LLC (MO LLC; c/o Drake Development, Matt Pennington, Manager) under lease dated 5/20/2021. SWP III sold the property and assigned the Buff City lease, the Bibibop and Starbucks leases, and the Buff City Lease Guaranty to 2050 NW Lowenstein Dr LLC by Assignment and Assumption of Leases effective 11/24/2021. The new landlord confirmed this in the 6/30/2022 Landlord Estoppel Letter.",
    "landlord_notice_address": "No updated landlord notice address appears in the file. The lease (Sec. 1(t)) lists SWP III, LLC c/o Drake Development, LLC, 7200 W. 132nd Street, Ste. 150, Overland Park, KS 66213, Attn: Matt Pennington, with a copy of default notices to Levy Craig Law Firm (Jeffrey Bauer), 4520 Main St., Ste. 1600, Kansas City, MO 64111. That address is stale now that 2050 NW Lowenstein Dr LLC owns the property. Get the current notice address from the landlord before sending any renewal notice.",
    "tenant_entity": "Midwest Soap Makers, LLC, a Nebraska limited liability company (Curt Bowen, Manager). The tenant entity DID change: the original tenant Kansas Soapery, LLC (Texas LLC, d/b/a Buff City Soap; Mike Pierce, Jr., Manager) assigned the lease to Midwest Soap Makers, LLC by Assignment and Assumption of Lease, effective at closing of the 6/7/2022 Asset Purchase Agreement (document dated ~7/26/2022). Per the estoppel, tenant notices now go to Midwest Investments, Inc., Attn: Curt Bowen, 121 Cherry Hill Blvd, Lincoln, NE 68510, with a copy to Tim O'Neill, O'Neill Heinrich Damkroger Bergmeyer & Shultz, P.O. Box 82028, Lincoln, NE 68501-2028.",
@@ -856,7 +856,8 @@
     "Exhibit C-4 (Landlord bears roof membrane leaks and repairs at its expense for the full lease) conflicts with Sec. 9(c)(v) (ordinary roof maintenance and repair is a CAM item).",
     "The file has no Franchise Agreement date (blank in Exh. H), no SNDA, no CAM reconciliations, and no landlord consent or acknowledgment letter for the 2022 assignment beyond the estoppel. There is also no updated landlord notice address.",
     "The Tenant's Affidavit (C-1, 11/17/2021) OCR is noisy. It shows TI cost of $197,727.81 and $112,850.00 due. Payment of the TIA is not confirmed in the file.",
-    "The landlord signatory names on 7.4 and 7.5 are OCR-garbled ('Sudhis Pakelafati', Member)."
+    "The landlord signatory on 7.4 and 7.5 is Sudhir Pakalapati (Member/Manager; spelled out in the 7.4 notary block).",
+    "Checked on 11/24/2026 against the signed documents on file (Lease documents tab): rents, $/sf, square feet, term dates, notice deadlines, options, option rents and rent steps all match."
    ],
    "sources": [
     {
@@ -981,7 +982,7 @@
    "landlord_history": "Original lease (9/16/2020): GWME, LLC (CA LLC); Lester E. Taylor, Jr. and Diane M. Taylor as Trustees of the Taylor Family Trust dtd 3/3/1994; 15609 Trust (land trust owned by Tim Rand); Creekstone Holdings, LLC (IN LLC). Same group on the Aug 2025 First Lease Extension (recital lists Creekstone, GWME, Taylor Family Trust; signature blocks add 15609 Trust). No change of ownership documented.",
    "landlord_notice_address": "Creekstone Holdings, LLC, 66010 Joseph Street, Vandalia, MI 49095; (269) 476-4368 (Sec. 1.1(B), 14.1). Rent payable to Creekstone Holdings at same address (1.1(W)/(X)). Tenant may rely on notices/consents from Josh Hendricks / Creekstone (14.1).",
    "tenant_entity": "Midwest Soap Makers, LLC (EIN 85-1734463), d/b/a Buff City Soap; notices to 237 South 70th Street, Suite 217, Lincoln, NE 68510, copy to O'Neill, Heinrich, Damkroger, Bergmeyer & Shultz, PC LLO, Attn: Tim O'Neill, 800 Lincoln Square, 121 S. 13th St, Lincoln, NE 68508",
-   "guarantor": "Curt (Curtis) Bowen, individually",
+   "guarantor": "Curt (Curtis) Bowen, individually. Likely EXPIRED: the full guaranty ended after Lease Year 2 (2/28/2023) if no default; the remaining cover (unamortized TI allowance and commission) ran out around 2/2026.",
    "guaranty_terms": "Personal guaranty (Art. XVII; 1.1(U)) of full payment/performance, but burned off automatically if no default at end of Lease Year 2 (2/28/2023). After that it survived only through the end of the INITIAL term (2/28/2026), limited to the unamortized Tenant Allowance ($50,908) and leasing commission ($15,272.40), amortized straight-line over 5 years from Commencement (3/1/2021) - i.e., fully amortized to $0 by 2/28/2026. Caution: the Aug 2025 First Lease Extension has a signature line for 'Curt Bowen, Individually' and says remaining terms are 'reaffirmed' - a landlord could argue this revives/extends the guaranty into the extension term. The extension does not expressly say so.",
    "lease_date": "2020-09-16",
    "delivery_date": "2020-10-01",
@@ -992,7 +993,7 @@
    "current_term_label": "1st extension (2-year First Lease Extension dated 8/20/2025)",
    "renewal_options": [
     {
-     "label": "Option 1 (only option)",
+     "label": "Option 1 (only option; dates inferred)",
      "length_years": 3,
      "term_start": "2028-03-01",
      "term_end": "2031-02-28",
@@ -1135,7 +1136,9 @@
     "First Lease Extension states no rent increase for 3/1/2026-2/28/2028 ($33.00 psf / $6,363.50), and gives no stated conditions (e.g., no default) for the option. Option-period rent ($7,127.12) is computed, not stated.",
     "Commencement letter lists the landlord as the Taylor Family Trust, 15609 Trust and Creekstone Holdings but omits GWME, LLC.",
     "Franchise Agreement date is blank in the Franchisor Addendum. No franchisor consent to the 2025 extension, no SNDA, no estoppel and no security-deposit refund confirmation are in the file.",
-    "Option notice deadline computed as 180 days before 2/28/2028 = 9/1/2027 (Sep 1, 2027 + 180 days = Feb 28, 2028; 2028 is a leap year). Mailed notice is deemed given on the 3rd business day after mailing (14.1), so send by mid-August 2027."
+    "Option notice deadline computed as 180 days before 2/28/2028 = 9/1/2027 (Sep 1, 2027 + 180 days = Feb 28, 2028; 2028 is a leap year). Mailed notice is deemed given on the 3rd business day after mailing (14.1), so send by mid-August 2027.",
+    "Option dates are inferred, not stated: the 2025 extension only says the term runs 'to February 28, 2028' plus one 3-year option at +12%. 2028 is a leap year, so the option may start 2/29/2028 rather than 3/1/2028; the 9/1/2027 notice deadline is the safe (earlier) date.",
+    "Checked on 11/24/2026 against the signed documents on file (Lease documents tab): rents, $/sf, square feet, term dates, notice deadlines, options, option rents and rent steps all match."
    ],
    "sources": [
     {
@@ -1275,7 +1278,7 @@
    "landlord_history": "Original landlord BT Investments, LLC (SD LLC), lease dated 11/4/2021. BT Investments assigned the landlord's interest to 37Point Capital, LLC by an Assignment of Lease Agreement dated 12/17/2021, effective when the land purchase closed. The lease copy attached as Exhibit A to the assignment is identical to the standalone lease. 37Point Capital acts as Landlord on the 8/23/2022 delivery letter and the 2/20/2023 First Amendment. Erica Mullaly signs for both entities, so they appear to be related.",
    "landlord_notice_address": "122 S Phillips Avenue, Suite 300, Sioux Falls, SD 57104 (the Art. 20 notice address for BT Investments; 37Point Capital uses the same principal address in the First Amendment). No formal change-of-notice-address letter for 37Point Capital is in the file.",
    "tenant_entity": "Midwest Soap Makers, LLC (Nebraska LLC), 115 Cherry Hill Blvd, Lincoln, NE 68510, Attn: Curt Bowen; copy to O'Neill, Heinrich, Damkroger, Bergmeyer & Shultz, P.C., LLO, Attn: Tim O'Neill, 800 Lincoln Square, 121 South 13th Street, Lincoln, NE 68508",
-   "guarantor": "Curt Bowen (personal Lease Guaranty dated 11/4/2021)",
+   "guarantor": "Curt Bowen (personal Lease Guaranty dated 11/4/2021). Likely EXPIRED about 2/2026: it ended automatically after Lease Year 3 if the tenant was not in default.",
    "guaranty_terms": "Personal, unconditional guaranty of rent and all lease obligations, with no dollar cap. It burns off: the guaranty 'shall extend through year three (3) of this Lease Agreement' and terminates automatically after Year 3 'so long as the Tenant is not in default.' Year 3 ended around February 2026 if lease years run from the 2/16/2023 Rent Commencement Date, or around August 2025 if they run from the 8/18/2022 Commencement/Delivery Date. Either way it should have terminated by 10/8/2026, provided there was no default when it was due to end. The guaranty runs to Landlord's successors and assigns. Separately, Art. 14 §1 releases Tenant and its guarantor after a consented assignment to an assignee or guarantor with tangible net worth of at least $1,000,000.",
    "lease_date": "2021-11-04",
    "delivery_date": "2022-08-18 (landlord's 8/23/2022 Confirmation of Delivery Date letter; the lease targeted 8/1/2022)",
@@ -1454,7 +1457,8 @@
     "OCR noise: the Option 2 monthly rent appears once as '$8,542,33', read as $8,542.33 (checked: $36.61 x 2,800 / 12 = $8,542.33). All rent figures were checked against $/sf x 2,800 sf.",
     "No CAM, tax or insurance reconciliations or current estimates are in the file; only the year-1 CAM estimate of $7.00/sf is available.",
     "Exhibit I Lease Term Agreement was never completed (the First Amendment says it is unnecessary). No estoppels, SNDAs or a notice-address change for 37Point Capital are in the file.",
-    "Art. 11 conflicts on the insurance cancellation notice period: 20 days in §2, 30 days in §3."
+    "Art. 11 conflicts on the insurance cancellation notice period: 20 days in §2, 30 days in §3.",
+    "Checked on 11/24/2026 against the signed documents on file (Lease documents tab): rents, $/sf, square feet, term dates, notice deadlines, options, option rents and rent steps all match."
    ],
    "sources": [
     {
@@ -1594,7 +1598,7 @@
    "landlord_history": "Base lease names 'B&H Realty, LLC'; First Amendment (eff. 5/24/2021) corrects the name to 'B&H Realty, L.L.C., a South Dakota limited liability company'. No sale/assignment of landlord interest in the file. Amendment signed for Landlord by Mark Renbaum, Manager.",
    "landlord_notice_address": "B&H Realty, L.L.C., c/o Lloyd Companies, 101 S. Reid Street, Suite 101, Sioux Falls, SD 57103 (ph 605-323-2820); with a copy to MLR Partners, 910 Reisterstown Road, Baltimore, MD 21208, Attn: Mark Renbaum (ph 410-484-6100). Notices: certified/registered mail (deemed given 3rd business day after mailing) or overnight courier (next business day); otherwise effective only on actual receipt (Sec. 18.01).",
    "tenant_entity": "Midwest Soap Makers, LLC, a Nebraska limited liability company (notice: 237 S. 70th, Suite 217, Lincoln, NE 68510; copy to O'Neill, Heinrich, Damkroger, Bergmeyer & Shultz, P.C., LLO, Attn: Tim O'Neill, 800 Lincoln Square, 121 South 13th Street, Lincoln, NE 68508)",
-   "guarantor": "Curtis Emanuel Bowen (individual), residence 7100 S. 97th, Lincoln, NE 68526",
+   "guarantor": "Curtis Emanuel Bowen (individual), residence 7100 S. 97th, Lincoln, NE 68526. Likely EXPIRED 1/31/2026: it ended automatically at the end of Lease Year 4 if no Event of Default existed.",
    "guaranty_terms": "Personal, absolute and unconditional guaranty of payment and performance (Exhibit C); uncapped; joint and several and coextensive with Tenant; survives amendments, extensions and assignments; Guarantor assumes the lease if it is rejected in bankruptcy. BURN-OFF: the guaranty automatically terminates if no Event of Default exists at the end of the 4th Lease Year. Lease Year 4 ended about 1/31/2026 (Lease Year 1 = 1/21/2022 through 1/31/2023), so assuming no default existed then, the guaranty has already fallen away. There is no written confirmation in the file. Separately, Sec. 8.03(d) releases Tenant and Guarantor on a permitted transfer to an assignee (or its guarantor) with net worth of $3,000,000 or more.",
    "lease_date": "2021-05-24",
    "delivery_date": "2021-08-24 (Possession Delivery Date per First Amendment)",
@@ -1693,7 +1697,7 @@
    "prohibited_uses_restrictions": "Tenant must honor Exhibit E exclusives of other tenants: Chick-fil-A (chicken restaurant), Chipotle (Mexican restaurant), GNC (weight loss, sports nutrition, vitamins and supplements; more than 15% of sales is 'primary'), The Good Feet (arch supports and comfort shoes), and Verizon (wireless services and equipment). Exhibit E also prohibits theaters, gyms, places of instruction, bars, pawn shops, tattoo parlors, and any 'warehouse, assembly, manufacture... or similar use', among others. Sec. 8.02 bars objectionable odors or noise, outside sales, exterior changes without consent, going-out-of-business or 'discount' store sales (normal clearance sales are OK), and vending machines. Loading only in the designated 'Buff City Soap Loading Zone' (Exhibit I). Sec. 8.04 says no Hazardous Substances on the Premises.",
    "co_tenancy": "None",
    "radius_restriction": "None on Tenant. In Franchisor Addendum para. 10(c), Landlord waives any limitation that would prevent Franchisor or its designee from operating a Buff City Soap at or near the Premises.",
-   "kick_out_or_early_termination": "TENANT SALES KICK-OUT (Sec. 3.05): if Tenant has operated continuously through the first 6 Lease Years and Lease Year 6 Gross Sales (about 2/1/2027 to 1/31/2028) are under $1,200,000, Tenant has a one-time right to terminate. Notice must be given within the first 60 days of Lease Year 7 (deadline about 3/31/2028), with an officer-certified Gross Sales statement. Termination takes effect at least 30 days after notice. Tenant must repay the unamortized TI Allowance (amortized straight-line over the Main Term at 8%) within 30 days, or the termination is void. Estimated repayment is about $49K-$63K, depending on method and effective date. Other termination rights: Tenant may terminate after a 12-month exclusive violation (Sec. 6.04), and after a casualty if Landlord does not start restoration within 180 days or finish within 270 days, or if late-term restoration costs exceed $300K (months 24-12 before expiry) or $150K (last 12 months) (Sec. 11.03(b)). Landlord may terminate after a casualty if damage is uninsured, occurs in the last 24 months and exceeds 1/3 of replacement cost or 90 days to repair, or if 50% or more of the building is untenantable. Either party may terminate on condemnation (Art. 12).",
+   "kick_out_or_early_termination": "TENANT SALES KICK-OUT (Sec. 3.05): if Tenant has operated continuously through the first 6 Lease Years and Lease Year 6 Gross Sales (about 2/1/2027 to 1/31/2028) are under $1,200,000, Tenant has a one-time right to terminate. Notice must be given within the first 60 days of Lease Year 7 (deadline about 3/31/2028), with an officer-certified Gross Sales statement. Termination takes effect at least 30 days after notice. Tenant must repay the unamortized TI Allowance (amortized straight-line over the Main Term at 8%) within 30 days, or the termination is void. Estimated repayment is about $52K-$66K, depending on method and effective date (about $52K-$53K straight-line, about $64K-$66K amortized at 8% like a loan). Other termination rights: Tenant may terminate after a 12-month exclusive violation (Sec. 6.04), and after a casualty if Landlord does not start restoration within 180 days or finish within 270 days, or if late-term restoration costs exceed $300K (months 24-12 before expiry) or $150K (last 12 months) (Sec. 11.03(b)). Landlord may terminate after a casualty if damage is uninsured, occurs in the last 24 months and exceeds 1/3 of replacement cost or 90 days to repair, or if 50% or more of the building is untenantable. Either party may terminate on condemnation (Art. 12).",
    "relocation_right": "None. The lease has no Landlord relocation clause. However, Sec. 1.03 and 9.02 give Landlord broad rights to change the center's layout, parking and common areas at its sole discretion.",
    "assignment_subletting": "Landlord consent is required at its sole discretion, with a $1,500 review fee (Sec. 8.03(a)). After opening, Landlord may not unreasonably withhold consent to an assignment or sublet of the ENTIRE premises by the named Tenant, subject to conditions: 30 days' advance package with financials, no default, assumption, the transferee is not an existing center tenant when space is available, rent no lower than Landlord's then-asking rate for comparable space, and an increased deposit on request. A change of control of Tenant or Guarantor counts as an assignment. PERMITTED TRANSFERS without consent (30 days' notice, no default): to a parent or operating subsidiary, a merger entity, a leasehold mortgagee, the Franchisor or a Franchisor franchisee, or a buyer of a majority of Tenant's locations in the region. Tenant and Guarantor are released if the assignee or its guarantor has net worth of $3M or more. There is no recapture right.",
    "go_dark_continuous_operation": "Strict continuous-operation covenant (Sec. 6.01). Failing to open, or to stay open and staffed, for more than 3 consecutive days is an Event of Default WITHOUT notice. Sec. 14.01(c) also counts more than 5 aggregate closed days in any Lease Year. Exceptions are Permitted Temporary Closures: remodel (10 days or less per Lease Year), casualty, condemnation, repair and force majeure. Signs must stay lit.",
@@ -1774,12 +1778,13 @@
     "The Lease Year boundary is interpreted from Sec. 3.02 ('ending twelve full calendar months thereafter'), so Lease Year 1 = 1/21/2022-1/31/2023 and increases fall on Feb 1. If the landlord bills from Jan 21 instead, the Lease Year 6 bump would be 1/21/2027. Confirm against landlord invoices.",
     "Security deposit: Sec. 1.01(t) and 4.03 say the deposit is applied to the 13th month's rent. Whether that is measured from the Possession Delivery Date (Term) or the RCD is ambiguous. Either way, it was likely applied in 2022-2023, so no deposit is likely held today. Verify on the ledger.",
     "Notice deadline math: Option 1 runs 180 days before 1/31/2032. Aug 4 to Aug 31, 2031 is 27 days; Sep-Jan is 30+31+30+31+31 = 153; total 180, giving 2031-08-04. Option 2 uses the same math from 1/31/2037, giving 2036-08-04. Because certified mail is deemed given only on the 3rd business day after mailing, send notice well before the deadline (recommend by early July 2031).",
-    "Sales kick-out window: 60 days after the end of Lease Year 6 (1/31/2028) gives 2028-03-31. The TI repayment estimate is $49K (pure straight-line, about 44-46 of 120 months remaining) to $63K (8% mortgage-style amortization). The lease wording 'straight-line basis at an interest rate of 8%' is internally ambiguous.",
+    "Sales kick-out window: 60 days after the end of Lease Year 6 (1/31/2028) gives 2028-03-31. The TI repayment estimate is about $52K-$53K (pure straight-line) to about $64K-$66K (8% loan-style amortization) for a spring-2028 termination (rechecked against Sec. 3.05 on 11/24/2026). The lease wording 'straight-line basis at an interest rate of 8%' is internally ambiguous.",
     "TI Allowance payment and the actual store opening date are not documented in the file.",
     "Franchisor Addendum (Exhibit G) names Tenant as 'Midwest Soap Makers, Inc.' rather than LLC, and leaves the Franchise Agreement date blank.",
     "OCR noise: the Premises address reads '4025 W. 41™ Street' (read as 41st). The Landlord signatory reads 'Mark Revtraum' (Mark Renbaum per the notice block). The Tenant signature on the amendment reads 'Curt Bow'. The table of contents section numbers are inconsistent with the body (for example, Sec. 3.03/3.04 and 4.05/4.09). Sec. 1.01(l) is cited as '1.01(1)' and '1.01(I)'.",
     "Sec. 18.15 venue clause is cut off mid-sentence in the source text.",
-    "Exhibit E lists other tenants' exclusives with the word 'Tenant' referring to those tenants (copied from their leases), and the GNC and Good Feet text references sections that may not exist in this lease. These exclusives are binding on BCS through Sec. 1.01(u)."
+    "Exhibit E lists other tenants' exclusives with the word 'Tenant' referring to those tenants (copied from their leases), and the GNC and Good Feet text references sections that may not exist in this lease. These exclusives are binding on BCS through Sec. 1.01(u).",
+    "Checked on 11/24/2026 against the signed documents on file (Lease documents tab): rents, $/sf, square feet, term dates, notice deadlines, options, option rents and rent steps all match."
    ],
    "sources": [
     {
@@ -1914,7 +1919,7 @@
    "landlord_history": "Oak Park Development, L.L.C. has been landlord since the original Lease dated 8/27/2020 and is still the counterparty on the First Amendment (Oct 2025). No assignment of the landlord's interest is in the file. The center was created under a 2012 ECR between Sorensen Acres, L.L.C. (developer, also Wiederspan family) and Hy-Vee, Inc.",
    "landlord_notice_address": "Oak Park Development, LLC, PO Box 822, Kearney, NE 68848-0822, Attn: Pat Wiederspan Jones (308-708-1322; pmwjones@hotmail.com; rwiederspan@live.com). Copy to: Thomas W. Tye II, Tye & Rowling, P.C., L.L.O., 1419 Central Avenue, PO Box 636, Kearney, NE 68848-0636 (twt2@tyelaw.com). Rent payments go to PO Box 822, Kearney, NE 68848-0822. Notice must be in writing and sent by personal delivery, overnight courier with proof of service, or certified/registered mail with return receipt (Sec. 39.1).",
    "tenant_entity": "Midwest Soap Makers, LLC (a Nebraska limited liability company); Curt Bowen, Manager. Tenant notice address in the lease: 237 S. 70th Street, Suite 217, Lincoln, NE 68510, with a copy to Tim O'Neill, O'Neill, Heinrich, Damkroger, Bergmeyer & Shultz, Lincoln, NE.",
-   "guarantor": "Curt Bowen, individually (Exhibit G)",
+   "guarantor": "Curt Bowen, individually (Exhibit G). Likely EXPIRED about 12/31/2022: it ended automatically at the end of Lease Year 2 if no default was pending.",
    "guaranty_terms": "Personal and uncapped. It covers all rent and other sums plus performance 'for the entirety of the lease term and option periods.' It BURNS OFF: it terminates automatically if no event of default is pending at the end of the second Lease Year. Lease Year 1 ran 12/27/2020 to 12/31/2021, so Lease Year 2 ended 12/31/2022. Assuming no default was pending then, the guaranty has already terminated. The First Amendment does not reinstate it.",
    "lease_date": "2020-08-27",
    "delivery_date": "2020-08-27 (Sec. 1.10/5.1: delivery occurs on full execution of the Lease. Landlord signed 8/27/2020; the tenant signature date is blank, 'August ___, 2020', and the Exhibit D delivery letter is undated.)",
@@ -2103,7 +2108,8 @@
     "The guaranty is dated 'August 2” , 2020' (OCR, probably the 27th). Whether the burn-off was triggered depends on there being no pending default at 12/31/2022. No document confirming the release is in the file.",
     "The Lease Term Agreement (effective 12/23/2020) sets Rent Commencement as 12/27/2020, a Sunday 4 days after the agreement date. Used as stated.",
     "There is no security deposit clause, operating hours clause, or relocation clause in the Lease, so these fields are null or 'none'.",
-    "Exhibit F signage renderings and the Exhibit A site plan are illegible in OCR"
+    "Exhibit F signage renderings and the Exhibit A site plan are illegible in OCR",
+    "Checked on 11/24/2026 against the signed documents on file (Lease documents tab): rents, $/sf, square feet, term dates, notice deadlines, options, option rents and rent steps all match."
    ],
    "sources": [
     {
@@ -2243,7 +2249,7 @@
    "landlord_history": "No change in ownership documented. Beverly Hills, L.L.C. is landlord ('Owner') in both the 8/31/2021 Lease and the 12/16/2021 Lease Term Agreement.",
    "landlord_notice_address": "Beverly Hills, L.L.C., c/o First Management, Inc., 1941 South 42nd Street, Suite 550, Omaha, NE 68105-2982 (certified mail, postage prepaid; notice deemed given 3 business days after mailing)",
    "tenant_entity": "Midwest Soap Makers, LLC (Nebraska LLC) dba Buff City Soap, 115 Cherry Hill Blvd., Lincoln, NE 68510",
-   "guarantor": "Curt Bowen (individual), 115 Cherry Hill Blvd., Lincoln, NE 68510",
+   "guarantor": "Curt Bowen (individual), 115 Cherry Hill Blvd., Lincoln, NE 68510. Guaranty ends automatically at the end of the Initial Term (3/31/2027), so it does not cover the option term.",
    "guaranty_terms": "Personal, unconditional, primary guaranty of all rent and obligations (Owner may pursue guarantor first). Burn-down: if no default exists, after the end of lease year 2 of the Initial Term, liability is capped at one full lease year's charges (rent plus all other charges for that 1-year period). Burn-off: the guaranty automatically terminates at the end of the Initial Term (3/31/2027), so it should not cover the Option Term. Separately, Section 17 releases Tenant and Guarantor on an assignment to an assignee (or its guarantor) with net worth of $2,000,000 or more.",
    "lease_date": "2021-08-31",
    "delivery_date": "2021-08-31 (Delivery Date = mutual execution of the Lease; Premises leased as-is 'as now constructed')",
@@ -2259,7 +2265,7 @@
      "term_start": "2027-04-01",
      "term_end": "2032-03-31",
      "rent_basis": "Fixed schedule (Section 7)",
-     "rent_detail": "Months 64-75 (4/1/2027-3/31/2028): $4,895.83/mo ($58,749.96/yr; $23.50/sf). Months 76-111 (4/1/2028-3/31/2031): $5,208.33/mo ($62,499.96/yr; $25.00/sf; the OCR text shows annual '$61,499.96', which is likely a misread). Months 112-123 (4/1/2031-3/31/2032): $5,520.83/mo ($66,249.96/yr; $26.50/sf). Plus pass-throughs for CAM, taxes and insurance.",
+     "rent_detail": "Months 64-75 (4/1/2027-3/31/2028): $4,895.83/mo ($58,749.96/yr; $23.50/sf). Months 76-111 (4/1/2028-3/31/2031): $5,208.33/mo ($62,499.96/yr; $25.00/sf; the signed lease itself prints annual '$61,499.96', a typo in the lease; the monthly figure controls). Months 112-123 (4/1/2031-3/31/2032): $5,520.83/mo ($66,249.96/yr; $26.50/sf). Plus pass-throughs for CAM, taxes and insurance.",
      "notice_window": "Written notice to Owner no less than 180 days before expiration of the Initial Term. No earliest date is stated.",
      "notice_deadline": "2026-10-02",
      "conditions": "Tenant must not be in default after any applicable notice and cure period. Notice must be timely and in writing. All lease terms continue in effect. The Franchisor Addendum (Section 11) bars Landlord and Tenant from amending term or renewal rights without Franchisor's consent."
@@ -2313,7 +2319,7 @@
      "monthly": 5208.33,
      "annual": 62499.96,
      "psf_annual": 25,
-     "note": "Option Term months 76-111. OCR shows annual $61,499.96; the monthly x 12 = $62,499.96"
+     "note": "Option Term months 76-111. The signed lease prints annual $61,499.96 (a typo in the lease); the monthly x 12 = $62,499.96"
     },
     {
      "period_start": "2031-04-01",
@@ -2415,7 +2421,7 @@
    "data_quality_notes": [
     "No amendment, option exercise notice, assignment or estoppel in the file set. Only the base Lease (8/31/2021) and the Lease Term Agreement (12/16/2021) exist.",
     "Option 1 notice deadline computed as 3/31/2027 minus 180 days = 10/2/2026, which is 6 days before today (10/8/2026). Exercise status is unknown.",
-    "OCR: Option Term months 76-111 annual rent reads '$61,499.96', but $5,208.33 x 12 = $62,499.96. Treated as an OCR or typo error; monthly controls.",
+    "Option Term months 76-111: the signed lease itself prints annual rent '$61,499.96' (Sec. 7, p.2), but $5,208.33 x 12 = $62,499.96. A typo in the lease, not a scan error; the monthly figure controls.",
     "Lease date OCR'd as 'thisO\\ day of August, 2021'. The 31st is confirmed by the notary (Tenant), guaranty, LTA recital and filename.",
     "Rent table month numbering is not expressly tied to dates. Assumed month 1 = January 2022 (first full calendar month after the 12/16/2021 RBD), consistent with the 63-month initial term ending 3/31/2027. Stub rent for 12/16-12/31/2021 is unclear.",
     "Term clause says 'five (5) full lease years and three (3) months from and after the Rent Commencement Date beginning with the Rent Beginning Date' (mixed defined terms). The LTA definitively fixes expiration at 3/31/2027.",
@@ -2423,7 +2429,8 @@
     "Exhibit B form shows Suite 7816 / 7816 West Dodge Road, but the executed LTA and Lease say 7810.",
     "Section numbers are partially lost in the OCR. Section references are inferred from internal cross-references (e.g., Sec. 7 rent, Sec. 8 CAM, Sec. 17 assignment, Sec. 34 default, Sec. 43 exclusive, Sec. 45 option, Sec. 47 franchisor addendum).",
     "No current CAM, tax or insurance estimate is available. The only figure is the 2021 CAM estimate of $3.07/sf.",
-    "TI allowance payment status not documented."
+    "TI allowance payment status not documented.",
+    "Checked on 11/24/2026 against the signed documents on file (Lease documents tab): rents, $/sf, square feet, term dates, notice deadlines, options, option rents and rent steps all match."
    ],
    "sources": [
     {
@@ -2558,7 +2565,7 @@
    "landlord_history": "R & R Realty, LLC is the original landlord (2021 lease) and still the landlord in the 2022 MOU. No assignment or sale of the landlord's interest appears in the documents.",
    "landlord_notice_address": null,
    "tenant_entity": "Midwest Soap Makers, LLC (Curt Bowen, Manager)",
-   "guarantor": "\"Curtis Brown\" as written in Art. 26. This is almost certainly a typo for Curtis (Curt) Bowen. No guarantor signature block appears in the text.",
+   "guarantor": "Curtis (Curt) Bowen (Art. 26 writes \"Curtis Brown\", almost certainly a typo; no guarantor signature block). Likely EXPIRED about 9/30/2024: it ended automatically at the end of lease year 2 if no default was pending.",
    "guaranty_terms": "Personal guaranty of full performance, including rent, with no dollar cap. It burns off automatically if no event of default is pending at the end of the 2nd year of the initial term. The term began 9/29/2022, so burn-off was about 9/2024. If there was no default then, the guaranty has expired. Get the landlord to confirm this in writing.",
    "lease_date": "2021-07-02",
    "delivery_date": "Required by 2022-03-01 (Amendment §1, changing the original 10/1/2021 interior and 11/1/2021 exterior dates). The actual delivery date is not documented.",
@@ -2738,7 +2745,8 @@
     "OCR noise in the MOU: 'February 1 2023'' and 'September 30, 20277' are footnote markers, read as 2023 and 2027. The Amendment's 'Months 0-4^' also carries a footnote marker.",
     "Art. 1 §2 calls for a 'Memorandum of Undertaking'. The executed document is titled 'Memorandum of Understanding' (dated 10/7/2022).",
     "The actual delivery date, the Exhibit A sign renderings and the actual TI reimbursement are not documented. There are no estoppels, extension letters or assignments on file.",
-    "No exercise of Option 1 is documented as of 2026-10-08."
+    "No exercise of Option 1 is documented as of 2026-10-08.",
+    "Checked on 11/24/2026 against the signed documents on file (Lease documents tab): rents, $/sf, square feet, term dates, notice deadlines, options, option rents and rent steps all match."
    ],
    "sources": [
     {
