@@ -142,17 +142,39 @@ export const LEASE_DOCUMENTS: Record<string, LeaseDocument[]> = {
     },
   ],
   "lees-summit": [
-    { title: "7. Lease Agmt (Lee's Summit) 5.20.21" },
-    { title: "7.1 Exhibit C-1 Tenant's Affidavit 11.17.21" },
+    {
+      title: "7. Lease Agmt (Lee's Summit) 5.20.21",
+      file: "7-lease-agmt-lees-summit-5-20-21.pdf",
+    },
+    {
+      title: "7.1 Exhibit C-1 Tenant's Affidavit 11.17.21",
+      file: "7-1-exhibit-c-1-tenants-affidavit-11-17-21.pdf",
+    },
     {
       title: "7.1.1 Lees Summit, MO Plans - 6-8-21",
+      file: "7-1-1-lees-summit-mo-plans-6-8-21.pdf",
       note: "Construction plans",
     },
-    { title: "7.2 Exhibit D Letter of Acceptance 7.12.21" },
-    { title: "7.3 Exhibit D-1 Rent Commencement Lees Summit" },
-    { title: "7.4 Landlord Assignment And Assumption Of Leases" },
-    { title: "7.5. Estoppel Letter-Lee's Summit 6.30.22" },
-    { title: "7.6 Lease Assignment -Lee's Summit 7.26.22" },
+    {
+      title: "7.2 Exhibit D Letter of Acceptance 7.12.21",
+      file: "7-2-exhibit-d-letter-of-acceptance-7-12-21.pdf",
+    },
+    {
+      title: "7.3 Exhibit D-1 Rent Commencement Lees Summit",
+      file: "7-3-exhibit-d-1-rent-commencement-lees-summit.pdf",
+    },
+    {
+      title: "7.4 Landlord Assignment And Assumption Of Leases",
+      file: "7-4-landlord-assignment-and-assumption-of-leases.pdf",
+    },
+    {
+      title: "7.5. Estoppel Letter-Lee's Summit 6.30.22",
+      file: "7-5-estoppel-letter-lees-summit-6-30-22.pdf",
+    },
+    {
+      title: "7.6 Lease Assignment -Lee's Summit 7.26.22",
+      file: "7-6-lease-assignment-lees-summit-7-26-22.pdf",
+    },
   ],
   kearney: [
     {
