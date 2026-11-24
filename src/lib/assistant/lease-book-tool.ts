@@ -208,7 +208,7 @@ export function summarizeLeaseBook(
       documentsOnFile: (LEASE_DOCUMENTS[k] ?? []).map((d) => ({
         title: d.title,
         note: d.note,
-        uploaded: Boolean(d.url),
+        uploaded: Boolean(d.file),
       })),
     };
   }

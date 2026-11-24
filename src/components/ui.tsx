@@ -362,12 +362,15 @@ export function Modal({
   onClose,
   children,
   footer,
+  wide,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** A large panel, e.g. for a document preview. */
+  wide?: boolean;
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -427,7 +430,11 @@ export function Modal({
         aria-labelledby={titleId}
         tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
-        className={cx(cardClass, "flex w-full max-w-[520px] flex-col gap-4 rounded-3xl p-6 outline-none supports-[backdrop-filter]:bg-white/80")}
+        className={cx(
+          cardClass,
+          "flex w-full max-w-[520px] flex-col gap-4 rounded-3xl p-6 outline-none supports-[backdrop-filter]:bg-white/80",
+          wide && "max-w-[1100px]",
+        )}
       >
         <div className="flex items-start justify-between gap-4">
           <h2 id={titleId} className="m-0 text-lg font-bold">
