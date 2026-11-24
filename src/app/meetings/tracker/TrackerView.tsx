@@ -7,6 +7,7 @@ import type { TrackerSave } from "@/lib/tracker/data.server";
 import type { LoadedTracker } from "@/lib/tracker/tracker";
 import type { Vto } from "@/lib/meetings/types";
 import type { CoreImport } from "./actions";
+import { mergeThreeWay } from "@/lib/meetings/merge";
 import { defaultQuarter, defaultYear, readTrackerV2, type TrackerV2 } from "@/lib/tracker/v2";
 import { ImportDialog } from "./ImportDialog";
 import { useRemembered, type EditFn } from "./parts";
@@ -61,7 +62,7 @@ export function TrackerView({
   const [version, setVersion] = useState(initial.version);
   const [doc, setDoc] = useState<TrackerV2>(() => readTrackerV2(initial.doc));
   const [draft, setDraft] = useState<TrackerV2 | null>(null);
-  const [status, setStatus] = useState<{ kind: "idle" | "saving" | "saved" | "imported" } | { kind: "error"; message: string } | { kind: "stale"; latest: LoadedTracker }>({ kind: "idle" });
+  const [status, setStatus] = useState<{ kind: "idle" | "saving" | "saved" | "imported" } | { kind: "merged"; clashes: string[] } | { kind: "error"; message: string } | { kind: "stale"; latest: LoadedTracker }>({ kind: "idle" });
 
   const editing = draft !== null;
   const shown = draft ?? doc;
@@ -70,18 +71,41 @@ export function TrackerView({
   const year = Number(yearText);
   const edit: EditFn | undefined = editing ? (f) => setDraft((d) => (d ? f(d) : d)) : undefined;
 
+  /*
+   * Two or more people can edit the tracker at once (the owner, 24 Nov 2026: "2 or more people should be able to save
+   * and use the apps and tabs and meeting simultaneously"). When someone else saved first, their changes and mine are
+   * merged item by item (as in the meetings) and saved on top straight away; where we changed the very same value, mine
+   * (the later save) is kept and the page says so. Only if the record keeps moving under us does it fall back to asking.
+   */
   async function onSave(on = version) {
     if (!draft || !save) return;
     setStatus({ kind: "saving" });
-    const res = await save(on, draft as unknown as Record<string, unknown>);
-    if (res.ok) {
-      setVersion(res.version);
-      // What the server keeps: items left without text are dropped.
-      setDoc(readTrackerV2(draft));
-      setDraft(null);
-      setStatus({ kind: "saved" });
-    } else if (res.kind === "stale") setStatus({ kind: "stale", latest: res.latest });
-    else setStatus({ kind: "error", message: res.message });
+    let base: TrackerV2 = doc;
+    let mine: TrackerV2 = draft;
+    let at = on;
+    const clashes: string[] = [];
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const res = await save(at, mine as unknown as Record<string, unknown>);
+      if (res.ok) {
+        setVersion(res.version);
+        // What the server keeps: items left without text are dropped.
+        setDoc(readTrackerV2(mine));
+        setDraft(null);
+        setStatus(clashes.length ? { kind: "merged", clashes: [...new Set(clashes)].slice(0, 3) } : { kind: "saved" });
+        return;
+      }
+      if (res.kind !== "stale") {
+        setStatus({ kind: "error", message: res.message });
+        return;
+      }
+      const theirs = readTrackerV2(res.latest.doc);
+      const merged = mergeThreeWay(base, mine, theirs, "", "local");
+      clashes.push(...merged.conflicts);
+      mine = readTrackerV2(merged.merged);
+      base = theirs;
+      at = res.latest.version;
+      if (attempt === 4) setStatus({ kind: "stale", latest: res.latest });
+    }
   }
 
   function loadTheirs(latest: LoadedTracker) {
@@ -123,7 +147,11 @@ export function TrackerView({
       </header>
 
       <p role="status" aria-live="polite" data-testid="tracker-status" data-status={status.kind} className={cx("m-0 text-sm", status.kind === "error" || status.kind === "stale" ? "font-semibold text-warn-ink" : "text-muted", status.kind === "idle" && "sr-only")}>
-        {status.kind === "saved" ? "Saved." : status.kind === "imported" ? "Imported. The previous version is in History." : status.kind === "saving" ? "Saving…" : status.kind === "error" ? `Not saved: ${status.message}` : status.kind === "stale" ? "Not saved: someone else saved a newer version while you were editing." : ""}
+        {status.kind === "saved"
+          ? "Saved."
+          : status.kind === "merged"
+            ? `Saved. Someone else was editing too: both sets of changes are saved; where you changed the same thing, yours was kept (${status.clashes.join("; ")}).`
+            : status.kind === "imported" ? "Imported. The previous version is in History." : status.kind === "saving" ? "Saving…" : status.kind === "error" ? `Not saved: ${status.message}` : status.kind === "stale" ? "Not saved: someone else saved a newer version while you were editing." : ""}
       </p>
       {status.kind === "stale" && (
         <div role="alert" className="flex flex-wrap items-center gap-2 rounded-[10px] border border-warn bg-warn/30 p-4 text-sm">
