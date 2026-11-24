@@ -31,6 +31,7 @@ import {
 import { useLeases } from "@/lib/hub-state";
 import { REGION_OPTIONS } from "@/lib/options";
 import { LeaseBook } from "./LeaseBook";
+import type { LeaseBookData } from "@/lib/data/lease-book";
 import {
   isExpiringWithin12Months,
   isNoticeDueWithin90Days,
@@ -55,7 +56,7 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-export function LeasesView() {
+export function LeasesView({ book }: { book?: LeaseBookData } = {}) {
   const [tab, setTab] = useState<Tab>("portfolio");
   const [leases, setLeases] = useLeases();
   const [region, setRegion] = useState<RegionFilter>("ALL");
@@ -108,7 +109,7 @@ export function LeasesView() {
           aria-labelledby="leases-tab-book"
           className="flex flex-col gap-4"
         >
-          <LeaseBook />
+          <LeaseBook book={book} />
         </div>
       ) : (
         <div

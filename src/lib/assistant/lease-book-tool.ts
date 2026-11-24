@@ -236,7 +236,8 @@ export function summarizeLeaseBook(
 
 export function makeLeaseBookTool(
   today: () => string,
-  book: LeaseBookData = LEASE_BOOK,
+  /** The lease book as the person may read it (the latest approved version); the built-in copy by default. */
+  load: () => Promise<LeaseBookData> = async () => LEASE_BOOK,
 ) {
   return tool({
     description:
@@ -269,6 +270,7 @@ export function makeLeaseBookTool(
       withinDays,
     }): Promise<ToolResult> => {
       const t = today();
+      const book = await load().catch(() => LEASE_BOOK);
       const data = summarizeLeaseBook(book, part, t, { store, withinDays });
       const label = {
         overview: "Overview",
@@ -290,7 +292,7 @@ export function makeLeaseBookTool(
           caution:
             part === "portfolio"
               ? undefined
-              : "Abstracted from mostly scanned leases (OCR): tell the person to confirm figures against the signed originals before sending any notice. Operating summary, not legal advice. Two leases (Empire, Kearney) have confidentiality clauses; keep it internal.",
+              : "Abstracted from the signed leases (mostly scans) and kept in sync as new documents are approved: tell the person to confirm figures against the signed originals before sending any notice. Operating summary, not legal advice. Two leases (Empire, Kearney) have confidentiality clauses; keep it internal.",
         },
       };
     },

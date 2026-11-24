@@ -13,6 +13,7 @@ import { makeReportingTool } from "@/lib/assistant/reporting-tool";
 import { appLoaders } from "@/lib/assistant/app-loaders.server";
 import { makeAppTools } from "@/lib/assistant/app-tools";
 import { makeLeaseBookTool } from "@/lib/assistant/lease-book-tool";
+import { loadLeaseBook } from "@/lib/leases/book.server";
 import { loadReporting } from "@/lib/reporting/data.server";
 
 // Node.js is the default runtime (the `runtime` segment option is not allowed with Cache Components).
@@ -138,7 +139,7 @@ export async function POST(req: Request) {
       // Real Reporting figures, read as the signed-in person through the Reporting page's own loader (the database decides access).
       getSalonReports: makeReportingTool(loadReporting),
       // The Leases page (BCS Lease Book + Lease portfolio): static data every signed-in person already sees on that page.
-      getLeaseBook: makeLeaseBookTool(centralToday),
+      getLeaseBook: makeLeaseBookTool(centralToday, async () => (await loadLeaseBook()).book),
     },
     stopWhen: isStepCount(MAX_STEPS),
     maxOutputTokens: MAX_OUTPUT_TOKENS,

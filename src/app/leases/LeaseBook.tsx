@@ -232,10 +232,9 @@ export function leaseBookSummary(book: LeaseBookData, today: string) {
   };
 }
 
-export function LeaseBook({ today: todayOverride }: { today?: string } = {}) {
+export function LeaseBook({ today: todayOverride, book = LEASE_BOOK }: { today?: string; book?: LeaseBookData } = {}) {
   const liveToday = useToday();
   const today = todayOverride ?? liveToday;
-  const book = LEASE_BOOK;
   const [view, setView] = useState<View>("overview");
   const [store, setStore] = useState(book.order[0]);
   const [section, setSection] = useState<Section>("summary");
