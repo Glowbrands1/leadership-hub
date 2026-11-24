@@ -57,7 +57,7 @@ describe("mergeThreeWay choosing a side for clashes", () => {
   });
 });
 
-// Madeline Patterson (Ask Sunny DM L10), 23 Nov 2026: "issues › GB for DM and Office use › resolvedAt" stopped her page all meeting.
+// The DM L10 facilitator (Ask Sunny), 23 Nov 2026: "issues › GB for DM and Office use › resolvedAt" stopped the page all meeting.
 describe("two people solving the same issue is not a clash", () => {
   const issue = (over: Record<string, unknown>) => ({ id: "i1", title: "GB for DM and Office use", notes: "", resolved: false, ...over });
   it("has no conflict and keeps the earlier solve time", () => {
