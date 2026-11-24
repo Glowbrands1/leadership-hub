@@ -2,12 +2,10 @@
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import {
-  Button,
   Card,
   CardTitle,
   Eyebrow,
   KpiCard,
-  Modal,
   PillTabs,
   cardClass,
   cx,
@@ -17,12 +15,11 @@ import {
 } from "@/components/ui";
 import {
   LEASE_BOOK,
-  LEASE_DOCUMENTS,
-  leaseDocumentUrl,
   type Text,
   type LeaseBookData,
   type Rating,
 } from "@/lib/data/lease-book";
+import { LeaseDocuments } from "./LeaseDocuments";
 import {
   daysBetween,
   formatCurrency,
@@ -894,131 +891,6 @@ function Compare({ book }: { book: LeaseBookData }) {
         Strong / Fair / Weak is our read from the tenant&apos;s side, not a
         legal opinion. Score = strong 2, fair 1, weak 0.
       </p>
-    </section>
-  );
-}
-
-/* ── Lease documents ──────────────────────────────────────── */
-
-function LeaseDocuments({ book }: { book: LeaseBookData }) {
-  const [preview, setPreview] = useState<{ title: string; url: string } | null>(
-    null,
-  );
-  const total = book.order.reduce(
-    (n, k) => n + (LEASE_DOCUMENTS[k]?.length ?? 0),
-    0,
-  );
-  const uploaded = book.order.reduce(
-    (n, k) => n + (LEASE_DOCUMENTS[k]?.filter((d) => d.file).length ?? 0),
-    0,
-  );
-  return (
-    <section aria-label="Lease documents" className="flex flex-col gap-4">
-      <Card className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-[70ch] min-w-0">
-          <CardTitle>Lease documents</CardTitle>
-          <p className="m-0 mt-1 text-sm leading-relaxed text-muted">
-            The signed leases, amendments and supporting letters for each store.
-            Select an uploaded file to preview it here.
-          </p>
-        </div>
-        <span className="rounded-full bg-sunny px-3 py-1 text-sm font-semibold text-bronze-deep ring-1 ring-gold/40">
-          {uploaded} of {total} uploaded
-        </span>
-      </Card>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-        {book.order.map((k) => {
-          const s = book.stores[k];
-          const docs = LEASE_DOCUMENTS[k] ?? [];
-          return (
-            <Card key={k} className="flex flex-col gap-3">
-              <div>
-                <div className="text-sm text-muted">
-                  {s.city} · {docs.length}{" "}
-                  {docs.length === 1 ? "file" : "files"}
-                </div>
-                <h3 className="m-0 text-lg font-semibold">{s.name}</h3>
-              </div>
-              <ul className="m-0 flex list-none flex-col p-0">
-                {docs.map((d) => {
-                  const url = leaseDocumentUrl(k, d);
-                  return (
-                    <li
-                      key={d.title}
-                      className="flex items-start gap-3 border-t border-line/50 py-2.5"
-                    >
-                      <span
-                        aria-hidden
-                        className={cx(
-                          "mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold",
-                          url
-                            ? "bg-[#fbe1dd] text-[#8f2a1d]"
-                            : "bg-line/50 text-muted",
-                        )}
-                      >
-                        PDF
-                      </span>
-                      <div className="min-w-0 flex-1 text-sm leading-relaxed">
-                        {url ? (
-                          <button
-                            type="button"
-                            onClick={() => setPreview({ title: d.title, url })}
-                            className="text-left font-semibold text-bronze-deep hover:underline focus-visible:outline-2 focus-visible:outline-bronze"
-                          >
-                            {d.title}
-                          </button>
-                        ) : (
-                          <span className="font-medium">{d.title}</span>
-                        )}
-                        {d.note && <div className="text-muted">{d.note}</div>}
-                      </div>
-                      {url ? (
-                        <span className="shrink-0 pt-0.5 text-xs font-semibold whitespace-nowrap text-[#1b5e37]">
-                          Preview
-                        </span>
-                      ) : (
-                        <span className="shrink-0 pt-0.5 text-xs whitespace-nowrap text-muted">
-                          Not uploaded yet
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </Card>
-          );
-        })}
-      </div>
-
-      <Modal
-        wide
-        open={preview !== null}
-        title={preview?.title ?? ""}
-        onClose={() => setPreview(null)}
-        footer={
-          <>
-            {preview && (
-              <a
-                href={preview.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold text-bronze-deep ring-1 ring-line hover:bg-white/70"
-              >
-                Open in new tab
-              </a>
-            )}
-            <Button onClick={() => setPreview(null)}>Close</Button>
-          </>
-        }
-      >
-        {preview && (
-          <iframe
-            src={preview.url}
-            title={preview.title}
-            className="h-[70vh] w-full rounded-xl border border-line bg-white"
-          />
-        )}
-      </Modal>
     </section>
   );
 }

@@ -58,13 +58,21 @@ describe("Leases tabs", () => {
     const user = userEvent.setup();
     render(<LeasesView />);
     expect(screen.getByRole("table", { name: "Leases" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "BCS Lease Book" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "BCS Lease Book" }),
+    ).not.toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "BCS Lease Book" }));
-    expect(screen.queryByRole("table", { name: "Leases" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add lease" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("table", { name: "Leases" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add lease" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByTestId("book-stores")).toHaveTextContent("7");
     await user.click(screen.getByRole("tab", { name: "Store files" }));
-    expect(screen.getByRole("heading", { name: "Parties & premises" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Parties & premises" }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -75,9 +83,13 @@ describe("Compare terms filter", () => {
     await user.click(screen.getByRole("tab", { name: "BCS Lease Book" }));
     await user.click(screen.getByRole("tab", { name: "Compare terms" }));
     expect(screen.getAllByText("Strong").length).toBeGreaterThan(1);
-    expect(screen.getByRole("heading", { name: "Exclusive protection" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Exclusive protection" }),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Weak spots only" }));
-    expect(screen.queryByRole("heading", { name: "Exclusive protection" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Exclusive protection" }),
+    ).not.toBeInTheDocument();
     // Only the key's "Strong: good for us" remains; no Strong or Fair rating pills.
     expect(screen.queryAllByText(/^Strong$/)).toHaveLength(0);
     expect(screen.getAllByText(/^Weak$/).length).toBe(29);
