@@ -106,16 +106,82 @@ describe("TrackerView: editing (hub admins)", () => {
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
   });
 
-  it("a stale save keeps the edits and offers their version or saving on top", async () => {
+  // Changed on purpose (24 Nov 2026): a save that finds a newer version used to stop and ask "Load their version / Save
+  // mine on top" (either one drops someone's work). Now both are merged and saved on top straight away; see "two people
+  // editing at once" below. Asking remains only when the record keeps changing under every retry (next test).
+  it("a stale save merges with the newer version and saves on top of it", async () => {
     const latest = { version: 5, updatedAt: null, doc: { ...EXAMPLE_EXPORT, rocks: [] } };
     const save = vi.fn<SaveTrackerFn>().mockResolvedValueOnce({ ok: false, kind: "stale", latest }).mockResolvedValueOnce({ ok: true, version: 6, updatedAt: "" });
     const { user } = show({ save });
     await user.click(screen.getByRole("button", { name: "Edit" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Your edits are still here");
-    await user.click(screen.getByRole("button", { name: "Save mine on top" }));
-    expect(save.mock.calls[1][0]).toBe(5);
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(save.mock.calls[1][0]).toBe(5);
+    // Nothing was changed here, so their version (no rocks) is what is saved: their work is never undone.
+    expect((save.mock.calls[1][1] as unknown as TrackerV2).rocks).toEqual([]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("if the record keeps changing on every retry, the edits are kept and it asks", async () => {
+    const latest = { version: 5, updatedAt: null, doc: { ...EXAMPLE_EXPORT, rocks: [] } };
+    const save = vi.fn<SaveTrackerFn>(async () => ({ ok: false, kind: "stale", latest }));
+    const { user } = show({ save });
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your edits are still here");
+    expect(save).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe("TrackerView: two people editing at once", () => {
+  function sharedRecord() {
+    const rec = { version: 3, doc: doc as unknown as Record<string, unknown> };
+    const save = vi.fn<SaveTrackerFn>(async (expected, next) => {
+      if (expected !== rec.version) return { ok: false, kind: "stale", latest: { version: rec.version, updatedAt: null, doc: rec.doc } };
+      rec.version += 1;
+      rec.doc = JSON.parse(JSON.stringify(next));
+      return { ok: true, version: rec.version, updatedAt: "" };
+    });
+    return { rec, save };
+  }
+  const issue = doc.issues[0].text;
+
+  it("both people's changes are saved, with no warning, when they changed different things", async () => {
+    const shared = sharedRecord();
+    const user = userEvent.setup();
+    const screens = [0, 1].map(() => within(render(<TrackerView initial={{ version: 3, updatedAt: null, doc: shared.rec.doc }} canEdit save={shared.save} today="2026-11-02" />).container));
+    for (const w of screens) {
+      await user.click(w.getByRole("tab", { name: "Long-term issues" }));
+      await user.click(w.getByRole("button", { name: "Edit" }));
+    }
+    fireEvent.change(screens[0].getByLabelText(`Notes on ${issue}`), { target: { value: "Notes from the first person" } });
+    fireEvent.change(screens[1].getByLabelText(`Owner of ${issue}`), { target: { value: "Second Person" } });
+    await user.click(screens[0].getByRole("button", { name: "Save" }));
+    await user.click(screens[1].getByRole("button", { name: "Save" }));
+    expect(await screens[1].findByText(/^Saved/)).toBeInTheDocument();
+    expect(screens[1].queryByRole("alert")).toBeNull();
+    const saved = readTrackerV2(shared.rec.doc).issues.find((x) => x.text === issue)!;
+    expect(saved.notes).toBe("Notes from the first person");
+    expect(saved.owner).toBe("Second Person");
+  });
+
+  it("where both changed the very same thing, the later save is kept and says so; everything else of both is kept", async () => {
+    const shared = sharedRecord();
+    const user = userEvent.setup();
+    const screens = [0, 1].map(() => within(render(<TrackerView initial={{ version: 3, updatedAt: null, doc: shared.rec.doc }} canEdit save={shared.save} today="2026-11-02" />).container));
+    for (const w of screens) {
+      await user.click(w.getByRole("tab", { name: "Long-term issues" }));
+      await user.click(w.getByRole("button", { name: "Edit" }));
+    }
+    fireEvent.change(screens[0].getByLabelText(`Notes on ${issue}`), { target: { value: "First person's notes" } });
+    fireEvent.change(screens[0].getByLabelText(`Owner of ${issue}`), { target: { value: "First Owner" } });
+    fireEvent.change(screens[1].getByLabelText(`Notes on ${issue}`), { target: { value: "Second person's notes" } });
+    await user.click(screens[0].getByRole("button", { name: "Save" }));
+    await user.click(screens[1].getByRole("button", { name: "Save" }));
+    expect(await screens[1].findByText(/both sets of changes are saved/i)).toBeInTheDocument();
+    const saved = readTrackerV2(shared.rec.doc).issues.find((x) => x.text === issue)!;
+    expect(saved.notes).toBe("Second person's notes");
+    expect(saved.owner).toBe("First Owner");
   });
 });
 
