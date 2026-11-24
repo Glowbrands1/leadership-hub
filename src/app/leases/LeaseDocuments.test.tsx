@@ -8,6 +8,10 @@ const actions = vi.hoisted(() => ({
   finishLeaseUpload: vi.fn(),
   removeLeaseDocument: vi.fn(),
   leaseDocumentUrl: vi.fn(),
+  analyzeLeaseDocument: vi.fn(),
+  listLeaseBookUpdates: vi.fn(),
+  approveLeaseBookUpdate: vi.fn(),
+  rejectLeaseBookUpdate: vi.fn(),
 }));
 vi.mock("./actions", () => actions);
 
@@ -25,7 +29,10 @@ const DOC = {
 };
 
 describe("Lease documents", () => {
-  beforeEach(() => Object.values(actions).forEach((f) => f.mockReset()));
+  beforeEach(() => {
+    Object.values(actions).forEach((f) => f.mockReset());
+    actions.listLeaseBookUpdates.mockResolvedValue({ ok: true, data: [] });
+  });
 
   it("lets hub admins add a PDF for a store and preview or remove it", async () => {
     actions.listLeaseDocuments.mockResolvedValue({
@@ -90,5 +97,67 @@ describe("Lease documents", () => {
     expect(dialog.querySelector("iframe")?.getAttribute("src")).toBe(
       "/leases/docs/lees-summit/7-6-lease-assignment-lees-summit-7-26-22.pdf",
     );
+  });
+
+  it("shows an update read from a document and approves only the ticked changes", async () => {
+    actions.listLeaseDocuments.mockResolvedValue({
+      ok: true,
+      data: { canUpload: true, documents: [] },
+    });
+    actions.listLeaseBookUpdates.mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: "2f8fad5b-d9cb-469f-a165-70867728950e",
+          store: "kearney",
+          documentId: "0f8fad5b-d9cb-469f-a165-70867728950e",
+          document: "Second Amendment.pdf",
+          summary: "Second Amendment: extends the term to 2031.",
+          changes: [
+            {
+              field: "exp",
+              label: "Current term ends",
+              current: "2028-12-31",
+              proposed: "2031-12-31",
+              page: "p.1 §2",
+              reason: "Term extended.",
+            },
+            {
+              field: "mo",
+              label: "Monthly base rent",
+              current: 4200,
+              proposed: 4400,
+              page: "p.1 §3",
+              reason: "New rent.",
+            },
+          ],
+        },
+      ],
+    });
+    actions.approveLeaseBookUpdate.mockResolvedValue({
+      ok: true,
+      data: { version: 1 },
+    });
+    const user = userEvent.setup();
+    render(<LeaseDocuments book={LEASE_BOOK} />);
+    await screen.findByText(/2 changes waiting for review/);
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Review changes · Kearney",
+    });
+    expect(within(dialog).getByText("2031-12-31")).toBeInTheDocument();
+    await user.click(
+      within(dialog).getByRole("checkbox", {
+        name: "Approve Monthly base rent",
+      }),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Approve 1 change" }),
+    );
+    expect(actions.approveLeaseBookUpdate).toHaveBeenCalledWith({
+      id: "2f8fad5b-d9cb-469f-a165-70867728950e",
+      fields: ["exp"],
+    });
+    await screen.findByText('Dashboard updated from "Second Amendment".');
   });
 });

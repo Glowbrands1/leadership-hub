@@ -15,7 +15,13 @@ import {
 } from "@/lib/leases/documents";
 import { looksLike } from "@/lib/salon/files";
 import type { EditError } from "@/lib/salon/edit";
+import type { LeaseProposal } from "@/lib/leases/documents.server";
+import { display } from "@/lib/leases/sync";
 import {
+  analyzeLeaseDocument,
+  approveLeaseBookUpdate,
+  listLeaseBookUpdates,
+  rejectLeaseBookUpdate,
   finishLeaseUpload,
   leaseDocumentUrl,
   listLeaseDocuments,
@@ -96,6 +102,13 @@ export function LeaseDocuments({ book }: { book: LeaseBookData }) {
     null,
   );
   const [tick, setTick] = useState(0);
+  const [updates, setUpdates] = useState<LeaseProposal[]>([]);
+  const [checking, setChecking] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [review, setReview] = useState<LeaseProposal | null>(null);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [reviewError, setReviewError] = useState<EditError | null>(null);
+  const [deciding, setDeciding] = useState(false);
   const [, start] = useTransition();
   const picker = useRef<HTMLInputElement>(null);
   const target = useRef<{ store: string; slot: string | null } | null>(null);
@@ -108,6 +121,10 @@ export function LeaseDocuments({ book }: { book: LeaseBookData }) {
         if (r.ok) {
           setData(r.data);
           setLoadError(null);
+          if (r.data.canUpload)
+            listLeaseBookUpdates()
+              .then((u) => live && u.ok && setUpdates(u.data))
+              .catch(() => {});
         } else setLoadError(r.error);
       })
       .catch(
@@ -173,7 +190,10 @@ export function LeaseDocuments({ book }: { book: LeaseBookData }) {
       try {
         const r = await uploadPdf(t.store, file, name);
         if (!r.ok) setErrors((e) => ({ ...e, [t.store]: r.error }));
-        else setTick((n) => n + 1);
+        else {
+          setTick((n) => n + 1);
+          check(r.data.id, name.replace(/\.pdf$/i, ""));
+        }
       } catch {
         setErrors((e) => ({
           ...e,
@@ -236,6 +256,72 @@ export function LeaseDocuments({ book }: { book: LeaseBookData }) {
     });
   };
 
+  const openReview = (p: LeaseProposal) => {
+    setReview(p);
+    setChosen(p.changes.map((c) => c.field));
+    setReviewError(null);
+  };
+
+  /** Claude reads the document and proposes changes to the lease book (hub admins). */
+  const check = (id: string, title: string) => {
+    setChecking(title);
+    setNotice(null);
+    analyzeLeaseDocument({ id })
+      .then((r) => {
+        if (!r.ok)
+          setNotice(
+            `Could not check "${title}" for changes: ${r.error.message}`,
+          );
+        else if (r.data.changes.length === 0)
+          setNotice(
+            `Checked "${title}": nothing on the dashboard needs to change.`,
+          );
+        else {
+          setUpdates((u) => [
+            ...u.filter((x) => x.documentId !== r.data.documentId),
+            r.data,
+          ]);
+          openReview(r.data);
+        }
+      })
+      .catch(() =>
+        setNotice(
+          `Could not check "${title}" for changes. Try again in a minute.`,
+        ),
+      )
+      .finally(() => setChecking(null));
+  };
+
+  const decide = (approve: boolean) => {
+    if (!review) return;
+    setDeciding(true);
+    setReviewError(null);
+    (approve
+      ? approveLeaseBookUpdate({ id: review.id, fields: chosen })
+      : rejectLeaseBookUpdate({ id: review.id })
+    )
+      .then((r) => {
+        if (!r.ok) {
+          setReviewError(r.error);
+          return;
+        }
+        setUpdates((u) => u.filter((x) => x.id !== review.id));
+        setNotice(
+          approve
+            ? `Dashboard updated from "${review.document.replace(/\.pdf$/i, "")}".`
+            : `Update from "${review.document.replace(/\.pdf$/i, "")}" rejected; the dashboard is unchanged.`,
+        );
+        setReview(null);
+      })
+      .catch(() =>
+        setReviewError({
+          kind: "unavailable",
+          message: "That could not be saved. Try again in a moment.",
+        }),
+      )
+      .finally(() => setDeciding(false));
+  };
+
   const smallBtn =
     "inline-flex min-h-9 items-center rounded-full px-3 text-xs font-semibold whitespace-nowrap ring-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze disabled:opacity-50";
 
@@ -262,18 +348,32 @@ export function LeaseDocuments({ book }: { book: LeaseBookData }) {
           </button>
         </span>
       ) : (
-        <button
-          type="button"
-          aria-label={`Remove ${title}`}
-          className={cx(
-            smallBtn,
-            "shrink-0 text-muted ring-line hover:text-ink",
-          )}
-          disabled={busy !== null}
-          onClick={() => setConfirming(doc.id)}
-        >
-          Remove
-        </button>
+        <span className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            aria-label={`Check ${title} for changes`}
+            className={cx(
+              smallBtn,
+              "shrink-0 text-bronze-deep ring-gold/50 hover:bg-sunny",
+            )}
+            disabled={busy !== null || checking !== null}
+            onClick={() => check(doc.id, title)}
+          >
+            Check for changes
+          </button>
+          <button
+            type="button"
+            aria-label={`Remove ${title}`}
+            className={cx(
+              smallBtn,
+              "shrink-0 text-muted ring-line hover:text-ink",
+            )}
+            disabled={busy !== null}
+            onClick={() => setConfirming(doc.id)}
+          >
+            Remove
+          </button>
+        </span>
       )
     ) : null;
 
@@ -307,6 +407,39 @@ export function LeaseDocuments({ book }: { book: LeaseBookData }) {
           {filled} of {total} uploaded{extras ? ` · ${extras} more` : ""}
         </span>
       </Card>
+
+      {canUpload && (checking || notice || updates.length > 0) && (
+        <Card className="flex flex-col gap-2" aria-live="polite">
+          <CardTitle>Keeping the dashboard in sync</CardTitle>
+          {checking && (
+            <p className="m-0 text-sm">
+              Reading &ldquo;{checking}&rdquo; for changes to the dashboard…
+              This can take a minute for a long scan.
+            </p>
+          )}
+          {notice && <p className="m-0 text-sm text-muted">{notice}</p>}
+          {updates.map((u) => (
+            <div
+              key={u.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-sunny/70 px-3 py-2 ring-1 ring-gold/40"
+            >
+              <span className="text-sm">
+                <b>{book.stores[u.store]?.name ?? u.store}</b> ·{" "}
+                {u.document.replace(/\.pdf$/i, "")} · {u.changes.length}{" "}
+                {u.changes.length === 1 ? "change" : "changes"} waiting for
+                review
+              </span>
+              <button
+                type="button"
+                className={cx(smallBtn, "bg-ink text-gold-head ring-ink")}
+                onClick={() => openReview(u)}
+              >
+                Review
+              </button>
+            </div>
+          ))}
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
         {book.order.map((k) => {
@@ -448,6 +581,95 @@ export function LeaseDocuments({ book }: { book: LeaseBookData }) {
           );
         })}
       </div>
+
+      <Modal
+        wide
+        open={review !== null}
+        title={
+          review
+            ? `Review changes · ${book.stores[review.store]?.name ?? review.store}`
+            : ""
+        }
+        onClose={() => !deciding && setReview(null)}
+        footer={
+          <>
+            <Button onClick={() => decide(false)} disabled={deciding}>
+              Reject
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => decide(true)}
+              disabled={deciding || chosen.length === 0}
+            >
+              {deciding
+                ? "Saving…"
+                : `Approve ${chosen.length} ${chosen.length === 1 ? "change" : "changes"}`}
+            </Button>
+          </>
+        }
+      >
+        {review && (
+          <div className="flex flex-col gap-3">
+            <p className="m-0 text-sm text-muted">
+              From &ldquo;{review.document.replace(/\.pdf$/i, "")}&rdquo;, read
+              by AI. Check each change against the document before approving;
+              only the ticked ones are saved.
+            </p>
+            {review.summary && (
+              <p className="m-0 rounded-xl bg-white/60 px-3 py-2 text-sm leading-relaxed">
+                {review.summary}
+              </p>
+            )}
+            <ul className="m-0 flex list-none flex-col p-0">
+              {review.changes.map((c) => (
+                <li
+                  key={c.field}
+                  className="flex items-start gap-3 border-t border-line/50 py-3"
+                >
+                  <input
+                    type="checkbox"
+                    aria-label={`Approve ${c.label}`}
+                    className="mt-1 size-4 accent-[#2f8f57]"
+                    checked={chosen.includes(c.field)}
+                    onChange={(e) =>
+                      setChosen((f) =>
+                        e.target.checked
+                          ? [...f, c.field]
+                          : f.filter((x) => x !== c.field),
+                      )
+                    }
+                  />
+                  <div className="min-w-0 flex-1 text-sm leading-relaxed">
+                    <div className="font-semibold">{c.label}</div>
+                    <div>
+                      <span className="text-muted line-through">
+                        {display(c.current)}
+                      </span>
+                      <span aria-hidden> → </span>
+                      <span className="sr-only"> changes to </span>
+                      <span className="font-semibold text-[#1b5e37]">
+                        {display(c.proposed)}
+                      </span>
+                    </div>
+                    <div className="text-xs text-muted">
+                      {c.page && <>{c.page} · </>}
+                      {c.reason}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {reviewError && (
+              <p
+                role="alert"
+                className="m-0 rounded-lg bg-[#fbe1dd] px-3 py-2 text-sm text-[#8f2a1d]"
+              >
+                {reviewError.message}
+              </p>
+            )}
+          </div>
+        )}
+      </Modal>
 
       <Modal
         wide

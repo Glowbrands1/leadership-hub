@@ -9,6 +9,14 @@ import {
   type Reply,
 } from "../salon/edit";
 import { looksLike } from "../salon/files";
+import type { BookOption, LeaseBookData } from "../data/lease-book";
+import { loadLeaseBookWith } from "./book.server";
+import {
+  applyChanges,
+  normalizeChanges,
+  type LeaseChange,
+  type RawChange,
+} from "./sync";
 import {
   LEASE_STORES,
   validateLeaseUpload,
@@ -34,9 +42,7 @@ export interface LeaseDocsClient {
   ): PromiseLike<{ data: unknown; error: DbError | null }>;
   storage?: {
     from(bucket: string): {
-      createSignedUploadUrl(
-        path: string,
-      ): PromiseLike<{
+      createSignedUploadUrl(path: string): PromiseLike<{
         data: { signedUrl: string; token: string; path: string } | null;
         error: { message: string } | null;
       }>;
@@ -347,4 +353,294 @@ export async function applyLeaseDocUrl(
       },
     };
   }
+}
+
+// ---- Keeping the lease book in sync with the documents ---------------------------------------------------------
+
+export interface LeaseProposal {
+  id: string;
+  store: string;
+  documentId: string | null;
+  document: string;
+  summary: string;
+  changes: LeaseChange[];
+  created_at?: string;
+}
+
+export interface AnalyzeDeps {
+  today: string;
+  extract: (input: {
+    book: LeaseBookData;
+    store: string;
+    documentName: string;
+    pdf: Uint8Array;
+    today: string;
+  }) => Promise<{
+    documentKind: string;
+    summary: string;
+    changes: RawChange[];
+  }>;
+  fetchBytes?: (url: string) => Promise<Uint8Array>;
+}
+
+const defaultFetchBytes = async (url: string) => {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`download ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
+};
+
+/**
+ * Has Claude read an uploaded document and records what it would change in the lease book, as a pending proposal.
+ * Hub admins only (checked before any AI call, and again by the database when the proposal is saved).
+ */
+export async function applyLeaseAnalyze(
+  client: LeaseDocsClient,
+  input: { id: unknown },
+  deps: AnalyzeDeps,
+): Promise<Reply<LeaseProposal>> {
+  const { id } = (input ?? {}) as { id?: unknown };
+  if (!isUuid(id)) return unreadable;
+  if (!client.storage) return noStorage;
+  const list = await applyLeaseDocList(client);
+  if (!list.ok) return list;
+  if (!list.data.canUpload)
+    return {
+      ok: false,
+      error: {
+        kind: "forbidden",
+        message: "Only hub admins can check documents for changes.",
+      },
+    };
+  const found = await call(client, "bcs_lease_document_path", { p_id: id });
+  if (!found.ok) return found;
+  const f = found.data as { path?: unknown; name?: unknown } | null;
+  if (
+    !f ||
+    typeof f.path !== "string" ||
+    typeof f.name !== "string" ||
+    !PATH.test(f.path)
+  )
+    return {
+      ok: false,
+      error: mapRpcError({ code: "", message: "unexpected reply" }),
+    };
+  const store = f.path.split("/")[0];
+  const documentName = f.name;
+  try {
+    const signed = await client.storage
+      .from(LEASE_BUCKET)
+      .createSignedUrl(f.path, 120);
+    if (signed.error || !signed.data)
+      return {
+        ok: false,
+        error: {
+          kind: "unavailable",
+          message: "The document could not be read. Try again in a moment.",
+        },
+      };
+    const pdf = await (deps.fetchBytes ?? defaultFetchBytes)(
+      signed.data.signedUrl,
+    );
+    const { book } = await loadLeaseBookWith(client);
+    if (!book.stores[store])
+      return {
+        ok: false,
+        error: {
+          kind: "validation",
+          message: "This store is not in the lease book.",
+        },
+      };
+    let extraction;
+    try {
+      extraction = await deps.extract({
+        book,
+        store,
+        documentName,
+        pdf,
+        today: deps.today,
+      });
+    } catch (e) {
+      const notOn = e instanceof Error && e.message === "not_configured";
+      return {
+        ok: false,
+        error: {
+          kind: "unavailable",
+          message: notOn
+            ? "Reading documents with AI is not set up on this deployment."
+            : "The document could not be read by the AI just now. Try again in a minute.",
+        },
+      };
+    }
+    const changes = normalizeChanges(book, store, extraction.changes ?? []);
+    const summary = [extraction.documentKind, extraction.summary]
+      .filter(Boolean)
+      .join(": ")
+      .slice(0, 2000);
+    // Nothing to change: no pending update is recorded.
+    if (changes.length === 0)
+      return {
+        ok: true,
+        data: {
+          id: "",
+          store,
+          documentId: id,
+          document: documentName,
+          summary,
+          changes,
+        },
+      };
+    const saved = await call(client, "bcs_lease_book_propose", {
+      p_store: store,
+      p_document: id,
+      p_document_name: documentName,
+      p_summary: summary,
+      p_changes: changes,
+    });
+    if (!saved.ok) return saved;
+    const pid = (saved.data as { id?: unknown } | null)?.id;
+    if (typeof pid !== "string")
+      return {
+        ok: false,
+        error: mapRpcError({ code: "", message: "unexpected reply" }),
+      };
+    return {
+      ok: true,
+      data: {
+        id: pid,
+        store,
+        documentId: id,
+        document: documentName,
+        summary,
+        changes,
+      },
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      error: mapRpcError({
+        code: "",
+        message: e instanceof Error ? e.message : "",
+      }),
+    };
+  }
+}
+
+export async function applyLeaseProposals(
+  client: LeaseDocsClient,
+): Promise<Reply<LeaseProposal[]>> {
+  const r = await call(client, "bcs_lease_book_proposals", {});
+  if (!r.ok) return r;
+  return Array.isArray(r.data)
+    ? { ok: true, data: r.data as LeaseProposal[] }
+    : {
+        ok: false,
+        error: mapRpcError({ code: "", message: "unexpected reply" }),
+      };
+}
+
+/** Applies the chosen changes of a pending proposal to the latest book and saves it as a new version. */
+export async function applyLeaseApprove(
+  client: LeaseDocsClient,
+  input: { id: unknown; fields: unknown },
+  today: string,
+): Promise<Reply<{ version: number }>> {
+  const { id, fields } = (input ?? {}) as { id?: unknown; fields?: unknown };
+  if (
+    !isUuid(id) ||
+    !Array.isArray(fields) ||
+    fields.some((f) => typeof f !== "string")
+  )
+    return unreadable;
+  const pending = await applyLeaseProposals(client);
+  if (!pending.ok) return pending;
+  const p = pending.data.find((x) => x.id === id);
+  if (!p)
+    return {
+      ok: false,
+      error: {
+        kind: "gone",
+        message:
+          "That update was already approved or rejected. Reload the page.",
+      },
+    };
+  const chosen = (p.changes ?? []).filter((c) =>
+    (fields as string[]).includes(c.field),
+  );
+  if (chosen.length === 0)
+    return {
+      ok: false,
+      error: {
+        kind: "validation",
+        message: "Pick at least one change to approve, or reject the update.",
+      },
+    };
+  const { book, version } = await loadLeaseBookWith(client);
+  // Re-check against the book as it is now (another update may have landed since the proposal was made).
+  const fresh = normalizeChanges(
+    book,
+    p.store,
+    chosen.map((c) => toRaw(c)),
+  );
+  const next = applyChanges(book, p.store, fresh.length ? fresh : chosen, {
+    document: p.document,
+    today,
+  });
+  const note = `Approved from "${p.document}": ${chosen.map((c) => c.label).join(", ")}`;
+  const r = await call(client, "bcs_lease_book_save", {
+    p_expected_version: version,
+    p_doc: next,
+    p_note: note,
+    p_proposal: id,
+  });
+  if (!r.ok) return r;
+  const v = (r.data as { version?: unknown } | null)?.version;
+  return typeof v === "number"
+    ? { ok: true, data: { version: v } }
+    : {
+        ok: false,
+        error: mapRpcError({ code: "", message: "unexpected reply" }),
+      };
+}
+
+export async function applyLeaseReject(
+  client: LeaseDocsClient,
+  input: { id: unknown },
+): Promise<Reply<null>> {
+  const { id } = (input ?? {}) as { id?: unknown };
+  if (!isUuid(id)) return unreadable;
+  const r = await call(client, "bcs_lease_book_reject", { p_id: id });
+  return r.ok ? { ok: true, data: null } : r;
+}
+
+/** A stored change back into the shape Claude returns, so it can be checked again. */
+function toRaw(c: LeaseChange): RawChange {
+  const v = c.proposed;
+  if (c.field === "options")
+    return {
+      field: c.field,
+      options: ((v as BookOption[]) ?? []).map((o) => ({
+        start: o.s,
+        end: o.e,
+        rentPerSqFt: o.psf,
+        monthlyRent: o.mo,
+        note: o.note,
+      })),
+      page: c.page,
+      reason: c.reason,
+    };
+  if (c.field === "step") {
+    const s = v as { date: string; psf: number; mo: number } | null;
+    return {
+      field: c.field,
+      step: s ? { date: s.date, rentPerSqFt: s.psf, monthlyRent: s.mo } : null,
+      page: c.page,
+      reason: c.reason,
+    };
+  }
+  return {
+    field: c.field,
+    value: v as string | number | null,
+    page: c.page,
+    reason: c.reason,
+  };
 }
