@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button, ButtonLink, Card, Modal, cx } from "@/components/ui";
 import { agendaFor, bloomStyle, cadenceLabel, hasReference, MEETING_LEADER, MEMBERS, sectionHintsFor, segueName, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
-import { buildRecap, displayName, effectiveAttendees, keepHiddenAttendees, markRecapped, newItemId, PENDING_SESSION, ratingAttendees } from "@/lib/meetings/doc";
+import { buildRecap, displayName, effectiveAttendees, keepHiddenAttendees, markRecapped, newItemId, PENDING_SESSION, raterName, ratingAttendees } from "@/lib/meetings/doc";
 import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, plannedSeconds, isReferenceView, readTimer, resumedTimer, startMeeting, type View } from "@/lib/meetings/timer";
 import type { LoadedMeeting, MeetingInfo, RecapRow } from "@/lib/meetings/types";
 import { pastMeetings } from "@/lib/meetings/past";
@@ -108,7 +108,8 @@ export function MeetingView({
   /** Who rates the meeting at Conclude: the attendees, plus the signed-in person if they are not listed (see ratingAttendees). */
   // Only a person the Hub lists for this meeting (by their sign-in id), with their full name, gets a row of their own.
   const meListed = (mentionPeople.find((p) => p.id === viewer.id)?.name ?? "").trim();
-  const raters = ratingAttendees(attendees, doc.attendees ?? [], meListed);
+  const meRating = raterName(attendees, meListed, viewer.name ?? "");
+  const raters = ratingAttendees(attendees, doc.attendees ?? [], meRating);
   const live = timer.started && !timer.ended;
   // The first render uses the server's render time (the same number on the server and in the browser), so the clock
   // text the server sent matches what the browser renders first (no hydration mismatch); it catches up right after.
@@ -548,12 +549,12 @@ export function MeetingView({
                 meetingKey={info.key}
                 doc={doc}
                 attendees={raters}
-                me={meListed || myName}
+                me={meRating}
                 edit={edit}
                 // Only the row pressed changes (read from the latest document, so two people rating at once both keep theirs).
                 onRate={(id, rating) =>
                   edit((d) => {
-                    const rows = ratingAttendees(effectiveAttendees(key, d.attendees ?? []), d.attendees ?? [], meListed);
+                    const rows = ratingAttendees(effectiveAttendees(key, d.attendees ?? []), d.attendees ?? [], meRating);
                     const row = rows.find((a) => a.id === id);
                     return row ? { ...d, attendees: keepHiddenAttendees(d.attendees ?? [], rows.map((a) => (a.id === id ? { ...a, rating } : a))) } : d;
                   })
