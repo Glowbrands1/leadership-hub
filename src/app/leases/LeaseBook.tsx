@@ -256,8 +256,8 @@ export function LeaseBook({ today: todayOverride }: { today?: string } = {}) {
           <p className="m-0 max-w-[70ch] text-sm text-muted">
             Renewal dates, option rents and key terms for all{" "}
             {book.order.length} stores, abstracted from the lease documents on
-            file. Days-left counters update to today&apos;s date. Built{" "}
-            {fmt(book.builtOn)}.
+            file. Days-left counters update to today&apos;s date. Checked
+            against the signed documents {fmt(book.builtOn)}.
           </p>
         </div>
       </header>
