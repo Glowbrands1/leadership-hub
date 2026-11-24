@@ -229,6 +229,11 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
           </Link>
         </div>
       </header>
+      {!recapsResult.ok && (
+        <p role="status" data-testid="load-problems" className="m-0 rounded-lg bg-warn/30 px-4 py-2 text-sm font-semibold print:hidden">
+          Couldn&rsquo;t load the meeting recaps &mdash; refresh to try again. The recap and solved-issue sections below are incomplete.
+        </p>
+      )}
 
       {/* Cover */}
       <section aria-labelledby="cover-title" className="report-sheet report-cover glass flex flex-col gap-6 p-8">
