@@ -183,11 +183,32 @@ describe("a scorecard entry that is not a number", () => {
     await user.click(screen.getAllByRole("button", { name: /^Sales calls/ })[0]);
     const input = screen.getByRole("textbox", { name: /^Sales calls/ });
     await user.clear(input);
-    await user.type(input, "n/a{Enter}");
+    // Changed on purpose 24 Nov 2026: this typed "n/a", which is now a valid entry (the owner: "should be able to add N/A").
+    await user.type(input, "12x{Enter}");
     expect(screen.getByRole("alert")).toHaveTextContent("Not a number");
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(save).not.toHaveBeenCalled();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("textbox", { name: /^Sales calls/ })).toBeNull();
+  });
+});
+
+// The owner, 24 Nov 2026: "should be able to add N/A". A week the metric does not apply shows N/A and is saved.
+describe("N/A in a scorecard cell", () => {
+  it("is saved as N/A, shown as N/A and uncoloured", async () => {
+    const { user, save, open } = setup("stc-dm");
+    await open();
+    await user.click(screen.getAllByRole("button", { name: /^Sales calls/ })[0]);
+    const input = screen.getByRole("textbox", { name: /^Sales calls/ });
+    await user.clear(input);
+    await user.type(input, "N/A{Enter}");
+    expect(screen.queryByRole("alert")).toBeNull();
+    const cell = screen.getAllByRole("button", { name: /^Sales calls.*: N\/A$/ })[0];
+    expect(cell).toHaveTextContent("N/A");
+    expect(cell).toHaveAttribute("data-tone", "plain");
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    const row = (save.mock.calls.at(-1)![2] as { scorecard: { id: string; weeks: (number | null)[]; na?: number[] }[] }).scorecard.find((r) => r.id === "s1")!;
+    expect(row.na?.length).toBe(1);
+    expect(row.weeks[row.na![0]]).toBeNull();
   });
 });
