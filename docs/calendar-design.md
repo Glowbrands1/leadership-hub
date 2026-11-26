@@ -137,8 +137,8 @@ Modelled on the Ask Vicki calendar the owner pointed to (mechanism only; time of
   rest **per type** ("+8 follow-ups", "+2 approvals"). Picking a day lists everything on it, with links, times, the
   owning app and Overdue / Due today badges.
 - Phones get the month as a day-by-day list instead of the grid.
-- Due/overdue status is the owning app's, from its **one shared overdue definition** (the forms work in progress in
-  Ask Sunny is consolidating it): the calendar never computes a definition of its own.
+- Due/overdue status is the owning app's, from its **one shared overdue definition** (already on main: Ask Sunny #1323,
+  `read_follow_ups`; Ask Bubbles #1149): the calendar never computes a definition of its own.
 
 Not in this version (needs the owner's decision first): Vicki's "+ New event" personal reminders ("Only me" / "My
 team") and adding events from the chat. Both would make the calendar store its own data and give the AI a write tool;
