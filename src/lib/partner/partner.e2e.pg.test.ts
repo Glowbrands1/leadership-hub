@@ -83,6 +83,19 @@ run("Ask Sunny → Hub, end to end", () => {
     await db?.end();
   });
 
+  it("the calendar op returns the person's upcoming STC DM L10s from the real schedule, and nothing for an unknown email", async () => {
+    const res = await call({ op: "calendar", email: "AVA.E2E@example.test", from: "2026-11-30", to: "2026-12-13" });
+    expect(res.status).toBe(200);
+    expect((res.body.events as { id: string; meetingKey: string }[]).map((e) => e.id)).toEqual(["hub:meeting:stc-dm:2026-12-01", "hub:meeting:stc-dm:2026-12-08"]);
+    // The Leadership L10 is not on Ask Sunny's allowlist, so even the hub admin sees only STC meetings here.
+    const admin = await call({ op: "calendar", email: "ada.e2e@example.test", from: "2026-11-30", to: "2026-12-06" });
+    expect((admin.body.events as { meetingKey: string }[]).every((e) => e.meetingKey.startsWith("stc-"))).toBe(true);
+    expect((await call({ op: "calendar", email: "nobody.e2e@example.test", from: "2026-11-30", to: "2026-12-06" })).body).toEqual({ ok: true, events: [] });
+    // The Hub's own reader, as the signed-in person.
+    const mine = await asHubUser<{ key: string }[]>(BEN, `select public.l10_my_calendar('2026-11-30', '2026-12-06') as v`);
+    expect(mine.map((r) => r.key)).toEqual(["stc-dm"]);
+  });
+
   it("an edit made in Ask Sunny is saved on the Hub's record as a new version, attributed to the person, with history", async () => {
     const res = await call({ op: "save", email: "AVA.E2E@example.test", key: "stc-dm", expectedVersion: 0, doc: { todos: [{ id: "t1", text: "Call the landlord", owner: "Ava Ember", done: false }] } });
     expect(res).toMatchObject({ status: 200, body: { ok: true, version: 1 } });

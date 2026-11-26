@@ -63,6 +63,20 @@ check their meeting role (only accounts that can sign in), and refuse any meetin
 write the same history and notifications as edits in the Hub. The assistant in Ask Sunny uses this deployment's system
 prompt, model settings and its `getMeeting` / `getMeetingRecaps` tools through the same API (on Ask Sunny's own key).
 
+### Calendar (`/meetings/calendar`)
+
+One calendar for a person across the three apps (design: `docs/calendar-design.md`). The Hub owns meetings: each L10's
+weekly schedule (`schedule_weekday`, `schedule_time` CT, `schedule_minutes` on `l10.meetings`, set by a hub admin with
+`public.l10_set_meeting_schedule`). The page shows the person's L10s (`public.l10_my_calendar`, their meeting roles) plus
+their Ask Sunny and Ask Bubbles follow-ups, HR approvals and Google Reviews checks, read from those apps on each load
+(`POST <app>/api/partner/calendar`, signed as `leadership-hub` with the app's existing `HUB_PARTNER_SECRET_<APP>`; 4 s
+timeout, 60 s per-person cache). If a source fails, the page notes it and still shows the rest. Partner apps read meetings with the partner API's
+`calendar` op (allowlisted meetings only). The assistant reads it with `getCalendar`. Time-off requests are never shown.
+
+| Name | Purpose |
+| --- | --- |
+| `ASK_SUNNY_URL` / `ASK_BUBBLES_URL` | Server-side https origin of each Ask app for the calendar (falls back to `NEXT_PUBLIC_ASK_*_URL`). Unset, or without that app's secret: that app is left out. |
+
 | Name | Purpose |
 | --- | --- |
 | `HUB_PARTNER_SECRET_ASK_SUNNY` | Ask Sunny's own secret: the same value as `HUB_PARTNER_SECRET` in Ask Sunny's Vercel project. 32+ random characters (`openssl rand -hex 32`). Each partner app gets its own `HUB_PARTNER_SECRET_<PARTNER ID>`, so one app's secret cannot sign as another. Unset: that partner gets 404. |

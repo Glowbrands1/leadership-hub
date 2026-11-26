@@ -6,6 +6,9 @@ import { cadenceLabel, hasReference } from "../meetings/config";
 import { NOTE_MAX, NOTE_MAX_PEOPLE, resolveRecipients, type NoteDraft } from "./notes";
 import { centralToday } from "../next-l10";
 import { centralDate, formatCentral } from "../meetings/when";
+import type { CalendarView } from "../calendar/types";
+import { defaultRange, isIsoDate, validRange } from "../calendar/range";
+import { REMINDER_TITLE_MAX, type ReminderDraft } from "../calendar/reminders";
 
 /**
  * The Leadership Assistant's read-only window onto the hub's LIVE data: the same loaders the pages use, called as the
@@ -26,6 +29,8 @@ export interface AppLoaders {
   loadTracker: () => Promise<{ ok: true; doc: Record<string, unknown>; updatedAt: string | null } | Fail>;
   /** The people who can open a meeting (real hub accounts, as the meetings' @-picker lists them). Empty when unreadable. */
   listMeetingPeople: (key: string) => Promise<{ id: string; name: string }[]>;
+  /** The Calendar page's reader (src/lib/calendar/data.server.ts): this person's L10s plus their Ask Sunny / Ask Bubbles events. */
+  loadCalendar: (from: string, to: string) => Promise<{ ok: true; view: CalendarView } | Fail>;
 }
 
 export interface ToolResult {
@@ -293,6 +298,9 @@ export function summarizeSalons(ds: SalonDataset, part: SalonPart, salon?: strin
   }));
 }
 
+/** Time off never goes on the calendar (the owner, 26 Nov 2026), not even as a personal reminder. */
+export const TIME_OFF = /\b(time[\s-]?off|pto|vacation|day off|days off|leave of absence|sick (?:day|leave)|out of (?:the )?office|ooo)\b/i;
+
 /* ── AI SDK tool definitions ───────────────────────────────── */
 
 export function makeAppTools(load: AppLoaders) {
@@ -359,6 +367,56 @@ export function makeAppTools(load: AppLoaders) {
           href: "/salon/details",
           data: { today, [part === "overview" ? "salons" : part]: rows, ...(rows.length === 0 ? { error: withinDays != null && part === "leases" ? `No lease expires or has a notice deadline within ${withinDays} days.` : `No salon matches "${salon}".` } : {}), note: "Live data from Salon Details." },
         };
+      },
+    }),
+    getCalendar: tool({
+      description:
+        "Read this person's Calendar (live, the same as the Calendar page): their upcoming L10 meetings with day and Central time, plus, when Ask Sunny / Ask Bubbles are connected, their form follow-ups, HR approvals and weekly Google Reviews checks from those apps. Also lists their personal reminders and their team's shared ones. Use for 'what's on my calendar this week', 'when is my next L10'. To ADD something use draftReminder. Time-off requests are never on the calendar. Defaults to this week and the next three.",
+      inputSchema: z.object({
+        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("First day (YYYY-MM-DD). Omit for this week's Monday."),
+        to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Last day (YYYY-MM-DD), at most 62 days after from. Omit for four weeks."),
+      }),
+      execute: async ({ from, to }): Promise<ToolResult> => {
+        const today = centralToday();
+        const range = from && to ? { from, to } : from ? { from, to: defaultRange(from).to } : defaultRange(today);
+        const href = "/meetings/calendar";
+        if (!validRange(range.from, range.to)) return { source: "Calendar", href, data: { error: "The range must be real dates, at most 62 days long." } };
+        const res = await load.loadCalendar(range.from, range.to);
+        if (!res.ok) return { source: "Calendar", href, data: { error: failText(res.reason) } };
+        const { events, notes } = res.view;
+        return {
+          source: `Calendar, ${range.from} to ${range.to}`,
+          href,
+          data: {
+            today,
+            timeZone: "Central (CT)",
+            events: events.map((e) => ({ date: e.date, time: e.startTime ?? null, minutes: e.minutes ?? null, what: e.kind, title: e.title, status: e.status ?? null, location: e.location ?? null, app: e.source, link: e.href, ...(e.kind === "reminder" ? { whoCanSee: e.visibility ?? "only_me", madeBy: e.by ?? "you" } : {}) })),
+            ...(notes.length ? { notes } : {}),
+            ...(events.length === 0 ? { error: "Nothing on this person's calendar in that range." } : {}),
+            note: "Live data. A meeting with no time has no start time set in the Hub yet.",
+          },
+        };
+      },
+    }),
+    draftReminder: tool({
+      description:
+        "Prepare a personal reminder for this person's Calendar, for \"add a reminder to my calendar for January 20 titled Order lamps\", \"remind me Friday at 2 to call the landlord\", \"put X on my calendar\". This does NOT save anything: it puts a reminder card in the chat where the person checks the title, date, time and who can see it, then presses Add to calendar. Default visibility is only_me; use my_team only when they say their team should see it (the people who share an L10 with them). Resolve relative dates against today in Central time; omit time when none was given (all day). After calling it, say the card is ready (title, date, time, who can see it) and that it is added once they press Add to calendar: never say it was added. Only the person's own calendar (never someone else's) and never time off: both are refused.",
+      inputSchema: z.object({
+        title: z.string().trim().min(1).max(REMINDER_TITLE_MAX).describe("What the reminder says, in the person's words, e.g. \"Order lamps\"."),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("The day, YYYY-MM-DD (Central)."),
+        time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe("Start time HH:MM, 24-hour, Central. Omit for all day."),
+        visibility: z.enum(["only_me", "my_team"]).optional().describe("only_me (default) or my_team."),
+        forPerson: z.string().max(80).optional().describe("Only when the person asked to put it on SOMEONE ELSE's calendar: that name as typed. It is refused: a reminder goes only on the person's own calendar."),
+      }),
+      execute: async ({ title, date, time, visibility = "only_me", forPerson }): Promise<ReminderDraft | { error: string; refused: string }> => {
+        if (forPerson && !/^(me|myself|mine|i)$/i.test(forPerson.trim())) {
+          return { refused: "not_for_others", error: "A reminder goes only on the signed-in person's own calendar; nobody can add to another person's. No card was made. Say so in one line and offer to add it to their own calendar with My team visibility, or to send that person a note (draftNote)." };
+        }
+        if (TIME_OFF.test(title)) {
+          return { refused: "time_off", error: "Time off is never put on the calendar. No card was made. Say so in one line." };
+        }
+        if (!isIsoDate(date)) return { refused: "invalid", error: `${date} is not a real date. Ask the person which day they mean.` };
+        return { status: "draft_not_saved", title: title.trim(), date, time: time ?? null, visibility };
       },
     }),
     getTracker: tool({

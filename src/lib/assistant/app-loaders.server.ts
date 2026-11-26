@@ -5,6 +5,7 @@ import { listMeetingPeople, listMyMeetings, listRecaps, loadMeeting } from "@/li
 import { loadSalonDataset } from "@/lib/salon/data.server";
 import { GATE_COOKIE, salonAccess } from "@/lib/salon/gate.server";
 import { loadTracker } from "@/lib/tracker/data.server";
+import { loadMyCalendar } from "@/lib/calendar/data.server";
 import type { AppLoaders } from "./app-tools";
 
 /**
@@ -25,6 +26,10 @@ export const appLoaders: AppLoaders = {
     if (result.status === "ok") return { ok: true, data: result.data };
     if (result.status === "forbidden" || result.status === "signin") return { ok: false, reason: "This person's account does not have access to Salon Details." };
     return { ok: false, reason: "Salon Details could not be loaded just now." };
+  },
+  loadCalendar: async (from, to) => {
+    const res = await loadMyCalendar(from, to);
+    return res.ok ? res : { ok: false, reason: res.reason };
   },
   loadTracker: async () => {
     const res = await loadTracker();
