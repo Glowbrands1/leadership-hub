@@ -36,3 +36,23 @@ export function meetingEvents(rows: unknown): CalendarEvent[] {
     ];
   });
 }
+
+const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+/**
+ * Fixture mode only (synthetic previews and tests): the rows l10_my_calendar would return for these meetings, from each
+ * cadence's weekday and minutes, with the Leadership L10 at 9:00 as in the migration.
+ */
+export function fixtureMeetingRows(meetings: { key: string; name: string; cadence: string }[], from: string, to: string) {
+  const rows: { key: string; name: string; date: string; start_time: string | null; minutes: number | null }[] = [];
+  for (let d = from; d <= to; d = new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) {
+    const dow = new Date(`${d}T00:00:00Z`).getUTCDay();
+    for (const m of meetings) {
+      const day = DAY_NAMES.findIndex((n) => m.cadence.toLowerCase().startsWith(n));
+      if (day !== dow) continue;
+      const minutes = Number(m.cadence.match(/(\d+)\s*min/)?.[1]) || null;
+      rows.push({ key: m.key, name: m.name, date: d, start_time: m.key === "leadership" ? "09:00" : null, minutes });
+    }
+  }
+  return rows;
+}

@@ -3,32 +3,35 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card, PageHeader } from "@/components/ui";
 import { loadMyCalendar } from "@/lib/calendar/data.server";
-import { defaultRange } from "@/lib/calendar/range";
+import { isMonth, monthGrid, monthOf } from "@/lib/calendar/range";
 import { centralToday } from "@/lib/next-l10";
 import { CalendarView } from "./CalendarView";
 
 export const metadata: Metadata = { title: "Calendar" };
 
 /**
- * The person's calendar (docs/calendar-design.md): their upcoming L10s from the Hub, plus their Ask Sunny and Ask
- * Bubbles follow-ups, HR approvals and Google Reviews checks for the same email. Each source decides what this person
- * may see. One that fails shows a note and the rest still load. The page refreshes itself every two minutes.
+ * The person's calendar (docs/calendar-design.md), a month at a time (?month=YYYY-MM): their upcoming L10s from the
+ * Hub, plus their Ask Sunny and Ask Bubbles follow-ups, HR approvals and Google Reviews checks for the same email.
+ * Each source decides what this person may see. One that fails shows a note and the rest still load. The page
+ * refreshes itself every two minutes.
  */
-export default function CalendarPage() {
+export default function CalendarPage(props: PageProps<"/meetings/calendar">) {
   return (
     <>
       <PageHeader eyebrow="LEADERSHIP HUB" title="Calendar" />
       <Suspense fallback={<p className="m-0 text-sm text-muted">Loading your calendar…</p>}>
-        <Calendar />
+        <Calendar searchParams={props.searchParams} />
       </Suspense>
     </>
   );
 }
 
-async function Calendar() {
+async function Calendar({ searchParams }: { searchParams: PageProps<"/meetings/calendar">["searchParams"] }) {
   await connection();
+  const sp = await searchParams;
   const today = centralToday();
-  const { from, to } = defaultRange(today, 4);
+  const month = isMonth(sp.month) ? sp.month : monthOf(today);
+  const { from, to } = monthGrid(month);
   const result = await loadMyCalendar(from, to);
   if (!result.ok) {
     return (
@@ -41,5 +44,5 @@ async function Calendar() {
       </Card>
     );
   }
-  return <CalendarView view={result.view} today={today} />;
+  return <CalendarView key={month} view={result.view} month={month} today={today} />;
 }

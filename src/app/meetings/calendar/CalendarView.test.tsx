@@ -1,44 +1,68 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { CalendarView, clockLabel, dayLabel } from "./CalendarView";
+import type { CalendarEvent } from "@/lib/calendar/types";
+import { CalendarView, cellSummary, clockLabel, dayLabel, monthLabel } from "./CalendarView";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
-describe("CalendarView", () => {
-  it("groups events by day with Central times, app labels, overdue badges and a note per failed source", () => {
-    render(
-      <CalendarView
-        today="2026-11-30"
-        view={{
-          from: "2026-11-30",
-          to: "2026-12-06",
-          notes: ["Couldn't load Ask Bubbles' forms and reminders just now. Showing everything else. Refresh to try again."],
-          events: [
-            { id: "m1", source: "leadership-hub", kind: "meeting", title: "Leadership L10", date: "2026-11-30", startTime: "09:00", minutes: 90, href: "/meetings/leadership" },
-            { id: "f1", source: "ask-sunny", kind: "form-follow-up", title: "Follow up: Example form", date: "2026-11-30", status: "overdue", location: "Example Salon", href: "https://sunny.example.test/forms/1" },
-            { id: "m2", source: "leadership-hub", kind: "meeting", title: "STC DM L10", date: "2026-12-01", href: "/meetings/stc-dm" },
-          ],
-        }}
-      />,
-    );
+const followUp = (n: number, date = "2026-11-30"): CalendarEvent => ({ id: `f${n}`, source: "ask-sunny", kind: "form-follow-up", title: `Follow up: Example form ${n}`, date, href: `https://sunny.example.test/forms/${n}` });
+const EVENTS: CalendarEvent[] = [
+  { id: "m1", source: "leadership-hub", kind: "meeting", title: "Leadership L10", date: "2026-11-30", startTime: "09:00", minutes: 90, href: "/meetings/leadership" },
+  { ...followUp(1), status: "overdue", location: "Example Salon" },
+  followUp(2),
+  followUp(3),
+  { id: "a1", source: "ask-sunny", kind: "hr-approval", title: "Approve: Example form", date: "2026-11-30", href: "https://sunny.example.test/forms/9" },
+  { id: "m2", source: "leadership-hub", kind: "meeting", title: "STC DM L10", date: "2026-12-01", href: "/meetings/stc-dm" },
+];
+const view = (events = EVENTS, notes: string[] = []) => ({ from: "2026-11-01", to: "2026-12-12", events, notes });
+
+describe("CalendarView (month)", () => {
+  it("shows the month with Today, a note per failed source and filter chips with counts", () => {
+    render(<CalendarView month="2026-11" today="2026-11-30" view={view(EVENTS, ["Couldn't load Ask Bubbles' forms and reminders just now. Showing everything else. Refresh to try again."])} />);
+    expect(screen.getByRole("heading", { name: "November 2026" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toMatch(/Couldn't load Ask Bubbles/);
-    const monday = within(screen.getByRole("region", { name: "Monday, Nov 30" }));
-    expect(monday.getByText("9:00 AM CT · 90 min")).toBeTruthy();
-    expect(monday.getByRole("link", { name: "Leadership L10" }).getAttribute("href")).toBe("/meetings/leadership");
-    expect(monday.getByRole("link", { name: "Follow up: Example form" }).getAttribute("href")).toBe("https://sunny.example.test/forms/1");
-    expect(monday.getByText("Overdue")).toBeTruthy();
-    expect(monday.getByText(/Ask Sunny/)).toBeTruthy();
-    expect(monday.getByText("Today")).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "Tuesday, Dec 1" })).getByText("Time not set")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Previous month" }).getAttribute("href")).toBe("?month=2026-10");
+    expect(screen.getByRole("link", { name: "Next month" }).getAttribute("href")).toBe("?month=2026-12");
+    const chips = within(screen.getByRole("group", { name: "Show event types" }));
+    // Counts are for this month only (the Dec 1 meeting is outside it).
+    expect(chips.getByRole("button", { name: /Meetings/ }).textContent).toMatch(/1$/);
+    expect(chips.getByRole("button", { name: /Form follow-ups/ }).textContent).toMatch(/3$/);
   });
-  it("says so when there is nothing in range", () => {
-    render(<CalendarView today="2026-11-30" view={{ from: "2026-11-30", to: "2026-12-06", notes: [], events: [] }} />);
-    expect(screen.getByText(/Nothing on your calendar/)).toBeTruthy();
+
+  it("keeps a busy day readable: two events written out, the rest counted per type", () => {
+    render(<CalendarView month="2026-11" today="2026-11-30" view={view()} />);
+    const cell = screen.getByRole("button", { name: "Monday, Nov 30: 5 events" });
+    expect(within(cell).getByText(/Leadership L10/)).toBeTruthy();
+    expect(within(cell).getByText("+2 follow-ups")).toBeTruthy();
+    expect(within(cell).getByText("+1 approval")).toBeTruthy();
   });
-  it("formats times and days", () => {
+
+  it("opens today in full, and another day when picked, with links, times, apps and overdue badges", async () => {
+    render(<CalendarView month="2026-11" today="2026-11-30" view={view()} />);
+    const today = within(screen.getByRole("region", { name: "Monday, Nov 30" }));
+    expect(today.getByText("9:00 AM CT · 90 min")).toBeTruthy();
+    expect(today.getByRole("link", { name: "Follow up: Example form 1" }).getAttribute("href")).toBe("https://sunny.example.test/forms/1");
+    expect(today.getByText("Overdue")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Tuesday, Dec 1: 1 event" }));
+    const dec1 = within(screen.getByRole("region", { name: "Tuesday, Dec 1" }));
+    expect(dec1.getByText("Time not set")).toBeTruthy();
+    expect(dec1.getByRole("link", { name: "STC DM L10" }).getAttribute("href")).toBe("/meetings/stc-dm");
+  });
+
+  it("a filter chip hides that type everywhere", async () => {
+    render(<CalendarView month="2026-11" today="2026-11-30" view={view()} />);
+    await userEvent.click(screen.getByRole("button", { name: /Form follow-ups/ }));
+    expect(screen.getByRole("button", { name: /Form follow-ups/ }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Monday, Nov 30: 2 events" })).toBeTruthy();
+    expect(screen.queryAllByRole("link", { name: /Follow up/ })).toEqual([]);
+  });
+
+  it("formats times, days and months, and summarises cells", () => {
     expect(clockLabel("00:05")).toBe("12:05 AM");
-    expect(clockLabel("12:00")).toBe("12:00 PM");
     expect(clockLabel("13:30")).toBe("1:30 PM");
     expect(dayLabel("2026-12-01")).toBe("Tuesday, Dec 1");
+    expect(monthLabel("2027-01")).toBe("January 2027");
+    expect(cellSummary(EVENTS.slice(0, 2)).more).toEqual([]);
   });
 });

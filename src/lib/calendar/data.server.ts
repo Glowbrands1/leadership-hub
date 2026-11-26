@@ -1,8 +1,8 @@
 import "server-only";
 
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
-import { fixtureMode } from "@/lib/meetings/data.server";
-import { meetingEvents } from "./meetings";
+import { fixtureMode, listMyMeetings } from "@/lib/meetings/data.server";
+import { fixtureMeetingRows, meetingEvents } from "./meetings";
 import { mergeSources } from "./merge";
 import { fetchRemoteEvents, remoteConfigs } from "./remote";
 import { validRange } from "./range";
@@ -18,7 +18,11 @@ export type CalendarOutcome = { ok: true; view: CalendarView } | { ok: false; re
 
 export async function loadMyCalendar(from: string, to: string): Promise<CalendarOutcome> {
   if (!validRange(from, to)) return { ok: false, reason: "invalid" };
-  if (fixtureMode()) return { ok: true, view: mergeSources(from, to, [{ source: "leadership-hub", state: "ok", events: [] }]) };
+  if (fixtureMode()) {
+    const mine = await listMyMeetings();
+    const rows = mine.ok ? fixtureMeetingRows(mine.meetings, from, to) : [];
+    return { ok: true, view: mergeSources(from, to, [{ source: "leadership-hub", state: "ok", events: meetingEvents(rows) }]) };
+  }
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, reason: "not-configured" };
   const supabase = await createRequestClient(config);

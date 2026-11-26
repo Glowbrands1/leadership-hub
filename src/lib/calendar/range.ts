@@ -35,3 +35,25 @@ export function defaultRange(todayIso: string, weeks = 4): { from: string; to: s
   const from = mondayOf(todayIso);
   return { from, to: addDays(from, weeks * 7 - 1) };
 }
+
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+export const isMonth = (s: unknown): s is string => typeof s === "string" && MONTH.test(s);
+
+/** "2026-11" for a day in November 2026. */
+export const monthOf = (iso: string) => iso.slice(0, 7);
+
+/** The month `n` months after `month` ("2026-12", 1 -> "2027-01"). */
+export function shiftMonth(month: string, n: number): string {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+/** The month grid: six whole weeks, Sunday first, starting on the Sunday on or before the 1st (42 days, under the 62-day limit). */
+export function monthGrid(month: string): { from: string; to: string; days: string[] } {
+  const first = `${month}-01`;
+  const from = addDays(first, -new Date(`${first}T00:00:00Z`).getUTCDay());
+  const days = Array.from({ length: 42 }, (_, i) => addDays(from, i));
+  return { from, to: days[41], days };
+}

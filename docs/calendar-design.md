@@ -126,6 +126,24 @@ type CalendarEvent = {
 
 No event carries a person's private details beyond what the owning page already shows that viewer.
 
+## 5b. The page: a month view
+
+Modelled on the Ask Vicki calendar the owner pointed to (mechanism only; time off stays out):
+
+- Month grid, Sunday first, with ‹ › and **Today** (`?month=YYYY-MM`; the grid is six whole weeks = 42 days, inside
+  the 62-day limit). Times are Central.
+- **Filter chips per type** with this month's count: Meetings, Form follow-ups, HR approvals, Review reminders.
+- **Busy days stay readable** (Vicki showed "+12 more"): a day cell writes out its first two events, then counts the
+  rest **per type** ("+8 follow-ups", "+2 approvals"). Picking a day lists everything on it, with links, times, the
+  owning app and Overdue / Due today badges.
+- Phones get the month as a day-by-day list instead of the grid.
+- Due/overdue status is the owning app's, from its **one shared overdue definition** (the forms work in progress in
+  Ask Sunny is consolidating it): the calendar never computes a definition of its own.
+
+Not in this version (needs the owner's decision first): Vicki's "+ New event" personal reminders ("Only me" / "My
+team") and adding events from the chat. Both would make the calendar store its own data and give the AI a write tool;
+today every source and tool is read-only.
+
 ## 6. Google Reviews reminder: day and time
 
 Default **Monday, 9:30 AM CT**: the start of the week, after the Leadership L10 has started and before the Tuesday DM L10s, so a

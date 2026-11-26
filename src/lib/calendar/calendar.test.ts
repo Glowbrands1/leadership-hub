@@ -151,3 +151,38 @@ describe("remote sources (Ask Sunny / Ask Bubbles)", () => {
     expect(failing).toBe(2);
   });
 });
+
+describe("month grid", () => {
+  it("is six weeks from the Sunday on or before the 1st, inside the 62-day limit", async () => {
+    const { monthGrid, shiftMonth, isMonth } = await import("./range");
+    const g = monthGrid("2026-11");
+    expect(g.from).toBe("2026-11-01");
+    expect(g.to).toBe("2026-12-12");
+    expect(g.days).toHaveLength(42);
+    expect(monthGrid("2026-12").from).toBe("2026-11-29");
+    expect(validRange(g.from, g.to)).toBe(true);
+    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
+    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
+    expect(isMonth("2026-13")).toBe(false);
+    expect(isMonth("2026-11")).toBe(true);
+  });
+});
+
+describe("fixture meetings", () => {
+  it("follow each cadence's weekday, with only the Leadership L10 timed", async () => {
+    const { fixtureMeetingRows } = await import("./meetings");
+    const rows = fixtureMeetingRows(
+      [
+        { key: "leadership", name: "Leadership L10", cadence: "Mondays · 90 min" },
+        { key: "stc-dm", name: "STC DM L10", cadence: "Tuesdays · 90 min" },
+        { key: "stc-sd-one", name: "SD L10", cadence: "Weekly · 60 min" },
+      ],
+      "2026-11-30",
+      "2026-12-06",
+    );
+    expect(rows).toEqual([
+      { key: "leadership", name: "Leadership L10", date: "2026-11-30", start_time: "09:00", minutes: 90 },
+      { key: "stc-dm", name: "STC DM L10", date: "2026-12-01", start_time: null, minutes: 90 },
+    ]);
+  });
+});
