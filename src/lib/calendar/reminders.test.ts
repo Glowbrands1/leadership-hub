@@ -27,5 +27,10 @@ describe("reminders", () => {
     expect(draft).toEqual({ status: "draft_not_saved", title: "Order lamps", date: "2027-01-20", time: null, visibility: "only_me" });
     expect(isReminderDraft(draft)).toBe(true);
     expect(await run({ title: "x", date: "2027-02-30" }, { toolCallId: "t", messages: [] })).toMatchObject({ error: expect.stringMatching(/not a real date/) });
+    // Never time off; never someone else's calendar (the owner, 26 Nov 2026).
+    expect(await run({ title: "My time off", date: "2026-12-24" }, { toolCallId: "t", messages: [] })).toMatchObject({ refused: "time_off" });
+    expect(await run({ title: "PTO", date: "2026-12-24" }, { toolCallId: "t", messages: [] })).toMatchObject({ refused: "time_off" });
+    expect(await run({ title: "Call the landlord", date: "2026-12-04", forPerson: "Sam" }, { toolCallId: "t", messages: [] })).toMatchObject({ refused: "not_for_others" });
+    expect(await run({ title: "Call the landlord", date: "2026-12-04", forPerson: "me" }, { toolCallId: "t", messages: [] })).toMatchObject({ status: "draft_not_saved" });
   });
 });
