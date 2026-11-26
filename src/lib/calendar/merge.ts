@@ -6,7 +6,7 @@ import { CALENDAR_EVENT, SOURCE_LABELS, type CalendarEvent, type CalendarView, t
  * a source sent under another source's name, and events of an unknown kind are dropped. Pure.
  */
 const WHAT: Record<string, string> = {
-  "leadership-hub": "meetings from the Leadership Hub",
+  "leadership-hub": "meetings and reminders from the Leadership Hub",
   "ask-sunny": "Ask Sunny's forms and reminders",
   "ask-bubbles": "Ask Bubbles' forms and reminders",
 };
@@ -23,7 +23,7 @@ export function mergeSources(from: string, to: string, results: SourceResult[]):
   const events: CalendarEvent[] = [];
   const notes: string[] = [];
   for (const r of results) {
-    if (r.state === "failed") notes.push(failureNote(r.source));
+    if (r.state === "failed" && !notes.includes(failureNote(r.source))) notes.push(failureNote(r.source));
     if (r.state !== "ok") continue;
     for (const raw of r.events) {
       const parsed = CALENDAR_EVENT.safeParse(raw);

@@ -3,6 +3,7 @@ import "server-only";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { fixtureMode, listMyMeetings } from "@/lib/meetings/data.server";
 import { fixtureMeetingRows, meetingEvents } from "./meetings";
+import { REMINDER_INPUT, reminderEvents, type ReminderInput, type ReminderSaveResult } from "./reminders";
 import { mergeSources } from "./merge";
 import { fetchRemoteEvents, remoteConfigs } from "./remote";
 import { validRange } from "./range";
@@ -35,8 +36,37 @@ export async function loadMyCalendar(from: string, to: string): Promise<Calendar
     ({ data, error }): SourceResult => (error ? { source: "leadership-hub", state: "failed" } : { source: "leadership-hub", state: "ok", events: meetingEvents(data) }),
     (): SourceResult => ({ source: "leadership-hub", state: "failed" }),
   );
+  const reminders: Promise<SourceResult> = Promise.resolve(supabase.rpc("calendar_my_reminders", { p_from: from, p_to: to })).then(
+    ({ data, error }): SourceResult => (error ? { source: "leadership-hub", state: "failed" } : { source: "leadership-hub", state: "ok", events: reminderEvents(data) }),
+    (): SourceResult => ({ source: "leadership-hub", state: "failed" }),
+  );
   const { configs } = remoteConfigs(process.env);
   const remote = user.email ? configs.map((c) => fetchRemoteEvents(c, { email: user.email! }, { from, to }, { fetcher: (url, init) => fetch(url, { ...init, cache: "no-store" }) })) : [];
-  const results = await Promise.all([own, ...remote]);
+  const results = await Promise.all([own, reminders, ...remote]);
   return { ok: true, view: mergeSources(from, to, results) };
+}
+
+/** "+ New event" and the chat's reminder card: saved as the signed-in person (public.calendar_reminder_save). */
+export async function saveReminder(input: ReminderInput): Promise<ReminderSaveResult> {
+  const parsed = REMINDER_INPUT.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: "invalid" };
+  if (fixtureMode()) return { ok: true, id: "00000000-0000-0000-0000-000000000000", already: false };
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, reason: "signin" };
+  const supabase = await createRequestClient(config);
+  const r = parsed.data;
+  const { data, error } = await supabase.rpc("calendar_reminder_save", { p_title: r.title, p_date: r.date, p_time: r.time, p_visibility: r.visibility, p_ref: r.ref });
+  if (error) return { ok: false, reason: error.code === "54000" ? "limit" : error.code === "22023" ? "invalid" : error.code === "42501" ? "signin" : "unavailable" };
+  const row = data as { id: string; already: boolean };
+  return { ok: true, id: row.id, already: row.already === true };
+}
+
+/** Delete one of the person's own reminders (the database refuses anyone else's). */
+export async function deleteReminder(id: string): Promise<{ ok: boolean }> {
+  if (!/^[0-9a-f-]{36}$/i.test(id) || fixtureMode()) return { ok: fixtureMode() };
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("calendar_reminder_delete", { p_id: id });
+  return { ok: !error && data === true };
 }

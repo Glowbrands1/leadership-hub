@@ -13,7 +13,7 @@ export const SOURCE_LABELS: Record<CalendarSource, string> = {
   "ask-bubbles": "Ask Bubbles",
 };
 
-export const KINDS = ["meeting", "form-follow-up", "hr-approval", "google-reviews"] as const;
+export const KINDS = ["meeting", "form-follow-up", "hr-approval", "google-reviews", "reminder"] as const;
 export type CalendarKind = (typeof KINDS)[number];
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -32,6 +32,12 @@ export const CALENDAR_EVENT = z.object({
   href: z.string().min(1).max(2000),
   /** Meetings only: the Hub's meeting key, so a partner app can link to its own L10 tab instead of the Hub. */
   meetingKey: z.string().regex(/^[a-z][a-z-]{0,40}$/).optional(),
+  /** Reminders only: "only_me" or "my_team", whether the viewer made it (and may delete it), and who did if not. */
+  visibility: z.enum(["only_me", "my_team"]).optional(),
+  mine: z.boolean().optional(),
+  by: z.string().max(120).optional(),
+  /** Reminders only: the owning app's id, for Delete (only in that app, only by its owner). */
+  reminderId: z.string().max(64).optional(),
 });
 export type CalendarEvent = z.infer<typeof CALENDAR_EVENT>;
 

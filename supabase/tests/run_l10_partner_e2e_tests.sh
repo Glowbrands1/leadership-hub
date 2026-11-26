@@ -27,7 +27,7 @@ for m in 20261022120000_hub_access 20261114120000_l10_meetings 20261115120000_l1
          20261126120000_l10_recap_delete 20261127120000_l10_tracker 20261129120000_assistant_notes \
          20261130120000_l10_partner_access 20261201120000_l10_partner_send_note 20261202120000_l10_partner_admin \
          20261203120000_l10_stc_dm_no_reference 20261204120000_l10_partner_ask_bubbles 20261205120000_l10_recap_notes \
-         20261212120000_l10_meeting_schedule; do
+         20261212120000_l10_meeting_schedule 20261213120000_calendar_reminders; do
   "${P[@]}" -d hub -f "$ROOT/supabase/migrations/$m.sql" >/dev/null 2>&1 || { echo "FAILED migration $m"; exit 1; }
 done
 cd "$ROOT"

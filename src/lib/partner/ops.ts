@@ -10,6 +10,7 @@ import { finishUpload, openFile, prepareUpload, type FilesClient } from "@/lib/m
 import type { PartnerRpc } from "./service.server";
 import { meetingEvents } from "@/lib/calendar/meetings";
 import { validRange } from "@/lib/calendar/range";
+import { reminderEvents } from "@/lib/calendar/reminders";
 
 /**
  * The partner API's operations (POST /api/partner/l10, after the signature check). Every operation acts for ONE
@@ -300,8 +301,14 @@ export async function handlePartnerOp(
       // The person's allowlisted meetings (role AND partner allowlist, in the database), one event per weekly
       // occurrence. An unknown email is an empty list, the same as a person with no meetings here.
       if (!validRange(req.from, req.to)) return { status: 400, body: { error: "invalid" } };
-      const { data, error } = await rpc("l10_partner_calendar", { p_email: who, p_from: req.from, p_to: req.to });
-      return error ? fromDbError(error.code) : { status: 200, body: { ok: true, events: meetingEvents(data) } };
+      const [meetings, reminders] = await Promise.all([
+        rpc("l10_partner_calendar", { p_email: who, p_from: req.from, p_to: req.to }),
+        rpc("calendar_partner_reminders", { p_email: who, p_from: req.from, p_to: req.to }),
+      ]);
+      if (meetings.error) return fromDbError(meetings.error.code);
+      // The person's Hub reminders (their own and their team's); a reminder can be deleted only in the Hub.
+      const own = reminders.error ? [] : reminderEvents(reminders.data).map((e) => ({ ...e, reminderId: undefined }));
+      return { status: 200, body: { ok: true, events: [...meetingEvents(meetings.data), ...own], ...(reminders.error ? { partial: true } : {}) } };
     }
     case "delete-recap":
     case "restore-recap": {

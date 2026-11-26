@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Badge, Card, cx } from "@/components/ui";
 import { monthGrid, monthOf, shiftMonth } from "@/lib/calendar/range";
+import { VISIBILITY_LABEL, type ReminderInput, type ReminderSaveResult } from "@/lib/calendar/reminders";
 import { KINDS, SOURCE_LABELS, type CalendarEvent, type CalendarKind, type CalendarView as View } from "@/lib/calendar/types";
+import { deleteReminderAction, saveReminderAction } from "./actions";
+import { NewEvent } from "./NewEvent";
 
 /** How often an open calendar reads every source again (docs/calendar-design.md §3c). */
 export const REFRESH_MS = 120_000;
@@ -17,6 +20,7 @@ const KIND: Record<CalendarKind, { label: string; plural: string; dot: string }>
   "form-follow-up": { label: "Form follow-ups", plural: "follow-ups", dot: "bg-[#c4453c]" },
   "hr-approval": { label: "HR approvals", plural: "approvals", dot: "bg-[#c98a12]" },
   "google-reviews": { label: "Review reminders", plural: "review checks", dot: "bg-[#2f8f5b]" },
+  reminder: { label: "Reminders", plural: "reminders", dot: "bg-[#2f6fd0]" },
 };
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -55,26 +59,55 @@ function EventLink({ e, className }: { e: CalendarEvent; className?: string }) {
   );
 }
 
-function EventRow({ e }: { e: CalendarEvent }) {
+function EventRow({ e, onDelete }: { e: CalendarEvent; onDelete?: (e: CalendarEvent) => void }) {
   const when = e.startTime ? `${clockLabel(e.startTime)} CT${e.minutes ? ` · ${e.minutes} min` : ""}` : e.kind === "meeting" ? "Time not set" : "All day";
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
       <span aria-hidden className={cx("size-2 shrink-0 rounded-full", KIND[e.kind].dot)} />
       <span className="w-32 shrink-0 font-mono text-xs text-muted tabular-nums">{when}</span>
       <span className="min-w-0 flex-1">
-        <EventLink e={e} className="font-semibold underline-offset-2 hover:underline" />
+        {e.kind === "reminder" ? <span className="font-semibold">{e.title}</span> : <EventLink e={e} className="font-semibold underline-offset-2 hover:underline" />}
         {e.location ? <span className="text-muted"> · {e.location}</span> : null}
+        {e.kind === "reminder" ? <span className="text-muted"> · {e.by ? `from ${e.by}` : VISIBILITY_LABEL[e.visibility ?? "only_me"]}</span> : null}
       </span>
       <span className="flex items-center gap-2 text-xs text-muted">
         {e.source !== "leadership-hub" ? <span>{SOURCE_LABELS[e.source]}</span> : null}
         {e.status === "overdue" ? <Badge tone="bad">Overdue</Badge> : e.status === "due" ? <Badge tone="warn">Due today</Badge> : null}
+        {onDelete && e.kind === "reminder" && e.mine && e.reminderId ? (
+          <button type="button" className="rounded px-1.5 py-0.5 text-xs underline" onClick={() => onDelete(e)} aria-label={`Delete reminder ${e.title}`}>
+            Delete
+          </button>
+        ) : null}
       </span>
     </li>
   );
 }
 
-export function CalendarView({ view, month, today }: { view: View; month: string; today: string }) {
+export function CalendarView({
+  view,
+  month,
+  today,
+  save = saveReminderAction,
+  remove = deleteReminderAction,
+}: {
+  view: View;
+  month: string;
+  today: string;
+  /** Server Functions; tests pass their own. */
+  save?: (input: ReminderInput) => Promise<ReminderSaveResult>;
+  remove?: (id: string) => Promise<{ ok: boolean }>;
+}) {
   const router = useRouter();
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const onDelete = async (e: CalendarEvent) => {
+    if (!e.reminderId || !window.confirm(`Delete the reminder "${e.title}"?`)) return;
+    setDeleteError(null);
+    const r = await remove(e.reminderId);
+    if (!r.ok) return setDeleteError("The reminder couldn't be deleted just now. Try again in a minute.");
+    setRemoved((s) => new Set(s).add(e.id));
+    router.refresh();
+  };
   useEffect(() => {
     const refresh = () => router.refresh();
     const timer = setInterval(refresh, REFRESH_MS);
@@ -89,7 +122,7 @@ export function CalendarView({ view, month, today }: { view: View; month: string
   const [hidden, setHidden] = useState<ReadonlySet<CalendarKind>>(new Set());
   const [picked, setPicked] = useState<string | null>(monthOf(today) === month ? today : null);
   const { days } = monthGrid(month);
-  const visible = useMemo(() => view.events.filter((e) => !hidden.has(e.kind)), [view.events, hidden]);
+  const visible = useMemo(() => view.events.filter((e) => !hidden.has(e.kind) && !removed.has(e.id)), [view.events, hidden, removed]);
   const byDay = useMemo(() => {
     const m = new Map<string, CalendarEvent[]>();
     for (const e of visible) m.set(e.date, [...(m.get(e.date) ?? []), e]);
@@ -108,6 +141,11 @@ export function CalendarView({ view, month, today }: { view: View; month: string
 
   return (
     <div className="grid gap-4">
+      {deleteError ? (
+        <p role="alert" className="m-0 rounded-md bg-warn px-3 py-2 text-sm text-warn-ink">
+          {deleteError}
+        </p>
+      ) : null}
       {view.notes.map((n) => (
         <p key={n} role="status" className="m-0 rounded-md bg-warn px-3 py-2 text-sm text-warn-ink">
           {n}
@@ -125,6 +163,15 @@ export function CalendarView({ view, month, today }: { view: View; month: string
         <Link href={`?month=${monthOf(today)}`} className="rounded-md px-3 py-1.5 text-sm font-semibold">
           Today
         </Link>
+        <NewEvent
+          today={today}
+          save={save}
+          onSaved={(d) => {
+            setPicked(d);
+            if (monthOf(d) !== month) router.push(`?month=${monthOf(d)}`);
+            else router.refresh();
+          }}
+        />
         <div role="group" aria-label="Show event types" className="flex flex-wrap gap-2 sm:ml-auto">
           {KINDS.map((k) => (
             <button
@@ -200,7 +247,7 @@ export function CalendarView({ view, month, today }: { view: View; month: string
           {pickedEvents.length ? (
             <ul className="m-0 list-none divide-y divide-ink/10 p-0">
               {pickedEvents.map((e) => (
-                <EventRow key={e.id} e={e} />
+                <EventRow key={e.id} e={e} onDelete={onDelete} />
               ))}
             </ul>
           ) : (
@@ -218,7 +265,7 @@ export function CalendarView({ view, month, today }: { view: View; month: string
             </h2>
             <ul className="m-0 list-none divide-y divide-ink/10 p-0">
               {(byDay.get(d) ?? []).map((e) => (
-                <EventRow key={e.id} e={e} />
+                <EventRow key={e.id} e={e} onDelete={onDelete} />
               ))}
             </ul>
           </Card>

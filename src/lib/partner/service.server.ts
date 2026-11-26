@@ -34,6 +34,7 @@ export const PARTNER_FUNCTIONS = [
   "l10_partner_delete_recap",
   "l10_partner_restore_recap",
   "l10_partner_calendar",
+  "calendar_partner_reminders",
 ] as const;
 export type PartnerFunction = (typeof PARTNER_FUNCTIONS)[number];
 

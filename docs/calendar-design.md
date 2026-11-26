@@ -113,7 +113,7 @@ Identity across apps is the **email**, matched case-insensitively. The Hub uses 
 type CalendarEvent = {
   id: string;            // stable, source-prefixed: "hub:meeting:stc-dm:2026-12-01", "sunny:follow-up:<formId>"
   source: "leadership-hub" | "ask-sunny" | "ask-bubbles";
-  kind: "meeting" | "form-follow-up" | "hr-approval" | "google-reviews";
+  kind: "meeting" | "form-follow-up" | "hr-approval" | "google-reviews" | "reminder";
   title: string;         // "STC DM L10", "Follow up: <form title>", "Check Google Reviews: <location>"
   date: string;          // YYYY-MM-DD, Central time
   startTime?: string;    // "09:00" (Central); absent = all day / time not set
@@ -121,6 +121,8 @@ type CalendarEvent = {
   status?: "due" | "overdue" | "upcoming";
   location?: string;     // salon / store name, when the event belongs to one
   href: string;          // absolute URL in the owning app (or a path in this app)
+  meetingKey?: string;   // meetings: the Hub key, so an Ask app links to its own L10 tab
+  visibility?: "only_me" | "my_team"; mine?: boolean; by?: string; reminderId?: string; // reminders
 };
 ```
 
@@ -140,9 +142,24 @@ Modelled on the Ask Vicki calendar the owner pointed to (mechanism only; time of
 - Due/overdue status is the owning app's, from its **one shared overdue definition** (already on main: Ask Sunny #1323,
   `read_follow_ups`; Ask Bubbles #1149): the calendar never computes a definition of its own.
 
-Not in this version (needs the owner's decision first): Vicki's "+ New event" personal reminders ("Only me" / "My
-team") and adding events from the chat. Both would make the calendar store its own data and give the AI a write tool;
-today every source and tool is read-only.
+## 5c. Personal reminders ("+ New event") and adding events from chat
+
+The owner said yes (26 Nov 2026). Each app stores its own people's reminders (nothing copied); each calendar shows the
+person's reminders from every app they use, through the same signed calls (`kind: "reminder"`).
+
+- **Fields:** title (1 to 200), a Central day, an optional Central time, and **who can see it**: "Only me" (the
+  default) or "My team".
+- **"My team"** = the leaders above and below the person, as each app knows them:
+  - Hub: the people who share at least one L10 with them (the Hub keeps no reporting lines; its L10s are its teams).
+  - Ask apps: the roster: a salon/store's managers, its DM and RM, and admins of that company. Never across companies.
+- **Delete:** only the owner, only in the app where it was made (other apps show it without Delete).
+- **From chat:** "Add a reminder to my calendar for January 20 titled Order lamps". The AI **drafts** a card (title,
+  date, time, who can see it); the person presses **Add to calendar** and the card then confirms what was added, when
+  and who can see it. The AI never saves on its own (Hub: `draftReminder`; Ask apps: the same pattern as
+  `propose_form`). Saving twice from one card never makes two reminders.
+- **Hub storage:** `app.calendar_reminders` (migration `20261213120000_calendar_reminders.sql`), reached only through
+  `calendar_reminder_save` / `_delete` / `calendar_my_reminders` (as the person) and `calendar_partner_reminders`
+  (partner apps, by email); at most 60 new reminders per person per hour.
 
 ## 6. Google Reviews reminder: day and time
 

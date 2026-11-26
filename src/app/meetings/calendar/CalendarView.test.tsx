@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { CalendarEvent } from "@/lib/calendar/types";
 import { CalendarView, cellSummary, clockLabel, dayLabel, monthLabel } from "./CalendarView";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+vi.mock("./actions", () => ({ saveReminderAction: vi.fn(), deleteReminderAction: vi.fn() }));
 
 const followUp = (n: number, date = "2026-11-30"): CalendarEvent => ({ id: `f${n}`, source: "ask-sunny", kind: "form-follow-up", title: `Follow up: Example form ${n}`, date, href: `https://sunny.example.test/forms/${n}` });
 const EVENTS: CalendarEvent[] = [
@@ -56,6 +57,30 @@ describe("CalendarView (month)", () => {
     expect(screen.getByRole("button", { name: /Form follow-ups/ }).getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByRole("button", { name: "Monday, Nov 30: 2 events" })).toBeTruthy();
     expect(screen.queryAllByRole("link", { name: /Follow up/ })).toEqual([]);
+  });
+
+  it("+ New event saves a reminder (Only me by default) as the person", async () => {
+    const save = vi.fn(async () => ({ ok: true as const, id: "x", already: false }));
+    render(<CalendarView month="2026-11" today="2026-11-30" view={view()} save={save} remove={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "+ New event" }));
+    await userEvent.type(screen.getByLabelText("Title"), "Order lamps");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ title: "Order lamps", date: "2026-11-30", time: null, visibility: "only_me" }));
+  });
+
+  it("only the owner's reminders have Delete; a teammate's says who made it", async () => {
+    const remove = vi.fn(async () => ({ ok: true }));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const events: CalendarEvent[] = [
+      { id: "hub:reminder:a", source: "leadership-hub", kind: "reminder", title: "Order lamps", date: "2026-11-30", href: "/meetings/calendar", visibility: "only_me", mine: true, reminderId: "11111111-1111-1111-1111-111111111111" },
+      { id: "hub:reminder:b", source: "leadership-hub", kind: "reminder", title: "Prep huddle", date: "2026-11-30", href: "/meetings/calendar", visibility: "my_team", mine: false, by: "Sam Sample", reminderId: "22222222-2222-2222-2222-222222222222" },
+    ];
+    render(<CalendarView month="2026-11" today="2026-11-30" view={view(events)} save={vi.fn()} remove={remove} />);
+    const today = within(screen.getByRole("region", { name: "Monday, Nov 30" }));
+    expect(today.getByText(/from Sam Sample/)).toBeTruthy();
+    expect(today.queryByRole("button", { name: "Delete reminder Prep huddle" })).toBeNull();
+    await userEvent.click(today.getByRole("button", { name: "Delete reminder Order lamps" }));
+    expect(remove).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111");
   });
 
   it("formats times, days and months, and summarises cells", () => {

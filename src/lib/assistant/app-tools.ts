@@ -7,7 +7,8 @@ import { NOTE_MAX, NOTE_MAX_PEOPLE, resolveRecipients, type NoteDraft } from "./
 import { centralToday } from "../next-l10";
 import { centralDate, formatCentral } from "../meetings/when";
 import type { CalendarView } from "../calendar/types";
-import { defaultRange, validRange } from "../calendar/range";
+import { defaultRange, isIsoDate, validRange } from "../calendar/range";
+import { REMINDER_TITLE_MAX, type ReminderDraft } from "../calendar/reminders";
 
 /**
  * The Leadership Assistant's read-only window onto the hub's LIVE data: the same loaders the pages use, called as the
@@ -367,7 +368,7 @@ export function makeAppTools(load: AppLoaders) {
     }),
     getCalendar: tool({
       description:
-        "Read this person's Calendar (live, the same as the Calendar page): their upcoming L10 meetings with day and Central time, plus, when Ask Sunny / Ask Bubbles are connected, their form follow-ups, HR approvals and weekly Google Reviews checks from those apps. Use for 'what's on my calendar this week', 'when is my next L10'. Time-off requests are never on the calendar. Defaults to this week and the next three.",
+        "Read this person's Calendar (live, the same as the Calendar page): their upcoming L10 meetings with day and Central time, plus, when Ask Sunny / Ask Bubbles are connected, their form follow-ups, HR approvals and weekly Google Reviews checks from those apps. Also lists their personal reminders and their team's shared ones. Use for 'what's on my calendar this week', 'when is my next L10'. To ADD something use draftReminder. Time-off requests are never on the calendar. Defaults to this week and the next three.",
       inputSchema: z.object({
         from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("First day (YYYY-MM-DD). Omit for this week's Monday."),
         to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Last day (YYYY-MM-DD), at most 62 days after from. Omit for four weeks."),
@@ -386,12 +387,26 @@ export function makeAppTools(load: AppLoaders) {
           data: {
             today,
             timeZone: "Central (CT)",
-            events: events.map((e) => ({ date: e.date, time: e.startTime ?? null, minutes: e.minutes ?? null, what: e.kind, title: e.title, status: e.status ?? null, location: e.location ?? null, app: e.source, link: e.href })),
+            events: events.map((e) => ({ date: e.date, time: e.startTime ?? null, minutes: e.minutes ?? null, what: e.kind, title: e.title, status: e.status ?? null, location: e.location ?? null, app: e.source, link: e.href, ...(e.kind === "reminder" ? { whoCanSee: e.visibility ?? "only_me", madeBy: e.by ?? "you" } : {}) })),
             ...(notes.length ? { notes } : {}),
             ...(events.length === 0 ? { error: "Nothing on this person's calendar in that range." } : {}),
             note: "Live data. A meeting with no time has no start time set in the Hub yet.",
           },
         };
+      },
+    }),
+    draftReminder: tool({
+      description:
+        "Prepare a personal reminder for this person's Calendar, for \"add a reminder to my calendar for January 20 titled Order lamps\", \"remind me Friday at 2 to call the landlord\", \"put X on my calendar\". This does NOT save anything: it puts a reminder card in the chat where the person checks the title, date, time and who can see it, then presses Add to calendar. Default visibility is only_me; use my_team only when they say their team should see it (the people who share an L10 with them). Resolve relative dates against today in Central time; omit time when none was given (all day). After calling it, say the card is ready (title, date, time, who can see it) and that it is added once they press Add to calendar: never say it was added.",
+      inputSchema: z.object({
+        title: z.string().trim().min(1).max(REMINDER_TITLE_MAX).describe("What the reminder says, in the person's words, e.g. \"Order lamps\"."),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("The day, YYYY-MM-DD (Central)."),
+        time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe("Start time HH:MM, 24-hour, Central. Omit for all day."),
+        visibility: z.enum(["only_me", "my_team"]).optional().describe("only_me (default) or my_team."),
+      }),
+      execute: async ({ title, date, time, visibility = "only_me" }): Promise<ReminderDraft | { error: string }> => {
+        if (!isIsoDate(date)) return { error: `${date} is not a real date. Ask the person which day they mean.` };
+        return { status: "draft_not_saved", title: title.trim(), date, time: time ?? null, visibility };
       },
     }),
     getTracker: tool({

@@ -553,7 +553,23 @@ describe("partner calendar op (docs/calendar-design.md §3a)", () => {
     const r = await handlePartnerOp({ op: "calendar", from: "2026-11-30", to: "2026-12-06", ...base }, deps(db.rpc));
     expect(r.status).toBe(200);
     expect(r.body.events).toEqual([{ id: "hub:meeting:stc-dm:2026-12-01", source: "leadership-hub", kind: "meeting", title: "STC DM L10", date: "2026-12-01", startTime: "10:00", minutes: 90, status: "upcoming", href: "/meetings/stc-dm", meetingKey: "stc-dm" }]);
-    expect(db.calls).toEqual([["l10_partner_calendar", { p_partner: "ask-sunny", p_email: "pat@example.test", p_from: "2026-11-30", p_to: "2026-12-06" }]]);
+    expect(db.calls).toEqual([
+      ["l10_partner_calendar", { p_partner: "ask-sunny", p_email: "pat@example.test", p_from: "2026-11-30", p_to: "2026-12-06" }],
+      ["calendar_partner_reminders", { p_partner: "ask-sunny", p_email: "pat@example.test", p_from: "2026-11-30", p_to: "2026-12-06" }],
+    ]);
+    // Reminders unreadable: meetings still come back, marked partial.
+    expect(r.body.partial).toBe(true);
+  });
+  it("adds the person's Hub reminders (own and team), never with a delete handle", async () => {
+    const db = fakeDb({
+      l10_partner_calendar: () => ({ data: [], error: null }),
+      calendar_partner_reminders: () => ({ data: [{ id: "11111111-1111-1111-1111-111111111111", title: "Order lamps", date: "2026-12-02", start_time: null, visibility: "only_me", mine: true, owner_name: null }], error: null }),
+    });
+    const r = await handlePartnerOp({ op: "calendar", from: "2026-11-30", to: "2026-12-06", ...base }, deps(db.rpc));
+    const [e] = r.body.events as Record<string, unknown>[];
+    expect(e).toMatchObject({ id: "hub:reminder:11111111-1111-1111-1111-111111111111", kind: "reminder", title: "Order lamps", mine: true, visibility: "only_me" });
+    expect(e.reminderId).toBeUndefined();
+    expect(r.body.partial).toBeUndefined();
   });
   it("refuses a bad range before the database, and a database refusal is a plain 404", async () => {
     const db = fakeDb({});

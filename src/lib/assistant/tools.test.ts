@@ -176,7 +176,7 @@ describe("live app tools", () => {
 describe("assistant is read-only", () => {
   it("exposes only get* tools and draftNote (which only drafts): no write, update, delete, email or notify", () => {
     const names = Object.keys(makeAppTools(loaders()));
-    expect(names.sort()).toEqual(["draftNote", "getCalendar", "getMeeting", "getMeetingRecaps", "getSalonDetails", "getTracker"]);
+    expect(names.sort()).toEqual(["draftNote", "draftReminder", "getCalendar", "getMeeting", "getMeetingRecaps", "getSalonDetails", "getTracker"]);
     for (const n of names) expect(n).not.toMatch(/write|update|set|add|create|delete|remove|send|email|notify|save|mutate/i);
   });
 
