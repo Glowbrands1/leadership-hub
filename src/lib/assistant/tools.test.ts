@@ -22,6 +22,7 @@ const loaders = (over: Partial<AppLoaders> = {}): AppLoaders => ({
   listRecaps: async () => ({ ok: true, recaps: RECAPS }),
   loadSalons: async () => ({ ok: true, data: sample as unknown as SalonDataset }),
   loadTracker: async () => ({ ok: true, doc: { schema: 2, goals: ["Example"] }, updatedAt: null }),
+  loadCalendar: async (from, to) => ({ ok: true, view: { from, to, events: [], notes: [] } }),
   listMeetingPeople: async () => [
     { id: "u-pat", name: "Pat Example" },
     { id: "u-sam", name: "Sam Sample" },
@@ -175,7 +176,7 @@ describe("live app tools", () => {
 describe("assistant is read-only", () => {
   it("exposes only get* tools and draftNote (which only drafts): no write, update, delete, email or notify", () => {
     const names = Object.keys(makeAppTools(loaders()));
-    expect(names.sort()).toEqual(["draftNote", "getMeeting", "getMeetingRecaps", "getSalonDetails", "getTracker"]);
+    expect(names.sort()).toEqual(["draftNote", "getCalendar", "getMeeting", "getMeetingRecaps", "getSalonDetails", "getTracker"]);
     for (const n of names) expect(n).not.toMatch(/write|update|set|add|create|delete|remove|send|email|notify|save|mutate/i);
   });
 

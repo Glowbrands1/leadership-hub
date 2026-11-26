@@ -8,6 +8,8 @@ import { parseNotifications } from "@/lib/notifications/logic";
 import type { LoadedMeeting, MeetingInfo, RecapRow } from "@/lib/meetings/types";
 import { finishUpload, openFile, prepareUpload, type FilesClient } from "@/lib/meetings/files.server";
 import type { PartnerRpc } from "./service.server";
+import { meetingEvents } from "@/lib/calendar/meetings";
+import { validRange } from "@/lib/calendar/range";
 
 /**
  * The partner API's operations (POST /api/partner/l10, after the signature check). Every operation acts for ONE
@@ -62,6 +64,8 @@ export const REQUEST = z.discriminatedUnion("op", [
   z.object({ op: z.literal("file-prepare"), key, issueId: z.string().max(64), name: z.string().max(300), size: z.number(), ...base }),
   z.object({ op: z.literal("file-finish"), key, issueId: z.string().max(64), path: z.string().max(500), name: z.string().max(300), ...base }),
   z.object({ op: z.literal("file-open"), key, path: z.string().max(500), name: z.string().max(300).optional(), ...base }),
+  // Upcoming meetings for the partner app's Calendar tab (docs/calendar-design.md §3a): names, dates and times only.
+  z.object({ op: z.literal("calendar"), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), ...base }),
   z.object({ op: z.literal("delete-recap"), id: uuid, ...base }),
   z.object({ op: z.literal("restore-recap"), id: uuid, ...base }),
   z.object({
@@ -156,6 +160,8 @@ export function partnerLoaders(rpc: PartnerRpc, who: string): AppLoaders {
     },
     loadSalons: async () => notHere,
     loadTracker: async () => notHere,
+    // The partner app reads the calendar with its own tool (docs/calendar-design.md §7), not through the Hub's assistant.
+    loadCalendar: async () => notHere,
   };
 }
 
@@ -289,6 +295,13 @@ export async function handlePartnerOp(
       if (saved.error.code === "L1001") return { status: 200, body: { ok: false, message: "Someone saved the meeting just now. Reload the history and try again." } };
       if (saved.error.code === "42501") return { status: 200, body: { ok: false, message: "You do not have access to save this meeting." } };
       return { status: 200, body: { ok: false, message: "The restore did not go through. Nothing was changed." } };
+    }
+    case "calendar": {
+      // The person's allowlisted meetings (role AND partner allowlist, in the database), one event per weekly
+      // occurrence. An unknown email is an empty list, the same as a person with no meetings here.
+      if (!validRange(req.from, req.to)) return { status: 400, body: { error: "invalid" } };
+      const { data, error } = await rpc("l10_partner_calendar", { p_email: who, p_from: req.from, p_to: req.to });
+      return error ? fromDbError(error.code) : { status: 200, body: { ok: true, events: meetingEvents(data) } };
     }
     case "delete-recap":
     case "restore-recap": {
