@@ -29,7 +29,8 @@ export function mergeSources(from: string, to: string, results: SourceResult[]):
       const parsed = CALENDAR_EVENT.safeParse(raw);
       if (!parsed.success) continue;
       const e = parsed.data;
-      if (e.source !== r.source || e.date < from || e.date > to || seen.has(e.id) || !safeHref(e.href)) continue;
+      if (e.source !== r.source || e.date < from || e.date > to || seen.has(e.id) || !safeHref(e.href) || (e.source !== "leadership-hub" && !e.href.startsWith("https://"))) continue;
+      // Another app's event links into that app (https), never to a path here.
       seen.add(e.id);
       events.push(e);
     }

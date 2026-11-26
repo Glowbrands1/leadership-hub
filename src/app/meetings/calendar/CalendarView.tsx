@@ -73,7 +73,7 @@ function EventRow({ e, onDelete }: { e: CalendarEvent; onDelete?: (e: CalendarEv
       <span className="flex items-center gap-2 text-xs text-muted">
         {e.source !== "leadership-hub" ? <span>{SOURCE_LABELS[e.source]}</span> : null}
         {e.status === "overdue" ? <Badge tone="bad">Overdue</Badge> : e.status === "due" ? <Badge tone="warn">Due today</Badge> : null}
-        {onDelete && e.kind === "reminder" && e.mine && e.reminderId ? (
+        {onDelete && e.kind === "reminder" && e.mine && e.reminderId && e.source === "leadership-hub" ? (
           <button type="button" className="rounded px-1.5 py-0.5 text-xs underline" onClick={() => onDelete(e)} aria-label={`Delete reminder ${e.title}`}>
             Delete
           </button>

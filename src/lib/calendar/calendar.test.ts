@@ -72,6 +72,7 @@ describe("merging sources", () => {
           { ...ev({ id: "pto", source: "ask-sunny" }), kind: "time-off" } as unknown as CalendarEvent,
           ev({ id: "js", source: "ask-sunny", href: "javascript:alert(1)" }),
           ev({ id: "proto", source: "ask-sunny", href: "//evil.example" }),
+          ev({ id: "relative", source: "ask-sunny", href: "/forms/1" }),
         ],
       },
     ]);
