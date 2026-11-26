@@ -13,11 +13,13 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000e0f6', 'fay.sample@example.test'),
   ('00000000-0000-0000-0000-00000000e0a7', 'gus.sample@example.test'),
   ('00000000-0000-0000-0000-00000000e0b8', 'nia.sample@example.test'),
+  ('00000000-0000-0000-0000-00000000e0d1', 'hal.sample@example.test'),
+  ('00000000-0000-0000-0000-00000000e0d2', 'ivy.sample@example.test'),
   ('00000000-0000-0000-0000-00000000e0c9', 'xan.sample@example.test');
 insert into app.user_roles (user_id, role, expires_at)
 select id, 'salon_viewer', null from auth.users where email in
   ('ava.sample@example.test', 'ben.sample@example.test', 'cal.sample@example.test', 'dee.sample@example.test',
-   'eli.sample@example.test', 'fay.sample@example.test', 'gus.sample@example.test');
+   'eli.sample@example.test', 'fay.sample@example.test', 'gus.sample@example.test', 'hal.sample@example.test', 'ivy.sample@example.test');
 insert into app.user_roles (user_id, role, expires_at) values ('00000000-0000-0000-0000-00000000e0c9', 'salon_viewer', now() - interval '1 day');
 
 create function pg_temp.expect_error(stmt text, code text) returns void language plpgsql as $$
@@ -156,15 +158,45 @@ do $$ begin
   if (select clip_seconds from app.voice_usage where user_id = '00000000-0000-0000-0000-00000000e0a7') <> 60 then raise exception '500 s not clamped to 60'; end if;
 end $$;
 
--- 7. A failed request stops counting; a pending one never does.
-update app.voice_usage set status = 'failed', billed_seconds = 0, finished_at = now()
-where user_id = '00000000-0000-0000-0000-00000000e0d4' and status = 'pending';
+-- 7. Failed requests and the audio caps: dee has 1790 s plus two pending clips (9 s and 0.5 s). A clear provider
+--    rejection (415) frees the 9 s; a timeout (status 0) keeps the 0.5 s. So 9 s fits again (1799.5) and 1 s does not.
+reset role;
+create temp table dee_rows as
+  select id, clip_seconds from app.voice_usage where user_id = '00000000-0000-0000-0000-00000000e0d4' and status = 'pending';
+grant select on dee_rows to authenticated;
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000e0d4');
 do $$
-declare r jsonb := public.voice_usage_start(9);
+declare r jsonb;
 begin
-  if not (r ->> 'ok')::boolean then raise exception 'failed rows still counted: %', r; end if;
+  if not public.voice_usage_finish((select id from dee_rows where clip_seconds = 9), 'failed', null, 415, 'unsupported_media_type', 40) then raise exception 'could not finish the 415'; end if;
+  if not public.voice_usage_finish((select id from dee_rows where clip_seconds = 0.5), 'failed', null, 0, 'timeout', 28000) then raise exception 'could not finish the timeout'; end if;
+  r := public.voice_usage_start(9);
+  if not (r ->> 'ok')::boolean then raise exception 'a 415 failure still counted its seconds: %', r; end if;
+  r := public.voice_usage_start(1);
+  if (r ->> 'ok')::boolean or r ->> 'reason' <> 'day' then raise exception 'a timeout failure did not keep its seconds: %', r; end if;
+end $$;
+reset role;
+do $$ begin
+  if (select billed_seconds from app.voice_usage where id = (select id from dee_rows where clip_seconds = 9)) <> 0 then raise exception '415 not freed'; end if;
+  if (select billed_seconds from app.voice_usage where id = (select id from dee_rows where clip_seconds = 0.5)) <> 0.5 then raise exception 'timeout not kept'; end if;
+end $$;
+
+-- 7b. Failed requests count toward the request caps: hal has 10 failed requests this minute, ivy 120 failed today.
+select pg_temp.seed('00000000-0000-0000-0000-00000000e0d1', now() - interval '20 seconds', 10, 0, 'failed');
+select pg_temp.seed('00000000-0000-0000-0000-00000000e0d2', greatest(app.voice_manila_day_start(now()), now() - interval '5 minutes'), 120, 0, 'failed');
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000e0d1');
+do $$
+declare r jsonb := public.voice_usage_start(2);
+begin
+  if (r ->> 'ok')::boolean or r ->> 'reason' <> 'minute' then raise exception 'failed requests skipped the minute cap: %', r; end if;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000e0d2');
+do $$
+declare r jsonb := public.voice_usage_start(2);
+begin
+  if (r ->> 'ok')::boolean or r ->> 'reason' <> 'day' then raise exception 'failed requests skipped the day cap: %', r; end if;
 end $$;
 reset role;
 
@@ -193,7 +225,7 @@ reset role;
 -- 9. The company cap: everyone's audio today, pending included. Fill to 30 s under 10800 (yesterday's does not count).
 do $$
 declare used numeric := (select coalesce(sum(billed_seconds), 0) from app.voice_usage
-                         where status in ('pending', 'succeeded') and created_at >= app.voice_manila_day_start(now()));
+                         where created_at >= app.voice_manila_day_start(now()));
 begin
   perform pg_temp.seed('00000000-0000-0000-0000-00000000e0a7', greatest(app.voice_manila_day_start(now()), now() - interval '5 minutes'), 1, 10800 - used - 30, 'pending');
 end $$;

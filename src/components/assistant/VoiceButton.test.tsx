@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VOICE_HINT, VOICE_MESSAGES, VOICE_NOTICE } from "@/lib/voice/messages";
@@ -214,6 +214,23 @@ describe("VoiceButton: recording", () => {
     expect(getUserMedia).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("button", { name: "Stop recording" })).toBeInTheDocument();
     expect(posts()).toHaveLength(0);
+  });
+
+  it("cut off and 'Cancel' drops the clip without sending and without asking for the mic again", async () => {
+    await renderHarness({ initial: "typed" });
+    await startRecording();
+    await flush(3000);
+    act(() => track.onended?.());
+    await flush(10);
+    const offer = screen.getByRole("group", { name: "Recording stopped early" });
+    fireEvent.click(within(offer).getByRole("button", { name: "Cancel" }));
+    await flush(10);
+    expect(screen.queryByRole("group", { name: "Recording stopped early" })).toBeNull();
+    expect(posts()).toHaveLength(0);
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Record a voice message" })).toBeEnabled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(box().value).toBe("typed");
   });
 
   it("a hidden tab stops and releases the mic", async () => {

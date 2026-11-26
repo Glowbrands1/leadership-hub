@@ -7,8 +7,13 @@
 --   10 requests per person in any 60 seconds; 120 requests and 1800 audio seconds per person per Manila day;
 --   10800 audio seconds per Manila day for the whole company.
 -- Day windows start at Manila midnight (Asia/Manila, UTC+8, no daylight saving), not UTC.
--- A pending row counts as the clip length the browser reported, clamped to 0.5..60 seconds, until it is finished.
--- Pending rows are never released, so a request that crashes before finishing still counts.
+-- Request caps (per minute, per day) count every request the person started: pending, succeeded and failed alike,
+-- since each one reached (or was about to reach) the speech provider.
+-- Audio caps (person and company) count billed_seconds: a pending row counts as the clip length the browser reported,
+-- clamped to 0.5..60 seconds, until it is finished. Pending rows are never released, so a request that crashes before
+-- finishing still counts. A succeeded row counts as the provider's audio length. A failed row counts 0 only when the
+-- provider clearly rejected it (HTTP 400, 401, 413 or 415); any other failure (a timeout or network failure, 429,
+-- a 5xx, a bad answer) keeps its clamped clip length, because the provider may have processed and charged for it.
 
 create table app.voice_usage (
   id             uuid primary key default gen_random_uuid(),
@@ -88,7 +93,7 @@ begin
 
   select count(*), min(created_at) into v_minute, v_oldest
   from app.voice_usage
-  where user_id = v_user and status in ('pending', 'succeeded') and created_at > v_now - interval '60 seconds';
+  where user_id = v_user and created_at > v_now - interval '60 seconds';
   if v_minute >= 10 then
     return jsonb_build_object('ok', false, 'reason', 'minute',
       'retry_after_seconds', greatest(1, ceil(extract(epoch from (v_oldest + interval '60 seconds' - v_now)))::integer));
@@ -96,14 +101,14 @@ begin
 
   select count(*), coalesce(sum(billed_seconds), 0) into v_day_count, v_day_secs
   from app.voice_usage
-  where user_id = v_user and status in ('pending', 'succeeded') and created_at >= v_day;
+  where user_id = v_user and created_at >= v_day;
   if v_day_count >= 120 or v_day_secs + v_clip > 1800 then
     return jsonb_build_object('ok', false, 'reason', 'day', 'retry_after_seconds', v_next_day);
   end if;
 
   select coalesce(sum(billed_seconds), 0) into v_company
   from app.voice_usage
-  where status in ('pending', 'succeeded') and created_at >= v_day;
+  where created_at >= v_day;
   if v_company + v_clip > 10800 then
     return jsonb_build_object('ok', false, 'reason', 'company', 'retry_after_seconds', v_next_day);
   end if;
@@ -119,7 +124,9 @@ grant execute on function public.voice_usage_start(numeric) to authenticated, se
 
 -- Finishes one of the caller's own pending requests. Returns false (and changes nothing) for anyone else's row,
 -- a row that is already finished, or an unknown id. A succeeded request then counts as the provider's audio length
--- (or the clip length when the provider gave none); a failed one stops counting.
+-- (or the clip length when the provider gave none). A failed one counts 0 audio seconds after a clear provider
+-- rejection (400, 401, 413, 415) and keeps its clip length after any other failure. Every request still counts toward
+-- the request caps.
 --   28000 not signed in
 --   22023 status is not succeeded or failed
 create function public.voice_usage_finish(
@@ -150,7 +157,8 @@ begin
     status         = p_status,
     audio_seconds  = case when p_audio_seconds is null or p_audio_seconds < 0 then null else least(p_audio_seconds, 999999) end,
     billed_seconds = case
-                       when p_status = 'failed' then 0
+                       when p_status = 'failed' and p_http_status in (400, 401, 413, 415) then 0
+                       when p_status = 'failed' then u.clip_seconds
                        when p_audio_seconds is null or p_audio_seconds < 0 then u.clip_seconds
                        else least(p_audio_seconds, 999999)
                      end,

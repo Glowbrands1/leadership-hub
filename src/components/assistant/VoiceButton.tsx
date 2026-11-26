@@ -202,6 +202,9 @@ export function VoicePanel({ voice }: { voice: VoiceInput }) {
       {phase === "cutoff" && (
         <div role="group" aria-label="Recording stopped early" className="glass-tile flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
           <span className="mr-auto">The recording stopped early.</span>
+          <button type="button" onClick={voice.recorder.cancel} className={cx("min-h-9 rounded-lg px-2 text-xs font-semibold underline hover:bg-white/70", focusRing)}>
+            Cancel
+          </button>
           <button type="button" onClick={voice.recorder.retry} className={cx("min-h-11 rounded-xl px-3 font-semibold hover:bg-white/70", focusRing)}>
             Try again
           </button>
