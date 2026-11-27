@@ -10,6 +10,7 @@ import type { CalendarView } from "../calendar/types";
 import { defaultRange, isIsoDate, validRange } from "../calendar/range";
 import { REMINDER_TITLE_MAX, type ReminderDraft } from "../calendar/reminders";
 import { WEEKDAY_NAMES, type MeetingDetails } from "../calendar/schedules";
+import { NOT_ATTENDEE_FOR_MODEL, meetingNamed } from "../meetings/access";
 
 /**
  * The Leadership Assistant's read-only window onto the hub's LIVE data: the same loaders the pages use, called as the
@@ -76,6 +77,8 @@ async function pickMeeting(load: AppLoaders, requested?: string) {
     ? mine.meetings.find((m) => m.key === q || m.name.toLowerCase() === q) ?? mine.meetings.find((m) => m.name.toLowerCase().includes(q) || m.team.toLowerCase().includes(q))
     : mine.meetings.find((m) => m.key === "leadership") ?? mine.meetings[0];
   const available = mine.meetings.map((m) => ({ key: m.key, name: m.name }));
+  // A real meeting this person may not open: the owner's words, and nothing about it (src/lib/meetings/access.ts).
+  if (!found && q && meetingNamed(q)) return { error: NOT_ATTENDEE_FOR_MODEL, available } as const;
   if (!found) return { error: q ? `No meeting this person can open matches "${requested}".` : "This person cannot open any meetings.", available } as const;
   return { meeting: found, available } as const;
 }
@@ -423,6 +426,7 @@ export function makeAppTools(load: AppLoaders) {
         const res = await load.loadMeetingSchedules();
         if (!res.ok) return { source: "L10 meetings", href, data: { error: failText(res.reason) } };
         const picked = pickMeetingDetails(res.meetings, meeting);
+        if (picked.length === 0 && meetingNamed(meeting)) return { source: "L10 meetings", href, data: { error: NOT_ATTENDEE_FOR_MODEL } };
         if (picked.length === 0) {
           return {
             source: "L10 meetings",

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
+import { NotAttendee } from "./NotAttendee";
 import { bloomStyle, hasReference, isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
 import { hubAuthEnabled } from "@/lib/hub-auth";
 import { businessDate } from "@/lib/meetings/dueStatus";
@@ -48,9 +49,10 @@ async function Meeting({ params, searchParams }: { params: Promise<{ key: string
       </Card>
     );
   }
-  // The database only lists meetings this person may open; anything else looks like a missing page.
+  // The database only lists meetings this person may open (its attendees, and admins). A real meeting they may not open
+  // says so in the owner's words, and shows nothing of it (src/lib/meetings/access.ts); an unknown key is not found above.
   const info = mine.meetings.find((m) => m.key === key);
-  if (!info) notFound();
+  if (!info) return <NotAttendee />;
 
   const loaded = await loadMeeting(key);
   if (!loaded.ok) {

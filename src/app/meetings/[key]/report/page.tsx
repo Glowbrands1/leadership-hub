@@ -54,6 +54,7 @@ import {
   type StatusWord,
 } from "@/lib/meetings/report";
 import "./report.css";
+import { NotAttendee } from "../NotAttendee";
 
 export const metadata: Metadata = { title: "Meeting report" };
 
@@ -182,9 +183,10 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
       </>
     );
   }
-  // Same rule as the meeting page: the database only lists meetings this person may open; anything else is not found.
+  // Same rule as the meeting page: the database only lists meetings this person may open; any other real meeting says
+  // "You are not an attendee of this meeting".
   const meeting = mine.meetings.find((m) => m.key === key);
-  if (!meeting) notFound();
+  if (!meeting) return <NotAttendee />;
   // Only this meeting's recaps (listRecaps filters by key; the extra filter keeps it so if that ever changes).
   const [loaded, recapsResult] = await Promise.all([loadMeeting(key), listRecaps(key)]);
   const recaps = recapsResult.ok ? recapsResult.recaps.filter((r) => r.meeting_key === key) : [];
