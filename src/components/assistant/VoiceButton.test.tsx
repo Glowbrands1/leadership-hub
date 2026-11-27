@@ -49,7 +49,7 @@ function Harness({ disabled = false, initial = "" }: { disabled?: boolean; initi
   return (
     <div>
       <textarea aria-label="Message" value={text} onChange={(e) => setText(e.target.value)} />
-      <button type="button">Attach images or PDFs</button>
+      <button type="button">Attach files</button>
       <VoiceButton voice={voice} disabled={disabled} />
       <VoicePanel voice={voice} />
     </div>
@@ -104,7 +104,7 @@ describe("VoiceButton: when the mic shows", () => {
     await renderHarness();
     expect(mic()).toBeNull();
     expect(screen.queryByText(VOICE_HINT)).toBeNull();
-    expect(screen.getByRole("button", { name: "Attach images or PDFs" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Attach files" })).toBeInTheDocument();
   });
 
   it("hidden when the browser has no MediaRecorder", async () => {
@@ -125,7 +125,7 @@ describe("VoiceButton: when the mic shows", () => {
     expect(button).toHaveClass("size-11");
     expect(screen.getByText(VOICE_HINT)).toBeInTheDocument();
     const buttons = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
-    expect(buttons.indexOf("Record a voice message")).toBe(buttons.indexOf("Attach images or PDFs") + 1);
+    expect(buttons.indexOf("Record a voice message")).toBe(buttons.indexOf("Attach files") + 1);
   });
 
   it("disabled while the assistant is answering", async () => {

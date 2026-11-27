@@ -173,7 +173,7 @@ test("attachments: image and PDF chips are sent as file parts; bad types are ref
     { name: "floorplan.png", mimeType: "image/png", buffer: png },
     { name: "lease-summary.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%demo\n") },
   ]) {
-    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog.getByRole("button", { name: "Attach images or PDFs" }).click()]);
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog.getByRole("button", { name: "Attach files" }).click()]);
     await chooser.setFiles(file);
   }
   await expect(dialog.getByTestId("attachment-chip")).toHaveCount(2);

@@ -1,10 +1,13 @@
 import type { AttachmentAdapter } from "@assistant-ui/react";
 import { MAX_FILE_BYTES } from "@/lib/assistant/config";
+import { ATTACH_ACCEPT, resolveAttachment } from "@/lib/assistant/attachment-types";
 
-const OK = /^(image\/(png|jpe?g|gif|webp)|application\/pdf)$/;
+export { ATTACH_ACCEPT };
 
+/** Why a file can't be attached (unsupported type, old .doc/.xls, over 10 MB), or undefined when it can. */
 export function attachmentProblem(file: { name: string; type: string; size: number }): string | undefined {
-  if (!OK.test(file.type)) return `${file.name}: only images (PNG, JPG, GIF, WebP) and PDFs can be attached.`;
+  const resolved = resolveAttachment(file.name, file.type);
+  if (!resolved.ok) return resolved.problem;
   if (file.size > MAX_FILE_BYTES) return `${file.name} is larger than 10 MB.`;
 }
 
@@ -55,29 +58,34 @@ async function normalizedImage(file: File): Promise<string> {
 }
 
 /**
- * Images and PDFs (≤ 10 MB) are sent to the model as AI SDK `file`/`image` parts;
- * Claude reads PDFs natively, so there is no server-side parsing.
+ * Images and PDFs (≤ 10 MB) are sent to the model as AI SDK `file`/`image` parts; Claude reads them natively. Word, Excel,
+ * CSV and text files are sent as `file` parts with their real media type (from the extension when the browser gives none or
+ * a wrong one) and the assistant route reads them into text for the model (file-text.server.ts).
  */
 export const assistantAttachmentAdapter: AttachmentAdapter = {
-  accept: "image/png,image/jpeg,image/gif,image/webp,application/pdf",
+  accept: ATTACH_ACCEPT,
   async add({ file }) {
     const problem = attachmentProblem(file);
     if (problem) throw new Error(problem);
+    const resolved = resolveAttachment(file.name, file.type);
+    const contentType = resolved.ok ? resolved.mediaType : file.type;
     return {
       id: `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(36).slice(2, 8)}`,
-      type: file.type.startsWith("image/") ? "image" : "document",
+      type: contentType.startsWith("image/") ? "image" : "document",
       name: file.name,
-      contentType: file.type,
+      contentType,
       file,
       status: { type: "requires-action", reason: "composer-send" },
     };
   },
   async send(attachment) {
-    const isImage = attachment.file.type.startsWith("image/");
+    const resolved = resolveAttachment(attachment.file.name, attachment.file.type);
+    const isImage = resolved.ok && resolved.kind === "image";
     const url = isImage ? await normalizedImage(attachment.file) : await toDataUrl(attachment.file);
     // assistant-ui labels an image with the attachment's contentType ahead of its bytes, so the label must follow what is
-    // actually sent (the re-encoded JPEG), never the browser's guess from the file name.
-    const sentType = /^data:([^;,]+)/.exec(url)?.[1] ?? attachment.file.type;
+    // actually sent (the re-encoded JPEG), never the browser's guess from the file name. Other files are labelled with
+    // their resolved type: a .csv from Windows says application/vnd.ms-excel, a .md often nothing.
+    const sentType = isImage ? (/^data:([^;,]+)/.exec(url)?.[1] ?? attachment.file.type) : resolved.ok ? resolved.mediaType : attachment.file.type;
     return {
       ...attachment,
       contentType: sentType,
@@ -89,4 +97,3 @@ export const assistantAttachmentAdapter: AttachmentAdapter = {
   },
   async remove() {},
 };
-
