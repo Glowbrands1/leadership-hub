@@ -67,7 +67,10 @@ test("focus stays trapped inside the dialog", async ({ page }) => {
 test("lease question: thinking streams then collapses, tool chips, report + web citations", async ({ page }) => {
   await page.goto("/leases");
   const dialog = await openBubble(page);
-  await dialog.getByRole("button", { name: "Which leases have notice dates in the next 60 days?" }).click();
+  // The /leases chips were rewritten in #112 (the assistant now reads the BCS Lease Book), so the old
+  // "Which leases have notice dates in the next 60 days?" chip is gone. Click the first current chip;
+  // it still says "lease", which is what the mock keys the lease answer on (e2e/assistant-mock.ts).
+  await dialog.getByRole("button", { name: "Which BCS leases need action first, and why?" }).click();
 
   const thinking = dialog.getByTestId("thinking-block");
   await expect(thinking).toHaveAttribute("data-open", "true");
