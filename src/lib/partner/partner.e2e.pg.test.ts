@@ -86,7 +86,7 @@ run("Ask Sunny → Hub, end to end", () => {
   it("the calendar op returns the person's upcoming STC DM L10s from the real schedule, and nothing for an unknown email", async () => {
     const res = await call({ op: "calendar", email: "AVA.E2E@example.test", from: "2026-11-30", to: "2026-12-13" });
     expect(res.status).toBe(200);
-    // Mondays (Bloom Growth; 20261214120000 moved the STC DM L10 from Tuesdays, on purpose).
+    // Mondays (Bloom Growth; 20261215120000 moved the STC DM L10 from Tuesdays, on purpose).
     expect((res.body.events as { id: string; meetingKey: string }[]).map((e) => e.id)).toEqual(["hub:meeting:stc-dm:2026-11-30", "hub:meeting:stc-dm:2026-12-07"]);
     // The Leadership L10 is not on Ask Sunny's allowlist, so even the hub admin sees only STC meetings here.
     const admin = await call({ op: "calendar", email: "ada.e2e@example.test", from: "2026-11-30", to: "2026-12-06" });

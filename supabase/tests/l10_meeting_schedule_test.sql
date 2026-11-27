@@ -30,7 +30,7 @@ exception when others then
 end $$;
 
 -- 1. Seeded from the cadence text; nothing guessed. The runner applies every migration first, so the STC DM and
--- Maintenance L10s are on Bloom Growth's days here (20261214120000 moved them from the seeded Tuesday and Thursday, on
+-- Maintenance L10s are on Bloom Growth's days here (20261215120000 moved them from the seeded Tuesday and Thursday, on
 -- purpose).
 do $$ begin
   if (select schedule_weekday from l10.meetings where key = 'leadership') <> 1 then raise exception 'leadership is not Monday'; end if;
@@ -50,7 +50,7 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 do $$
 declare r jsonb := public.l10_my_calendar('2026-11-30', '2026-12-13');
 begin
-  -- Mon 30 Nov and Mon 7 Dec, stc-dm only (Mondays since 20261214120000).
+  -- Mon 30 Nov and Mon 7 Dec, stc-dm only (Mondays since 20261215120000).
   if jsonb_array_length(r) <> 2 then raise exception 's1 expected 2 occurrences, got %', r; end if;
   if r -> 0 ->> 'key' <> 'stc-dm' or r -> 0 ->> 'date' <> '2026-11-30' or r -> 1 ->> 'date' <> '2026-12-07' then raise exception 's1 wrong: %', r; end if;
   if r -> 0 ? 'data' or r -> 0 ? 'description' then raise exception 'calendar returned meeting content: %', r; end if;

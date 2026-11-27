@@ -1,4 +1,4 @@
--- Meeting details tests (20261214120000). SYNTHETIC data only. Run after local_supabase_stub.sql and every L10 migration
+-- Meeting details tests (20261215120000). SYNTHETIC data only. Run after local_supabase_stub.sql and every L10 migration
 -- (supabase/tests/run_l10_partner_tests.sh). Every check raises on failure.
 \set ON_ERROR_STOP on
 \o /dev/null

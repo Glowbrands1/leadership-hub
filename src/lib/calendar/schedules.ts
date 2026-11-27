@@ -4,7 +4,7 @@ import { FULL_NAMES, MEETING_LEADER, MEMBERS, isMeetingKey, orderMeetings } from
 /**
  * Each L10's schedule and attendees, for the Calendar's meeting panel, its "No day set" list and the assistants
  * (docs/calendar-design.md §5d). The schedule is the database's (public.l10_my_meeting_schedules /
- * l10_partner_meeting_schedules, 20261214120000), read as the person, so it lists only meetings they may open. The
+ * l10_partner_meeting_schedules, 20261215120000), read as the person, so it lists only meetings they may open. The
  * attendees are the Hub's display list for that meeting (MEMBERS, as the meeting page shows them), names only. Pure.
  */
 export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;

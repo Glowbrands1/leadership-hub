@@ -116,7 +116,7 @@ begin
   w := public.l10_partner_whoami('ask-sunny', '  P1@Example.TEST ');
   if w ->> 'user_id' <> '00000000-0000-0000-0000-0000000000c1' then raise exception 'email case/space match failed: %', w; end if;
   if w ->> 'name' <> 'Pat Partner' then raise exception 'whoami name: %', w; end if;
-  -- The STC DM L10 meets on Mondays (Bloom Growth; 20261214120000 changed its card from Tuesdays, on purpose).
+  -- The STC DM L10 meets on Mondays (Bloom Growth; 20261215120000 changed its card from Tuesdays, on purpose).
   if w -> 'meetings' <> '[{"key":"stc-dm","name":"STC DM L10","team":"STC District Managers","cadence":"Mondays · 90 min","description":"STC district operations, staffing, and regional priorities."}]'::jsonb then
     raise exception 'p1 should see stc-dm only: %', w -> 'meetings';
   end if;

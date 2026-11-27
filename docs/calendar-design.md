@@ -174,7 +174,7 @@ Each L10 has one schedule, kept in the Hub (`l10.meetings.schedule_*`); the Ask 
 - **No day set:** a meeting with no weekday is never on the grid, so the calendar lists it under **No day set** (today:
   the three STC SD L10s). Each opens its panel.
 - **Readers:** `public.l10_my_meeting_schedules()` (as the person) and `public.l10_partner_meeting_schedules(partner,
-  email)` (service_role, also limited to the partner's allowlist), migration `20261214120000_l10_meeting_details.sql`.
+  email)` (service_role, also limited to the partner's allowlist), migration `20261215120000_l10_meeting_details.sql`.
   The partner op is `meeting-schedules`. Schedule rows only, never meeting content.
 - **Bloom Growth's days:** the same migration puts the STC DM L10 on Mondays and the Maintenance L10 on Wednesdays, as
   Bloom Growth lists them (the live Hub was set to these on 26 Nov 2026). The Maintenance L10 really meets every two to
