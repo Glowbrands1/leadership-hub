@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the voice usage tests (20261214120000) in a throwaway local Postgres (no Supabase project, no data), then races
+# Runs the voice usage tests (20261214120000, day zone 20261221120000) in a throwaway local Postgres (no Supabase project, no data), then races
 # two real sessions against the per-minute cap: only one of two overlapping requests may get the last slot.
 # Usage: supabase/tests/run_voice_usage_tests.sh
 set -euo pipefail
@@ -18,7 +18,7 @@ trap '"$BIN/pg_ctl" -D "$DIR/data" -m immediate stop >/dev/null 2>&1 || true; rm
 P=("$BIN/psql" -X -q -At -v ON_ERROR_STOP=1 -h "$SOCK" -U postgres)
 "${P[@]}" -d postgres -c "create database hub"
 "${P[@]}" -d hub -f "$ROOT/supabase/tests/local_supabase_stub.sql"
-for m in 20261022120000_hub_access 20261214120000_voice_usage; do
+for m in 20261022120000_hub_access 20261214120000_voice_usage 20261221120000_voice_usage_central_day; do
   "${P[@]}" -d hub -f "$ROOT/supabase/migrations/$m.sql"
 done
 "${P[@]}" -d hub -f "$ROOT/supabase/tests/voice_usage_test.sql"
@@ -29,7 +29,7 @@ done
 # every database in the cluster), so the stub skips creating them again.
 "${P[@]}" -d postgres -c "create database hub_race"
 sed -e '/^create role /d' -e '/^grant anon, authenticated, service_role to authenticator;/d' "$ROOT/supabase/tests/local_supabase_stub.sql" | "${P[@]}" -d hub_race -f -
-for m in 20261022120000_hub_access 20261214120000_voice_usage; do
+for m in 20261022120000_hub_access 20261214120000_voice_usage 20261221120000_voice_usage_central_day; do
   "${P[@]}" -d hub_race -f "$ROOT/supabase/migrations/$m.sql"
 done
 U=00000000-0000-0000-0000-00000000e1a1

@@ -1,5 +1,5 @@
--- Voice usage tests (20261214120000). SYNTHETIC data only. Run after local_supabase_stub.sql, 20261022120000_hub_access
--- and 20261214120000_voice_usage (supabase/tests/run_voice_usage_tests.sh). Every check raises on failure.
+-- Voice usage tests (20261214120000, day zone 20261221120000). SYNTHETIC data only. Run after local_supabase_stub.sql, 20261022120000_hub_access
+-- 20261214120000_voice_usage and 20261221120000_voice_usage_central_day (supabase/tests/run_voice_usage_tests.sh). Every check raises on failure.
 \set ON_ERROR_STOP on
 \o /dev/null
 
@@ -39,10 +39,27 @@ create function pg_temp.seed(uid uuid, at timestamptz, n integer, secs numeric, 
 $$;
 grant execute on function pg_temp.expect_error(text, text), pg_temp.as_user(text) to authenticated;
 
--- 0. The Manila day starts at 16:00 UTC.
-do $$ begin
-  if app.voice_manila_day_start('2026-11-26 15:59:59+00') <> '2026-11-25 16:00:00+00' then raise exception 'old day wrong'; end if;
-  if app.voice_manila_day_start('2026-11-26 16:00:00+00') <> '2026-11-26 16:00:00+00' then raise exception 'new day wrong'; end if;
+-- 0. The Central day (America/Chicago; the owner, 27 Nov 2026: "central"), at fixed instants so it never depends on
+--    when the test runs. CST midnight is 06:00 UTC, CDT midnight 05:00 UTC; 8 Mar 2026 is 23 hours, 1 Nov 2026 is 25.
+do $$
+declare
+  c record;
+begin
+  for c in select * from (values
+    ('2026-11-27 05:59:59+00'::timestamptz, '2026-11-26 06:00:00+00'::timestamptz, '2026-11-27 06:00:00+00'::timestamptz), -- 23:59:59 CST
+    ('2026-11-27 06:00:00+00', '2026-11-27 06:00:00+00', '2026-11-28 06:00:00+00'),                                         -- 00:00:00 CST
+    ('2026-11-27 16:00:00+00', '2026-11-27 06:00:00+00', '2026-11-28 06:00:00+00'),                                         -- Manila's midnight: same day
+    ('2026-07-16 04:59:59+00', '2026-07-15 05:00:00+00', '2026-07-16 05:00:00+00'),                                         -- 23:59:59 CDT
+    ('2026-07-16 05:00:00+00', '2026-07-16 05:00:00+00', '2026-07-17 05:00:00+00'),                                         -- 00:00:00 CDT
+    ('2026-03-08 08:00:00+00', '2026-03-08 06:00:00+00', '2026-03-09 05:00:00+00'),                                         -- spring: 23 h day
+    ('2026-03-09 04:59:59+00', '2026-03-08 06:00:00+00', '2026-03-09 05:00:00+00'),
+    ('2026-11-01 07:30:00+00', '2026-11-01 05:00:00+00', '2026-11-02 06:00:00+00'),                                         -- autumn: 25 h day, the repeated 01:30
+    ('2026-11-02 05:59:59+00', '2026-11-01 05:00:00+00', '2026-11-02 06:00:00+00')
+  ) as t(at, day_start, next_start) loop
+    if app.voice_day_start(c.at) <> c.day_start then raise exception 'day start wrong at %: % (expected %)', c.at, app.voice_day_start(c.at), c.day_start; end if;
+    if app.voice_next_day_start(c.at) <> c.next_start then raise exception 'next day wrong at %: % (expected %)', c.at, app.voice_next_day_start(c.at), c.next_start; end if;
+  end loop;
+  if exists (select 1 from pg_proc where proname = 'voice_manila_day_start') then raise exception 'the Manila day function is still there'; end if;
 end $$;
 
 set role authenticated;
@@ -114,21 +131,26 @@ begin
 end $$;
 reset role;
 
--- 5. Per day: cal has 120 requests earlier today; the next is refused until Manila midnight.
-select pg_temp.seed('00000000-0000-0000-0000-00000000e0c3', greatest(app.voice_manila_day_start(now()), now() - interval '5 minutes'), 120, 1);
+-- 5. Per day: cal has 120 requests earlier today; the next is refused until Central midnight, with a wait to then.
+select pg_temp.seed('00000000-0000-0000-0000-00000000e0c3', greatest(app.voice_day_start(now()), now() - interval '5 minutes'), 120, 1);
+-- The next Central midnight, worked out here as the owner: the app's role cannot call app.voice_next_day_start.
+create temp table next_central_midnight as select app.voice_next_day_start(clock_timestamp()) as at;
+grant select on next_central_midnight to authenticated;
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000e0c3');
 do $$
 declare r jsonb := public.voice_usage_start(1);
 begin
   if (r ->> 'ok')::boolean or r ->> 'reason' <> 'day' then raise exception '121st of the day not refused: %', r; end if;
-  if (r ->> 'retry_after_seconds')::int not between 1 and 86400 then raise exception 'day wait wrong: %', r; end if;
+  if abs((r ->> 'retry_after_seconds')::int - extract(epoch from ((select at from next_central_midnight) - clock_timestamp()))) > 2 then
+    raise exception 'day wait is not the time to Central midnight: %', r;
+  end if;
 end $$;
 reset role;
 
 -- 6. Audio seconds per day, and clamping: dee has 1790 s today. A 9 s clip fits (1799); then a 0.1 s clip counts as 0.5
 --    and fits (1799.5); then a 1 s clip does not. A clip reported as 500 s counts as 60.
-select pg_temp.seed('00000000-0000-0000-0000-00000000e0d4', greatest(app.voice_manila_day_start(now()), now() - interval '5 minutes'), 1, 1790);
+select pg_temp.seed('00000000-0000-0000-0000-00000000e0d4', greatest(app.voice_day_start(now()), now() - interval '5 minutes'), 1, 1790);
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000e0d4');
 do $$
@@ -184,7 +206,7 @@ end $$;
 
 -- 7b. Failed requests count toward the request caps: hal has 10 failed requests this minute, ivy 120 failed today.
 select pg_temp.seed('00000000-0000-0000-0000-00000000e0d1', now() - interval '20 seconds', 10, 0, 'failed');
-select pg_temp.seed('00000000-0000-0000-0000-00000000e0d2', greatest(app.voice_manila_day_start(now()), now() - interval '5 minutes'), 120, 0, 'failed');
+select pg_temp.seed('00000000-0000-0000-0000-00000000e0d2', greatest(app.voice_day_start(now()), now() - interval '5 minutes'), 120, 0, 'failed');
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000e0d1');
 do $$
@@ -200,9 +222,9 @@ begin
 end $$;
 reset role;
 
--- 8. The Manila day boundary: eli's 1800 s one second before Manila midnight count in the old day (not today);
---    1800 s exactly at Manila midnight count today.
-select pg_temp.seed('00000000-0000-0000-0000-00000000e0e5', app.voice_manila_day_start(now()) - interval '1 second', 1, 1800);
+-- 8. The Central day boundary: eli's 1800 s one second before Central midnight count in the old day (not today);
+--    1800 s exactly at Central midnight count today.
+select pg_temp.seed('00000000-0000-0000-0000-00000000e0e5', app.voice_day_start(now()) - interval '1 second', 1, 1800);
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000e0e5');
 do $$
@@ -212,22 +234,22 @@ begin
 end $$;
 reset role;
 delete from app.voice_usage where user_id = '00000000-0000-0000-0000-00000000e0e5' and status = 'pending';
-select pg_temp.seed('00000000-0000-0000-0000-00000000e0e5', app.voice_manila_day_start(now()), 1, 1800);
+select pg_temp.seed('00000000-0000-0000-0000-00000000e0e5', app.voice_day_start(now()), 1, 1800);
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000e0e5');
 do $$
 declare r jsonb := public.voice_usage_start(5);
 begin
-  if (r ->> 'ok')::boolean or r ->> 'reason' <> 'day' then raise exception 'audio at Manila midnight not counted today: %', r; end if;
+  if (r ->> 'ok')::boolean or r ->> 'reason' <> 'day' then raise exception 'audio at Central midnight not counted today: %', r; end if;
 end $$;
 reset role;
 
 -- 9. The company cap: everyone's audio today, pending included. Fill to 30 s under 10800 (yesterday's does not count).
 do $$
 declare used numeric := (select coalesce(sum(billed_seconds), 0) from app.voice_usage
-                         where created_at >= app.voice_manila_day_start(now()));
+                         where created_at >= app.voice_day_start(now()));
 begin
-  perform pg_temp.seed('00000000-0000-0000-0000-00000000e0a7', greatest(app.voice_manila_day_start(now()), now() - interval '5 minutes'), 1, 10800 - used - 30, 'pending');
+  perform pg_temp.seed('00000000-0000-0000-0000-00000000e0a7', greatest(app.voice_day_start(now()), now() - interval '5 minutes'), 1, 10800 - used - 30, 'pending');
 end $$;
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000e0f6');
