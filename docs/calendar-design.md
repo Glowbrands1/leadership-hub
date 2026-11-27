@@ -276,3 +276,20 @@ read on the server. It is not stored as rows: the reminder is computed for each 
   admin can now set them on the Calendar (§5d); until then those meetings show "Time not set", or under "No day set".
 - Should a partner's calendar also list a person's L10s that are **not** on that partner's allowlist (for example, the
   Leadership L10 in Ask Sunny)? This draft says no: the allowlist stays the boundary.
+
+## 5h. A meeting's attendees are the people its page lists
+
+The owner, 27 Nov 2026: "there are already attendees there". Each meeting page lists its attendees (`MEMBERS` in
+`src/lib/meetings/config.ts`, by `FULL_NAMES`). Until migration `20261219120000_l10_meeting_members.sql`, opening a
+meeting and its time-change notices followed only the meeting role in `app.user_roles`, so the Leadership L10's three
+listed people (whose meeting role had no holders) opened it only as admins and nobody was told of its time changes.
+
+- `l10.meeting_members` is the database's copy of `MEMBERS`, by full name. `meeting-members-sql.test.ts` fails until
+  the newest migration that writes it matches `config.ts`: change a list in both, in the same pull request.
+- An account is on the list when its shown name (`l10.display_name_known`) or any of its `app.person_names` matches.
+- `app.has_role_for` (and so `app.has_role`, `l10.user_can_open`, every RLS policy and the partner and calendar
+  readers) treats a meeting role as held by that meeting's listed attendees. No role is granted.
+- `schedule_changed` notices go to the role holders and the listed attendees with an account, each once, never to the
+  person who made the change.
+- A listed person with no Hub role at all still signs in to `/no-access` (the sign-in gate reads roles); today every
+  listed person has one.

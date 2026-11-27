@@ -5,7 +5,8 @@ import { MEETING_CATALOG, MEETING_KEYS, type MeetingKey } from "./config";
  * page, if not attendee it will show "you are not an attendee of this meeting""). Admins open every meeting (the owner,
  * same day: "should admins be able to open every meeting? - yes for all 3 apps").
  *
- * Who may open a meeting is the database's decision (app.has_role_for: the meeting's role, or hub_admin), made for the
+ * Who may open a meeting is the database's decision (app.has_role_for: the meeting's role, a name on its
+ * attendee list (MEMBERS, l10.meeting_members), or hub_admin), made for the
  * signed-in person on every read; a page, panel or assistant tool that is refused says exactly NOT_ATTENDEE, and shows
  * nothing of the meeting. Pure.
  */
