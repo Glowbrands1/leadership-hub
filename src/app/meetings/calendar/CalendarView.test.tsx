@@ -5,7 +5,7 @@ import type { CalendarEvent } from "@/lib/calendar/types";
 import { CalendarView, cellSummary, clockLabel, dayLabel, monthLabel } from "./CalendarView";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
-vi.mock("./actions", () => ({ saveReminderAction: vi.fn(), deleteReminderAction: vi.fn() }));
+vi.mock("./actions", () => ({ saveReminderAction: vi.fn(), deleteReminderAction: vi.fn(), saveScheduleAction: vi.fn() }));
 
 const followUp = (n: number, date = "2026-11-30"): CalendarEvent => ({ id: `f${n}`, source: "ask-sunny", kind: "form-follow-up", title: `Follow up: Example form ${n}`, date, href: `https://sunny.example.test/forms/${n}` });
 const EVENTS: CalendarEvent[] = [

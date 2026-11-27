@@ -161,6 +161,28 @@ person's reminders from every app they use, through the same signed calls (`kind
   `calendar_reminder_save` / `_delete` / `calendar_my_reminders` (as the person) and `calendar_partner_reminders`
   (partner apps, by email); at most 60 new reminders per person per hour.
 
+## 5d. Meeting details: day, time, length and attendees
+
+Each L10 has one schedule, kept in the Hub (`l10.meetings.schedule_*`); the Ask apps only read it.
+
+- **Panel:** pressing a meeting on any calendar opens its details: the day, the Central start time (or "Time not set"),
+  the length, who leads it, who attends (names only, the meeting page's own list, `src/lib/meetings/config.ts`) and
+  **Open the L10**.
+- **Setting it:** in the Hub, a hub admin presses **Add day and time** / **Edit day and time** on the panel
+  (`public.l10_set_meeting_schedule`, which refuses anyone else). In Ask Sunny and Ask Bubbles the panel is read-only,
+  with **Set it in the Leadership Hub**.
+- **No day set:** a meeting with no weekday is never on the grid, so the calendar lists it under **No day set** (today:
+  the three STC SD L10s). Each opens its panel.
+- **Readers:** `public.l10_my_meeting_schedules()` (as the person) and `public.l10_partner_meeting_schedules(partner,
+  email)` (service_role, also limited to the partner's allowlist), migration `20261215120000_l10_meeting_details.sql`.
+  The partner op is `meeting-schedules`. Schedule rows only, never meeting content.
+- **Bloom Growth's days:** the same migration puts the STC DM L10 on Mondays and the Maintenance L10 on Wednesdays, as
+  Bloom Growth lists them (the live Hub was set to these on 26 Nov 2026). The Maintenance L10 really meets every two to
+  four weeks; the calendar shows it weekly.
+- **AI:** the Hub's assistant reads it with `getMeetingDetails` ("who's in the BCS DM L10?", "what time is the STC DM
+  L10?"); the Ask apps with `read_meeting_details` (through the partner op), with replay cases. A time or day that is not
+  set is said to be not set, never guessed.
+
 ## 6. Google Reviews reminder: day and time
 
 Default **Monday, 9:30 AM CT**: the start of the week, after the Leadership L10 has started and before the Tuesday DM L10s, so a
@@ -190,7 +212,7 @@ read on the server. It is not stored as rows: the reminder is computed for each 
 
 ## 9. Open questions for the owner
 
-- Start times for the STC DM, BCS DM, BCS GM and Maintenance L10s, and weekday plus time for the three SD L10s. Until
-  they are set, those meetings show without a time, or not at all.
+- Start times for the STC DM, BCS DM, BCS GM and Maintenance L10s, and weekday plus time for the three SD L10s. A hub
+  admin can now set them on the Calendar (§5d); until then those meetings show "Time not set", or under "No day set".
 - Should a partner's calendar also list a person's L10s that are **not** on that partner's allowlist (for example, the
   Leadership L10 in Ask Sunny)? This draft says no: the allowlist stays the boundary.

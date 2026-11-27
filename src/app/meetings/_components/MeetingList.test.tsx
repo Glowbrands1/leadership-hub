@@ -20,7 +20,8 @@ describe("MeetingList", () => {
     expect(links()).toEqual(MEETING_KEYS.map((k) => `/meetings/${k}`));
     expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual(MEETING_KEYS.map((k) => MEETING_CATALOG[k].name));
     // The DM L10s' minutes are their agenda's total (cadenceLabel, 15 Nov 2026); the others are as stored.
-    expect(screen.getByText("STC District Managers · Tuesdays · 58 min")).toBeInTheDocument();
+    // Mondays since 26 Nov 2026 (Bloom Growth), on purpose.
+    expect(screen.getByText("STC District Managers · Mondays · 58 min")).toBeInTheDocument();
     expect(screen.getByText("BCS District Managers · Tuesdays · 70 min")).toBeInTheDocument();
     expect(screen.getByText("Executive Team · Mondays · 90 min")).toBeInTheDocument();
   });

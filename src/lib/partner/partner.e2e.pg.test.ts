@@ -86,7 +86,8 @@ run("Ask Sunny → Hub, end to end", () => {
   it("the calendar op returns the person's upcoming STC DM L10s from the real schedule, and nothing for an unknown email", async () => {
     const res = await call({ op: "calendar", email: "AVA.E2E@example.test", from: "2026-11-30", to: "2026-12-13" });
     expect(res.status).toBe(200);
-    expect((res.body.events as { id: string; meetingKey: string }[]).map((e) => e.id)).toEqual(["hub:meeting:stc-dm:2026-12-01", "hub:meeting:stc-dm:2026-12-08"]);
+    // Mondays (Bloom Growth; 20261215120000 moved the STC DM L10 from Tuesdays, on purpose).
+    expect((res.body.events as { id: string; meetingKey: string }[]).map((e) => e.id)).toEqual(["hub:meeting:stc-dm:2026-11-30", "hub:meeting:stc-dm:2026-12-07"]);
     // The Leadership L10 is not on Ask Sunny's allowlist, so even the hub admin sees only STC meetings here.
     const admin = await call({ op: "calendar", email: "ada.e2e@example.test", from: "2026-11-30", to: "2026-12-06" });
     expect((admin.body.events as { meetingKey: string }[]).every((e) => e.meetingKey.startsWith("stc-"))).toBe(true);
@@ -94,6 +95,18 @@ run("Ask Sunny → Hub, end to end", () => {
     // The Hub's own reader, as the signed-in person.
     const mine = await asHubUser<{ key: string }[]>(BEN, `select public.l10_my_calendar('2026-11-30', '2026-12-06') as v`);
     expect(mine.map((r) => r.key)).toEqual(["stc-dm"]);
+  });
+
+  it("the meeting-schedules op returns the person's allowlisted L10s with day, length and attendees, and nothing for an unknown email", async () => {
+    const res = await call({ op: "meeting-schedules", email: "AVA.E2E@example.test" });
+    expect(res.status).toBe(200);
+    const meetings = res.body.meetings as { key: string; weekday: number | null; startTime: string | null; minutes: number | null; attendees: string[] }[];
+    expect(meetings.map((m) => m.key)).toEqual(["stc-dm"]);
+    expect(meetings[0]).toMatchObject({ weekday: 1, startTime: null, minutes: 90 });
+    expect(meetings[0].attendees.length).toBeGreaterThan(0);
+    const admin = await call({ op: "meeting-schedules", email: "ada.e2e@example.test" });
+    expect((admin.body.meetings as { key: string }[]).every((m) => m.key.startsWith("stc-"))).toBe(true);
+    expect((await call({ op: "meeting-schedules", email: "nobody.e2e@example.test" })).body).toEqual({ ok: true, meetings: [] });
   });
 
   it("an edit made in Ask Sunny is saved on the Hub's record as a new version, attributed to the person, with history", async () => {

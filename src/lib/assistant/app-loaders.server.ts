@@ -5,7 +5,7 @@ import { listMeetingPeople, listMyMeetings, listRecaps, loadMeeting } from "@/li
 import { loadSalonDataset } from "@/lib/salon/data.server";
 import { GATE_COOKIE, salonAccess } from "@/lib/salon/gate.server";
 import { loadTracker } from "@/lib/tracker/data.server";
-import { loadMyCalendar } from "@/lib/calendar/data.server";
+import { loadMyCalendar, loadMySchedules } from "@/lib/calendar/data.server";
 import type { AppLoaders } from "./app-tools";
 
 /**
@@ -30,6 +30,10 @@ export const appLoaders: AppLoaders = {
   loadCalendar: async (from, to) => {
     const res = await loadMyCalendar(from, to);
     return res.ok ? res : { ok: false, reason: res.reason };
+  },
+  loadMeetingSchedules: async () => {
+    const res = await loadMySchedules();
+    return res.ok ? { ok: true, meetings: res.meetings } : { ok: false, reason: res.reason };
   },
   loadTracker: async () => {
     const res = await loadTracker();

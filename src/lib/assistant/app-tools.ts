@@ -9,6 +9,7 @@ import { centralDate, formatCentral } from "../meetings/when";
 import type { CalendarView } from "../calendar/types";
 import { defaultRange, isIsoDate, validRange } from "../calendar/range";
 import { REMINDER_TITLE_MAX, type ReminderDraft } from "../calendar/reminders";
+import { WEEKDAY_NAMES, type MeetingDetails } from "../calendar/schedules";
 
 /**
  * The Leadership Assistant's read-only window onto the hub's LIVE data: the same loaders the pages use, called as the
@@ -31,6 +32,19 @@ export interface AppLoaders {
   listMeetingPeople: (key: string) => Promise<{ id: string; name: string }[]>;
   /** The Calendar page's reader (src/lib/calendar/data.server.ts): this person's L10s plus their Ask Sunny / Ask Bubbles events. */
   loadCalendar: (from: string, to: string) => Promise<{ ok: true; view: CalendarView } | Fail>;
+  /** Every L10 this person may open, with its day, Central time, length, leader and attendees (src/lib/calendar/schedules.ts). */
+  loadMeetingSchedules: () => Promise<{ ok: true; meetings: MeetingDetails[] } | Fail>;
+}
+
+/** "BCS DM", "the bcs-dm l10", "Maintenance" -> letters and digits only, to match a meeting's key or name. */
+const squash = (s: string) => s.toLowerCase().replace(/\bthe\b|\bl10s?\b/g, "").replace(/[^a-z0-9]/g, "");
+
+/** The meetings a question names (by key or name), or all of them when it names none. */
+export function pickMeetingDetails(meetings: MeetingDetails[], named?: string): MeetingDetails[] {
+  const q = named ? squash(named) : "";
+  if (!q) return meetings;
+  const exact = meetings.filter((m) => squash(m.key) === q || squash(m.name) === q);
+  return exact.length ? exact : meetings.filter((m) => squash(m.name).includes(q) || squash(m.key).includes(q));
 }
 
 export interface ToolResult {
@@ -394,6 +408,45 @@ export function makeAppTools(load: AppLoaders) {
             ...(notes.length ? { notes } : {}),
             ...(events.length === 0 ? { error: "Nothing on this person's calendar in that range." } : {}),
             note: "Live data. A meeting with no time has no start time set in the Hub yet.",
+          },
+        };
+      },
+    }),
+    getMeetingDetails: tool({
+      description:
+        "Read the L10 meetings this person can open: each one's day of the week, Central start time, length, who leads it and who attends (names, as the meeting page lists them). Use for 'who's in the BCS DM L10?', 'what time is the STC DM L10?', 'how long is the Maintenance L10?', 'which L10s have no day set?'. Pass meeting to read one; omit it for all. A meeting with no time or no day has not been set in the Hub yet: say so, never guess one. For dates of upcoming meetings use getCalendar.",
+      inputSchema: z.object({
+        meeting: z.string().max(80).optional().describe("The meeting as the person named it (\"BCS DM\", \"maintenance\"). Omit for every meeting."),
+      }),
+      execute: async ({ meeting }): Promise<ToolResult> => {
+        const href = "/meetings/calendar";
+        const res = await load.loadMeetingSchedules();
+        if (!res.ok) return { source: "L10 meetings", href, data: { error: failText(res.reason) } };
+        const picked = pickMeetingDetails(res.meetings, meeting);
+        if (picked.length === 0) {
+          return {
+            source: "L10 meetings",
+            href,
+            data: { error: `No L10 this person can open matches "${meeting}".`, meetings: res.meetings.map((m) => m.name) },
+          };
+        }
+        return {
+          source: picked.length === 1 ? `${picked[0].name}, details` : "L10 meetings, details",
+          href,
+          data: {
+            timeZone: "Central (CT)",
+            meetings: picked.map((m) => ({
+              name: m.name,
+              key: m.key,
+              team: m.team,
+              day: m.weekday === null ? null : WEEKDAY_NAMES[m.weekday],
+              time: m.startTime,
+              minutes: m.minutes,
+              leader: m.leader,
+              attendees: m.attendees,
+              link: m.href,
+            })),
+            note: "Live data. day null = no day set; time null = no start time set in the Hub yet. Hub admins set them on the Calendar page.",
           },
         };
       },

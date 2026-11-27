@@ -35,6 +35,7 @@ export const PARTNER_FUNCTIONS = [
   "l10_partner_restore_recap",
   "l10_partner_calendar",
   "calendar_partner_reminders",
+  "l10_partner_meeting_schedules",
 ] as const;
 export type PartnerFunction = (typeof PARTNER_FUNCTIONS)[number];
 
