@@ -159,3 +159,17 @@ describe('edit the time on the panel\'s Time row (the owner, 27 Nov 2026: "need 
     expect(refresh).toHaveBeenCalled();
   });
 });
+
+/* The owner, 27 Nov 2026: "can you also add holidays in the calendar in all apps pls US holiday". */
+describe("US holidays on the Calendar", () => {
+  it("shows them all day with their own Holidays chip; an entry is its name only", async () => {
+    const XMAS: CalendarEvent = { id: "hub:holiday:2026-12-25:christmas-day", source: "leadership-hub", kind: "holiday", title: "Christmas Day", date: "2026-12-25", href: "/meetings/calendar" };
+    render(<CalendarView month="2026-12" today="2026-12-25" view={{ ...view, events: [XMAS] }} meetings={[]} />);
+    const chip = screen.getByRole("button", { name: /Holidays/ });
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getAllByText("Christmas Day").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: "Christmas Day" })).toBeNull();
+    await userEvent.click(chip);
+    expect(chip.getAttribute("aria-pressed")).toBe("false");
+  });
+});

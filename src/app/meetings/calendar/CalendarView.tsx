@@ -24,6 +24,7 @@ const KIND: Record<CalendarKind, { label: string; plural: string; dot: string }>
   "hr-approval": { label: "HR approvals", plural: "approvals", dot: "bg-[#c98a12]" },
   "google-reviews": { label: "Review reminders", plural: "review checks", dot: "bg-[#2f8f5b]" },
   reminder: { label: "Reminders", plural: "reminders", dot: "bg-[#2f6fd0]" },
+  holiday: { label: "Holidays", plural: "holidays", dot: "bg-[#d0679a]" },
 };
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -98,7 +99,7 @@ function EventRow({
         <span className="w-32 shrink-0 font-mono text-xs text-muted tabular-nums">{when}</span>
       )}
       <span className="min-w-0 flex-1">
-        {e.kind === "reminder" ? (
+        {e.kind === "reminder" || e.kind === "holiday" ? (
           <span className="font-semibold">{e.title}</span>
         ) : e.kind === "meeting" && e.attending === false && onNotAttendee ? (
           <button type="button" onClick={onNotAttendee} className="font-semibold underline-offset-2 hover:underline" aria-label={`${e.title}: details`}>
