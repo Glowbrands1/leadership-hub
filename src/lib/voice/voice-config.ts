@@ -23,7 +23,8 @@ function pilotList(env: Env): Set<string> {
 /**
  * Whether the mic is on for this person. `email` must come from Supabase auth.getUser() on the server, never from the
  * browser. False when the switch is off, the speech key is missing, the person has no active role, or their email is not
- * on VOICE_INPUT_USERS (an empty or missing list means nobody). The list itself never leaves this function.
+ * on VOICE_INPUT_USERS (an empty or missing list means nobody; a single "*" means everyone with an active role, the
+ * owner, 27 Nov 2026: "roll out the mic to all pls, all users + all apps"). The list itself never leaves this function.
  */
 export function voiceInputEnabledFor({ email, hasActiveRole }: { email: string | null | undefined; hasActiveRole: boolean }, env: Env = process.env): boolean {
   if (!voiceSwitchOn(env)) return false;
@@ -31,5 +32,6 @@ export function voiceInputEnabledFor({ email, hasActiveRole }: { email: string |
   if (!hasActiveRole) return false;
   const who = (email ?? "").trim().toLowerCase();
   if (!who) return false;
-  return pilotList(env).has(who);
+  const list = pilotList(env);
+  return list.has("*") || list.has(who);
 }
