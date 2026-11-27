@@ -7,6 +7,7 @@ import { VOICE_HINT, VOICE_NOTICE } from "@/lib/voice/messages";
 import { MAX_SECONDS } from "@/lib/voice/voice-limits";
 import { MicIcon, StopIcon } from "./icons";
 import { LiveDictationPanel } from "./LiveDictationPanel";
+import { useMicrophones } from "./mic-choice";
 import { liveDictationSupported, useLiveDictation } from "./use-live-dictation";
 import { useVoiceRecorder, voiceSupported, WARN_AT_SECONDS, type VoiceRecorder } from "./use-voice-recorder";
 
@@ -85,6 +86,8 @@ export interface VoiceInput {
   shown: boolean;
   recorder: VoiceRecorder;
   live: ReturnType<typeof useLiveDictation>;
+  /** The microphones in this browser and the one chosen. */
+  microphones: ReturnType<typeof useMicrophones>;
   /** A live-dictation refusal or failure. */
   liveError: string | null;
   /** The live words went into the box (the limit, a hidden tab): check them, then press Send. */
@@ -111,11 +114,16 @@ export function useVoiceInput({
   /** Live dictation's ✓: send this text now. */
   onSend?: (text: string) => void;
 }): VoiceInput {
-  const recorder = useVoiceRecorder({ location, onText });
+  // The owner, 27 Nov 2026: "i think i need to choose which mic because i have usb mic not built in".
+  const microphones = useMicrophones();
+  const onMicrophoneOpened = () => void microphones.refresh();
+  const recorder = useVoiceRecorder({ location, onText, deviceId: microphones.chosen, onMicrophoneOpened });
   const [liveError, setLiveError] = useState<string | null>(null);
   const [liveChecked, setLiveChecked] = useState(false);
   const live = useLiveDictation({
     location,
+    deviceId: microphones.chosen,
+    onMicrophoneOpened,
     onSend: (text) => onSend?.(text),
     onText: (text) => {
       setLiveChecked(true);
@@ -149,6 +157,7 @@ export function useVoiceInput({
     shown,
     recorder,
     live,
+    microphones,
     liveError,
     liveChecked,
     notice: shown && notice,
@@ -289,6 +298,30 @@ export function VoicePanel({ voice }: { voice: VoiceInput }) {
         <p role="status" className="m-0 px-1 text-xs text-muted">
           Check the words, then press Send.
         </p>
+      )}
+      {/*
+       * WHICH MICROPHONE: only when this browser has more than one. Their names show once the browser has been allowed a
+       * microphone; before that, "Microphone 1", "Microphone 2". The choice is kept in this browser.
+       */}
+      {voice.microphones.microphones.length > 1 && (
+        <label className="flex flex-wrap items-center gap-1.5 px-1 text-[11px] text-muted">
+          Microphone
+          <select
+            aria-label="Microphone"
+            data-testid="voice-microphone"
+            value={voice.microphones.chosen ?? ""}
+            disabled={phase !== "idle" || voice.live.state.kind !== "idle"}
+            onChange={(event) => voice.microphones.choose(event.target.value || null)}
+            className={cx("max-w-[16rem] truncate rounded-md bg-white/70 px-1.5 py-0.5 text-[11px] font-semibold text-ink ring-1 ring-white/80", focusRing)}
+          >
+            <option value="">Default microphone</option>
+            {voice.microphones.microphones.map((microphone) => (
+              <option key={microphone.id} value={microphone.id}>
+                {microphone.label}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
       <p className="m-0 px-1 text-[11px] text-muted" data-testid="voice-hint">
         {VOICE_HINT}
