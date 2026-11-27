@@ -59,8 +59,10 @@ end $$;
 -- Range limits.
 select pg_temp.expect_error($$ select public.l10_my_calendar('2026-12-10', '2026-12-01') $$, '22023');
 select pg_temp.expect_error($$ select public.l10_my_calendar('2026-01-01', '2026-06-01') $$, '22023');
--- Not an admin: cannot set a schedule.
-select pg_temp.expect_error($$ select public.l10_set_meeting_schedule('stc-dm', 2::smallint, '10:00'::time, 90::smallint) $$, '42501');
+-- Not an admin and not an attendee of that meeting: cannot set its schedule. (Since 20261217120000 a meeting's attendees
+-- may set its time, the owner, 27 Nov 2026, so this now uses a meeting s1 does not attend; changed on purpose.
+-- l10_meeting_time_edits_test.sql covers an attendee's edit.)
+select pg_temp.expect_error($$ select public.l10_set_meeting_schedule('bcs-dm', 2::smallint, '10:00'::time, 90::smallint) $$, '42501');
 reset role;
 
 -- 3. Admin sees every meeting and can set a schedule.
@@ -87,16 +89,20 @@ declare r jsonb;
 begin
   r := public.l10_partner_calendar('ask-sunny', 'S1@Example.test ', '2026-11-30', '2026-12-06');
   if jsonb_array_length(r) <> 1 or r -> 0 ->> 'key' <> 'stc-dm' then raise exception 'sunny s1: %', r; end if;
-  -- Admin through Ask Sunny: only Sunny's allowlist (stc-dm, and stc-sd-one now that it has a weekday).
+  -- Admin through Ask Sunny: Sunny's meetings (stc-dm, and stc-sd-one now that it has a weekday) plus, since
+  -- 20261216120000 (the owner, 27 Nov 2026: "plot the calendar pls for all meetings"), the shared Leadership and
+  -- Maintenance L10s. Changed on purpose; l10_partner_calendar_meetings_test.sql covers the new list.
   r := public.l10_partner_calendar('ask-sunny', 'adm@example.test', '2026-11-30', '2026-12-06');
-  if (select array_agg(e ->> 'key' order by e ->> 'key') from jsonb_array_elements(r) e) <> array['stc-dm', 'stc-sd-one'] then raise exception 'sunny admin: %', r; end if;
+  if (select array_agg(e ->> 'key' order by e ->> 'key') from jsonb_array_elements(r) e) <> array['leadership', 'maintenance', 'stc-dm', 'stc-sd-one'] then raise exception 'sunny admin: %', r; end if;
   -- Ask Bubbles never sees an STC meeting, even for an admin.
   r := public.l10_partner_calendar('ask-bubbles', 'adm@example.test', '2026-11-30', '2026-12-06');
   if exists (select 1 from jsonb_array_elements(r) e where e ->> 'key' like 'stc-%') then raise exception 'bubbles saw STC: %', r; end if;
-  if (select array_agg(e ->> 'key' order by e ->> 'key') from jsonb_array_elements(r) e) <> array['bcs-dm', 'bcs-gm'] then raise exception 'bubbles admin: %', r; end if;
-  -- An STC member via Ask Bubbles: nothing. Leadership-only via Ask Sunny: nothing (leadership is not allowlisted).
+  -- Plus the shared Leadership and Maintenance L10s since 20261216120000 (changed on purpose, as above).
+  if (select array_agg(e ->> 'key' order by e ->> 'key') from jsonb_array_elements(r) e) <> array['bcs-dm', 'bcs-gm', 'leadership', 'maintenance'] then raise exception 'bubbles admin: %', r; end if;
+  -- An STC member via Ask Bubbles: nothing. Leadership-only via Ask Sunny: the Leadership L10 since 20261216120000
+  -- (it was nothing while only openable meetings were shown; changed on purpose).
   if jsonb_array_length(public.l10_partner_calendar('ask-bubbles', 's1@example.test', '2026-11-30', '2026-12-06')) <> 0 then raise exception 'bubbles s1 not empty'; end if;
-  if jsonb_array_length(public.l10_partner_calendar('ask-sunny', 'lo@example.test', '2026-11-30', '2026-12-06')) <> 0 then raise exception 'sunny lo not empty'; end if;
+  if (select array_agg(distinct e ->> 'key') from jsonb_array_elements(public.l10_partner_calendar('ask-sunny', 'lo@example.test', '2026-11-30', '2026-12-06')) e) <> array['leadership'] then raise exception 'sunny lo should see leadership only'; end if;
   if jsonb_array_length(public.l10_partner_calendar('ask-sunny', 'nobody@example.test', '2026-11-30', '2026-12-06')) <> 0 then raise exception 'unknown not empty'; end if;
   if jsonb_array_length(public.l10_partner_calendar('ask-sunny', 'nc@example.test', '2026-11-30', '2026-12-06')) <> 0 then raise exception 'unconfirmed not empty'; end if;
   if jsonb_array_length(public.l10_partner_calendar('unknown-app', 'adm@example.test', '2026-11-30', '2026-12-06')) <> 0 then raise exception 'unknown partner not empty'; end if;

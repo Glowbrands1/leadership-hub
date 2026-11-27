@@ -73,11 +73,14 @@ begin
   r := public.l10_partner_meeting_schedules('ask-sunny', 'S1@Example.test ');
   if jsonb_array_length(r) <> 1 or r -> 0 ->> 'key' <> 'stc-dm' then raise exception 'sunny s1: %', r; end if;
   r := public.l10_partner_meeting_schedules('ask-sunny', 'adm@example.test');
-  if exists (select 1 from jsonb_array_elements(r) e where e ->> 'key' not in (select meeting_key from l10.partner_meetings where partner_id = 'ask-sunny')) then raise exception 'sunny admin off the allowlist: %', r; end if;
-  if exists (select 1 from jsonb_array_elements(r) e where e ->> 'key' = 'leadership') then raise exception 'sunny saw leadership: %', r; end if;
+  -- Since 20261216120000 (the owner, 27 Nov 2026: "plot the calendar pls for all meetings") the list is the allowlist
+  -- plus the calendar-only Leadership and Maintenance L10s, which open in the Hub (opens_in_app false). Changed on
+  -- purpose; l10_partner_calendar_meetings_test.sql covers it.
+  if exists (select 1 from jsonb_array_elements(r) e where e ->> 'key' not in (select meeting_key from l10.partner_meetings where partner_id = 'ask-sunny' union select meeting_key from l10.partner_calendar_meetings where partner_id = 'ask-sunny')) then raise exception 'sunny admin off its lists: %', r; end if;
+  if not exists (select 1 from jsonb_array_elements(r) e where e ->> 'key' = 'leadership' and (e ->> 'opens_in_app')::boolean = false) then raise exception 'sunny leadership should show, opened in the Hub: %', r; end if;
   r := public.l10_partner_meeting_schedules('ask-bubbles', 'adm@example.test');
   if exists (select 1 from jsonb_array_elements(r) e where e ->> 'key' like 'stc-%') then raise exception 'bubbles saw STC: %', r; end if;
-  if (select array_agg(e ->> 'key' order by e ->> 'key') from jsonb_array_elements(r) e) <> array['bcs-dm', 'bcs-gm'] then raise exception 'bubbles admin: %', r; end if;
+  if (select array_agg(e ->> 'key' order by e ->> 'key') from jsonb_array_elements(r) e) <> array['bcs-dm', 'bcs-gm', 'leadership', 'maintenance'] then raise exception 'bubbles admin: %', r; end if;
   if jsonb_array_length(public.l10_partner_meeting_schedules('ask-bubbles', 's1@example.test')) <> 0 then raise exception 'bubbles s1 not empty'; end if;
   if jsonb_array_length(public.l10_partner_meeting_schedules('ask-sunny', 'nobody@example.test')) <> 0 then raise exception 'unknown not empty'; end if;
   if jsonb_array_length(public.l10_partner_meeting_schedules('ask-sunny', 'nc@example.test')) <> 0 then raise exception 'unconfirmed not empty'; end if;

@@ -604,3 +604,61 @@ describe("partner meeting-schedules op (docs/calendar-design.md §5d)", () => {
     expect(JSON.stringify(r.body)).not.toMatch(/scorecard|secret/);
   });
 });
+
+describe("calendar-only meetings and set-meeting-schedule (the owner, 27 Nov 2026: \"plot the calendar pls for all meetings recurring DM L10 etc\")", () => {
+  it("a meeting the app may show but not open is marked opensInApp false, on the calendar and in the details", async () => {
+    const db = fakeDb({
+      l10_partner_calendar: () => ({
+        data: [
+          { key: "leadership", name: "Leadership L10", date: "2026-11-30", start_time: "09:00", minutes: 90, opens_in_app: false },
+          { key: "stc-dm", name: "STC DM L10", date: "2026-11-30", start_time: null, minutes: 90, opens_in_app: true },
+        ],
+        error: null,
+      }),
+      calendar_partner_reminders: () => ({ data: [], error: null }),
+      l10_partner_meeting_schedules: () => ({ data: [{ key: "maintenance", name: "Maintenance L10", weekday: 3, start_time: null, minutes: 60, opens_in_app: false }], error: null }),
+    });
+    const cal = await handlePartnerOp({ op: "calendar", from: "2026-11-29", to: "2026-12-05", ...base }, deps(db.rpc));
+    const events = cal.body.events as Record<string, unknown>[];
+    expect(events.find((e) => e.meetingKey === "leadership")).toMatchObject({ opensInApp: false, startTime: "09:00" });
+    expect(events.find((e) => e.meetingKey === "stc-dm")).not.toHaveProperty("opensInApp");
+    const details = await handlePartnerOp({ op: "meeting-schedules", ...base }, deps(db.rpc));
+    expect((details.body.meetings as Record<string, unknown>[])[0]).toMatchObject({ key: "maintenance", weekday: 3, opensInApp: false });
+  });
+
+  it("set-meeting-schedule passes the day, Central time and length to the database, and says why a save was refused", async () => {
+    const db = fakeDb({ l10_partner_set_meeting_schedule: () => ({ data: { key: "stc-sd-one" }, error: null }) });
+    const ok = await handlePartnerOp({ op: "set-meeting-schedule", key: "stc-sd-one", weekday: 2, time: "10:30", minutes: 60, ...base }, deps(db.rpc));
+    expect(ok).toEqual({ status: 200, body: { ok: true } });
+    expect(db.calls).toEqual([
+      ["l10_partner_set_meeting_schedule", { p_partner: "ask-sunny", p_email: "pat@example.test", p_meeting_key: "stc-sd-one", p_weekday: 2, p_time: "10:30", p_minutes: 60 }],
+    ]);
+    const refused = fakeDb({ l10_partner_set_meeting_schedule: () => ({ data: null, error: { code: "42501" } }) });
+    expect((await handlePartnerOp({ op: "set-meeting-schedule", key: "stc-dm", weekday: 1, time: null, minutes: 90, ...base }, deps(refused.rpc))).body).toEqual({ ok: false, reason: "forbidden" });
+    const bad = fakeDb({ l10_partner_set_meeting_schedule: () => ({ data: null, error: { code: "22023" } }) });
+    expect((await handlePartnerOp({ op: "set-meeting-schedule", key: "stc-dm", weekday: 1, time: null, minutes: 90, ...base }, deps(bad.rpc))).body).toEqual({ ok: false, reason: "invalid" });
+  });
+});
+
+describe("set-meeting-occurrence (the owner, 27 Nov 2026: \"make it recurring or just for that specific time\")", () => {
+  it("passes one date's Central time, length or cancellation to the database, and says why a save was refused", async () => {
+    const db = fakeDb({ l10_partner_set_meeting_occurrence: () => ({ data: { key: "stc-dm" }, error: null }) });
+    const ok = await handlePartnerOp({ op: "set-meeting-occurrence", key: "stc-dm", date: "2026-11-02", time: "11:30", minutes: null, cancelled: false, ...base }, deps(db.rpc));
+    expect(ok).toEqual({ status: 200, body: { ok: true } });
+    expect(db.calls).toEqual([
+      ["l10_partner_set_meeting_occurrence", { p_partner: "ask-sunny", p_email: "pat@example.test", p_meeting_key: "stc-dm", p_date: "2026-11-02", p_time: "11:30", p_minutes: null, p_cancelled: false }],
+    ]);
+    const refused = fakeDb({ l10_partner_set_meeting_occurrence: () => ({ data: null, error: { code: "42501" } }) });
+    expect((await handlePartnerOp({ op: "set-meeting-occurrence", key: "stc-dm", date: "2026-11-02", time: null, minutes: null, cancelled: true, ...base }, deps(refused.rpc))).body).toEqual({ ok: false, reason: "forbidden" });
+    const wrongDay = fakeDb({ l10_partner_set_meeting_occurrence: () => ({ data: null, error: { code: "22023" } }) });
+    expect((await handlePartnerOp({ op: "set-meeting-occurrence", key: "stc-dm", date: "2026-11-03", time: "09:00", minutes: null, cancelled: false, ...base }, deps(wrongDay.rpc))).body).toEqual({ ok: false, reason: "invalid" });
+  });
+  it("a one-off date reaches the partner calendar marked oneOff", async () => {
+    const db = fakeDb({
+      l10_partner_calendar: () => ({ data: [{ key: "stc-dm", name: "STC DM L10", date: "2026-11-02", start_time: "11:30", minutes: 90, opens_in_app: true, one_off: true }], error: null }),
+      calendar_partner_reminders: () => ({ data: [], error: null }),
+    });
+    const r = await handlePartnerOp({ op: "calendar", from: "2026-11-01", to: "2026-11-07", ...base }, deps(db.rpc));
+    expect((r.body.events as Record<string, unknown>[])[0]).toMatchObject({ meetingKey: "stc-dm", startTime: "11:30", oneOff: true });
+  });
+});

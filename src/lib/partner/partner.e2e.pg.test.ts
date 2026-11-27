@@ -88,9 +88,15 @@ run("Ask Sunny → Hub, end to end", () => {
     expect(res.status).toBe(200);
     // Mondays (Bloom Growth; 20261215120000 moved the STC DM L10 from Tuesdays, on purpose).
     expect((res.body.events as { id: string; meetingKey: string }[]).map((e) => e.id)).toEqual(["hub:meeting:stc-dm:2026-11-30", "hub:meeting:stc-dm:2026-12-07"]);
-    // The Leadership L10 is not on Ask Sunny's allowlist, so even the hub admin sees only STC meetings here.
+    // The owner, 27 Nov 2026: "can u ask it to plot the calendar pls for all meetings recurring DM L10 etc". Since
+    // 20261216120000 the hub admin's Ask Sunny calendar also plots the shared Leadership (Mon 9:00) and Maintenance (Wed)
+    // L10s, marked to open in the Hub; never a BCS meeting. (It was STC-only before; changed on purpose.)
     const admin = await call({ op: "calendar", email: "ada.e2e@example.test", from: "2026-11-30", to: "2026-12-06" });
-    expect((admin.body.events as { meetingKey: string }[]).every((e) => e.meetingKey.startsWith("stc-"))).toBe(true);
+    const adminEvents = admin.body.events as { meetingKey: string; date: string; startTime?: string; opensInApp?: boolean }[];
+    expect([...new Set(adminEvents.map((e) => e.meetingKey))].sort()).toEqual(["leadership", "maintenance", "stc-dm"]);
+    expect(adminEvents.find((e) => e.meetingKey === "leadership")).toMatchObject({ date: "2026-11-30", startTime: "09:00", opensInApp: false });
+    expect(adminEvents.find((e) => e.meetingKey === "maintenance")).toMatchObject({ date: "2026-12-02", opensInApp: false });
+    expect(adminEvents.find((e) => e.meetingKey === "stc-dm")?.opensInApp).toBeUndefined();
     expect((await call({ op: "calendar", email: "nobody.e2e@example.test", from: "2026-11-30", to: "2026-12-06" })).body).toEqual({ ok: true, events: [] });
     // The Hub's own reader, as the signed-in person.
     const mine = await asHubUser<{ key: string }[]>(BEN, `select public.l10_my_calendar('2026-11-30', '2026-12-06') as v`);
@@ -104,9 +110,47 @@ run("Ask Sunny → Hub, end to end", () => {
     expect(meetings.map((m) => m.key)).toEqual(["stc-dm"]);
     expect(meetings[0]).toMatchObject({ weekday: 1, startTime: null, minutes: 90 });
     expect(meetings[0].attendees.length).toBeGreaterThan(0);
+    // Since 20261216120000: an admin's list adds the shared Leadership and Maintenance L10s (changed on purpose), and
+    // the SD L10s with no day are still listed (their weekday null), for the "day not set" list.
     const admin = await call({ op: "meeting-schedules", email: "ada.e2e@example.test" });
-    expect((admin.body.meetings as { key: string }[]).every((m) => m.key.startsWith("stc-"))).toBe(true);
+    const all = admin.body.meetings as { key: string; weekday: number | null }[];
+    expect(all.map((m) => m.key).sort()).toEqual(["leadership", "maintenance", "stc-dm", "stc-sd-one", "stc-sd-three", "stc-sd-two"]);
+    expect(all.filter((m) => m.key.startsWith("stc-sd-")).every((m) => m.weekday === null)).toBe(true);
     expect((await call({ op: "meeting-schedules", email: "nobody.e2e@example.test" })).body).toEqual({ ok: true, meetings: [] });
+  });
+
+  it("a hub admin sets an SD L10's day and time from Ask Sunny; it is stored in the Hub and every calendar plots it", async () => {
+    const set = await call({ op: "set-meeting-schedule", email: "ada.e2e@example.test", key: "stc-sd-three", weekday: 4, time: "15:00", minutes: 60 });
+    expect(set).toEqual({ status: 200, body: { ok: true } });
+    const plotted = await call({ op: "calendar", email: "ada.e2e@example.test", from: "2026-11-30", to: "2026-12-06" });
+    expect((plotted.body.events as { meetingKey: string; date: string; startTime?: string }[]).find((e) => e.meetingKey === "stc-sd-three")).toMatchObject({ date: "2026-12-03", startTime: "15:00" });
+    const stored = (await db.query(`select schedule_weekday, to_char(schedule_time, 'HH24:MI') as t from l10.meetings where key = 'stc-sd-three'`)).rows[0];
+    expect(stored).toEqual({ schedule_weekday: 4, t: "15:00" });
+    // Someone who neither attends that meeting nor is an admin is refused, and nothing changes. (Since 20261217120000 a
+    // meeting's attendees may change its time, so this uses the Leadership L10, which Ava does not attend; changed on
+    // purpose.)
+    expect(await call({ op: "set-meeting-schedule", email: "ava.e2e@example.test", key: "leadership", weekday: 2, time: "08:00", minutes: 90 })).toEqual({ status: 200, body: { ok: false, reason: "forbidden" } });
+    expect((await db.query(`select schedule_weekday from l10.meetings where key = 'leadership'`)).rows[0].schedule_weekday).toBe(1);
+    // Put it back for the other tests.
+    await call({ op: "set-meeting-schedule", email: "ada.e2e@example.test", key: "stc-sd-three", weekday: null, time: null, minutes: 60 });
+  });
+
+  it("an attendee changes one date's time from Ask Sunny; the calendar shows it for that date only and the other attendee is told", async () => {
+    // The owner, 27 Nov 2026: "ability to edit times pls and make it recurring or just for that specific time and get
+    // people notified for time changes if they are attendee for ALL apps".
+    await db.query(`delete from app.notifications`);
+    const set = await call({ op: "set-meeting-occurrence", email: "AVA.E2E@example.test", key: "stc-dm", date: "2026-11-30", time: "11:30", minutes: null, cancelled: false });
+    expect(set).toEqual({ status: 200, body: { ok: true } });
+    const cal = await call({ op: "calendar", email: "ben.e2e@example.test", from: "2026-11-30", to: "2026-12-07" });
+    const stc = (cal.body.events as { meetingKey: string; date: string; startTime?: string; oneOff?: boolean }[]).filter((e) => e.meetingKey === "stc-dm");
+    expect(stc.find((e) => e.date === "2026-11-30")).toMatchObject({ startTime: "11:30", oneOff: true });
+    expect(stc.find((e) => e.date === "2026-12-07")?.oneOff).toBeUndefined();
+    const notes = (await db.query(`select recipient::text as r, kind, excerpt from app.notifications where kind = 'schedule_changed'`)).rows;
+    expect(notes).toEqual([{ r: BEN, kind: "schedule_changed", excerpt: "Mon, Nov 30 only: from time not set · 90 min to 11:30 AM · 90 min" }]);
+    // Someone who does not attend it is refused, and nothing changes.
+    expect(await call({ op: "set-meeting-occurrence", email: "nobody.e2e@example.test", key: "stc-dm", date: "2026-12-07", time: "08:00", minutes: null, cancelled: false })).toEqual({ status: 200, body: { ok: false, reason: "forbidden" } });
+    // Back to the weekly schedule for the other tests.
+    await call({ op: "set-meeting-occurrence", email: "ava.e2e@example.test", key: "stc-dm", date: "2026-11-30", time: null, minutes: null, cancelled: false });
   });
 
   it("an edit made in Ask Sunny is saved on the Hub's record as a new version, attributed to the person, with history", async () => {

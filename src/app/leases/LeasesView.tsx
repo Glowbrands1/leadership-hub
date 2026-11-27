@@ -120,7 +120,7 @@ export function LeasesView({ book }: { book?: LeaseBookData } = {}) {
         >
           <section
             aria-label="Summary"
-            className="grid grid-cols-[repeat(auto-fit,minmax(min(210px,100%),1fr))] gap-4"
+            className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(min(210px,100%),1fr))] sm:gap-4"
           >
             <KpiCard
               label="Active leases"

@@ -16,6 +16,7 @@ const ROW = z.object({
   weekday: z.number().int().min(0).max(6).nullable().optional(),
   start_time: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
   minutes: z.number().int().min(1).max(1440).nullable().optional(),
+  opens_in_app: z.boolean().optional(),
 });
 
 export interface MeetingDetails {
@@ -32,6 +33,8 @@ export interface MeetingDetails {
   attendees: string[];
   /** The meeting's page in the Hub. */
   href: string;
+  /** Partner readers only: false when the partner app shows this meeting but opens it in the Hub (20261216120000). */
+  opensInApp?: boolean;
 }
 
 const fullName = (first: string) => FULL_NAMES[first] ?? first;
@@ -50,8 +53,20 @@ export function meetingDetails(rows: unknown): MeetingDetails[] {
   const parsed = rows.flatMap((raw) => {
     const r = ROW.safeParse(raw);
     if (!r.success) return [];
-    const { key, name, team, weekday, start_time, minutes } = r.data;
-    return [{ key, name, team: team ?? null, weekday: weekday ?? null, startTime: start_time ?? null, minutes: minutes ?? null, ...attendeesOf(key), href: `/meetings/${key}` }];
+    const { key, name, team, weekday, start_time, minutes, opens_in_app } = r.data;
+    return [
+      {
+        key,
+        name,
+        team: team ?? null,
+        weekday: weekday ?? null,
+        startTime: start_time ?? null,
+        minutes: minutes ?? null,
+        ...attendeesOf(key),
+        href: `/meetings/${key}`,
+        ...(opens_in_app === false ? { opensInApp: false } : {}),
+      },
+    ];
   });
   return orderMeetings(parsed);
 }
@@ -82,6 +97,19 @@ export const SCHEDULE_INPUT = z.object({
   minutes: z.number().int().min(5).max(480).nullable(),
 });
 export type ScheduleInput = z.infer<typeof SCHEDULE_INPUT>;
+
+/**
+ * "Only this date" (the owner, 27 Nov 2026: "make it recurring or just for that specific time"): one occurrence's Central
+ * time and length, or cancelled; no time, no length and not cancelled puts the date back on the weekly schedule.
+ */
+export const OCCURRENCE_INPUT = z.object({
+  key: z.string().regex(/^[a-z][a-z-]{0,40}$/),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),
+  minutes: z.number().int().min(5).max(480).nullable(),
+  cancelled: z.boolean(),
+});
+export type OccurrenceInput = z.infer<typeof OCCURRENCE_INPUT>;
 export type ScheduleSaveResult = { ok: true } | { ok: false; reason: "forbidden" | "invalid" | "unavailable" };
 
 /** Fixture mode only: the schedules the migration would give these meetings (the Leadership L10 at 9:00). */

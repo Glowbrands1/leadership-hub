@@ -74,7 +74,7 @@ export function SalonView() {
           <div className="min-w-0">
             <Eyebrow>SALON DETAILS</Eyebrow>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <h1 className="m-0 text-[28px] leading-tight font-bold tracking-tight">{location.name}</h1>
+              <h1 className="m-0 text-[22px] leading-tight sm:text-[28px] font-bold tracking-tight">{location.name}</h1>
               <Badge tone={hvac.tone}>{hvac.text}</Badge>
             </div>
             <p className="m-0 mt-1.5 text-sm text-muted">

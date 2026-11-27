@@ -79,7 +79,7 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="m-0 text-[28px] leading-tight font-bold tracking-tight">Leadership overview</h1>
+        <h1 className="m-0 text-[22px] leading-tight sm:text-[28px] font-bold tracking-tight">Leadership overview</h1>
         <div className="flex flex-wrap gap-2">
           <ChipSelect label="Company" size="sm" value={company} options={COMPANY_OPTIONS} onChange={setCompany} />
           <ChipSelect label="Region" size="sm" value={state} options={STATE_OPTIONS} onChange={setState} />
