@@ -1,4 +1,5 @@
 import "server-only";
+import { holidayId, holidaysBetween, holidayTitle } from "./holidays";
 
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { fixtureMode, listMyMeetings } from "@/lib/meetings/data.server";
@@ -18,12 +19,21 @@ import { OCCURRENCE_INPUT, SCHEDULE_INPUT, fixtureScheduleRows, meetingDetails, 
  */
 export type CalendarOutcome = { ok: true; view: CalendarView } | { ok: false; reason: "not-configured" | "unavailable" | "invalid" };
 
+/** US holidays for the range (the owner, 27 Nov 2026: "can you also add holidays in the calendar in all apps pls US holiday"). */
+function holidaySource(from: string, to: string): SourceResult {
+  return {
+    source: "leadership-hub",
+    state: "ok",
+    events: holidaysBetween(from, to).map((h) => ({ id: holidayId("hub", h), source: "leadership-hub", kind: "holiday", title: holidayTitle(h), date: h.date, href: "/meetings/calendar" })),
+  };
+}
+
 export async function loadMyCalendar(from: string, to: string): Promise<CalendarOutcome> {
   if (!validRange(from, to)) return { ok: false, reason: "invalid" };
   if (fixtureMode()) {
     const mine = await listMyMeetings();
     const rows = mine.ok ? fixtureMeetingRows(mine.meetings, from, to) : [];
-    return { ok: true, view: mergeSources(from, to, [{ source: "leadership-hub", state: "ok", events: meetingEvents(rows) }]) };
+    return { ok: true, view: mergeSources(from, to, [{ source: "leadership-hub", state: "ok", events: meetingEvents(rows) }, holidaySource(from, to)]) };
   }
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, reason: "not-configured" };
@@ -43,7 +53,7 @@ export async function loadMyCalendar(from: string, to: string): Promise<Calendar
   );
   const { configs } = remoteConfigs(process.env);
   const remote = user.email ? configs.map((c) => fetchRemoteEvents(c, { email: user.email! }, { from, to }, { fetcher: (url, init) => fetch(url, { ...init, cache: "no-store" }) })) : [];
-  const results = await Promise.all([own, reminders, ...remote]);
+  const results = [...(await Promise.all([own, reminders, ...remote])), holidaySource(from, to)];
   return { ok: true, view: mergeSources(from, to, results) };
 }
 

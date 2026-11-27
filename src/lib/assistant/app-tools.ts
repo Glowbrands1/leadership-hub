@@ -388,7 +388,7 @@ export function makeAppTools(load: AppLoaders) {
     }),
     getCalendar: tool({
       description:
-        "Read this person's Calendar (live, the same as the Calendar page): their upcoming L10 meetings with day and Central time, plus, when Ask Sunny / Ask Bubbles are connected, their form follow-ups, HR approvals and weekly Google Reviews checks from those apps. Also lists their personal reminders and their team's shared ones. Use for 'what's on my calendar this week', 'when is my next L10'. To ADD something use draftReminder. Time-off requests are never on the calendar. Defaults to this week and the next three.",
+        "Read this person's Calendar (live, the same as the Calendar page): their upcoming L10 meetings with day and Central time, plus, when Ask Sunny / Ask Bubbles are connected, their form follow-ups, HR approvals and weekly Google Reviews checks from those apps. Also lists their personal reminders and their team's shared ones, and US holidays (federal, observed days and common observances such as Christmas Eve and Black Friday). Use for 'what's on my calendar this week', 'when is my next L10', 'what holidays are in December?', 'when is Thanksgiving?'. To ADD something use draftReminder. Time-off requests are never on the calendar. Defaults to this week and the next three.",
       inputSchema: z.object({
         from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("First day (YYYY-MM-DD). Omit for this week's Monday."),
         to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Last day (YYYY-MM-DD), at most 62 days after from. Omit for four weeks."),
@@ -410,7 +410,7 @@ export function makeAppTools(load: AppLoaders) {
             events: events.map((e) => ({ date: e.date, time: e.startTime ?? null, minutes: e.minutes ?? null, what: e.kind, title: e.title, status: e.status ?? null, location: e.location ?? null, app: e.source, link: e.href, ...(e.kind === "reminder" ? { whoCanSee: e.visibility ?? "only_me", madeBy: e.by ?? "you" } : {}), ...(e.oneOff ? { changedForThisDateOnly: true } : {}), ...(e.attending === false ? { youAttend: false } : {}) })),
             ...(notes.length ? { notes } : {}),
             ...(events.length === 0 ? { error: "Nothing on this person's calendar in that range." } : {}),
-            note: "Live data. A meeting with no time has no start time set in the Hub yet. changedForThisDateOnly: that date's time was changed for that date only (its weekly time is unchanged); a cancelled date is not listed. youAttend false: the person does not attend that meeting; say only that it exists and when, never who attends, who leads or what it covers (they are not an attendee).",
+            note: "Live data. A meeting with no time has no start time set in the Hub yet. changedForThisDateOnly: that date's time was changed for that date only (its weekly time is unchanged); a cancelled date is not listed. youAttend false: the person does not attend that meeting; say only that it exists and when, never who attends, who leads or what it covers (they are not an attendee). what holiday: a US holiday; '(observed)' is the weekday a weekend federal holiday is observed, '(observance)' a common day that is not a federal holiday. A holiday says nothing about whether a salon or store is open or its hours: never state opening hours or closures from it.",
           },
         };
       },

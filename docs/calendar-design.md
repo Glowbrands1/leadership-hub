@@ -294,6 +294,20 @@ listed people (whose meeting role had no holders) opened it only as admins and n
 - A listed person with no Hub role at all still signs in to `/no-access` (the sign-in gate reads roles); today every
   listed person has one.
 
+## 5i. US holidays
+
+The owner, 27 Nov 2026: "can you also add holidays in the calendar in all apps pls US holiday".
+
+- One list per app, the same in all three: `src/config/holidays.ts` (Hub, Ask Sunny, Ask Bubbles each keep a copy:
+  change all three together). The 11 federal holidays; a fixed-date one on a Saturday is also marked on the Friday,
+  on a Sunday on the Monday, "(observed)"; and common observances (Christmas Eve, New Year's Eve, Black Friday, Easter
+  Sunday, Mother's Day), "(observance)".
+- Dates are worked out in code for any year (`src/lib/calendar/holidays.ts`: nth weekday, last weekday, Easter by the
+  anonymous Gregorian algorithm, days after another holiday). No external API.
+- Kind `holiday`: all day, its own colour and Holidays chip; an entry is its name and date only. Each app adds its own
+  holidays to its own calendar; they are never sent between apps (the partner answers leave them out).
+- The assistant (`getCalendar`, and `read_calendar` in the Ask apps) returns them and is told a holiday says nothing
+  about whether a salon or store is open.
 ## 5j. The Calendar panel docked on the right
 
 The owner, 27 Nov 2026: "also i thought i said we should have a way to minimize this and go through tabs with this open

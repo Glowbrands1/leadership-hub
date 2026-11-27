@@ -389,3 +389,23 @@ describe("getCalendar: a meeting the person does not attend (the owner, 27 Nov 2
     expect(r.data.note).toMatch(/youAttend false: .*say only that it exists and when/);
   });
 });
+
+describe('getCalendar: US holidays (the owner, 27 Nov 2026: "can you also add holidays in the calendar in all apps pls US holiday")', () => {
+  it("lists them with their dates, and the model is told a holiday says nothing about opening hours", async () => {
+    const view = {
+      from: "2026-11-22",
+      to: "2026-11-28",
+      notes: [],
+      events: [
+        { id: "hub:holiday:2026-11-26:thanksgiving", source: "leadership-hub" as const, kind: "holiday" as const, title: "Thanksgiving", date: "2026-11-26", href: "/meetings/calendar" },
+        { id: "hub:holiday:2026-11-27:black-friday", source: "leadership-hub" as const, kind: "holiday" as const, title: "Black Friday (observance)", date: "2026-11-27", href: "/meetings/calendar" },
+      ],
+    };
+    const r = await run(makeAppTools(loaders({ loadCalendar: async () => ({ ok: true, view }) })), "getCalendar", { from: "2026-11-22", to: "2026-11-28" });
+    expect(r.data.events).toEqual([
+      expect.objectContaining({ what: "holiday", title: "Thanksgiving", date: "2026-11-26" }),
+      expect.objectContaining({ what: "holiday", title: "Black Friday (observance)", date: "2026-11-27" }),
+    ]);
+    expect(r.data.note).toMatch(/never state opening hours/);
+  });
+});
