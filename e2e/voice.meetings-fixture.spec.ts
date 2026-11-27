@@ -69,7 +69,7 @@ test("idle mic on a Meetings page, between the paperclip and Deep think, with th
   await expect(micButton(page)).toBeVisible();
   await expect(dialog.getByText("Voice sends your recording to AssemblyAI to make text.")).toBeVisible();
   const order = await dialog.locator("button, [role=switch]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim()));
-  const clip = order.indexOf("Attach images or PDFs");
+  const clip = order.indexOf("Attach files");
   expect(order[clip + 1]).toBe("Record a voice message");
   expect(order[clip + 2]).toBe("Deep think");
   await shot(page, "01-mic-idle");
@@ -177,7 +177,7 @@ test("phone, 390 px wide", async ({ page }) => {
 test("switch on, but this person's email is not on the pilot list: no mic (stubbed answer)", async ({ page }) => {
   await setUp(page, { enabled: false });
   const dialog = await openAssistant(page);
-  await expect(dialog.getByRole("button", { name: "Attach images or PDFs" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Attach files" })).toBeVisible();
   await expect(micButton(page)).toHaveCount(0);
   await expect(dialog.getByText("Voice sends your recording")).toHaveCount(0);
   await shot(page, "10-not-on-pilot-list");
@@ -190,7 +190,7 @@ test("switch off (the real route, not stubbed): GET answers enabled false and no
   const res = await answer;
   expect(await res.json()).toEqual({ enabled: false });
   expect(res.headers()["cache-control"]).toContain("no-store");
-  await expect(dialog.getByRole("button", { name: "Attach images or PDFs" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Attach files" })).toBeVisible();
   await expect(dialog.getByRole("switch", { name: "Deep think" })).toBeVisible();
   await expect(micButton(page)).toHaveCount(0);
   await shot(page, "11-switch-off");

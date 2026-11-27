@@ -93,7 +93,7 @@ function Composer({ deep, onDeepChange, location }: { deep: boolean; onDeepChang
           aria-label="Message the Leadership Assistant"
           name="message"
           autoComplete="off"
-          placeholder="Ask anything, @ a teammate, or drop a PDF or image…"
+          placeholder="Ask anything, @ a teammate, or drop a file…"
           rows={1}
           maxRows={8}
           className="max-h-48 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-[15px] outline-none placeholder:text-muted"
@@ -102,7 +102,7 @@ function Composer({ deep, onDeepChange, location }: { deep: boolean; onDeepChang
         <div className="flex items-center justify-between">
           <ComposerPrimitive.AddAttachment
             disabled={full}
-            aria-label={full ? `Limit of ${MAX_FILES_PER_MESSAGE} files reached` : "Attach images or PDFs"}
+            aria-label={full ? `Limit of ${MAX_FILES_PER_MESSAGE} files reached` : "Attach files"}
             className={cx("inline-flex size-11 items-center justify-center rounded-xl text-muted hover:bg-white/70 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40", focusRing)}
           >
             <PaperclipIcon />
