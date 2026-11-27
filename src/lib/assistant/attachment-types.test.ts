@@ -31,15 +31,15 @@ describe("attachment types", () => {
   });
 
   it("old .doc and .xls are refused with how to re-save them", () => {
-    expect(resolveAttachment("Plan.doc", "application/msword")).toEqual({ ok: false, problem: "Plan.doc is an old Word (.doc) file. Re-save it as .docx or PDF and attach that." });
-    expect(resolveAttachment("Sales.xls", "application/vnd.ms-excel")).toEqual({ ok: false, problem: "Sales.xls is an old Excel (.xls) file. Re-save it as .xlsx or PDF and attach that." });
+    expect(resolveAttachment("Plan.doc", "application/msword")).toEqual({ ok: false, problem: "Plan.doc is an older Word file (.doc), which can't be read. Re-save it as .docx or PDF and attach it again." });
+    expect(resolveAttachment("Sales.xls", "application/vnd.ms-excel")).toEqual({ ok: false, problem: "Sales.xls is an older Excel file (.xls), which can't be read. Re-save it as .xlsx or PDF and attach it again." });
     expect(resolveAttachment("noext", "application/msword")).toMatchObject({ ok: false, problem: expect.stringContaining("Re-save it as .docx or PDF") });
   });
 
   it("anything else is refused, naming what can be attached", () => {
     const r = resolveAttachment("clip.mov", "video/quicktime");
     expect(r).toMatchObject({ ok: false });
-    expect(!r.ok && r.problem).toBe("clip.mov: you can attach images (PNG, JPG, GIF, WebP), PDFs, Word (.docx), Excel (.xlsx), CSV and text or Markdown (.txt, .md) files.");
+    expect(!r.ok && r.problem).toBe("clip.mov: only images (PNG, JPG, GIF, WebP), PDFs, Word (.docx), Excel (.xlsx) and text files can be attached.");
     expect(resolveAttachment("photo.heic", "image/heic")).toMatchObject({ ok: false });
   });
 });

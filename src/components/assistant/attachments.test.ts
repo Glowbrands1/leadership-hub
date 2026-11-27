@@ -17,8 +17,8 @@ describe("the composer's attachment check", () => {
   });
 
   it("refuses .doc and .xls with the re-save message", () => {
-    expect(attachmentProblem({ name: "Plan.doc", type: "application/msword", size: MB })).toBe("Plan.doc is an old Word (.doc) file. Re-save it as .docx or PDF and attach that.");
-    expect(attachmentProblem({ name: "Sales.xls", type: "application/vnd.ms-excel", size: MB })).toBe("Sales.xls is an old Excel (.xls) file. Re-save it as .xlsx or PDF and attach that.");
+    expect(attachmentProblem({ name: "Plan.doc", type: "application/msword", size: MB })).toBe("Plan.doc is an older Word file (.doc), which can't be read. Re-save it as .docx or PDF and attach it again.");
+    expect(attachmentProblem({ name: "Sales.xls", type: "application/vnd.ms-excel", size: MB })).toBe("Sales.xls is an older Excel file (.xls), which can't be read. Re-save it as .xlsx or PDF and attach it again.");
   });
 
   it("refuses files over 10 MB, whatever the type", () => {
