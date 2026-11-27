@@ -16,6 +16,7 @@ const ROW = z.object({
   weekday: z.number().int().min(0).max(6).nullable().optional(),
   start_time: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
   minutes: z.number().int().min(1).max(1440).nullable().optional(),
+  opens_in_app: z.boolean().optional(),
 });
 
 export interface MeetingDetails {
@@ -32,6 +33,8 @@ export interface MeetingDetails {
   attendees: string[];
   /** The meeting's page in the Hub. */
   href: string;
+  /** Partner readers only: false when the partner app shows this meeting but opens it in the Hub (20261216120000). */
+  opensInApp?: boolean;
 }
 
 const fullName = (first: string) => FULL_NAMES[first] ?? first;
@@ -50,8 +53,20 @@ export function meetingDetails(rows: unknown): MeetingDetails[] {
   const parsed = rows.flatMap((raw) => {
     const r = ROW.safeParse(raw);
     if (!r.success) return [];
-    const { key, name, team, weekday, start_time, minutes } = r.data;
-    return [{ key, name, team: team ?? null, weekday: weekday ?? null, startTime: start_time ?? null, minutes: minutes ?? null, ...attendeesOf(key), href: `/meetings/${key}` }];
+    const { key, name, team, weekday, start_time, minutes, opens_in_app } = r.data;
+    return [
+      {
+        key,
+        name,
+        team: team ?? null,
+        weekday: weekday ?? null,
+        startTime: start_time ?? null,
+        minutes: minutes ?? null,
+        ...attendeesOf(key),
+        href: `/meetings/${key}`,
+        ...(opens_in_app === false ? { opensInApp: false } : {}),
+      },
+    ];
   });
   return orderMeetings(parsed);
 }

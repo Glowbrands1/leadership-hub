@@ -183,6 +183,28 @@ Each L10 has one schedule, kept in the Hub (`l10.meetings.schedule_*`); the Ask 
   L10?"); the Ask apps with `read_meeting_details` (through the partner op), with replay cases. A time or day that is not
   set is said to be not set, never guessed.
 
+## 5e. Every L10 a person attends, and setting a day from the Ask apps
+
+The owner, 27 Nov 2026, on Ask Sunny's Calendar as an admin, with only the STC DM L10 plotted: "can u ask it to plot the
+calendar pls for all meetings recurring DM L10 etc". The partner readers were limited to `l10.partner_meetings`, the
+meetings an Ask app may **open**, so the Leadership and Maintenance L10s never reached either app.
+
+Migration `20261216120000_l10_partner_calendar_meetings.sql`:
+
+- **`l10.partner_calendar_meetings`:** meetings an app may **show** on its Calendar without opening them. Both apps
+  list the Leadership and Maintenance L10s. Content access is unchanged: only `l10.partner_meetings` lets an app read
+  or save a meeting.
+- **The readers:** `l10_partner_calendar` and `l10_partner_meeting_schedules` read both lists, still filtered by the
+  person's role. Each row carries `opens_in_app`; when it is false, the app links the meeting to the Hub, not its own
+  L10 tab. Sunny never gets a BCS meeting, and Bubbles never gets an STC one.
+- **Setting a day from an Ask app:** `l10_partner_set_meeting_schedule` and the partner op `set-meeting-schedule` let
+  a hub admin set a meeting's day, Central time and length, for any meeting on that app's lists. The schedule is
+  stored only in the Hub, so all three apps plot it on the next load. This is how the SD L10s, which have no day in
+  Bloom Growth, get one.
+- **Sync:** every calendar reads every source live on each page load. There is no cache, copy or nightly job: the
+  partner calls use `cache: "no-store"`, and the pages are dynamic. A form filed now, a new HR approval, a reminder or
+  a meeting time therefore appears the next time the page loads.
+
 ## 6. Google Reviews reminder: day and time
 
 Default **Monday, 9:30 AM CT**: the start of the week, after the Leadership L10 has started and before the Tuesday DM L10s, so a

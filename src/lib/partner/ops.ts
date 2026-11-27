@@ -11,7 +11,7 @@ import type { PartnerRpc } from "./service.server";
 import { meetingEvents } from "@/lib/calendar/meetings";
 import { validRange } from "@/lib/calendar/range";
 import { reminderEvents } from "@/lib/calendar/reminders";
-import { meetingDetails } from "@/lib/calendar/schedules";
+import { SCHEDULE_INPUT, meetingDetails } from "@/lib/calendar/schedules";
 
 /**
  * The partner API's operations (POST /api/partner/l10, after the signature check). Every operation acts for ONE
@@ -69,6 +69,8 @@ export const REQUEST = z.discriminatedUnion("op", [
   // Upcoming meetings for the partner app's Calendar tab (docs/calendar-design.md §3a): names, dates and times only.
   z.object({ op: z.literal("calendar"), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), ...base }),
   z.object({ op: z.literal("meeting-schedules"), ...base }),
+  // A hub admin sets a meeting's day, Central time and length from the partner app (20261216120000).
+  z.object({ op: z.literal("set-meeting-schedule"), ...SCHEDULE_INPUT.shape, ...base }),
   z.object({ op: z.literal("delete-recap"), id: uuid, ...base }),
   z.object({ op: z.literal("restore-recap"), id: uuid, ...base }),
   z.object({
@@ -322,6 +324,21 @@ export async function handlePartnerOp(
       const { data, error } = await rpc("l10_partner_meeting_schedules", { p_email: who });
       if (error) return fromDbError(error.code);
       return { status: 200, body: { ok: true, meetings: meetingDetails(data) } };
+    }
+    case "set-meeting-schedule": {
+      // Hub admins only, on a meeting on this partner's calendar list; checked again in the database. The schedule is
+      // stored here, so the Hub and both apps follow it. ok:false says why, so the app can show it.
+      const { error } = await rpc("l10_partner_set_meeting_schedule", {
+        p_email: who,
+        p_meeting_key: req.key,
+        p_weekday: req.weekday,
+        p_time: req.time,
+        p_minutes: req.minutes,
+      });
+      if (!error) return { status: 200, body: { ok: true } };
+      if (error.code === "42501") return { status: 200, body: { ok: false, reason: "forbidden" } };
+      if (error.code === "22023" || error.code === "22P02") return { status: 200, body: { ok: false, reason: "invalid" } };
+      return { status: 200, body: { ok: false, reason: "unavailable" } };
     }
     case "delete-recap":
     case "restore-recap": {
