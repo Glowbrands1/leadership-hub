@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge, Card, cx } from "@/components/ui";
 import { monthGrid, monthOf, shiftMonth } from "@/lib/calendar/range";
 import { VISIBILITY_LABEL, type ReminderInput, type ReminderSaveResult } from "@/lib/calendar/reminders";
@@ -138,6 +138,8 @@ export function CalendarView({
   remove = deleteReminderAction,
   saveSchedule = saveScheduleAction,
   saveOccurrence = saveOccurrenceAction,
+  onMonth,
+  onRefresh,
 }: {
   view: View;
   month: string;
@@ -151,8 +153,16 @@ export function CalendarView({
   remove?: (id: string) => Promise<{ ok: boolean }>;
   saveSchedule?: (input: ScheduleInput) => Promise<ScheduleSaveResult>;
   saveOccurrence?: (input: OccurrenceInput) => Promise<ScheduleSaveResult>;
+  /**
+   * The Calendar panel (CalendarPanel.tsx) moves between months and reloads in place: with these, the month buttons and
+   * every reload call them instead of changing the page's address. The Calendar page leaves them out.
+   */
+  onMonth?: (month: string) => void;
+  onRefresh?: () => void;
 }) {
   const router = useRouter();
+  const reload = useCallback(() => (onRefresh ? onRefresh() : router.refresh()), [onRefresh, router]);
+  const goMonth = (m: string) => (onMonth ? onMonth(m) : router.push(`?month=${m}`));
   const [openMeeting, setOpenMeeting] = useState<string | null>(null);
   // A meeting the person does not attend, opened: the owner's words and nothing else (20261218120000).
   const [notAttendee, setNotAttendee] = useState(false);
@@ -186,18 +196,17 @@ export function CalendarView({
     const r = await remove(e.reminderId);
     if (!r.ok) return setDeleteError("The reminder couldn't be deleted just now. Try again in a minute.");
     setRemoved((s) => new Set(s).add(e.id));
-    router.refresh();
+    reload();
   };
   useEffect(() => {
-    const refresh = () => router.refresh();
-    const timer = setInterval(refresh, REFRESH_MS);
-    const onFocus = () => document.visibilityState === "visible" && refresh();
+    const timer = setInterval(reload, REFRESH_MS);
+    const onFocus = () => document.visibilityState === "visible" && reload();
     document.addEventListener("visibilitychange", onFocus);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [router]);
+  }, [reload]);
 
   const [hidden, setHidden] = useState<ReadonlySet<CalendarKind>>(new Set());
   const [picked, setPicked] = useState<string | null>(monthOf(today) === month ? today : null);
@@ -233,23 +242,40 @@ export function CalendarView({
       ))}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Link href={`?month=${shiftMonth(month, -1)}`} aria-label="Previous month" className="rounded-md border border-ink/15 px-3 py-1.5 text-sm">
-          ‹
-        </Link>
-        <h2 className="m-0 min-w-44 text-center text-lg font-bold">{monthLabel(month)}</h2>
-        <Link href={`?month=${shiftMonth(month, 1)}`} aria-label="Next month" className="rounded-md border border-ink/15 px-3 py-1.5 text-sm">
-          ›
-        </Link>
-        <Link href={`?month=${monthOf(today)}`} className="rounded-md px-3 py-1.5 text-sm font-semibold">
-          Today
-        </Link>
+        {onMonth ? (
+          <>
+            <button type="button" onClick={() => goMonth(shiftMonth(month, -1))} aria-label="Previous month" className="rounded-md border border-ink/15 px-3 py-1.5 text-sm">
+              ‹
+            </button>
+            <h2 className="m-0 min-w-44 text-center text-lg font-bold">{monthLabel(month)}</h2>
+            <button type="button" onClick={() => goMonth(shiftMonth(month, 1))} aria-label="Next month" className="rounded-md border border-ink/15 px-3 py-1.5 text-sm">
+              ›
+            </button>
+            <button type="button" onClick={() => goMonth(monthOf(today))} className="rounded-md px-3 py-1.5 text-sm font-semibold">
+              Today
+            </button>
+          </>
+        ) : (
+          <>
+            <Link href={`?month=${shiftMonth(month, -1)}`} aria-label="Previous month" className="rounded-md border border-ink/15 px-3 py-1.5 text-sm">
+              ‹
+            </Link>
+            <h2 className="m-0 min-w-44 text-center text-lg font-bold">{monthLabel(month)}</h2>
+            <Link href={`?month=${shiftMonth(month, 1)}`} aria-label="Next month" className="rounded-md border border-ink/15 px-3 py-1.5 text-sm">
+              ›
+            </Link>
+            <Link href={`?month=${monthOf(today)}`} className="rounded-md px-3 py-1.5 text-sm font-semibold">
+              Today
+            </Link>
+          </>
+        )}
         <NewEvent
           today={today}
           save={save}
           onSaved={(d) => {
             setPicked(d);
-            if (monthOf(d) !== month) router.push(`?month=${monthOf(d)}`);
-            else router.refresh();
+            if (monthOf(d) !== month) goMonth(monthOf(d));
+            else reload();
           }}
         />
         <div role="group" aria-label="Show event types" className="flex flex-wrap gap-2 sm:ml-auto">
@@ -372,7 +398,7 @@ export function CalendarView({
           canEdit={canEditSchedules}
           save={saveSchedule}
           saveOccurrence={saveOccurrence}
-          onSaved={() => router.refresh()}
+          onSaved={() => reload()}
           onClose={() => setOpenMeeting(null)}
         />
       ) : null}

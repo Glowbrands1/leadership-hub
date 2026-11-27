@@ -51,3 +51,14 @@ export async function viewerIsAdmin(): Promise<boolean> {
   const { data, error } = await supabase.rpc("hub_my_roles");
   return !error && Array.isArray(data) && (data as string[]).includes("hub_admin");
 }
+
+/** The signed-in person's account id (the Calendar panel's per-person key), or null when nobody is signed in. */
+export async function viewerAccountId(): Promise<string | null> {
+  await connection();
+  if (fixtureMode()) return "fixture";
+  const config = supabaseConfig(process.env);
+  if (!config) return null;
+  const supabase = await createRequestClient(config);
+  const { data } = await supabase.auth.getUser();
+  return data.user?.id ?? null;
+}
