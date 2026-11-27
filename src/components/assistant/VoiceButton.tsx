@@ -6,12 +6,20 @@ import { cx } from "@/components/ui";
 import { VOICE_HINT, VOICE_NOTICE } from "@/lib/voice/messages";
 import { MAX_SECONDS } from "@/lib/voice/voice-limits";
 import { MicIcon, StopIcon } from "./icons";
+import { LiveDictationPanel } from "./LiveDictationPanel";
+import { liveDictationSupported, useLiveDictation } from "./use-live-dictation";
 import { useVoiceRecorder, voiceSupported, WARN_AT_SECONDS, type VoiceRecorder } from "./use-voice-recorder";
 
 /**
  * The mic in the Leadership Assistant's chat box. Shown only when /api/voice says voice is on for this person (the
  * switch, the speech key, an active role and the pilot list, all checked on the server), when this browser can
  * record, and outside in-app browsers. Voice only fills the text box: the person checks it and presses Send.
+ *
+ * LIVE DICTATION (the owner, 27 Nov 2026: "it transcribes as you talk then when done, press check mark and auto send";
+ * the same mechanism as Ask Sunny and Ask Bubbles). With `onSend`, the words show as they are said in
+ * `VoiceLivePanel` (laid over the chat box), with ✓ to send (names spelled as the Hub spells them, on the server) and
+ * ✕ to drop. Where the browser cannot stream, or the server will not start a stream, the same press records instead,
+ * as before, and the words go into the box to be checked.
  */
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze";
 
@@ -76,6 +84,11 @@ export interface VoiceInput {
   /** The mic is on for this person in this browser. */
   shown: boolean;
   recorder: VoiceRecorder;
+  live: ReturnType<typeof useLiveDictation>;
+  /** A live-dictation refusal or failure. */
+  liveError: string | null;
+  /** The live words went into the box (the limit, a hidden tab): check them, then press Send. */
+  liveChecked: boolean;
   notice: boolean;
   press: () => void;
   acceptNotice: () => void;
@@ -86,8 +99,39 @@ export interface VoiceInput {
  * Everything the chat box needs for voice. `onText` receives the provider's text as it is; the chat box decides how
  * to add it to what is already typed.
  */
-export function useVoiceInput({ availability, location, onText }: { availability: VoiceAvailability; location?: string; onText: (text: string) => void }): VoiceInput {
+export function useVoiceInput({
+  availability,
+  location,
+  onText,
+  onSend,
+}: {
+  availability: VoiceAvailability;
+  location?: string;
+  onText: (text: string) => void;
+  /** Live dictation's ✓: send this text now. */
+  onSend?: (text: string) => void;
+}): VoiceInput {
   const recorder = useVoiceRecorder({ location, onText });
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const [liveChecked, setLiveChecked] = useState(false);
+  const live = useLiveDictation({
+    location,
+    onSend: (text) => onSend?.(text),
+    onText: (text) => {
+      setLiveChecked(true);
+      onText(text);
+    },
+    onFallback: () => recorder.start(),
+    onError: (message) => setLiveError(message),
+  });
+  const [canStream] = useState(liveDictationSupported);
+  const liveOn = Boolean(onSend) && canStream;
+  const begin = () => {
+    setLiveError(null);
+    setLiveChecked(false);
+    if (liveOn) void live.start();
+    else recorder.start();
+  };
   // The chat panel only renders in the browser (LeadershipAssistant loads with ssr: false), so this can read window.
   const [supported] = useState(voiceSupported);
   const [notice, setNotice] = useState(false);
@@ -97,19 +141,22 @@ export function useVoiceInput({ availability, location, onText }: { availability
   const press = () => {
     if (!userKey) return;
     if (recorder.phase === "recording") return recorder.stop();
-    if (recorder.phase !== "idle") return;
-    if (readConsent(userKey) === "ok") recorder.start();
+    if (recorder.phase !== "idle" || live.state.kind !== "idle") return;
+    if (readConsent(userKey) === "ok") begin();
     else setNotice(true);
   };
   return {
     shown,
     recorder,
+    live,
+    liveError,
+    liveChecked,
     notice: shown && notice,
     press,
     acceptNotice: () => {
       if (userKey) saveConsent(userKey, "ok");
       setNotice(false);
-      recorder.start();
+      begin();
     },
     declineNotice: () => {
       if (userKey) saveConsent(userKey, "not-now");
@@ -128,7 +175,7 @@ export function VoiceButton({ voice, disabled }: { voice: VoiceInput; disabled?:
   if (!voice.shown) return null;
   const { phase } = voice.recorder;
   const recording = phase === "recording";
-  const busy = phase === "requesting" || phase === "transcribing";
+  const busy = phase === "requesting" || phase === "transcribing" || voice.live.state.kind !== "idle";
   const label = recording ? "Stop recording" : phase === "requesting" ? "Starting the microphone" : phase === "transcribing" ? "Turning your recording into text" : "Record a voice message";
   return (
     <button
@@ -150,10 +197,30 @@ export function VoiceButton({ voice, disabled }: { voice: VoiceInput; disabled?:
   );
 }
 
+/** The chat box while dictating, laid over it by the box: the words, the level wave, ✕ and ✓. Nothing otherwise. */
+export function VoiceLivePanel({ voice }: { voice: VoiceInput }) {
+  const current = voice.live.state;
+  if (!voice.shown || current.kind === "idle") return null;
+  return (
+    <div data-testid="voice-live" className="absolute inset-0 z-10 rounded-[inherit]">
+      <LiveDictationPanel
+        text={current.kind === "live" || current.kind === "finishing" ? current.text : ""}
+        levels={voice.live.levels}
+        seconds={current.kind === "live" ? current.seconds : 0}
+        connecting={current.kind === "connecting"}
+        finishing={current.kind === "finishing"}
+        onCancel={() => void voice.live.cancel()}
+        onSend={() => void voice.live.send()}
+      />
+    </div>
+  );
+}
+
 /** What voice is doing, under the chat box: the timer, the cut-off offer, the first-use notice, errors and the hint. */
 export function VoicePanel({ voice }: { voice: VoiceInput }) {
   if (!voice.shown) return null;
-  const { phase, seconds, error } = voice.recorder;
+  const { phase, seconds } = voice.recorder;
+  const error = voice.recorder.error ?? voice.liveError;
   const left = Math.max(0, Math.ceil(MAX_SECONDS - seconds));
   return (
     <div className="flex flex-col gap-1.5" data-testid="voice-panel">
@@ -216,6 +283,11 @@ export function VoicePanel({ voice }: { voice: VoiceInput }) {
       {error && (
         <p role="alert" className="m-0 px-1 text-xs font-semibold text-red-700">
           {error}
+        </p>
+      )}
+      {voice.liveChecked && (
+        <p role="status" className="m-0 px-1 text-xs text-muted">
+          Check the words, then press Send.
         </p>
       )}
       <p className="m-0 px-1 text-[11px] text-muted" data-testid="voice-hint">

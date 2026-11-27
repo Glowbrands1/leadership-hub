@@ -10,7 +10,7 @@ import { suggestionsFor } from "@/lib/assistant/suggestions";
 import { cx } from "@/components/ui";
 import { PaperclipIcon, CloseIcon, SendIcon, SparkleIcon, StopIcon } from "./icons";
 import { AssistantMessage, UserMessage } from "./MessageParts";
-import { appendTranscript, useVoiceAvailability, useVoiceInput, VoiceButton, VoicePanel } from "./VoiceButton";
+import { appendTranscript, useVoiceAvailability, useVoiceInput, VoiceButton, VoiceLivePanel, VoicePanel } from "./VoiceButton";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze";
 
@@ -80,10 +80,16 @@ function Composer({ deep, onDeepChange, location }: { deep: boolean; onDeepChang
       aui.composer().setText(appendTranscript(aui.composer().getState().text, t));
       requestAnimationFrame(() => inputRef.current?.focus());
     },
+    // Live dictation's ✓ (the owner, 27 Nov 2026: "press check mark and auto send"): what is typed, then the words, sent.
+    onSend: (t) => {
+      aui.composer().setText(appendTranscript(aui.composer().getState().text, t));
+      aui.composer().send();
+    },
   });
   return (
     <ComposerPrimitive.AttachmentDropzone className="rounded-2xl data-[dragging=true]:ring-2 data-[dragging=true]:ring-gold">
-      <ComposerPrimitive.Root className="glass-tile flex flex-col gap-1.5 p-2 focus-within:ring-2 focus-within:ring-bronze">
+      <ComposerPrimitive.Root className="glass-tile relative flex flex-col gap-1.5 p-2 focus-within:ring-2 focus-within:ring-bronze">
+        <VoiceLivePanel voice={voice} />
         <div className="flex flex-wrap gap-1.5 empty:hidden">
           <ComposerPrimitive.Attachments components={{ Attachment: AttachmentChip }} />
         </div>
