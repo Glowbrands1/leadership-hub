@@ -17,7 +17,7 @@ export const VOICE_MESSAGES = {
 export const perMinuteMessage = (seconds: number) => `Try again in ${Math.max(1, Math.ceil(seconds))} seconds.`;
 
 export const VOICE_NOTICE =
-  "Voice turns your speech into text using AssemblyAI, a speech service. Your recording is sent to them, including any names you say, and the names of people in your meetings may be sent as spelling hints. We do not keep the recording. After you press Send, your question is saved in the team's question log like a typed one, and everyone with Hub access can read it. Check the words before you send.";
+  "Voice turns your speech into text using AssemblyAI, a speech service. Your recording is sent to them, including any names you say, and the names of people in your meetings, and of the salons and stores in Salon Details, may be sent as spelling hints. We do not keep the recording. After you press Send, your question is saved in the team's question log like a typed one, and everyone with Hub access can read it. Check the words before you send.";
 
 export const VOICE_HINT = "Voice sends your recording to AssemblyAI to make text.";
 
