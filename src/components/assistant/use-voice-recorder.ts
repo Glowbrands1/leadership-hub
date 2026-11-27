@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_SECONDS, MIN_SECONDS } from "@/lib/voice/voice-limits";
 import { VOICE_MESSAGES } from "@/lib/voice/messages";
 
+import { SILENT_PEAK, measurePeak, microphoneName, openMicrophone, silentMicrophoneMessage } from "./mic-choice";
+
 /**
  * Records one short clip for the Leadership Assistant's chat box and turns it into text through /api/voice.
  * Tap to start, tap to stop; stops by itself at 60 s. The clip lives in memory only until the answer comes back or the
@@ -46,6 +48,10 @@ export interface VoiceRecorderOptions {
   location?: string;
   /** A transcript arrived: put it in the box. */
   onText: (text: string) => void;
+  /** The microphone chosen in this browser; the default when none (or when it is not plugged in). */
+  deviceId?: string | null;
+  /** The microphone opened: the list of microphones can be read again, now with their names. */
+  onMicrophoneOpened?: () => void;
 }
 
 export interface VoiceRecorder {
@@ -67,7 +73,7 @@ class TimeoutError extends Error {
   name = "TimeoutError";
 }
 
-export function useVoiceRecorder({ location, onText }: VoiceRecorderOptions): VoiceRecorder {
+export function useVoiceRecorder({ location, onText, deviceId = null, onMicrophoneOpened }: VoiceRecorderOptions): VoiceRecorder {
   const [phase, setPhase] = useState<VoicePhase>("idle");
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -86,14 +92,21 @@ export function useVoiceRecorder({ location, onText }: VoiceRecorderOptions): Vo
   const stopping = useRef(false);
   const onTextRef = useRef(onText);
   const locationRef = useRef(location);
+  const micRef = useRef({ deviceId, onMicrophoneOpened });
+  /** The microphone's peak level while recording, and its name, for the "no sound" message. */
+  const stopPeak = useRef<(() => number | null) | null>(null);
+  const heard = useRef<{ peak: number | null; name: string }>({ peak: null, name: "" });
   useEffect(() => {
     onTextRef.current = onText;
     locationRef.current = location;
+    micRef.current = { deviceId, onMicrophoneOpened };
   });
 
   const releaseMic = useCallback(() => {
     if (tick.current) clearInterval(tick.current);
     tick.current = null;
+    if (stopPeak.current) heard.current = { ...heard.current, peak: stopPeak.current() };
+    stopPeak.current = null;
     stream.current?.getTracks().forEach((t) => {
       t.onended = null;
       t.onmute = null;
@@ -136,7 +149,13 @@ export function useVoiceRecorder({ location, onText }: VoiceRecorderOptions): Vo
         onTextRef.current(body.text);
         setPhase("idle");
       } else {
-        setError(typeof body.error === "string" && body.error.trim() ? body.error : response.ok ? VOICE_MESSAGES.nothingHeard : VOICE_MESSAGES.notAvailable);
+        /*
+         * "I did not hear anything" only when the microphone did send sound; when its level stayed at zero the
+         * microphone itself is the problem, so it is named (the owner, 27 Nov 2026: "i have usb mic not built in").
+         */
+        const message = typeof body.error === "string" && body.error.trim() ? body.error : response.ok ? VOICE_MESSAGES.nothingHeard : VOICE_MESSAGES.notAvailable;
+        const silent = heard.current.peak !== null && heard.current.peak <= SILENT_PEAK;
+        setError(silent && message === VOICE_MESSAGES.nothingHeard ? silentMicrophoneMessage(heard.current.name) : message);
         setPhase("idle");
       }
     } catch (e) {
@@ -208,7 +227,7 @@ export function useVoiceRecorder({ location, onText }: VoiceRecorderOptions): Vo
     const mine = ++attempt.current;
     let media: MediaStream;
     try {
-      const asked = navigator.mediaDevices.getUserMedia({ audio: true });
+      const asked = openMicrophone(micRef.current.deviceId);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new TimeoutError()), PERMISSION_TIMEOUT_MS);
@@ -231,6 +250,9 @@ export function useVoiceRecorder({ location, onText }: VoiceRecorderOptions): Vo
       return;
     }
     stream.current = media;
+    heard.current = { peak: null, name: microphoneName(media) };
+    stopPeak.current = measurePeak(media);
+    micRef.current.onMicrophoneOpened?.();
     let rec: MediaRecorder;
     try {
       const mimeType = pickMimeType();
