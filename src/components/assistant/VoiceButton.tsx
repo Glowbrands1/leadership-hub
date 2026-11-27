@@ -300,10 +300,11 @@ export function VoicePanel({ voice }: { voice: VoiceInput }) {
         </p>
       )}
       {/*
-       * WHICH MICROPHONE: only when this browser has more than one. Their names show once the browser has been allowed a
-       * microphone; before that, "Microphone 1", "Microphone 2". The choice is kept in this browser.
+       * WHICH MICROPHONE: always there while voice is on (the owner: "i still cant pick a microfphone to use"). Opening
+       * it reads the list again and, when the browser still hides the names, asks for the microphone once. The choice is
+       * kept in this browser. The options are dark on light: a browser that draws its own dropdown shows them readably.
        */}
-      {voice.microphones.microphones.length > 1 && (
+      {voice.microphones.supported && (
         <label className="flex flex-wrap items-center gap-1.5 px-1 text-[11px] text-muted">
           Microphone
           <select
@@ -312,11 +313,15 @@ export function VoicePanel({ voice }: { voice: VoiceInput }) {
             value={voice.microphones.chosen ?? ""}
             disabled={phase !== "idle" || voice.live.state.kind !== "idle"}
             onChange={(event) => voice.microphones.choose(event.target.value || null)}
+            onFocus={() => void voice.microphones.open()}
+            onPointerDown={() => void voice.microphones.open()}
             className={cx("max-w-[16rem] truncate rounded-md bg-white/70 px-1.5 py-0.5 text-[11px] font-semibold text-ink ring-1 ring-white/80", focusRing)}
           >
-            <option value="">Default microphone</option>
+            <option value="" className="bg-white text-black">
+              Default microphone
+            </option>
             {voice.microphones.microphones.map((microphone) => (
-              <option key={microphone.id} value={microphone.id}>
+              <option key={microphone.id} value={microphone.id} className="bg-white text-black">
                 {microphone.label}
               </option>
             ))}
