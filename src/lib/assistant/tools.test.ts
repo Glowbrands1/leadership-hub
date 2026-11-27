@@ -8,7 +8,15 @@ import { FIXTURE_MEETINGS, fixtureDoc } from "../meetings/fixture";
 import type { RecapRow } from "../meetings/types";
 import sample from "../salon/sample-dataset.json";
 import type { SalonDataset } from "../salon/types";
-import { daysUntil, makeAppTools, summarizeRecaps, summarizeSalons, type AppLoaders } from "./app-tools";
+import { daysUntil, makeAppTools, pickMeetingDetails, summarizeRecaps, summarizeSalons, type AppLoaders } from "./app-tools";
+import type { MeetingDetails } from "../calendar/schedules";
+
+/** Invented people only (the repository is public). */
+const SCHEDULES: MeetingDetails[] = [
+  { key: "bcs-dm", name: "BCS DM L10", team: "BCS District Managers", weekday: 2, startTime: "10:00", minutes: 90, leader: "Pat Example", attendees: ["Pat Example", "Sam Sample", "Sally Sample"], href: "/meetings/bcs-dm" },
+  { key: "stc-dm", name: "STC DM L10", team: "STC District Managers", weekday: 1, startTime: null, minutes: 90, leader: "Robin Test", attendees: ["Robin Test", "Lee Demo"], href: "/meetings/stc-dm" },
+  { key: "stc-sd-one", name: "Example SD L10", team: "STC Salon Directors", weekday: null, startTime: null, minutes: 60, leader: "Lee Demo", attendees: ["Lee Demo"], href: "/meetings/stc-sd-one" },
+];
 
 const RECAPS: RecapRow[] = [
   { id: "a", meeting_key: "leadership", session_id: "s1", held_at: "2026-11-02T15:00:00Z", rating_avg: 10, attendee_count: 3, duration_seconds: 4560, cascade: "Cascade A", attendees: [{ name: "Curt Bowen", rating: 10 }], open_todos: [{ text: "Call landlord", owner: "Marissa", dueDate: "2026-11-09" }], resolved_issues: ["company rocks?", "Tiffany AI"] },
@@ -23,6 +31,7 @@ const loaders = (over: Partial<AppLoaders> = {}): AppLoaders => ({
   loadSalons: async () => ({ ok: true, data: sample as unknown as SalonDataset }),
   loadTracker: async () => ({ ok: true, doc: { schema: 2, goals: ["Example"] }, updatedAt: null }),
   loadCalendar: async (from, to) => ({ ok: true, view: { from, to, events: [], notes: [] } }),
+  loadMeetingSchedules: async () => ({ ok: true, meetings: SCHEDULES }),
   listMeetingPeople: async () => [
     { id: "u-pat", name: "Pat Example" },
     { id: "u-sam", name: "Sam Sample" },
@@ -173,10 +182,48 @@ describe("live app tools", () => {
   });
 });
 
+describe("getMeetingDetails", () => {
+  it("answers who is in a meeting and when it meets, by the name the person used", async () => {
+    const r = await run(makeAppTools(loaders()), "getMeetingDetails", { meeting: "the BCS DM L10" });
+    expect(r.source).toBe("BCS DM L10, details");
+    expect(r.data.meetings).toEqual([expect.objectContaining({ name: "BCS DM L10", day: "Tuesday", time: "10:00", minutes: 90, leader: "Pat Example", attendees: ["Pat Example", "Sam Sample", "Sally Sample"] })]);
+    expect(r.data.timeZone).toBe("Central (CT)");
+  });
+
+  it("says a time or day is not set instead of guessing one", async () => {
+    const t = makeAppTools(loaders());
+    const stc = await run(t, "getMeetingDetails", { meeting: "stc dm" });
+    expect(stc.data.meetings).toEqual([expect.objectContaining({ key: "stc-dm", day: "Monday", time: null })]);
+    const all = await run(t, "getMeetingDetails", {});
+    expect(all.data.meetings).toHaveLength(3);
+    expect(all.data.meetings.find((m: any) => m.key === "stc-sd-one")).toMatchObject({ day: null, time: null });
+    expect(all.data.note).toMatch(/no day set/);
+  });
+
+  it("names the meetings the person can open when the one asked for is not among them", async () => {
+    const r = await run(makeAppTools(loaders()), "getMeetingDetails", { meeting: "Leadership" });
+    expect(r.data.error).toMatch(/No L10 this person can open matches/);
+    expect(r.data.meetings).toEqual(["BCS DM L10", "STC DM L10", "Example SD L10"]);
+  });
+
+  it("reports an unreadable schedule plainly", async () => {
+    const r = await run(makeAppTools(loaders({ loadMeetingSchedules: async () => ({ ok: false, reason: "forbidden" }) })), "getMeetingDetails", {});
+    expect(r.data.error).toMatch(/does not have access/);
+  });
+
+  it("matches a meeting by key or name, exact first", () => {
+    expect(pickMeetingDetails(SCHEDULES, "bcs-dm").map((m) => m.key)).toEqual(["bcs-dm"]);
+    expect(pickMeetingDetails(SCHEDULES, "BCS DM").map((m) => m.key)).toEqual(["bcs-dm"]);
+    expect(pickMeetingDetails(SCHEDULES, "dm").map((m) => m.key)).toEqual(["bcs-dm", "stc-dm"]);
+    expect(pickMeetingDetails(SCHEDULES).length).toBe(3);
+  });
+});
+
 describe("assistant is read-only", () => {
   it("exposes only get* tools and draftNote (which only drafts): no write, update, delete, email or notify", () => {
     const names = Object.keys(makeAppTools(loaders()));
-    expect(names.sort()).toEqual(["draftNote", "draftReminder", "getCalendar", "getMeeting", "getMeetingRecaps", "getSalonDetails", "getTracker"]);
+    // 26 Nov 2026: getMeetingDetails (each L10's day, time, length and attendees) is added on purpose; it only reads.
+    expect(names.sort()).toEqual(["draftNote", "draftReminder", "getCalendar", "getMeeting", "getMeetingDetails", "getMeetingRecaps", "getSalonDetails", "getTracker"]);
     for (const n of names) expect(n).not.toMatch(/write|update|set|add|create|delete|remove|send|email|notify|save|mutate/i);
   });
 

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card, PageHeader } from "@/components/ui";
-import { loadMyCalendar } from "@/lib/calendar/data.server";
+import { loadMyCalendar, loadMySchedules } from "@/lib/calendar/data.server";
 import { isMonth, monthGrid, monthOf } from "@/lib/calendar/range";
 import { centralToday } from "@/lib/next-l10";
 import { CalendarView } from "./CalendarView";
@@ -32,7 +32,7 @@ async function Calendar({ searchParams }: { searchParams: PageProps<"/meetings/c
   const today = centralToday();
   const month = isMonth(sp.month) ? sp.month : monthOf(today);
   const { from, to } = monthGrid(month);
-  const result = await loadMyCalendar(from, to);
+  const [result, schedules] = await Promise.all([loadMyCalendar(from, to), loadMySchedules()]);
   if (!result.ok) {
     return (
       <Card>
@@ -44,5 +44,7 @@ async function Calendar({ searchParams }: { searchParams: PageProps<"/meetings/c
       </Card>
     );
   }
-  return <CalendarView key={month} view={result.view} month={month} today={today} />;
+  // The meeting panel and "No day set" need the schedules; without them, meetings still show and link to the L10.
+  const meetings = schedules.ok ? schedules.meetings : [];
+  return <CalendarView key={month} view={result.view} month={month} today={today} meetings={meetings} canEditSchedules={schedules.ok && schedules.canEdit} />;
 }

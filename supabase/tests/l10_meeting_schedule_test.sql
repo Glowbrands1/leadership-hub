@@ -29,17 +29,19 @@ exception when others then
   if sqlstate <> code then raise exception 'expected error % but got % (%): %', code, sqlstate, sqlerrm, stmt; end if;
 end $$;
 
--- 1. Seeded from the cadence text; nothing guessed.
+-- 1. Seeded from the cadence text; nothing guessed. The runner applies every migration first, so the STC DM and
+-- Maintenance L10s are on Bloom Growth's days here (20261214120000 moved them from the seeded Tuesday and Thursday, on
+-- purpose).
 do $$ begin
   if (select schedule_weekday from l10.meetings where key = 'leadership') <> 1 then raise exception 'leadership is not Monday'; end if;
   if (select to_char(schedule_time, 'HH24:MI') from l10.meetings where key = 'leadership') <> '09:00' then raise exception 'leadership is not 9:00'; end if;
-  if (select schedule_weekday from l10.meetings where key = 'stc-dm') <> 2 then raise exception 'stc-dm is not Tuesday'; end if;
+  if (select schedule_weekday from l10.meetings where key = 'stc-dm') <> 1 then raise exception 'stc-dm is not Monday'; end if;
   if (select schedule_weekday from l10.meetings where key = 'bcs-gm') <> 2 then raise exception 'bcs-gm is not Tuesday'; end if;
-  if (select schedule_weekday from l10.meetings where key = 'maintenance') <> 4 then raise exception 'maintenance is not Thursday'; end if;
+  if (select schedule_weekday from l10.meetings where key = 'maintenance') <> 3 then raise exception 'maintenance is not Wednesday'; end if;
   if (select schedule_minutes from l10.meetings where key = 'stc-dm') <> 90 then raise exception 'stc-dm minutes'; end if;
   if (select schedule_time from l10.meetings where key = 'stc-dm') is not null then raise exception 'stc-dm time was guessed'; end if;
   if exists (select 1 from l10.meetings where key like 'stc-sd-%' and schedule_weekday is not null) then raise exception 'SD weekday was guessed'; end if;
-  if (select cadence from l10.meetings where key = 'stc-dm') <> 'Tuesdays · 90 min' then raise exception 'cadence changed'; end if;
+  if (select cadence from l10.meetings where key = 'stc-dm') <> 'Mondays · 90 min' then raise exception 'cadence not Bloom''s'; end if;
 end $$;
 
 -- 2. The Hub's own reader: only the person's meetings, every weekly occurrence in range.
@@ -48,9 +50,9 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 do $$
 declare r jsonb := public.l10_my_calendar('2026-11-30', '2026-12-13');
 begin
-  -- Tue 1 Dec and Tue 8 Dec, stc-dm only.
+  -- Mon 30 Nov and Mon 7 Dec, stc-dm only (Mondays since 20261214120000).
   if jsonb_array_length(r) <> 2 then raise exception 's1 expected 2 occurrences, got %', r; end if;
-  if r -> 0 ->> 'key' <> 'stc-dm' or r -> 0 ->> 'date' <> '2026-12-01' or r -> 1 ->> 'date' <> '2026-12-08' then raise exception 's1 wrong: %', r; end if;
+  if r -> 0 ->> 'key' <> 'stc-dm' or r -> 0 ->> 'date' <> '2026-11-30' or r -> 1 ->> 'date' <> '2026-12-07' then raise exception 's1 wrong: %', r; end if;
   if r -> 0 ? 'data' or r -> 0 ? 'description' then raise exception 'calendar returned meeting content: %', r; end if;
   if r -> 0 ->> 'start_time' is not null then raise exception 'stc-dm time should be unset: %', r; end if;
 end $$;
@@ -71,7 +73,7 @@ select pg_temp.expect_error($$ select public.l10_set_meeting_schedule('stc-dm', 
 do $$
 declare r jsonb := public.l10_my_calendar('2026-11-30', '2026-12-06');
 begin
-  -- Mon leadership, Tue stc-dm/bcs-dm/bcs-gm, Wed stc-sd-one, Thu maintenance.
+  -- Mon leadership, Tue stc-dm (set to Tuesday just above)/bcs-dm/bcs-gm, Wed stc-sd-one and maintenance.
   if jsonb_array_length(r) <> 6 then raise exception 'admin expected 6, got %', r; end if;
   if r -> 0 ->> 'key' <> 'leadership' then raise exception 'not ordered by date: %', r; end if;
   if not exists (select 1 from jsonb_array_elements(r) e where e ->> 'key' = 'stc-dm' and e ->> 'start_time' = '10:00') then raise exception 'stc-dm time not set: %', r; end if;

@@ -1,13 +1,14 @@
 import "server-only";
 
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
-import { fixtureMode, listMyMeetings } from "@/lib/meetings/data.server";
+import { fixtureMode, listMyMeetings, viewerIsHubAdmin } from "@/lib/meetings/data.server";
 import { fixtureMeetingRows, meetingEvents } from "./meetings";
 import { REMINDER_INPUT, reminderEvents, type ReminderInput, type ReminderSaveResult } from "./reminders";
 import { mergeSources } from "./merge";
 import { fetchRemoteEvents, remoteConfigs } from "./remote";
 import { validRange } from "./range";
 import type { CalendarView, SourceResult } from "./types";
+import { SCHEDULE_INPUT, fixtureScheduleRows, meetingDetails, type MeetingDetails, type ScheduleInput, type ScheduleSaveResult } from "./schedules";
 
 /**
  * The signed-in person's calendar in the Hub (docs/calendar-design.md): their L10s from the Hub's own database
@@ -69,4 +70,37 @@ export async function deleteReminder(id: string): Promise<{ ok: boolean }> {
   const supabase = await createRequestClient(config);
   const { data, error } = await supabase.rpc("calendar_reminder_delete", { p_id: id });
   return { ok: !error && data === true };
+}
+
+/**
+ * Every L10 the signed-in person may open, with its day, Central time, length and attendees (public.l10_my_meeting_schedules,
+ * as that person), and whether they may change a schedule (hub admins only; the database checks it again on save).
+ */
+export type SchedulesOutcome = { ok: true; meetings: MeetingDetails[]; canEdit: boolean } | { ok: false; reason: "not-configured" | "unavailable" };
+
+export async function loadMySchedules(): Promise<SchedulesOutcome> {
+  if (fixtureMode()) {
+    const mine = await listMyMeetings();
+    return { ok: true, meetings: meetingDetails(mine.ok ? fixtureScheduleRows(mine.meetings) : []), canEdit: false };
+  }
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, reason: "not-configured" };
+  const supabase = await createRequestClient(config);
+  const [{ data, error }, canEdit] = await Promise.all([supabase.rpc("l10_my_meeting_schedules"), viewerIsHubAdmin()]);
+  if (error) return { ok: false, reason: "unavailable" };
+  return { ok: true, meetings: meetingDetails(data), canEdit };
+}
+
+/** A hub admin sets a meeting's day, Central time and length (public.l10_set_meeting_schedule refuses anyone else). */
+export async function saveSchedule(input: ScheduleInput): Promise<ScheduleSaveResult> {
+  const parsed = SCHEDULE_INPUT.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: "invalid" };
+  if (fixtureMode()) return { ok: false, reason: "unavailable" };
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, reason: "unavailable" };
+  const supabase = await createRequestClient(config);
+  const r = parsed.data;
+  const { error } = await supabase.rpc("l10_set_meeting_schedule", { p_meeting_key: r.key, p_weekday: r.weekday, p_time: r.time, p_minutes: r.minutes });
+  if (error) return { ok: false, reason: error.code === "42501" ? "forbidden" : error.code === "22023" ? "invalid" : "unavailable" };
+  return { ok: true };
 }

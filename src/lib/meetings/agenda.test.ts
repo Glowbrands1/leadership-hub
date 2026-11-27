@@ -73,7 +73,8 @@ describe("DM L10 agendas follow Bloom Growth (the owner's request, 15 Nov 2026)"
 
 describe("cadence line (QA, 15 Nov 2026)", () => {
   it("the DM L10s show their agenda's total, so the words cannot drift from it; the others show their cadence as stored", () => {
-    expect(cadenceLabel("stc-dm", MEETING_CATALOG["stc-dm"].cadence)).toBe("Tuesdays · 58 min");
+    // The STC DM L10 meets on Mondays (Bloom Growth, 26 Nov 2026; it said Tuesdays until then), on purpose.
+    expect(cadenceLabel("stc-dm", MEETING_CATALOG["stc-dm"].cadence)).toBe("Mondays · 58 min");
     expect(cadenceLabel("bcs-dm", MEETING_CATALOG["bcs-dm"].cadence)).toBe("Tuesdays · 70 min");
     for (const key of ["stc-dm", "bcs-dm"]) expect(cadenceLabel(key, "Tuesdays")).toBe(`Tuesdays · ${agendaFor(key).reduce((t, a) => t + a.minutes, 0)} min`);
     for (const key of ["leadership", "bcs-gm", "maintenance"] as const) expect(cadenceLabel(key, MEETING_CATALOG[key].cadence)).toBe(MEETING_CATALOG[key].cadence);

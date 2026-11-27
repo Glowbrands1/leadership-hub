@@ -11,6 +11,7 @@ import type { PartnerRpc } from "./service.server";
 import { meetingEvents } from "@/lib/calendar/meetings";
 import { validRange } from "@/lib/calendar/range";
 import { reminderEvents } from "@/lib/calendar/reminders";
+import { meetingDetails } from "@/lib/calendar/schedules";
 
 /**
  * The partner API's operations (POST /api/partner/l10, after the signature check). Every operation acts for ONE
@@ -67,6 +68,7 @@ export const REQUEST = z.discriminatedUnion("op", [
   z.object({ op: z.literal("file-open"), key, path: z.string().max(500), name: z.string().max(300).optional(), ...base }),
   // Upcoming meetings for the partner app's Calendar tab (docs/calendar-design.md §3a): names, dates and times only.
   z.object({ op: z.literal("calendar"), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), ...base }),
+  z.object({ op: z.literal("meeting-schedules"), ...base }),
   z.object({ op: z.literal("delete-recap"), id: uuid, ...base }),
   z.object({ op: z.literal("restore-recap"), id: uuid, ...base }),
   z.object({
@@ -163,6 +165,10 @@ export function partnerLoaders(rpc: PartnerRpc, who: string): AppLoaders {
     loadTracker: async () => notHere,
     // The partner app reads the calendar with its own tool (docs/calendar-design.md §7), not through the Hub's assistant.
     loadCalendar: async () => notHere,
+    loadMeetingSchedules: async () => {
+      const { data, error } = await rpc("l10_partner_meeting_schedules", { p_email: who });
+      return error ? { ok: false, reason: error.code === "42501" ? "forbidden" : "unavailable" } : { ok: true, meetings: meetingDetails(data) };
+    },
   };
 }
 
@@ -309,6 +315,13 @@ export async function handlePartnerOp(
       // The person's Hub reminders (their own and their team's); a reminder can be deleted only in the Hub.
       const own = reminders.error ? [] : reminderEvents(reminders.data).map((e) => ({ ...e, reminderId: undefined }));
       return { status: 200, body: { ok: true, events: [...meetingEvents(meetings.data), ...own], ...(reminders.error ? { partial: true } : {}) } };
+    }
+    case "meeting-schedules": {
+      // The person's allowlisted L10s (role AND partner allowlist, in the database) with their day, Central time and
+      // length, and the meeting page's attendees (names only). The Hub stays the one place a schedule is set.
+      const { data, error } = await rpc("l10_partner_meeting_schedules", { p_email: who });
+      if (error) return fromDbError(error.code);
+      return { status: 200, body: { ok: true, meetings: meetingDetails(data) } };
     }
     case "delete-recap":
     case "restore-recap": {

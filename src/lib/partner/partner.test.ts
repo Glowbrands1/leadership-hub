@@ -585,3 +585,22 @@ describe("partner calendar op (docs/calendar-design.md §3a)", () => {
     expect(JSON.stringify(r.body)).not.toMatch(/scorecard|secret/);
   });
 });
+
+describe("partner meeting-schedules op (docs/calendar-design.md §5d)", () => {
+  const ROW = { key: "stc-dm", name: "STC DM L10", team: "STC District Managers", cadence: "Mondays · 90 min", weekday: 1, start_time: null, minutes: 90, tz: "America/Chicago" };
+  it("returns the person's allowlisted meetings with day, time, length and the page's attendees", async () => {
+    const db = fakeDb({ l10_partner_meeting_schedules: () => ({ data: [ROW], error: null }) });
+    const r = await handlePartnerOp({ op: "meeting-schedules", ...base }, deps(db.rpc));
+    expect(r.status).toBe(200);
+    const [m] = r.body.meetings as Record<string, unknown>[];
+    expect(m).toMatchObject({ key: "stc-dm", weekday: 1, startTime: null, minutes: 90, href: "/meetings/stc-dm" });
+    expect(Array.isArray(m.attendees) && (m.attendees as string[]).length).toBeGreaterThan(0);
+    expect(db.calls).toEqual([["l10_partner_meeting_schedules", { p_partner: "ask-sunny", p_email: "pat@example.test" }]]);
+  });
+  it("a database refusal is a plain 404, and nothing beyond the schedule rows is returned", async () => {
+    expect((await handlePartnerOp({ op: "meeting-schedules", ...base }, deps(fakeDb({}).rpc))).status).toBe(404);
+    const db = fakeDb({ l10_partner_meeting_schedules: () => ({ data: [{ ...ROW, data: { scorecard: [] }, description: "secret" }], error: null }) });
+    const r = await handlePartnerOp({ op: "meeting-schedules", ...base }, deps(db.rpc));
+    expect(JSON.stringify(r.body)).not.toMatch(/scorecard|secret/);
+  });
+});

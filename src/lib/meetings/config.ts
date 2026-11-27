@@ -32,10 +32,10 @@ export function orderMeetings<T extends { key: string }>(meetings: T[]): T[] {
 /** What each meeting card says. Public text only (no meeting data), so a card can be shown locked to someone who cannot open the meeting. */
 export const MEETING_CATALOG: Record<MeetingKey, { name: string; team: string; cadence: string; description: string }> = {
   leadership: { name: "Leadership L10", team: "Executive Team", cadence: "Mondays · 90 min", description: "Vision, scorecard, rocks, and top-priority issues for the leadership team." },
-  "stc-dm": { name: "STC DM L10", team: "STC District Managers", cadence: "Tuesdays · 90 min", description: "STC district operations, staffing, and regional priorities." },
+  "stc-dm": { name: "STC DM L10", team: "STC District Managers", cadence: "Mondays · 90 min", description: "STC district operations, staffing, and regional priorities." },
   "bcs-dm": { name: "BCS DM L10", team: "BCS District Managers", cadence: "Tuesdays · 90 min", description: "BCS district operations, staffing, and regional priorities." },
   "bcs-gm": { name: "BCS GM L10", team: "BCS General Managers", cadence: "Tuesdays · 60 min", description: "BCS GM-level performance, escalations, and store priorities." },
-  maintenance: { name: "Maintenance L10", team: "Maintenance Crew", cadence: "Thursdays · 60 min", description: "Preventive maintenance, work orders, and equipment health." },
+  maintenance: { name: "Maintenance L10", team: "Maintenance Crew", cadence: "Wednesdays · 60 min", description: "Preventive maintenance, work orders, and equipment health." },
   "stc-sd-one": { name: "Rachael's SD L10", team: "STC Salon Directors · Rachael's district", cadence: "Weekly · 60 min", description: "Manhattan, Lincoln O Street, Lincoln 27th, Lincoln Pine Lake, Grand Island and Kearney." },
   "stc-sd-two": { name: "Sarah's SD L10", team: "STC Salon Directors · Sarah's district", cadence: "Weekly · 60 min", description: "Omaha Maple, Omaha Center, Omaha Pacific, St. Joseph, Liberty and Wornall." },
   "stc-sd-three": { name: "Shelley's SD L10", team: "STC Salon Directors · Shelley's district", cadence: "Weekly · 60 min", description: "Lawrence, Overland Park and Shawnee." },
