@@ -61,7 +61,7 @@ function EventLink({ e, className }: { e: CalendarEvent; className?: string }) {
   );
 }
 
-function EventRow({ e, onDelete, onMeeting }: { e: CalendarEvent; onDelete?: (e: CalendarEvent) => void; onMeeting?: (key: string) => void }) {
+function EventRow({ e, onDelete, onMeeting, hasDetails }: { e: CalendarEvent; onDelete?: (e: CalendarEvent) => void; onMeeting?: (key: string) => void; hasDetails?: (key: string) => boolean }) {
   const when = e.startTime ? `${clockLabel(e.startTime)} CT${e.minutes ? ` · ${e.minutes} min` : ""}` : e.kind === "meeting" ? "Time not set" : "All day";
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
@@ -70,7 +70,7 @@ function EventRow({ e, onDelete, onMeeting }: { e: CalendarEvent; onDelete?: (e:
       <span className="min-w-0 flex-1">
         {e.kind === "reminder" ? (
           <span className="font-semibold">{e.title}</span>
-        ) : e.kind === "meeting" && e.meetingKey && onMeeting ? (
+        ) : e.kind === "meeting" && e.meetingKey && onMeeting && hasDetails?.(e.meetingKey) ? (
           <button type="button" onClick={() => onMeeting(e.meetingKey!)} className="font-semibold underline-offset-2 hover:underline" aria-label={`${e.title}: details`}>
             {e.title}
           </button>
@@ -119,8 +119,9 @@ export function CalendarView({
   const [openMeeting, setOpenMeeting] = useState<string | null>(null);
   const meetingByKey = useMemo(() => new Map(meetings.map((m) => [m.key, m])), [meetings]);
   const opened = openMeeting ? meetingByKey.get(openMeeting) : undefined;
-  // A meeting event opens its panel only when its details were read; otherwise it links to the meeting.
-  const onMeeting = (key: string) => (meetingByKey.has(key) ? setOpenMeeting(key) : router.push(`/meetings/${key}`));
+  // A meeting event opens its panel only when its details were read; otherwise it stays a link to the meeting.
+  const onMeeting = (key: string) => setOpenMeeting(key);
+  const hasDetails = (key: string) => meetingByKey.has(key);
   const unscheduled = noDaySet(meetings);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -271,7 +272,7 @@ export function CalendarView({
           {pickedEvents.length ? (
             <ul className="m-0 list-none divide-y divide-ink/10 p-0">
               {pickedEvents.map((e) => (
-                <EventRow key={e.id} e={e} onDelete={onDelete} onMeeting={onMeeting} />
+                <EventRow key={e.id} e={e} onDelete={onDelete} onMeeting={onMeeting} hasDetails={hasDetails} />
               ))}
             </ul>
           ) : (
@@ -289,7 +290,7 @@ export function CalendarView({
             </h2>
             <ul className="m-0 list-none divide-y divide-ink/10 p-0">
               {(byDay.get(d) ?? []).map((e) => (
-                <EventRow key={e.id} e={e} onDelete={onDelete} onMeeting={onMeeting} />
+                <EventRow key={e.id} e={e} onDelete={onDelete} onMeeting={onMeeting} hasDetails={hasDetails} />
               ))}
             </ul>
           </Card>
