@@ -225,6 +225,24 @@ notified for time changes if they are attendee for ALL apps". Migration `2026121
   · 90 min". Admins are told only if they attend. The Ask apps show the Hub's notes for the meetings they open, as for
   every other kind. No email is sent: the Hub has no outbound email path for notes.
 
+## 5g. Non-attendees see a meeting's name and day only
+
+The owner chose "B" on 27 Nov 2026: someone who does not attend a meeting sees it on the calendar by name and day only.
+The time is shown too, when one is set. Opening it says only "You are not an attendee of this meeting", with no
+attendees, no leader, no edit controls and no link into its content. Admins still open every meeting. Migration
+`20261218120000_l10_calendar_names_for_all.sql`.
+
+- **What `l10._calendar_as` returns:** every meeting in scope that has a day. In the Hub that is every meeting; in an
+  Ask app it is that app's calendar list. Each row is marked `attending`.
+  - A row for someone who does not attend has only the key, name, date, start time, length, one-off flag and time zone.
+  - Such a row never has the team, cadence or people.
+  - Someone with no Hub account who can see an Ask app's calendar gets these name-only rows.
+- **Unchanged:** the details reader (attendees, leader, the panel, editing) and every content reader are still for
+  attendees and admins only.
+- **The apps:** a meeting the person does not attend shows on its day. Opening it shows only the sentence above.
+- **The AI:** `getCalendar` and the Ask apps' `read_calendar` mark the meeting as not attended (`youAttend: false` /
+  `you_attend: false`). The model is told to say only that the meeting exists and when.
+
 ## 6. Google Reviews reminder: day and time
 
 Default **Monday, 9:30 AM CT**: the start of the week, after the Leadership L10 has started and before the Tuesday DM L10s, so a

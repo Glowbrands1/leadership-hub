@@ -380,3 +380,12 @@ describe("getCalendar after a one-off time change (the owner, 27 Nov 2026)", () 
     expect(r.data.note).toMatch(/for that date only/);
   });
 });
+
+describe("getCalendar: a meeting the person does not attend (the owner, 27 Nov 2026: \"B\")", () => {
+  it("says it exists and when, marked youAttend false, and the model is told to say nothing more", async () => {
+    const view = { from: "2026-11-30", to: "2026-11-30", notes: [], events: [{ id: "hub:meeting:leadership:2026-11-30", source: "leadership-hub" as const, kind: "meeting" as const, title: "Leadership L10", date: "2026-11-30", startTime: "09:00", href: "/meetings/leadership", meetingKey: "leadership", attending: false }] };
+    const r = await run(makeAppTools(loaders({ loadCalendar: async () => ({ ok: true, view }) })), "getCalendar", { from: "2026-11-30", to: "2026-11-30" });
+    expect(r.data.events).toEqual([expect.objectContaining({ title: "Leadership L10", date: "2026-11-30", time: "09:00", youAttend: false })]);
+    expect(r.data.note).toMatch(/youAttend false: .*say only that it exists and when/);
+  });
+});

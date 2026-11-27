@@ -407,10 +407,10 @@ export function makeAppTools(load: AppLoaders) {
           data: {
             today,
             timeZone: "Central (CT)",
-            events: events.map((e) => ({ date: e.date, time: e.startTime ?? null, minutes: e.minutes ?? null, what: e.kind, title: e.title, status: e.status ?? null, location: e.location ?? null, app: e.source, link: e.href, ...(e.kind === "reminder" ? { whoCanSee: e.visibility ?? "only_me", madeBy: e.by ?? "you" } : {}), ...(e.oneOff ? { changedForThisDateOnly: true } : {}) })),
+            events: events.map((e) => ({ date: e.date, time: e.startTime ?? null, minutes: e.minutes ?? null, what: e.kind, title: e.title, status: e.status ?? null, location: e.location ?? null, app: e.source, link: e.href, ...(e.kind === "reminder" ? { whoCanSee: e.visibility ?? "only_me", madeBy: e.by ?? "you" } : {}), ...(e.oneOff ? { changedForThisDateOnly: true } : {}), ...(e.attending === false ? { youAttend: false } : {}) })),
             ...(notes.length ? { notes } : {}),
             ...(events.length === 0 ? { error: "Nothing on this person's calendar in that range." } : {}),
-            note: "Live data. A meeting with no time has no start time set in the Hub yet. changedForThisDateOnly: that date's time was changed for that date only (its weekly time is unchanged); a cancelled date is not listed.",
+            note: "Live data. A meeting with no time has no start time set in the Hub yet. changedForThisDateOnly: that date's time was changed for that date only (its weekly time is unchanged); a cancelled date is not listed. youAttend false: the person does not attend that meeting; say only that it exists and when, never who attends, who leads or what it covers (they are not an attendee).",
           },
         };
       },

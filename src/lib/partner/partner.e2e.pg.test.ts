@@ -86,8 +86,12 @@ run("Ask Sunny → Hub, end to end", () => {
   it("the calendar op returns the person's upcoming STC DM L10s from the real schedule, and nothing for an unknown email", async () => {
     const res = await call({ op: "calendar", email: "AVA.E2E@example.test", from: "2026-11-30", to: "2026-12-13" });
     expect(res.status).toBe(200);
-    // Mondays (Bloom Growth; 20261215120000 moved the STC DM L10 from Tuesdays, on purpose).
-    expect((res.body.events as { id: string; meetingKey: string }[]).map((e) => e.id)).toEqual(["hub:meeting:stc-dm:2026-11-30", "hub:meeting:stc-dm:2026-12-07"]);
+    // Mondays (Bloom Growth; 20261215120000 moved the STC DM L10 from Tuesdays, on purpose). Since 20261218120000 (the
+    // owner, "B") the meetings Ava does not attend are listed too, by name and day only, marked attending false; her own
+    // are the STC DM L10s. Changed on purpose.
+    const ava = res.body.events as { id: string; meetingKey: string; attending?: boolean }[];
+    expect(ava.filter((e) => e.attending !== false).map((e) => e.id)).toEqual(["hub:meeting:stc-dm:2026-11-30", "hub:meeting:stc-dm:2026-12-07"]);
+    expect([...new Set(ava.filter((e) => e.attending === false).map((e) => e.meetingKey))].sort()).toEqual(["leadership", "maintenance"]);
     // The owner, 27 Nov 2026: "can u ask it to plot the calendar pls for all meetings recurring DM L10 etc". Since
     // 20261216120000 the hub admin's Ask Sunny calendar also plots the shared Leadership (Mon 9:00) and Maintenance (Wed)
     // L10s, marked to open in the Hub; never a BCS meeting. (It was STC-only before; changed on purpose.)
@@ -97,10 +101,14 @@ run("Ask Sunny → Hub, end to end", () => {
     expect(adminEvents.find((e) => e.meetingKey === "leadership")).toMatchObject({ date: "2026-11-30", startTime: "09:00", opensInApp: false });
     expect(adminEvents.find((e) => e.meetingKey === "maintenance")).toMatchObject({ date: "2026-12-02", opensInApp: false });
     expect(adminEvents.find((e) => e.meetingKey === "stc-dm")?.opensInApp).toBeUndefined();
-    expect((await call({ op: "calendar", email: "nobody.e2e@example.test", from: "2026-11-30", to: "2026-12-06" })).body).toEqual({ ok: true, events: [] });
-    // The Hub's own reader, as the signed-in person.
-    const mine = await asHubUser<{ key: string }[]>(BEN, `select public.l10_my_calendar('2026-11-30', '2026-12-06') as v`);
-    expect(mine.map((r) => r.key)).toEqual(["stc-dm"]);
+    // Someone with no Hub account sees Ask Sunny's meetings by name and day only: none attending, no team or people.
+    const nobody = (await call({ op: "calendar", email: "nobody.e2e@example.test", from: "2026-11-30", to: "2026-12-06" })).body.events as Record<string, unknown>[];
+    expect(nobody.every((e) => e.attending === false)).toBe(true);
+    expect([...new Set(nobody.map((e) => e.meetingKey))].sort()).toEqual(["leadership", "maintenance", "stc-dm"]);
+    // The Hub's own reader, as the signed-in person: their meeting attending, every other one by name and day.
+    const mine = await asHubUser<{ key: string; attending: boolean }[]>(BEN, `select public.l10_my_calendar('2026-11-30', '2026-12-06') as v`);
+    expect(mine.filter((r) => r.attending).map((r) => r.key)).toEqual(["stc-dm"]);
+    expect(mine.filter((r) => !r.attending).every((r) => !("team" in r))).toBe(true);
   });
 
   it("the meeting-schedules op returns the person's allowlisted L10s with day, length and attendees, and nothing for an unknown email", async () => {

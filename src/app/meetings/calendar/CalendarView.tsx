@@ -10,6 +10,7 @@ import { KINDS, SOURCE_LABELS, type CalendarEvent, type CalendarKind, type Calen
 import { noDaySet, scheduleLabel, type MeetingDetails, type OccurrenceInput, type ScheduleInput, type ScheduleSaveResult } from "@/lib/calendar/schedules";
 import { deleteReminderAction, saveOccurrenceAction, saveReminderAction, saveScheduleAction } from "./actions";
 import { MeetingPanel } from "./MeetingPanel";
+import { NOT_ATTENDEE } from "@/lib/meetings/access";
 import { NewEvent } from "./NewEvent";
 
 /** How often an open calendar reads every source again (docs/calendar-design.md §3c). */
@@ -67,6 +68,7 @@ function EventRow({
   onMeeting,
   hasDetails,
   onEditTime,
+  onNotAttendee,
 }: {
   e: CalendarEvent;
   onDelete?: (e: CalendarEvent) => void;
@@ -74,6 +76,8 @@ function EventRow({
   hasDetails?: (key: string) => boolean;
   /** Click a meeting's time to change it, every week or only this date (the owner, 27 Nov 2026). */
   onEditTime?: (key: string, date: string) => void;
+  /** A meeting the person does not attend: opening it says only "You are not an attendee of this meeting". */
+  onNotAttendee?: () => void;
 }) {
   const when = e.startTime ? `${clockLabel(e.startTime)} CT${e.minutes ? ` · ${e.minutes} min` : ""}` : e.kind === "meeting" ? "Time not set" : "All day";
   const editable = e.kind === "meeting" && e.meetingKey && onEditTime && hasDetails?.(e.meetingKey);
@@ -96,6 +100,10 @@ function EventRow({
       <span className="min-w-0 flex-1">
         {e.kind === "reminder" ? (
           <span className="font-semibold">{e.title}</span>
+        ) : e.kind === "meeting" && e.attending === false && onNotAttendee ? (
+          <button type="button" onClick={onNotAttendee} className="font-semibold underline-offset-2 hover:underline" aria-label={`${e.title}: details`}>
+            {e.title}
+          </button>
         ) : e.kind === "meeting" && e.meetingKey && onMeeting && hasDetails?.(e.meetingKey) ? (
           <button type="button" onClick={() => onMeeting(e.meetingKey!, e.date)} className="font-semibold underline-offset-2 hover:underline" aria-label={`${e.title}: details`}>
             {e.title}
@@ -145,6 +153,8 @@ export function CalendarView({
 }) {
   const router = useRouter();
   const [openMeeting, setOpenMeeting] = useState<string | null>(null);
+  // A meeting the person does not attend, opened: the owner's words and nothing else (20261218120000).
+  const [notAttendee, setNotAttendee] = useState(false);
   // The occurrence the panel was opened from (a day's meeting), and whether it opens straight into the time editor.
   const [openDate, setOpenDate] = useState<string | null>(null);
   const [editOnOpen, setEditOnOpen] = useState(false);
@@ -316,7 +326,7 @@ export function CalendarView({
           {pickedEvents.length ? (
             <ul className="m-0 list-none divide-y divide-ink/10 p-0">
               {pickedEvents.map((e) => (
-                <EventRow key={e.id} e={e} onDelete={onDelete} onMeeting={onMeeting} hasDetails={hasDetails} onEditTime={canEditSchedules ? onEditTime : undefined} />
+                <EventRow key={e.id} e={e} onDelete={onDelete} onMeeting={onMeeting} hasDetails={hasDetails} onEditTime={canEditSchedules ? onEditTime : undefined} onNotAttendee={() => setNotAttendee(true)} />
               ))}
             </ul>
           ) : (
@@ -334,12 +344,23 @@ export function CalendarView({
             </h2>
             <ul className="m-0 list-none divide-y divide-ink/10 p-0">
               {(byDay.get(d) ?? []).map((e) => (
-                <EventRow key={e.id} e={e} onDelete={onDelete} onMeeting={onMeeting} hasDetails={hasDetails} onEditTime={canEditSchedules ? onEditTime : undefined} />
+                <EventRow key={e.id} e={e} onDelete={onDelete} onMeeting={onMeeting} hasDetails={hasDetails} onEditTime={canEditSchedules ? onEditTime : undefined} onNotAttendee={() => setNotAttendee(true)} />
               ))}
             </ul>
           </Card>
         ))}
       </div>
+
+      {notAttendee ? (
+        <Card role="alert" aria-label="Not an attendee">
+          <div className="flex items-start gap-2">
+            <p className="m-0 flex-1 text-sm font-semibold">{NOT_ATTENDEE}</p>
+            <button type="button" onClick={() => setNotAttendee(false)} className="rounded px-2 py-1 text-sm" aria-label="Close">
+              ✕
+            </button>
+          </div>
+        </Card>
+      ) : null}
 
       {opened ? (
         <MeetingPanel
