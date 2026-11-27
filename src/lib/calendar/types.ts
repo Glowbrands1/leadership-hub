@@ -37,6 +37,8 @@ export const CALENDAR_EVENT = z.object({
    * Maintenance L10s, 20261216120000), so it links to the Hub's meeting page instead of its own L10 tab.
    */
   opensInApp: z.boolean().optional(),
+  /** Meetings only: this date's time was changed for this date only (20261217120000). */
+  oneOff: z.boolean().optional(),
   /** Reminders only: "only_me" or "my_team", whether the viewer made it (and may delete it), and who did if not. */
   visibility: z.enum(["only_me", "my_team"]).optional(),
   mine: z.boolean().optional(),

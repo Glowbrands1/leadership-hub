@@ -7,7 +7,7 @@ import { CalendarView } from "./CalendarView";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
-vi.mock("./actions", () => ({ saveReminderAction: vi.fn(), deleteReminderAction: vi.fn(), saveScheduleAction: vi.fn() }));
+vi.mock("./actions", () => ({ saveReminderAction: vi.fn(), deleteReminderAction: vi.fn(), saveScheduleAction: vi.fn(), saveOccurrenceAction: vi.fn() }));
 
 /** Invented people only (the repository is public). */
 const MEETINGS: MeetingDetails[] = [
@@ -60,8 +60,57 @@ describe("meeting panel on the Calendar", () => {
     const saveSchedule = vi.fn(async () => ({ ok: false as const, reason: "forbidden" as const }));
     render(<CalendarView month="2026-12" today="2026-12-01" view={view} meetings={MEETINGS} canEditSchedules saveSchedule={saveSchedule} />);
     await userEvent.click(screen.getAllByRole("button", { name: "BCS DM L10: details" })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Edit day and time" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit time" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(screen.getByRole("alert").textContent).toMatch(/Only hub admins/);
+    // Since 20261217120000 a meeting's attendees may change its time too, so the refusal names them (changed on purpose).
+    expect(screen.getByRole("alert").textContent).toMatch(/Only this meeting's attendees and admins/);
+  });
+});
+
+/*
+ * The owner, 27 Nov 2026, on a day panel showing "Time not set · STC DM L10": "ability to edit times pls and make it
+ * recurring or just for that specific time and get people notified for time changes if they are attendee for ALL apps".
+ * Click the time to edit it; choose "Every week" or "Only this date". Who may, and who is told, is the database's
+ * (l10_meeting_time_edits_test.sql).
+ */
+describe("edit a meeting's time, every week or only this date (the owner, 27 Nov 2026)", () => {
+  it('clicking the time on a day opens the editor; "Only this date" saves that date only', async () => {
+    const saveSchedule = vi.fn();
+    const saveOccurrence = vi.fn(async () => ({ ok: true as const }));
+    render(<CalendarView month="2026-12" today="2026-12-01" view={view} meetings={MEETINGS} canEditSchedules saveSchedule={saveSchedule} saveOccurrence={saveOccurrence} />);
+    await userEvent.click(screen.getAllByRole("button", { name: /BCS DM L10 on 2026-12-01: edit time/ })[0]);
+    const form = screen.getByRole("form", { name: "Set BCS DM L10 day and time" });
+    await userEvent.click(within(form).getByRole("radio", { name: "Only this date (Tue, Dec 1)" }));
+    const time = form.querySelector('input[type="time"]') as HTMLInputElement;
+    await userEvent.clear(time);
+    await userEvent.type(time, "11:30");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(saveOccurrence).toHaveBeenCalledWith({ key: "bcs-dm", date: "2026-12-01", time: "11:30", minutes: 90, cancelled: false });
+    expect(saveSchedule).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('"Every week" changes the weekly schedule; one date can be cancelled', async () => {
+    const saveSchedule = vi.fn(async () => ({ ok: true as const }));
+    const saveOccurrence = vi.fn(async () => ({ ok: true as const }));
+    render(<CalendarView month="2026-12" today="2026-12-01" view={view} meetings={MEETINGS} canEditSchedules saveSchedule={saveSchedule} saveOccurrence={saveOccurrence} />);
+    await userEvent.click(screen.getAllByRole("button", { name: /BCS DM L10 on 2026-12-01: edit time/ })[0]);
+    let form = screen.getByRole("form", { name: "Set BCS DM L10 day and time" });
+    expect(within(form).getByRole("radio", { name: "Every week" })).toHaveProperty("checked", true);
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(saveSchedule).toHaveBeenCalledWith({ key: "bcs-dm", weekday: 2, time: "10:00", minutes: 90 });
+
+    await userEvent.click(screen.getAllByRole("button", { name: /BCS DM L10 on 2026-12-01: edit time/ })[0]);
+    form = screen.getByRole("form", { name: "Set BCS DM L10 day and time" });
+    await userEvent.click(within(form).getByRole("radio", { name: "Only this date (Tue, Dec 1)" }));
+    await userEvent.click(within(form).getByRole("checkbox", { name: "Cancel the meeting on Tue, Dec 1" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(saveOccurrence).toHaveBeenCalledWith({ key: "bcs-dm", date: "2026-12-01", time: null, minutes: null, cancelled: true });
+  });
+
+  it("a date changed on its own says so on the day", () => {
+    const oneOff = { ...view, events: [{ ...EVENT, startTime: "11:30", oneOff: true }] };
+    render(<CalendarView month="2026-12" today="2026-12-01" view={oneOff} meetings={MEETINGS} canEditSchedules />);
+    expect(screen.getAllByRole("button", { name: /edit time \(11:30 AM CT · 90 min\)/ })[0]!.textContent).toMatch(/this date/);
   });
 });

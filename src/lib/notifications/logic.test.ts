@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { badgeText, DEFAULT_PREFS, headline, isPrefKind, noteHref, parseNotifications, parsePrefs, timeAgo } from "./logic";
+import { badgeText, DEFAULT_PREFS, headline, isPrefKind, KIND_LABEL, noteHref, parseNotifications, parsePrefs, timeAgo } from "./logic";
 import { VISIBLE_PREF_KINDS } from "./types";
 
 describe("notification text", () => {
@@ -93,5 +93,14 @@ describe("meeting activity for every attendee", () => {
   it("keeps the new kinds when the bell reads them", () => {
     const rows = parseNotifications(["item_added", "item_resolved", "item_archived"].map((kind, i) => ({ id: String(i), kind, meeting_key: "leadership", item_id: "rocks:r1" })));
     expect(rows?.map((r) => r.kind)).toEqual(["item_added", "item_resolved", "item_archived"]);
+  });
+});
+
+describe("a meeting time change note (the owner, 27 Nov 2026: \"get people notified for time changes if they are attendee\")", () => {
+  it("says who changed the time and opens the Calendar; it can be switched off", () => {
+    expect(headline({ kind: "schedule_changed", actor_name: "Pat Example", count: 1 })).toBe("Pat Example changed the meeting time");
+    expect(noteHref({ kind: "schedule_changed", meeting_key: "stc-dm" })).toBe("/meetings/calendar");
+    expect(DEFAULT_PREFS.schedule_changed).toBe(true);
+    expect(KIND_LABEL.schedule_changed.title).toBe("A meeting's time changes");
   });
 });

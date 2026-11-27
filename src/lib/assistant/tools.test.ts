@@ -345,3 +345,12 @@ describe("draftNote: someone picked from a store team is filed under a meeting t
     expect(r.unclear).toEqual([{ asked: "Dana Store", options: [] }]);
   });
 });
+
+describe("getCalendar after a one-off time change (the owner, 27 Nov 2026)", () => {
+  it('"what time is the STC DM L10 on Nov 2?" — that date\'s own time, marked as changed for that date only', async () => {
+    const view = { from: "2026-11-01", to: "2026-11-07", notes: [], events: [{ id: "hub:meeting:stc-dm:2026-11-02", source: "leadership-hub" as const, kind: "meeting" as const, title: "STC DM L10", date: "2026-11-02", startTime: "11:30", minutes: 90, href: "/meetings/stc-dm", meetingKey: "stc-dm", oneOff: true }] };
+    const r = await run(makeAppTools(loaders({ loadCalendar: async () => ({ ok: true, view }) })), "getCalendar", { from: "2026-11-02", to: "2026-11-02" });
+    expect(r.data.events).toEqual([expect.objectContaining({ date: "2026-11-02", time: "11:30", title: "STC DM L10", changedForThisDateOnly: true })]);
+    expect(r.data.note).toMatch(/for that date only/);
+  });
+});

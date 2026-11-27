@@ -7,8 +7,8 @@ import { Badge, Card, cx } from "@/components/ui";
 import { monthGrid, monthOf, shiftMonth } from "@/lib/calendar/range";
 import { VISIBILITY_LABEL, type ReminderInput, type ReminderSaveResult } from "@/lib/calendar/reminders";
 import { KINDS, SOURCE_LABELS, type CalendarEvent, type CalendarKind, type CalendarView as View } from "@/lib/calendar/types";
-import { noDaySet, scheduleLabel, type MeetingDetails, type ScheduleInput, type ScheduleSaveResult } from "@/lib/calendar/schedules";
-import { deleteReminderAction, saveReminderAction, saveScheduleAction } from "./actions";
+import { noDaySet, scheduleLabel, type MeetingDetails, type OccurrenceInput, type ScheduleInput, type ScheduleSaveResult } from "@/lib/calendar/schedules";
+import { deleteReminderAction, saveOccurrenceAction, saveReminderAction, saveScheduleAction } from "./actions";
 import { MeetingPanel } from "./MeetingPanel";
 import { NewEvent } from "./NewEvent";
 
@@ -61,17 +61,43 @@ function EventLink({ e, className }: { e: CalendarEvent; className?: string }) {
   );
 }
 
-function EventRow({ e, onDelete, onMeeting, hasDetails }: { e: CalendarEvent; onDelete?: (e: CalendarEvent) => void; onMeeting?: (key: string) => void; hasDetails?: (key: string) => boolean }) {
+function EventRow({
+  e,
+  onDelete,
+  onMeeting,
+  hasDetails,
+  onEditTime,
+}: {
+  e: CalendarEvent;
+  onDelete?: (e: CalendarEvent) => void;
+  onMeeting?: (key: string, date?: string) => void;
+  hasDetails?: (key: string) => boolean;
+  /** Click a meeting's time to change it, every week or only this date (the owner, 27 Nov 2026). */
+  onEditTime?: (key: string, date: string) => void;
+}) {
   const when = e.startTime ? `${clockLabel(e.startTime)} CT${e.minutes ? ` · ${e.minutes} min` : ""}` : e.kind === "meeting" ? "Time not set" : "All day";
+  const editable = e.kind === "meeting" && e.meetingKey && onEditTime && hasDetails?.(e.meetingKey);
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
       <span aria-hidden className={cx("size-2 shrink-0 rounded-full", KIND[e.kind].dot)} />
-      <span className="w-32 shrink-0 font-mono text-xs text-muted tabular-nums">{when}</span>
+      {editable ? (
+        <button
+          type="button"
+          onClick={() => onEditTime!(e.meetingKey!, e.date)}
+          className="w-32 shrink-0 text-left font-mono text-xs text-muted tabular-nums underline decoration-dotted underline-offset-2"
+          aria-label={`${e.title} on ${e.date}: edit time (${when})`}
+        >
+          {when}
+          {e.oneOff ? " · this date" : ""}
+        </button>
+      ) : (
+        <span className="w-32 shrink-0 font-mono text-xs text-muted tabular-nums">{when}</span>
+      )}
       <span className="min-w-0 flex-1">
         {e.kind === "reminder" ? (
           <span className="font-semibold">{e.title}</span>
         ) : e.kind === "meeting" && e.meetingKey && onMeeting && hasDetails?.(e.meetingKey) ? (
-          <button type="button" onClick={() => onMeeting(e.meetingKey!)} className="font-semibold underline-offset-2 hover:underline" aria-label={`${e.title}: details`}>
+          <button type="button" onClick={() => onMeeting(e.meetingKey!, e.date)} className="font-semibold underline-offset-2 hover:underline" aria-label={`${e.title}: details`}>
             {e.title}
           </button>
         ) : (
@@ -102,25 +128,43 @@ export function CalendarView({
   save = saveReminderAction,
   remove = deleteReminderAction,
   saveSchedule = saveScheduleAction,
+  saveOccurrence = saveOccurrenceAction,
 }: {
   view: View;
   month: string;
   today: string;
   /** Every L10 this person may open, with its schedule and attendees (the meeting panel and "No day set"). */
   meetings?: MeetingDetails[];
-  /** Hub admins may set a meeting's day, time and length. */
+  /** A meeting's attendees and hub admins may change its time (every listed meeting, for the person who sees it). */
   canEditSchedules?: boolean;
   /** Server Functions; tests pass their own. */
   save?: (input: ReminderInput) => Promise<ReminderSaveResult>;
   remove?: (id: string) => Promise<{ ok: boolean }>;
   saveSchedule?: (input: ScheduleInput) => Promise<ScheduleSaveResult>;
+  saveOccurrence?: (input: OccurrenceInput) => Promise<ScheduleSaveResult>;
 }) {
   const router = useRouter();
   const [openMeeting, setOpenMeeting] = useState<string | null>(null);
+  // The occurrence the panel was opened from (a day's meeting), and whether it opens straight into the time editor.
+  const [openDate, setOpenDate] = useState<string | null>(null);
+  const [editOnOpen, setEditOnOpen] = useState(false);
+  // Each open is a fresh panel, so clicking the same time again reopens its editor.
+  const [opens, setOpens] = useState(0);
   const meetingByKey = useMemo(() => new Map(meetings.map((m) => [m.key, m])), [meetings]);
   const opened = openMeeting ? meetingByKey.get(openMeeting) : undefined;
   // A meeting event opens its panel only when its details were read; otherwise it stays a link to the meeting.
-  const onMeeting = (key: string) => setOpenMeeting(key);
+  const onMeeting = (key: string, date?: string) => {
+    setOpenDate(date ?? null);
+    setEditOnOpen(false);
+    setOpenMeeting(key);
+    setOpens((n) => n + 1);
+  };
+  const onEditTime = (key: string, date: string) => {
+    setOpenDate(date);
+    setEditOnOpen(true);
+    setOpenMeeting(key);
+    setOpens((n) => n + 1);
+  };
   const hasDetails = (key: string) => meetingByKey.has(key);
   const unscheduled = noDaySet(meetings);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
@@ -272,7 +316,7 @@ export function CalendarView({
           {pickedEvents.length ? (
             <ul className="m-0 list-none divide-y divide-ink/10 p-0">
               {pickedEvents.map((e) => (
-                <EventRow key={e.id} e={e} onDelete={onDelete} onMeeting={onMeeting} hasDetails={hasDetails} />
+                <EventRow key={e.id} e={e} onDelete={onDelete} onMeeting={onMeeting} hasDetails={hasDetails} onEditTime={canEditSchedules ? onEditTime : undefined} />
               ))}
             </ul>
           ) : (
@@ -290,7 +334,7 @@ export function CalendarView({
             </h2>
             <ul className="m-0 list-none divide-y divide-ink/10 p-0">
               {(byDay.get(d) ?? []).map((e) => (
-                <EventRow key={e.id} e={e} onDelete={onDelete} onMeeting={onMeeting} hasDetails={hasDetails} />
+                <EventRow key={e.id} e={e} onDelete={onDelete} onMeeting={onMeeting} hasDetails={hasDetails} onEditTime={canEditSchedules ? onEditTime : undefined} />
               ))}
             </ul>
           </Card>
@@ -299,9 +343,13 @@ export function CalendarView({
 
       {opened ? (
         <MeetingPanel
+          key={opens}
           meeting={opened}
+          date={openDate}
+          startEditing={editOnOpen}
           canEdit={canEditSchedules}
           save={saveSchedule}
+          saveOccurrence={saveOccurrence}
           onSaved={() => router.refresh()}
           onClose={() => setOpenMeeting(null)}
         />
@@ -311,12 +359,12 @@ export function CalendarView({
         <Card aria-label="No day set">
           <h2 className="m-0 text-sm font-bold">No day set</h2>
           <p className="m-0 mt-1 text-xs text-muted">
-            These L10s are not on the calendar until a hub admin sets their day.{canEditSchedules ? " Open one to set it." : ""}
+            These L10s are not on the calendar until their day is set.{canEditSchedules ? " Open one to set it." : ""}
           </p>
           <ul className="m-0 mt-2 list-none divide-y divide-ink/10 p-0">
             {unscheduled.map((m) => (
               <li key={m.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-                <button type="button" onClick={() => setOpenMeeting(m.key)} className="font-semibold underline-offset-2 hover:underline" aria-label={`${m.name}: details`}>
+                <button type="button" onClick={() => onMeeting(m.key)} className="font-semibold underline-offset-2 hover:underline" aria-label={`${m.name}: details`}>
                   {m.name}
                 </button>
                 <span className="text-muted">

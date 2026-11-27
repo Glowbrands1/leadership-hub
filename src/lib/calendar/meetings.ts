@@ -13,6 +13,8 @@ const ROW = z.object({
   minutes: z.number().int().min(1).max(1440).nullable().optional(),
   /** Partner readers only (20261216120000): whether the partner app may open this meeting itself. */
   opens_in_app: z.boolean().optional(),
+  /** This date's time was changed for this date only (20261217120000). */
+  one_off: z.boolean().optional(),
 });
 
 /** Rows from the database; malformed rows are dropped, never shown half-read. */
@@ -21,7 +23,7 @@ export function meetingEvents(rows: unknown): CalendarEvent[] {
   return rows.flatMap((raw) => {
     const r = ROW.safeParse(raw);
     if (!r.success) return [];
-    const { key, name, date, start_time, minutes, opens_in_app } = r.data;
+    const { key, name, date, start_time, minutes, opens_in_app, one_off } = r.data;
     return [
       {
         id: `hub:meeting:${key}:${date}`,
@@ -35,6 +37,7 @@ export function meetingEvents(rows: unknown): CalendarEvent[] {
         href: `/meetings/${key}`,
         meetingKey: key,
         ...(opens_in_app === false ? { opensInApp: false } : {}),
+        ...(one_off ? { oneOff: true } : {}),
       },
     ];
   });

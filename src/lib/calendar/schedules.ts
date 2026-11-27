@@ -97,6 +97,19 @@ export const SCHEDULE_INPUT = z.object({
   minutes: z.number().int().min(5).max(480).nullable(),
 });
 export type ScheduleInput = z.infer<typeof SCHEDULE_INPUT>;
+
+/**
+ * "Only this date" (the owner, 27 Nov 2026: "make it recurring or just for that specific time"): one occurrence's Central
+ * time and length, or cancelled; no time, no length and not cancelled puts the date back on the weekly schedule.
+ */
+export const OCCURRENCE_INPUT = z.object({
+  key: z.string().regex(/^[a-z][a-z-]{0,40}$/),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),
+  minutes: z.number().int().min(5).max(480).nullable(),
+  cancelled: z.boolean(),
+});
+export type OccurrenceInput = z.infer<typeof OCCURRENCE_INPUT>;
 export type ScheduleSaveResult = { ok: true } | { ok: false; reason: "forbidden" | "invalid" | "unavailable" };
 
 /** Fixture mode only: the schedules the migration would give these meetings (the Leadership L10 at 9:00). */
