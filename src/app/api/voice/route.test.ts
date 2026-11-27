@@ -14,6 +14,8 @@ const h = vi.hoisted(() => ({
   rpc: [] as { fn: string; args?: Record<string, unknown> }[],
   storage: vi.fn(),
   created: [] as unknown[],
+  people: [{ id: "00000000-0000-4000-8000-0000000000b1", name: "Robin Example" }] as { id: string; name: string }[],
+  salons: { ok: false, reason: "locked" } as unknown,
 }));
 
 vi.mock("next/server", () => ({ connection: async () => {} }));
@@ -36,9 +38,12 @@ vi.mock("@/lib/salon/supabase.server", () => ({
   },
 }));
 vi.mock("@/lib/meetings/data.server", () => ({
-  listPeopleInMyMeetings: async () => [{ id: "00000000-0000-4000-8000-0000000000b1", name: "Robin Example" }],
+  listPeopleInMyMeetings: async () => h.people,
   listMyMeetings: async () => ({ ok: true, meetings: [{ key: "sample-l10", name: "Sample Team L10", team: "", cadence: "", description: "" }] }),
 }));
+
+// Salon Details, as the assistant's loader returns it to this person: locked unless a test opens it.
+vi.mock("@/lib/assistant/app-loaders.server", () => ({ appLoaders: { loadSalons: async () => h.salons } }));
 
 const PILOT = "robin.example@example.test";
 const TRANSCRIPT = "What did Robin Example say in the Sample Team L10?";
@@ -57,6 +62,8 @@ let fetchMock: ReturnType<typeof vi.fn>;
 let logs: string[];
 
 beforeEach(() => {
+  h.people = [{ id: "00000000-0000-4000-8000-0000000000b1", name: "Robin Example" }];
+  h.salons = { ok: false, reason: "locked" };
   vi.stubEnv("VOICE_INPUT_ENABLED", "on");
   vi.stubEnv("VOICE_INPUT_USERS", ` someone.else@example.test , ${PILOT.toUpperCase()} `);
   vi.stubEnv("ASSEMBLYAI_API_KEY", "test-key-not-real");
@@ -238,7 +245,9 @@ describe("POST /api/voice: success and provider answers", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://sync.assemblyai.com/v1/transcribe");
     const config = JSON.parse(await (((init.body as FormData).get("config")) as Blob).text());
-    expect(config.keyterms_prompt).toEqual(["Robin Example", "Sample Team L10", "Omaha West"]);
+    // CHANGED ON PURPOSE (the owner, 27 Nov 2026: "i said Curt, it spelled it as Kurt"): the people's first names follow,
+    // so a first name said alone is spelled right too. Salon Details is locked for this person here, so adds nothing.
+    expect(config.keyterms_prompt).toEqual(["Robin Example", "Sample Team L10", "Omaha West", "Robin"]);
   });
 
   it("no Storage call and no service-role key read", async () => {
@@ -364,5 +373,40 @@ describe("GET /api/voice", () => {
   it("enabled answer never carries the list, the key or the email", async () => {
     const text = await (await (await route()).GET()).text();
     for (const leak of [PILOT, "someone.else", "test-key-not-real", "secret-test", "publishable-test", "@"]) expect(text).not.toContain(leak);
+  });
+});
+
+describe('"i said Curt, it spelled it as Kurt" (the owner, 27 Nov 2026)', () => {
+  /*
+   * Invented people of the report's shape: "Cade Holloway" is in this person's meetings, and the provider hears "Kade".
+   * Both halves are pinned: the name is a hint, and a mishearing that still comes back is respelled before it reaches
+   * the box. Salon Details' names count too, but only when that page is open to this person.
+   */
+  it("i said Cade, it spelled it as Kade: the box gets the meeting's spelling", async () => {
+    h.people = [{ id: "00000000-0000-4000-8000-0000000000c1", name: "Cade Holloway" }];
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ text: "Hey can you add a to-do for Kade Holloway please", audio_duration_ms: 3100 }), { status: 200 }));
+    const res = await (await route()).POST(post());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ text: "Hey can you add a to-do for Cade Holloway please" });
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const config = JSON.parse(await (((init.body as FormData).get("config")) as Blob).text());
+    expect(config.keyterms_prompt).toContain("Cade Holloway");
+    expect(logs.join("\n")).not.toMatch(/Holloway|Cade|Kade/);
+  });
+
+  it("Salon Details' salons and stores are hints and spellings only when that page is open to this person", async () => {
+    h.salons = { ok: true, data: { SALONS: { "NE-PRV": { name: "Prairie Vista" }, "BCS-RVB": { name: "Riverbend Commons" } } } };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ text: "How is Prairy Vista doing", audio_duration_ms: 3100 }), { status: 200 }));
+    const res = await (await route()).POST(post());
+    expect(await res.json()).toEqual({ text: "How is Prairie Vista doing" });
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const config = JSON.parse(await (((init.body as FormData).get("config")) as Blob).text());
+    expect(config.keyterms_prompt).toEqual(expect.arrayContaining(["Prairie Vista", "Riverbend Commons"]));
+
+    h.salons = { ok: false, reason: "locked" };
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ text: "How is Prairy Vista doing", audio_duration_ms: 3100 }), { status: 200 }));
+    const locked = await (await route()).POST(post());
+    expect(await locked.json()).toEqual({ text: "How is Prairy Vista doing" });
   });
 });

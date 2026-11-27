@@ -2,7 +2,8 @@ import { connection } from "next/server";
 import { z } from "zod";
 import { hubAuthEnabled, sameSiteRequest } from "@/lib/hub-auth";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
-import { buildKeyterms, VOICE_PROMPT } from "@/lib/voice/keyterms";
+import { buildVoiceHints, VOICE_PROMPT } from "@/lib/voice/keyterms";
+import { correctSpokenNames } from "@/lib/voice/spoken-names";
 import { perMinuteMessage, VOICE_MESSAGES, type VoiceErrorCode } from "@/lib/voice/messages";
 import { AUDIO_MIME, readLimited, sniff } from "@/lib/voice/audio";
 import { transcribeVoice } from "@/lib/voice/transcribe";
@@ -154,7 +155,7 @@ export async function POST(request: Request) {
     return fail("rate_company", VOICE_MESSAGES.companyDay, { retryAfterSeconds: start.retryAfterSeconds });
   }
 
-  const keyterms = await buildKeyterms(location ?? null);
+  const { keyterms, vocabulary } = await buildVoiceHints(location ?? null);
   const result = await transcribeVoice({ audio: bytes, mime: actual, keyterms, prompt: VOICE_PROMPT }, { fetch: globalThis.fetch, apiKey: process.env.ASSEMBLYAI_API_KEY ?? "", startedAt: started });
   const ok = result.status === 200 && result.errorClass === null;
   await finishVoiceUsage(person.client, start.id, {
@@ -169,7 +170,9 @@ export async function POST(request: Request) {
 
   if (ok) {
     if (!result.text.trim()) return fail("no_speech", VOICE_MESSAGES.nothingHeard);
-    return Response.json({ text: result.text }, { headers: NO_STORE });
+    // Names spelled as the Hub spells them (the owner, 27 Nov 2026: "i said Curt, it spelled it as Kurt"): a heard word
+    // that sounds like exactly one of this person's meeting people or salons is written that way. Still editable.
+    return Response.json({ text: correctSpokenNames(result.text, vocabulary) }, { headers: NO_STORE });
   }
   switch (result.status) {
     case 0:
