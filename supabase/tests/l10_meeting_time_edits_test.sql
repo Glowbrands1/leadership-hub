@@ -85,10 +85,12 @@ do $$ begin
   if exists (select 1 from pg_temp.notes('00000000-0000-0000-0000-0000000000a3')) then raise exception 'admin told'; end if;
 end $$;
 
--- 5. Refused, nothing changed: a non-attendee, another meeting's attendee, a date the meeting does not fall on, a bad length.
+-- 5. Refused, nothing changed: a non-attendee, another meeting's attendee, no date, a bad length.
+-- Changed on purpose (20261220120000): a date the meeting does not usually fall on is now an extra date
+-- (l10_one_off_any_date_test.sql), so "no date" is the refused case here.
 select pg_temp.expect_error($$ select l10._set_schedule_as('00000000-0000-0000-0000-0000000000a4', 'stc-dm', 2::smallint, '08:00'::time, 90::smallint) $$, '42501');
 select pg_temp.expect_error($$ select l10._set_occurrence_as('00000000-0000-0000-0000-0000000000a5', 'stc-dm', '2026-12-14', '08:00'::time, null, false) $$, '42501');
-select pg_temp.expect_error($$ select l10._set_occurrence_as('00000000-0000-0000-0000-0000000000a1', 'stc-dm', '2026-12-15', '08:00'::time, null, false) $$, '22023');
+select pg_temp.expect_error($$ select l10._set_occurrence_as('00000000-0000-0000-0000-0000000000a1', 'stc-dm', null, '08:00'::time, null, false) $$, '22023');
 select pg_temp.expect_error($$ select l10._set_occurrence_as('00000000-0000-0000-0000-0000000000a1', 'stc-dm', '2026-12-14', '08:00'::time, 2::smallint, false) $$, '22023');
 do $$ begin
   if (select schedule_weekday from l10.meetings where key = 'stc-dm') <> 1 then raise exception 'refused call changed the weekday'; end if;

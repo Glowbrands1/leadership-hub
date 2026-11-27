@@ -320,3 +320,17 @@ or something and a tab that we can collapse on the right side or somethng" — t
   floats it (move by its header, resize by its corner); "Dock" puts it back. Mode, width and place are remembered per
   person in this browser (localStorage, wrapped). A phone gets a full-screen sheet.
 - `CalendarView` takes `onMonth` / `onRefresh` so the panel moves between months and reloads in place.
+
+## 5k. "Only this date" on any date, and for meetings with no day
+
+The owner, 27 Nov 2026, on the SD L10s with no day set: "they should be able to edit and set time when they click on
+that, either for a specific day or for all recurring".
+
+- Migration `20261220120000_l10_one_off_any_date.sql`: `l10._set_occurrence_as` accepts any date. A date the meeting
+  usually falls on works as before (its own time, or cancelled). Any other date — always, for a meeting with no weekly
+  day — is an extra date, plotted by `l10._calendar_as` on that day (`one_off` true). Clearing or cancelling an extra
+  date removes it. Moving a weekly meeting for one week: cancel its usual date, add the other date.
+- Same rules: attendees and admins only; the other attendees are told ("Thu, Dec 3 only: from not held to 2:00 PM").
+- The panel always offers "Every week" (weekday, time, length) and "Only this date" (opened from a day) or "Only one
+  date" with a date picker (opened from the panel or the "No day set" list). Ask Sunny and Ask Bubbles: the same form,
+  saving through `set-meeting-occurrence`.

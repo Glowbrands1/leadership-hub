@@ -28,7 +28,7 @@ for m in 20261022120000_hub_access 20261114120000_l10_meetings 20261115120000_l1
          20261130120000_l10_partner_access 20261201120000_l10_partner_send_note 20261202120000_l10_partner_admin \
          20261203120000_l10_stc_dm_no_reference 20261204120000_l10_partner_ask_bubbles 20261205120000_l10_recap_notes \
          20261206120000_l10_partner_email_alias 20261207120000_l10_gm_sd_meetings 20261208120000_l10_bcs_gm_tuesdays 20261209120000_notifications_meeting_activity \
-         20261212120000_l10_meeting_schedule 20261213120000_calendar_reminders 20261215120000_l10_meeting_details 20261216120000_l10_partner_calendar_meetings 20261217120000_l10_meeting_time_edits 20261218120000_l10_calendar_names_for_all 20261219120000_l10_meeting_members; do
+         20261212120000_l10_meeting_schedule 20261213120000_calendar_reminders 20261215120000_l10_meeting_details 20261216120000_l10_partner_calendar_meetings 20261217120000_l10_meeting_time_edits 20261218120000_l10_calendar_names_for_all 20261219120000_l10_meeting_members 20261220120000_l10_one_off_any_date; do
   "${P[@]}" -d hub -f "$ROOT/supabase/migrations/$m.sql" >/dev/null 2>&1 || { echo "FAILED migration $m"; exit 1; }
 done
 cd "$ROOT"
