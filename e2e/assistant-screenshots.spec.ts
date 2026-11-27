@@ -87,7 +87,7 @@ for (const size of SIZES) {
         { name: "floorplan-overland-park.png", mimeType: "image/png", buffer: png },
         { name: "lease-summary.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n") },
       ]) {
-        const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Attach images or PDFs" }).click()]);
+        const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Attach files" }).click()]);
         await chooser.setFiles(f);
       }
       await page.getByTestId("attachment-chip").nth(1).waitFor();

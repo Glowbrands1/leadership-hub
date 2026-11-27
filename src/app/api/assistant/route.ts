@@ -4,6 +4,8 @@ import { LOCATIONS } from "@/lib/data/locations";
 import { MAX_FILES_PER_MESSAGE, MAX_FILE_BYTES, MAX_OUTPUT_TOKENS, MAX_STEPS, RATE_LIMIT, THINKING, WEB_TOOLS, effortFor, estimateCost, resolveModel } from "@/lib/assistant/config";
 import { rateLimit } from "@/lib/assistant/ratelimit";
 import { withoutDroppedFiles } from "@/lib/assistant/storage";
+import { resolveAttachment } from "@/lib/assistant/attachment-types";
+import { AttachmentReadError, filesAsText } from "@/lib/assistant/file-text.server";
 import { buildSystemPrompt, centralMinutes, centralToday } from "@/lib/assistant/system";
 import { describeAssistantError } from "@/lib/assistant/errors";
 import { answerText, lastQuestion, type QuestionLogEntry } from "@/lib/assistant/question-log";
@@ -40,7 +42,10 @@ function cleanContext(body: RequestBody) {
   return { pathname, location };
 }
 
-/** Attachment guard: images and PDFs only, ≤10 MB and ≤5 per message (data URLs carry base64). */
+/**
+ * Attachment guard: images, PDFs, Word (.docx), Excel (.xlsx), CSV and text/Markdown; old .doc/.xls are refused with how to
+ * re-save them. ≤10 MB and ≤5 per message (data URLs carry base64).
+ */
 function attachmentProblem(messages: UIMessage[]): string | undefined {
   for (const m of messages) {
     if (m.role !== "user") continue;
@@ -48,7 +53,8 @@ function attachmentProblem(messages: UIMessage[]): string | undefined {
     if (files.length > MAX_FILES_PER_MESSAGE) return `Attach at most ${MAX_FILES_PER_MESSAGE} files per message.`;
     for (const f of files) {
       if (f.type !== "file") continue;
-      if (!/^(image\/(png|jpe?g|gif|webp)|application\/pdf)$/.test(f.mediaType)) return "Only images and PDFs can be attached.";
+      const type = resolveAttachment(f.filename || "attachment", f.mediaType);
+      if (!type.ok) return type.problem;
       // Only inline data URLs: a remote URL would make the server or model provider fetch an address the client chose.
       if (!f.url.startsWith("data:")) return "Attachments must be uploaded from your device.";
       if ((f.url.length * 3) / 4 > MAX_FILE_BYTES * 1.02) return "Each file must be 10 MB or smaller.";
@@ -80,6 +86,15 @@ export async function POST(req: Request) {
   const limit = rateLimit(ip, RATE_LIMIT);
   if (!limit.ok) {
     return json(429, { error: "rate_limited", message: `Too many messages. Try again in ${limit.retryAfterSec}s.` }, { "Retry-After": String(limit.retryAfterSec) });
+  }
+
+  // Word, Excel, CSV and text files reach the model as text (Claude reads images and PDFs itself).
+  let modelMessages: UIMessage[];
+  try {
+    modelMessages = await filesAsText(messages);
+  } catch (error) {
+    if (error instanceof AttachmentReadError) return json(422, { error: "attachment", message: error.message });
+    throw error;
   }
 
   const deep = body.deep === true;
@@ -130,7 +145,7 @@ export async function POST(req: Request) {
     model,
     // AI SDK 7 refuses system messages inside `messages`; the system prompt (with its cache breakpoint) goes in `instructions`.
     instructions: system,
-    messages: await convertToModelMessages(messages),
+    messages: await convertToModelMessages(modelMessages),
     // Read-only tools over the hub's live data (as the signed-in person) plus Anthropic's server-side web tools. Nothing here can write.
     tools: {
       web_search: anthropic.tools.webSearch_20260318(WEB_TOOLS.webSearch),
