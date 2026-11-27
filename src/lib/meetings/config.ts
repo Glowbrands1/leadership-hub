@@ -110,8 +110,10 @@ const LEADERS = ["Curt", "Marissa", "Maddie"];
 
 /**
  * Who each meeting's page SHOWS: the round-robin, the per-person Rocks sections and the IDS "Everyone's top three"
- * rows. Display only: who may open a meeting is the database's meeting role (meeting_stc_dm, …), never this list, so
- * taking a name off here hides that person from the page without taking their access away.
+ * rows. Since 20261219120000 this list is also the meeting's attendee list (the owner, 27 Nov 2026: "there are already
+ * attendees there"): everyone on it with an account opens the meeting and is told when its time changes, alongside the
+ * meeting role's holders (meeting_stc_dm, …). The database keeps a copy, l10.meeting_members, by full name: change a
+ * list here and add a migration that changes it there (meeting-members-sql.test.ts fails until both match).
  * Curt, Marissa and Maddie are shown in every meeting except the STC DM L10, which shows its three district managers
  * only (asked for by the meeting's leader, 13 Nov 2026); everyone with the meeting's role still opens it.
  */
