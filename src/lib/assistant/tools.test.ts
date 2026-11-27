@@ -182,6 +182,19 @@ describe("live app tools", () => {
   });
 });
 
+describe("only attendees (and admins) open a meeting (the owner, 27 Nov 2026)", () => {
+  it('getMeeting on a real meeting the person may not open: "You are not an attendee of this meeting", none of its content', async () => {
+    const onlyStc = loaders({ listMeetings: async () => ({ ok: true, meetings: FIXTURE_MEETINGS.filter((m) => m.key === "stc-dm") }) });
+    const r = await run(makeAppTools(onlyStc), "getMeeting", { meeting: "Leadership L10", part: "issues" });
+    expect(r.data.error).toMatch(/^You are not an attendee of this meeting\./);
+    expect(JSON.stringify(r.data)).not.toMatch(/issue|scorecard/i);
+  });
+  it("an admin who is not an attendee opens it: the database lists every meeting for them, so the tool reads it", async () => {
+    const r = await run(makeAppTools(loaders()), "getMeeting", { meeting: "Leadership L10", part: "overview" });
+    expect(r.data.error).toBeUndefined();
+  });
+});
+
 describe("getMeetingDetails", () => {
   it("answers who is in a meeting and when it meets, by the name the person used", async () => {
     const r = await run(makeAppTools(loaders()), "getMeetingDetails", { meeting: "the BCS DM L10" });
@@ -200,10 +213,23 @@ describe("getMeetingDetails", () => {
     expect(all.data.note).toMatch(/no day set/);
   });
 
-  it("names the meetings the person can open when the one asked for is not among them", async () => {
-    const r = await run(makeAppTools(loaders()), "getMeetingDetails", { meeting: "Leadership" });
+  it("names the meetings the person can open when the one asked for is not a meeting at all", async () => {
+    const r = await run(makeAppTools(loaders()), "getMeetingDetails", { meeting: "Budget sync" });
     expect(r.data.error).toMatch(/No L10 this person can open matches/);
     expect(r.data.meetings).toEqual(["BCS DM L10", "STC DM L10", "Example SD L10"]);
+  });
+
+  /*
+   * The owner, 27 Nov 2026: "make sure only attendees of that meeting can access that page, if not attendee it will show
+   * "you are not an attendee of this meeting"". A real meeting the person may not open (the Leadership L10 here) is
+   * that exact sentence and nothing else: no time, no attendees. (Before, it listed the person's own meetings with "No
+   * L10 this person can open matches"; changed on purpose.)
+   */
+  it('a non-attendee asking about a real meeting gets "You are not an attendee of this meeting", and no details', async () => {
+    const r = await run(makeAppTools(loaders()), "getMeetingDetails", { meeting: "Leadership" });
+    expect(r.data.error).toMatch(/^You are not an attendee of this meeting\./);
+    expect(r.data.meetings).toBeUndefined();
+    expect(JSON.stringify(r.data)).not.toMatch(/09:00|Curt|attendees"/);
   });
 
   it("reports an unreadable schedule plainly", async () => {

@@ -10,6 +10,7 @@ import { getVersionRange, listHistory, listMyMeetings } from "@/lib/meetings/dat
 import { formatCentral } from "@/lib/meetings/when";
 import { HistoryList } from "../../_components/HistoryList";
 import { restoreVersionAction } from "../../history-actions";
+import { NotAttendee } from "../NotAttendee";
 
 export const metadata: Metadata = { title: "Version history" };
 const PAGE = 25;
@@ -32,9 +33,9 @@ async function History({ params, searchParams }: { params: Promise<{ key: string
   if (!isMeetingKey(key)) notFound();
   const mine = await listMyMeetings();
   if (!mine.ok) return <Message>{mine.reason === "not-configured" ? "Sign in to see the version history." : "The version history could not be loaded just now. Please try again in a minute."}</Message>;
-  // Same gate as the meeting itself: a meeting you cannot open has no history page either.
+  // Same gate as the meeting itself: a meeting you cannot open has no history page either ("You are not an attendee").
   const info = mine.meetings.find((m) => m.key === key);
-  if (!info) notFound();
+  if (!info) return <NotAttendee />;
 
   const sp = await searchParams;
   const raw = Array.isArray(sp.before) ? sp.before[0] : sp.before;
