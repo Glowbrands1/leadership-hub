@@ -15,6 +15,8 @@ const ROW = z.object({
   opens_in_app: z.boolean().optional(),
   /** This date's time was changed for this date only (20261217120000). */
   one_off: z.boolean().optional(),
+  /** false: the person does not attend it; the row has its name, day and time only (20261218120000). */
+  attending: z.boolean().optional(),
 });
 
 /** Rows from the database; malformed rows are dropped, never shown half-read. */
@@ -23,7 +25,7 @@ export function meetingEvents(rows: unknown): CalendarEvent[] {
   return rows.flatMap((raw) => {
     const r = ROW.safeParse(raw);
     if (!r.success) return [];
-    const { key, name, date, start_time, minutes, opens_in_app, one_off } = r.data;
+    const { key, name, date, start_time, minutes, opens_in_app, one_off, attending } = r.data;
     return [
       {
         id: `hub:meeting:${key}:${date}`,
@@ -38,6 +40,7 @@ export function meetingEvents(rows: unknown): CalendarEvent[] {
         meetingKey: key,
         ...(opens_in_app === false ? { opensInApp: false } : {}),
         ...(one_off ? { oneOff: true } : {}),
+        ...(attending === false ? { attending: false } : {}),
       },
     ];
   });

@@ -662,3 +662,14 @@ describe("set-meeting-occurrence (the owner, 27 Nov 2026: \"make it recurring or
     expect((r.body.events as Record<string, unknown>[])[0]).toMatchObject({ meetingKey: "stc-dm", startTime: "11:30", oneOff: true });
   });
 });
+
+describe("calendar rows for a meeting the person does not attend (20261218120000)", () => {
+  it("are marked attending false and carry no team", async () => {
+    const db = fakeDb({
+      l10_partner_calendar: () => ({ data: [{ key: "leadership", name: "Leadership L10", date: "2026-11-30", start_time: "09:00", minutes: 90, attending: false, opens_in_app: false }], error: null }),
+      calendar_partner_reminders: () => ({ data: [], error: null }),
+    });
+    const r = await handlePartnerOp({ op: "calendar", from: "2026-11-29", to: "2026-12-05", ...base }, deps(db.rpc));
+    expect((r.body.events as Record<string, unknown>[])[0]).toMatchObject({ meetingKey: "leadership", attending: false, startTime: "09:00" });
+  });
+});

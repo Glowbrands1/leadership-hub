@@ -6,6 +6,12 @@
 \set ON_ERROR_STOP on
 \o /dev/null
 
+-- Since 20261218120000 the calendar readers also list, by name and day only, the meetings a person does not attend
+-- (attending false; the owner, 27 Nov 2026, "B"). These checks are about the meetings the person attends, so they read
+-- the attending rows (pg_temp.att); l10_calendar_names_for_all_test.sql covers the rest. Changed on purpose.
+create function pg_temp.att(r jsonb) returns jsonb language sql as $att$
+  select coalesce(jsonb_agg(e), '[]'::jsonb) from jsonb_array_elements(r) e where coalesce((e ->> 'attending')::boolean, true) $att$;
+
 -- adm: hub_admin. s1: STC DM member. l1: Leadership member only. b1: BCS DM member. nc: hub_admin, never confirmed.
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000e1', 'pcm-adm@example.test'),
@@ -38,7 +44,7 @@ set role service_role;
 --    Maintenance (Wed); never a BCS one. The SD L10s have no day, so they have no occurrences (they are listed by the
 --    schedules reader instead).
 do $$
-declare r jsonb := public.l10_partner_calendar('ask-sunny', 'pcm-adm@example.test', '2026-11-30', '2026-12-06');
+declare r jsonb := pg_temp.att(public.l10_partner_calendar('ask-sunny', 'pcm-adm@example.test', '2026-11-30', '2026-12-06'));
 begin
   if pg_temp.keys(r) <> array['leadership', 'maintenance', 'stc-dm'] then raise exception 'sunny admin calendar: %', pg_temp.keys(r); end if;
   if not exists (select 1 from jsonb_array_elements(r) e where e ->> 'key' = 'leadership' and e ->> 'date' = '2026-11-30' and e ->> 'start_time' = '09:00') then raise exception 'leadership Monday 9:00 missing: %', r; end if;
@@ -49,7 +55,7 @@ end $$;
 
 -- 2. Ask Bubbles: BCS DM, BCS GM, Leadership and Maintenance; never an STC meeting.
 do $$
-declare r jsonb := public.l10_partner_calendar('ask-bubbles', 'pcm-adm@example.test', '2026-11-30', '2026-12-06');
+declare r jsonb := pg_temp.att(public.l10_partner_calendar('ask-bubbles', 'pcm-adm@example.test', '2026-11-30', '2026-12-06'));
 begin
   if pg_temp.keys(r) <> array['bcs-dm', 'bcs-gm', 'leadership', 'maintenance'] then raise exception 'bubbles admin calendar: %', pg_temp.keys(r); end if;
   if exists (select 1 from jsonb_array_elements(r) e where (e ->> 'opens_in_app')::boolean <> (e ->> 'key' in ('bcs-dm', 'bcs-gm'))) then raise exception 'bubbles opens_in_app: %', r; end if;
@@ -59,13 +65,13 @@ end $$;
 --    member nothing in Sunny; unknown and unconfirmed emails nothing; an unknown partner nothing.
 do $$
 begin
-  if pg_temp.keys(public.l10_partner_calendar('ask-sunny', 'pcm-l1@example.test', '2026-11-30', '2026-12-06')) <> array['leadership'] then raise exception 'l1 sunny'; end if;
-  if pg_temp.keys(public.l10_partner_calendar('ask-bubbles', 'pcm-l1@example.test', '2026-11-30', '2026-12-06')) <> array['leadership'] then raise exception 'l1 bubbles'; end if;
-  if pg_temp.keys(public.l10_partner_calendar('ask-sunny', 'PCM-S1@example.test ', '2026-11-30', '2026-12-06')) <> array['stc-dm'] then raise exception 's1 sunny'; end if;
-  if jsonb_array_length(public.l10_partner_calendar('ask-sunny', 'pcm-b1@example.test', '2026-11-30', '2026-12-06')) <> 0 then raise exception 'b1 sunny'; end if;
-  if jsonb_array_length(public.l10_partner_calendar('ask-sunny', 'nobody@example.test', '2026-11-30', '2026-12-06')) <> 0 then raise exception 'unknown'; end if;
-  if jsonb_array_length(public.l10_partner_calendar('ask-sunny', 'pcm-nc@example.test', '2026-11-30', '2026-12-06')) <> 0 then raise exception 'unconfirmed'; end if;
-  if jsonb_array_length(public.l10_partner_calendar('unknown-app', 'pcm-adm@example.test', '2026-11-30', '2026-12-06')) <> 0 then raise exception 'unknown partner'; end if;
+  if pg_temp.keys(pg_temp.att(public.l10_partner_calendar('ask-sunny', 'pcm-l1@example.test', '2026-11-30', '2026-12-06'))) <> array['leadership'] then raise exception 'l1 sunny'; end if;
+  if pg_temp.keys(pg_temp.att(public.l10_partner_calendar('ask-bubbles', 'pcm-l1@example.test', '2026-11-30', '2026-12-06'))) <> array['leadership'] then raise exception 'l1 bubbles'; end if;
+  if pg_temp.keys(pg_temp.att(public.l10_partner_calendar('ask-sunny', 'PCM-S1@example.test ', '2026-11-30', '2026-12-06'))) <> array['stc-dm'] then raise exception 's1 sunny'; end if;
+  if jsonb_array_length(pg_temp.att(public.l10_partner_calendar('ask-sunny', 'pcm-b1@example.test', '2026-11-30', '2026-12-06'))) <> 0 then raise exception 'b1 sunny'; end if;
+  if jsonb_array_length(pg_temp.att(public.l10_partner_calendar('ask-sunny', 'nobody@example.test', '2026-11-30', '2026-12-06'))) <> 0 then raise exception 'unknown'; end if;
+  if jsonb_array_length(pg_temp.att(public.l10_partner_calendar('ask-sunny', 'pcm-nc@example.test', '2026-11-30', '2026-12-06'))) <> 0 then raise exception 'unconfirmed'; end if;
+  if jsonb_array_length(pg_temp.att(public.l10_partner_calendar('unknown-app', 'pcm-adm@example.test', '2026-11-30', '2026-12-06'))) <> 0 then raise exception 'unknown partner'; end if;
 end $$;
 
 -- 4. Schedules: an admin in Sunny gets every STC and shared L10, including the SD L10s with no day; never BCS.
@@ -84,7 +90,7 @@ select pg_temp.expect_error($$ select public.l10_partner_load_meeting('ask-sunny
 -- 6. Setting a day from an Ask app: a hub admin sets the SD L10's weekday and time from Sunny; every reader follows.
 select public.l10_partner_set_meeting_schedule('ask-sunny', 'pcm-adm@example.test', 'stc-sd-one', 2::smallint, '10:30'::time, 60::smallint);
 do $$
-declare r jsonb := public.l10_partner_calendar('ask-sunny', 'pcm-adm@example.test', '2026-11-30', '2026-12-06');
+declare r jsonb := pg_temp.att(public.l10_partner_calendar('ask-sunny', 'pcm-adm@example.test', '2026-11-30', '2026-12-06'));
 begin
   if not exists (select 1 from jsonb_array_elements(r) e where e ->> 'key' = 'stc-sd-one' and e ->> 'date' = '2026-12-01' and e ->> 'start_time' = '10:30') then raise exception 'stc-sd-one not plotted on Tuesday 10:30: %', r; end if;
   if (select schedule_weekday from l10.meetings where key = 'stc-sd-one') <> 2 then raise exception 'not stored in the Hub'; end if;

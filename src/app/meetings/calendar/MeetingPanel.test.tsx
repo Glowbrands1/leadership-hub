@@ -114,3 +114,23 @@ describe("edit a meeting's time, every week or only this date (the owner, 27 Nov
     expect(screen.getAllByRole("button", { name: /edit time \(11:30 AM CT · 90 min\)/ })[0]!.textContent).toMatch(/this date/);
   });
 });
+
+/*
+ * The owner, 27 Nov 2026, choosing "B": someone who does not attend a meeting sees it on the calendar by its name and day
+ * (and time, if set) only; opening it says only "You are not an attendee of this meeting" — no attendees, no leader, no
+ * edit controls, no link into its content.
+ */
+describe("a meeting the person does not attend (the owner, 27 Nov 2026: \"B\")", () => {
+  const LEAD: CalendarEvent = { id: "hub:meeting:leadership:2026-11-30", source: "leadership-hub", kind: "meeting", title: "Leadership L10", date: "2026-11-30", startTime: "09:00", minutes: 90, href: "/meetings/leadership", meetingKey: "leadership", attending: false };
+  it('shows on the day by name and time; opening it says only "You are not an attendee of this meeting"', async () => {
+    render(<CalendarView month="2026-11" today="2026-11-30" view={{ ...view, events: [LEAD] }} meetings={MEETINGS} canEditSchedules />);
+    expect(screen.getAllByRole("button", { name: "Leadership L10: details" }).length).toBeGreaterThan(0);
+    // No time editor for a meeting the person does not attend.
+    expect(screen.queryByRole("button", { name: /Leadership L10 on 2026-11-30: edit time/ })).toBeNull();
+    await userEvent.click(screen.getAllByRole("button", { name: "Leadership L10: details" })[0]);
+    const alert = screen.getByRole("alert", { name: "Not an attendee" });
+    expect(alert.textContent).toMatch(/^You are not an attendee of this meeting/);
+    expect(screen.queryByRole("region", { name: /details/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open the L10" })).toBeNull();
+  });
+});

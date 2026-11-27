@@ -3,6 +3,12 @@
 \set ON_ERROR_STOP on
 \o /dev/null
 
+-- Since 20261218120000 the calendar readers also list, by name and day only, the meetings a person does not attend
+-- (attending false; the owner, 27 Nov 2026, "B"). These checks are about the meetings the person attends, so they read
+-- the attending rows (pg_temp.att); l10_calendar_names_for_all_test.sql covers the rest. Changed on purpose.
+create function pg_temp.att(r jsonb) returns jsonb language sql as $att$
+  select coalesce(jsonb_agg(e), '[]'::jsonb) from jsonb_array_elements(r) e where coalesce((e ->> 'attending')::boolean, true) $att$;
+
 create table if not exists app.profiles (user_id uuid primary key references auth.users (id) on delete cascade, display_name text not null);
 revoke all on app.profiles from public, anon, authenticated;
 
@@ -48,7 +54,7 @@ end $$;
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}', false);
 do $$
-declare r jsonb := public.l10_my_calendar('2026-11-30', '2026-12-13');
+declare r jsonb := pg_temp.att(public.l10_my_calendar('2026-11-30', '2026-12-13'));
 begin
   -- Mon 30 Nov and Mon 7 Dec, stc-dm only (Mondays since 20261215120000).
   if jsonb_array_length(r) <> 2 then raise exception 's1 expected 2 occurrences, got %', r; end if;
@@ -73,7 +79,7 @@ select public.l10_set_meeting_schedule('stc-sd-one', 3::smallint, '13:30'::time,
 select pg_temp.expect_error($$ select public.l10_set_meeting_schedule('nope', 2::smallint, null, null) $$, '22023');
 select pg_temp.expect_error($$ select public.l10_set_meeting_schedule('stc-dm', 9::smallint, null, null) $$, '22023');
 do $$
-declare r jsonb := public.l10_my_calendar('2026-11-30', '2026-12-06');
+declare r jsonb := pg_temp.att(public.l10_my_calendar('2026-11-30', '2026-12-06'));
 begin
   -- Mon leadership, Tue stc-dm (set to Tuesday just above)/bcs-dm/bcs-gm, Wed stc-sd-one and maintenance.
   if jsonb_array_length(r) <> 6 then raise exception 'admin expected 6, got %', r; end if;
@@ -87,25 +93,25 @@ set role service_role;
 do $$
 declare r jsonb;
 begin
-  r := public.l10_partner_calendar('ask-sunny', 'S1@Example.test ', '2026-11-30', '2026-12-06');
+  r := pg_temp.att(public.l10_partner_calendar('ask-sunny', 'S1@Example.test ', '2026-11-30', '2026-12-06'));
   if jsonb_array_length(r) <> 1 or r -> 0 ->> 'key' <> 'stc-dm' then raise exception 'sunny s1: %', r; end if;
   -- Admin through Ask Sunny: Sunny's meetings (stc-dm, and stc-sd-one now that it has a weekday) plus, since
   -- 20261216120000 (the owner, 27 Nov 2026: "plot the calendar pls for all meetings"), the shared Leadership and
   -- Maintenance L10s. Changed on purpose; l10_partner_calendar_meetings_test.sql covers the new list.
-  r := public.l10_partner_calendar('ask-sunny', 'adm@example.test', '2026-11-30', '2026-12-06');
+  r := pg_temp.att(public.l10_partner_calendar('ask-sunny', 'adm@example.test', '2026-11-30', '2026-12-06'));
   if (select array_agg(e ->> 'key' order by e ->> 'key') from jsonb_array_elements(r) e) <> array['leadership', 'maintenance', 'stc-dm', 'stc-sd-one'] then raise exception 'sunny admin: %', r; end if;
   -- Ask Bubbles never sees an STC meeting, even for an admin.
-  r := public.l10_partner_calendar('ask-bubbles', 'adm@example.test', '2026-11-30', '2026-12-06');
+  r := pg_temp.att(public.l10_partner_calendar('ask-bubbles', 'adm@example.test', '2026-11-30', '2026-12-06'));
   if exists (select 1 from jsonb_array_elements(r) e where e ->> 'key' like 'stc-%') then raise exception 'bubbles saw STC: %', r; end if;
   -- Plus the shared Leadership and Maintenance L10s since 20261216120000 (changed on purpose, as above).
   if (select array_agg(e ->> 'key' order by e ->> 'key') from jsonb_array_elements(r) e) <> array['bcs-dm', 'bcs-gm', 'leadership', 'maintenance'] then raise exception 'bubbles admin: %', r; end if;
   -- An STC member via Ask Bubbles: nothing. Leadership-only via Ask Sunny: the Leadership L10 since 20261216120000
   -- (it was nothing while only openable meetings were shown; changed on purpose).
-  if jsonb_array_length(public.l10_partner_calendar('ask-bubbles', 's1@example.test', '2026-11-30', '2026-12-06')) <> 0 then raise exception 'bubbles s1 not empty'; end if;
-  if (select array_agg(distinct e ->> 'key') from jsonb_array_elements(public.l10_partner_calendar('ask-sunny', 'lo@example.test', '2026-11-30', '2026-12-06')) e) <> array['leadership'] then raise exception 'sunny lo should see leadership only'; end if;
-  if jsonb_array_length(public.l10_partner_calendar('ask-sunny', 'nobody@example.test', '2026-11-30', '2026-12-06')) <> 0 then raise exception 'unknown not empty'; end if;
-  if jsonb_array_length(public.l10_partner_calendar('ask-sunny', 'nc@example.test', '2026-11-30', '2026-12-06')) <> 0 then raise exception 'unconfirmed not empty'; end if;
-  if jsonb_array_length(public.l10_partner_calendar('unknown-app', 'adm@example.test', '2026-11-30', '2026-12-06')) <> 0 then raise exception 'unknown partner not empty'; end if;
+  if jsonb_array_length(pg_temp.att(public.l10_partner_calendar('ask-bubbles', 's1@example.test', '2026-11-30', '2026-12-06'))) <> 0 then raise exception 'bubbles s1 not empty'; end if;
+  if (select array_agg(distinct e ->> 'key') from jsonb_array_elements(pg_temp.att(public.l10_partner_calendar('ask-sunny', 'lo@example.test', '2026-11-30', '2026-12-06'))) e) <> array['leadership'] then raise exception 'sunny lo should see leadership only'; end if;
+  if jsonb_array_length(pg_temp.att(public.l10_partner_calendar('ask-sunny', 'nobody@example.test', '2026-11-30', '2026-12-06'))) <> 0 then raise exception 'unknown not empty'; end if;
+  if jsonb_array_length(pg_temp.att(public.l10_partner_calendar('ask-sunny', 'nc@example.test', '2026-11-30', '2026-12-06'))) <> 0 then raise exception 'unconfirmed not empty'; end if;
+  if jsonb_array_length(pg_temp.att(public.l10_partner_calendar('unknown-app', 'adm@example.test', '2026-11-30', '2026-12-06'))) <> 0 then raise exception 'unknown partner not empty'; end if;
 end $$;
 select pg_temp.expect_error($$ select public.l10_partner_calendar('ask-sunny', 's1@example.test', '2026-01-01', '2026-06-01') $$, '22023');
 reset role;
