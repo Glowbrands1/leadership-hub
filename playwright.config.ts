@@ -55,9 +55,12 @@ const REPORTING_SPECS = /reporting\.spec\.ts/;
 //   npm run build:meetings-fixture && npm run test:e2e:meetings
 const MEETINGS = !!process.env.E2E_MEETINGS_FIXTURE;
 const MEETINGS_PORT = Number(process.env.MEETINGS_PORT ?? 3204);
-const meetingsURL = `http://localhost:${MEETINGS_PORT}`;
-const MEETINGS_SPECS = /meetings-fixture\.spec\.ts/;
-const ALL_SALON_SPECS = [SALON_SPECS, SAMPLE_SPECS, LOCKED_SPECS, MEETINGS_SPECS, REPORTING_SPECS];
+// E2E_MEETINGS_BASE_URL points the project at a server you started yourself (for example `next dev` with
+// MEETINGS_DATA_SOURCE=fixture, for the voice screenshots), and then no server is started here.
+const meetingsURL = process.env.E2E_MEETINGS_BASE_URL ?? `http://localhost:${MEETINGS_PORT}`;
+const MEETINGS_SPECS = /(?<!voice)\.meetings-fixture\.spec\.ts/;
+const VOICE_SPECS = /voice\.meetings-fixture\.spec\.ts/;
+const ALL_SALON_SPECS = [SALON_SPECS, SAMPLE_SPECS, LOCKED_SPECS, MEETINGS_SPECS, VOICE_SPECS, REPORTING_SPECS];
 
 export default defineConfig({
   testDir: "./e2e",
@@ -98,7 +101,24 @@ export default defineConfig({
         ]
       : []),
     ...(MEETINGS
-      ? [{ name: "meetings-desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1360, height: 1000 }, baseURL: meetingsURL }, testMatch: MEETINGS_SPECS }]
+      ? [
+          { name: "meetings-desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1360, height: 1000 }, baseURL: meetingsURL }, testMatch: MEETINGS_SPECS },
+          // The voice mic needs a microphone: Chromium's fake device, with the permission prompt answered "allow".
+          {
+            name: "meetings-voice",
+            use: {
+              ...devices["Desktop Chrome"],
+              viewport: { width: 1360, height: 1000 },
+              baseURL: meetingsURL,
+              permissions: ["microphone"],
+              launchOptions: {
+                ...(process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {}),
+                args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
+              },
+            },
+            testMatch: VOICE_SPECS,
+          },
+        ]
       : []),
   ],
   webServer: [
@@ -143,7 +163,7 @@ export default defineConfig({
           },
         ]
       : []),
-    ...(MEETINGS
+    ...(MEETINGS && !process.env.E2E_MEETINGS_BASE_URL
       ? [
           {
             command: `NEXT_DIST_DIR=.next-meetings MEETINGS_DATA_SOURCE=fixture npm run start -- --port ${MEETINGS_PORT}`,
