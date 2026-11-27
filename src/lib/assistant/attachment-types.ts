@@ -69,9 +69,10 @@ export const ATTACH_ACCEPT = [
 /** The kinds the server turns into text for the model (everything except images and PDFs). */
 export const READ_AS_TEXT: ReadonlySet<AttachmentKind> = new Set(["docx", "xlsx", "csv", "text"]);
 
-export const UNSUPPORTED_MESSAGE = "you can attach images (PNG, JPG, GIF, WebP), PDFs, Word (.docx), Excel (.xlsx), CSV and text or Markdown (.txt, .md) files.";
-export const oldWordMessage = (name: string) => `${name} is an old Word (.doc) file. Re-save it as .docx or PDF and attach that.`;
-export const oldExcelMessage = (name: string) => `${name} is an old Excel (.xls) file. Re-save it as .xlsx or PDF and attach that.`;
+/* Wording matches Ask Sunny / Ask Bubbles (lib/attachments/file-parts.ts there), so a manager sees the same sentence in all three apps. */
+export const UNSUPPORTED_MESSAGE = "only images (PNG, JPG, GIF, WebP), PDFs, Word (.docx), Excel (.xlsx) and text files can be attached.";
+export const oldWordMessage = (name: string) => `${name} is an older Word file (.doc), which can't be read. Re-save it as .docx or PDF and attach it again.`;
+export const oldExcelMessage = (name: string) => `${name} is an older Excel file (.xls), which can't be read. Re-save it as .xlsx or PDF and attach it again.`;
 
 export type ResolvedAttachment = { ok: true; mediaType: string; kind: AttachmentKind } | { ok: false; problem: string };
 

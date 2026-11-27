@@ -93,10 +93,10 @@ describe("the assistant route and Office, CSV and text attachments", () => {
     const { POST } = await import("./route");
     const doc = await POST(post([{ type: "file", mediaType: "application/msword", url: "data:application/msword;base64,AAAA", filename: "Plan.doc" }]));
     expect(doc.status).toBe(413);
-    expect(await doc.json()).toMatchObject({ message: "Plan.doc is an old Word (.doc) file. Re-save it as .docx or PDF and attach that." });
+    expect(await doc.json()).toMatchObject({ message: "Plan.doc is an older Word file (.doc), which can't be read. Re-save it as .docx or PDF and attach it again." });
     const xls = await POST(post([{ type: "file", mediaType: "application/vnd.ms-excel", url: "data:application/vnd.ms-excel;base64,AAAA", filename: "Sales.xls" }]));
     expect(xls.status).toBe(413);
-    expect(await xls.json()).toMatchObject({ message: "Sales.xls is an old Excel (.xls) file. Re-save it as .xlsx or PDF and attach that." });
+    expect(await xls.json()).toMatchObject({ message: "Sales.xls is an older Excel file (.xls), which can't be read. Re-save it as .xlsx or PDF and attach it again." });
     expect(calls.model).toEqual([]);
   });
 
