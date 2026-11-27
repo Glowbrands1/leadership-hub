@@ -293,3 +293,16 @@ listed people (whose meeting role had no holders) opened it only as admins and n
   person who made the change.
 - A listed person with no Hub role at all still signs in to `/no-access` (the sign-in gate reads roles); today every
   listed person has one.
+
+## 5j. The Calendar panel docked on the right
+
+The owner, 27 Nov 2026: "also i thought i said we should have a way to minimize this and go through tabs with this open
+or something and a tab that we can collapse on the right side or somethng" — the same in all three apps.
+
+- `src/app/meetings/calendar/CalendarPanel.tsx`, mounted in the root layout for signed-in people. It reads a month with
+  `loadCalendarPanelAction` (the Calendar page's own loaders, as the signed-in person), so every rule holds in it.
+- Docked on the right beside the page (the page makes room); "»" collapses it to a slim "Calendar" tab on the right
+  edge. Its width is dragged from its left edge (or arrow keys), 320 to 900 px, never crowding out the page. "Pop out"
+  floats it (move by its header, resize by its corner); "Dock" puts it back. Mode, width and place are remembered per
+  person in this browser (localStorage, wrapped). A phone gets a full-screen sheet.
+- `CalendarView` takes `onMonth` / `onRefresh` so the panel moves between months and reloads in place.
