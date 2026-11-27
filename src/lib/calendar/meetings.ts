@@ -11,6 +11,8 @@ const ROW = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   start_time: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
   minutes: z.number().int().min(1).max(1440).nullable().optional(),
+  /** Partner readers only (20261216120000): whether the partner app may open this meeting itself. */
+  opens_in_app: z.boolean().optional(),
 });
 
 /** Rows from the database; malformed rows are dropped, never shown half-read. */
@@ -19,7 +21,7 @@ export function meetingEvents(rows: unknown): CalendarEvent[] {
   return rows.flatMap((raw) => {
     const r = ROW.safeParse(raw);
     if (!r.success) return [];
-    const { key, name, date, start_time, minutes } = r.data;
+    const { key, name, date, start_time, minutes, opens_in_app } = r.data;
     return [
       {
         id: `hub:meeting:${key}:${date}`,
@@ -32,6 +34,7 @@ export function meetingEvents(rows: unknown): CalendarEvent[] {
         status: "upcoming" as const,
         href: `/meetings/${key}`,
         meetingKey: key,
+        ...(opens_in_app === false ? { opensInApp: false } : {}),
       },
     ];
   });
