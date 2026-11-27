@@ -53,7 +53,7 @@ for (const size of SIZES) {
     test("thinking block open mid-stream", async ({ page }) => {
       await page.goto("/leases");
       await open(page);
-      await page.getByRole("button", { name: "Which leases have notice dates in the next 60 days?" }).click();
+      await page.getByRole("button", { name: "Which BCS leases need action first, and why?" }).click();
       await page.getByTestId("thinking-block").and(page.locator('[data-open="true"]')).waitFor();
       await page.waitForTimeout(300);
       await page.screenshot({ path: `${dir(size.name)}/thinking-open.png` });
@@ -62,7 +62,7 @@ for (const size of SIZES) {
     test("answer with report + web citations", async ({ page }) => {
       await page.goto("/leases");
       await open(page);
-      await page.getByRole("button", { name: "Which leases have notice dates in the next 60 days?" }).click();
+      await page.getByRole("button", { name: "Which BCS leases need action first, and why?" }).click();
       await page.getByTestId("citations").getByRole("link", { name: /example\.com/ }).waitFor();
       await page.waitForTimeout(300);
       await page.screenshot({ path: `${dir(size.name)}/answer-citations.png` });
