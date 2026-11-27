@@ -134,3 +134,28 @@ describe("a meeting the person does not attend (the owner, 27 Nov 2026: \"B\")",
     expect(screen.queryByRole("link", { name: "Open the L10" })).toBeNull();
   });
 });
+
+/*
+ * The owner, 27 Nov 2026, on a meeting panel showing "Time not set": "need an edit here for the time not have to go inside
+ * the actual app pls so its easier and it just updates to alll" — "in the apps etc leadership etc", "to all that has this
+ * event". The edit sits on the panel's Time row, as in Ask Sunny and Ask Bubbles. Saving reloads this calendar; everyone
+ * else who has the meeting sees the new time on their next load (every app reads it from here) and is told
+ * (l10_meeting_time_edits_test.sql, l10_meeting_members_test.sql).
+ */
+describe('edit the time on the panel\'s Time row (the owner, 27 Nov 2026: "need an edit here for the time")', () => {
+  it('"Time not set" has its edit right there; "Every week" saves and the calendar reloads', async () => {
+    refresh.mockClear();
+    const noTime: MeetingDetails[] = [{ ...MEETINGS[0]!, startTime: null }];
+    const saveSchedule = vi.fn(async () => ({ ok: true as const }));
+    render(<CalendarView month="2026-12" today="2026-12-01" view={view} meetings={noTime} canEditSchedules saveSchedule={saveSchedule} />);
+    await userEvent.click(screen.getAllByRole("button", { name: "BCS DM L10: details" })[0]);
+    const panel = screen.getByRole("region", { name: "BCS DM L10 details" });
+    const timeRow = within(panel).getByText("Time not set").closest("dd") as HTMLElement;
+    await userEvent.click(within(timeRow).getByRole("button", { name: "Edit time" }));
+    const form = screen.getByRole("form", { name: "Set BCS DM L10 day and time" });
+    await userEvent.type(form.querySelector('input[type="time"]') as HTMLInputElement, "10:00");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(saveSchedule).toHaveBeenCalledWith({ key: "bcs-dm", weekday: 2, time: "10:00", minutes: 90 });
+    expect(refresh).toHaveBeenCalled();
+  });
+});

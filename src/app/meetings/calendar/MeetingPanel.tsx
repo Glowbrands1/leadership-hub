@@ -48,7 +48,17 @@ export function MeetingPanel({
         <dt className="text-muted">When</dt>
         <dd className="m-0">{scheduleLabel(meeting)}</dd>
         <dt className="text-muted">Time</dt>
-        <dd className="m-0">{meeting.startTime ? `${clockLabel(meeting.startTime)} Central` : "Time not set"}</dd>
+        <dd className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>{meeting.startTime ? `${clockLabel(meeting.startTime)} Central` : "Time not set"}</span>
+          {/* The owner, 27 Nov 2026, on a meeting panel: "need an edit here for the time not have to go inside the actual app
+              pls so its easier and it just updates to alll" ("in the apps etc leadership etc"): the same edit on the Time row in
+              all three apps. Saved here, so every app's calendar shows the new time and every attendee is told. */}
+          {canEdit && !editing ? (
+            <button type="button" className="rounded-md border border-ink/20 px-2 py-0.5 text-xs font-semibold" onClick={() => setEditing(true)}>
+              {meeting.weekday === null ? "Add day and time" : "Edit time"}
+            </button>
+          ) : null}
+        </dd>
         <dt className="text-muted">Length</dt>
         <dd className="m-0">{meeting.minutes ? `${meeting.minutes} min` : "Not set"}</dd>
         <dt className="text-muted">Leads it</dt>
@@ -70,11 +80,6 @@ export function MeetingPanel({
         <Link href={meeting.href} className="font-semibold underline">
           Open the L10
         </Link>
-        {canEdit && !editing ? (
-          <button type="button" className="rounded-md border border-ink/20 px-3 py-1" onClick={() => setEditing(true)}>
-            {meeting.weekday === null || !meeting.startTime ? "Add day and time" : "Edit time"}
-          </button>
-        ) : null}
       </div>
       {canEdit && editing ? (
         <ScheduleForm
