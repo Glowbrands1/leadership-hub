@@ -639,3 +639,26 @@ describe("calendar-only meetings and set-meeting-schedule (the owner, 27 Nov 202
     expect((await handlePartnerOp({ op: "set-meeting-schedule", key: "stc-dm", weekday: 1, time: null, minutes: 90, ...base }, deps(bad.rpc))).body).toEqual({ ok: false, reason: "invalid" });
   });
 });
+
+describe("set-meeting-occurrence (the owner, 27 Nov 2026: \"make it recurring or just for that specific time\")", () => {
+  it("passes one date's Central time, length or cancellation to the database, and says why a save was refused", async () => {
+    const db = fakeDb({ l10_partner_set_meeting_occurrence: () => ({ data: { key: "stc-dm" }, error: null }) });
+    const ok = await handlePartnerOp({ op: "set-meeting-occurrence", key: "stc-dm", date: "2026-11-02", time: "11:30", minutes: null, cancelled: false, ...base }, deps(db.rpc));
+    expect(ok).toEqual({ status: 200, body: { ok: true } });
+    expect(db.calls).toEqual([
+      ["l10_partner_set_meeting_occurrence", { p_partner: "ask-sunny", p_email: "pat@example.test", p_meeting_key: "stc-dm", p_date: "2026-11-02", p_time: "11:30", p_minutes: null, p_cancelled: false }],
+    ]);
+    const refused = fakeDb({ l10_partner_set_meeting_occurrence: () => ({ data: null, error: { code: "42501" } }) });
+    expect((await handlePartnerOp({ op: "set-meeting-occurrence", key: "stc-dm", date: "2026-11-02", time: null, minutes: null, cancelled: true, ...base }, deps(refused.rpc))).body).toEqual({ ok: false, reason: "forbidden" });
+    const wrongDay = fakeDb({ l10_partner_set_meeting_occurrence: () => ({ data: null, error: { code: "22023" } }) });
+    expect((await handlePartnerOp({ op: "set-meeting-occurrence", key: "stc-dm", date: "2026-11-03", time: "09:00", minutes: null, cancelled: false, ...base }, deps(wrongDay.rpc))).body).toEqual({ ok: false, reason: "invalid" });
+  });
+  it("a one-off date reaches the partner calendar marked oneOff", async () => {
+    const db = fakeDb({
+      l10_partner_calendar: () => ({ data: [{ key: "stc-dm", name: "STC DM L10", date: "2026-11-02", start_time: "11:30", minutes: 90, opens_in_app: true, one_off: true }], error: null }),
+      calendar_partner_reminders: () => ({ data: [], error: null }),
+    });
+    const r = await handlePartnerOp({ op: "calendar", from: "2026-11-01", to: "2026-11-07", ...base }, deps(db.rpc));
+    expect((r.body.events as Record<string, unknown>[])[0]).toMatchObject({ meetingKey: "stc-dm", startTime: "11:30", oneOff: true });
+  });
+});

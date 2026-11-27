@@ -89,8 +89,10 @@ begin
   if not exists (select 1 from jsonb_array_elements(r) e where e ->> 'key' = 'stc-sd-one' and e ->> 'date' = '2026-12-01' and e ->> 'start_time' = '10:30') then raise exception 'stc-sd-one not plotted on Tuesday 10:30: %', r; end if;
   if (select schedule_weekday from l10.meetings where key = 'stc-sd-one') <> 2 then raise exception 'not stored in the Hub'; end if;
 end $$;
--- Not an admin, not on this app's list, unknown or unconfirmed email, bad values: refused, nothing changed.
-select pg_temp.expect_error($$ select public.l10_partner_set_meeting_schedule('ask-sunny', 'pcm-s1@example.test', 'stc-dm', 1::smallint, '08:00'::time, 90::smallint) $$, '42501');
+-- Not an attendee of that meeting nor an admin, not on this app's list, unknown or unconfirmed email, bad values:
+-- refused, nothing changed. (Since 20261217120000 an attendee may set their meeting's time, so this uses the Leadership
+-- L10, which s1 does not attend; changed on purpose.)
+select pg_temp.expect_error($$ select public.l10_partner_set_meeting_schedule('ask-sunny', 'pcm-s1@example.test', 'leadership', 1::smallint, '08:00'::time, 90::smallint) $$, '42501');
 select pg_temp.expect_error($$ select public.l10_partner_set_meeting_schedule('ask-sunny', 'pcm-adm@example.test', 'bcs-dm', 1::smallint, '08:00'::time, 90::smallint) $$, '42501');
 select pg_temp.expect_error($$ select public.l10_partner_set_meeting_schedule('ask-bubbles', 'pcm-adm@example.test', 'stc-dm', 1::smallint, '08:00'::time, 90::smallint) $$, '42501');
 select pg_temp.expect_error($$ select public.l10_partner_set_meeting_schedule('ask-sunny', 'nobody@example.test', 'stc-dm', 1::smallint, '08:00'::time, 90::smallint) $$, '42501');
@@ -99,6 +101,7 @@ select pg_temp.expect_error($$ select public.l10_partner_set_meeting_schedule('a
 select pg_temp.expect_error($$ select public.l10_partner_set_meeting_schedule('ask-sunny', 'pcm-adm@example.test', 'stc-dm', 1::smallint, null, 2::smallint) $$, '22023');
 do $$ begin
   if (select schedule_weekday from l10.meetings where key = 'stc-dm') <> 1 or (select schedule_time from l10.meetings where key = 'stc-dm') is not null then raise exception 'stc-dm changed by a refused call'; end if;
+  if (select schedule_time from l10.meetings where key = 'leadership') <> '09:00' then raise exception 'leadership changed by a refused call'; end if;
   if (select schedule_weekday from l10.meetings where key = 'bcs-dm') <> 2 then raise exception 'bcs-dm changed by a refused call'; end if;
 end $$;
 -- Put the SD L10 back as it was, so the other suites see the seeded schedule.

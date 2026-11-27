@@ -11,7 +11,7 @@ import type { PartnerRpc } from "./service.server";
 import { meetingEvents } from "@/lib/calendar/meetings";
 import { validRange } from "@/lib/calendar/range";
 import { reminderEvents } from "@/lib/calendar/reminders";
-import { SCHEDULE_INPUT, meetingDetails } from "@/lib/calendar/schedules";
+import { OCCURRENCE_INPUT, SCHEDULE_INPUT, meetingDetails } from "@/lib/calendar/schedules";
 
 /**
  * The partner API's operations (POST /api/partner/l10, after the signature check). Every operation acts for ONE
@@ -71,6 +71,8 @@ export const REQUEST = z.discriminatedUnion("op", [
   z.object({ op: z.literal("meeting-schedules"), ...base }),
   // A hub admin sets a meeting's day, Central time and length from the partner app (20261216120000).
   z.object({ op: z.literal("set-meeting-schedule"), ...SCHEDULE_INPUT.shape, ...base }),
+  // "Only this date": one occurrence's time and length, or cancelled (20261217120000).
+  z.object({ op: z.literal("set-meeting-occurrence"), ...OCCURRENCE_INPUT.shape, ...base }),
   z.object({ op: z.literal("delete-recap"), id: uuid, ...base }),
   z.object({ op: z.literal("restore-recap"), id: uuid, ...base }),
   z.object({
@@ -326,14 +328,30 @@ export async function handlePartnerOp(
       return { status: 200, body: { ok: true, meetings: meetingDetails(data) } };
     }
     case "set-meeting-schedule": {
-      // Hub admins only, on a meeting on this partner's calendar list; checked again in the database. The schedule is
-      // stored here, so the Hub and both apps follow it. ok:false says why, so the app can show it.
+      // The meeting's attendees and hub admins (20261217120000), on a meeting on this partner's calendar list; checked in
+      // the database, which also tells the other attendees. Stored here, so the Hub and both apps follow it. ok:false
+      // says why, so the app can show it.
       const { error } = await rpc("l10_partner_set_meeting_schedule", {
         p_email: who,
         p_meeting_key: req.key,
         p_weekday: req.weekday,
         p_time: req.time,
         p_minutes: req.minutes,
+      });
+      if (!error) return { status: 200, body: { ok: true } };
+      if (error.code === "42501") return { status: 200, body: { ok: false, reason: "forbidden" } };
+      if (error.code === "22023" || error.code === "22P02") return { status: 200, body: { ok: false, reason: "invalid" } };
+      return { status: 200, body: { ok: false, reason: "unavailable" } };
+    }
+    case "set-meeting-occurrence": {
+      // "Only this date" (20261217120000): the meeting's attendees and hub admins; the database tells the other attendees.
+      const { error } = await rpc("l10_partner_set_meeting_occurrence", {
+        p_email: who,
+        p_meeting_key: req.key,
+        p_date: req.date,
+        p_time: req.time,
+        p_minutes: req.minutes,
+        p_cancelled: req.cancelled,
       });
       if (!error) return { status: 200, body: { ok: true } };
       if (error.code === "42501") return { status: 200, body: { ok: false, reason: "forbidden" } };

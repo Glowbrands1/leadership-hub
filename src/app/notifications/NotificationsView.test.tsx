@@ -55,7 +55,9 @@ describe("SettingsForm", () => {
     const setPref = vi.fn().mockResolvedValue({ ok: true });
     render(<SettingsForm initial={DEFAULT_PREFS} setPref={setPref} />);
     // 8 until the meeting-activity switches were added (23 Nov 2026): a to-do, rock or headline is added / done / archived.
-    expect(screen.getAllByRole("checkbox")).toHaveLength(11);
+    // 12 since "A meeting's time changes" (the owner, 27 Nov 2026: notified of time changes); changed on purpose.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(12);
+    expect((screen.getByLabelText(/A meeting's time changes/) as HTMLInputElement).checked).toBe(true);
     for (const label of [/A to-do, rock or headline is added/, /A to-do or rock is done/, /A rock is archived/]) {
       expect((screen.getByLabelText(label) as HTMLInputElement).checked).toBe(true);
     }

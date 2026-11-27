@@ -59,8 +59,10 @@ end $$;
 -- Range limits.
 select pg_temp.expect_error($$ select public.l10_my_calendar('2026-12-10', '2026-12-01') $$, '22023');
 select pg_temp.expect_error($$ select public.l10_my_calendar('2026-01-01', '2026-06-01') $$, '22023');
--- Not an admin: cannot set a schedule.
-select pg_temp.expect_error($$ select public.l10_set_meeting_schedule('stc-dm', 2::smallint, '10:00'::time, 90::smallint) $$, '42501');
+-- Not an admin and not an attendee of that meeting: cannot set its schedule. (Since 20261217120000 a meeting's attendees
+-- may set its time, the owner, 27 Nov 2026, so this now uses a meeting s1 does not attend; changed on purpose.
+-- l10_meeting_time_edits_test.sql covers an attendee's edit.)
+select pg_temp.expect_error($$ select public.l10_set_meeting_schedule('bcs-dm', 2::smallint, '10:00'::time, 90::smallint) $$, '42501');
 reset role;
 
 -- 3. Admin sees every meeting and can set a schedule.

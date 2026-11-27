@@ -205,6 +205,26 @@ Migration `20261216120000_l10_partner_calendar_meetings.sql`:
   partner calls use `cache: "no-store"`, and the pages are dynamic. A form filed now, a new HR approval, a reminder or
   a meeting time therefore appears the next time the page loads.
 
+## 5f. Editing a time: every week or only this date, and telling the attendees
+
+The owner, 27 Nov 2026: "ability to edit times pls and make it recurring or just for that specific time and get people
+notified for time changes if they are attendee for ALL apps". Migration `20261217120000_l10_meeting_time_edits.sql`.
+
+- **Who may change a meeting's time:** its attendees (the meeting's role) and hub admins, on every path: the Hub, and
+  both Ask apps through the partner API. The database checks it on every save.
+- **Where to edit:** click a meeting's time on a day (or "Time not set"), or "Edit time" in the meeting panel. When the
+  panel was opened from a date, the editor asks **Every week** or **Only this date (Mon, Nov 2)**.
+  - **Every week** changes the weekly day, time and length.
+  - **Only this date** stores an override for that one date in `l10.meeting_occurrences`: a new time and length, or
+    cancelled. The weekly schedule is left alone, and clearing the override puts the date back on it.
+- **Calendars and the AI:** every calendar applies the overrides. A changed date is marked (`oneOff`, shown as
+  "this date"), and a cancelled date is not listed. The AI readers read the same rows.
+- **Notifications:** every attendee except the person who made the change gets an in-app note of kind
+  `schedule_changed`, which is on by default and can be switched off in settings. It reads, for example, "Every week:
+  from Mon · time not set · 90 min to Mon 10:00 AM · 90 min" or "Mon, Nov 30 only: from 10:00 AM · 90 min to 11:30 AM
+  · 90 min". Admins are told only if they attend. The Ask apps show the Hub's notes for the meetings they open, as for
+  every other kind. No email is sent: the Hub has no outbound email path for notes.
+
 ## 6. Google Reviews reminder: day and time
 
 Default **Monday, 9:30 AM CT**: the start of the week, after the Leadership L10 has started and before the Tuesday DM L10s, so a
