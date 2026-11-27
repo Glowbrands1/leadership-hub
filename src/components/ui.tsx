@@ -50,7 +50,7 @@ export function PageHeader({ eyebrow, title, children }: { eyebrow?: string; tit
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0">
         {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-        <h1 className={cx("m-0 text-[28px] leading-tight font-bold tracking-tight text-balance", eyebrow && "mt-1")}>{title}</h1>
+        <h1 className={cx("m-0 text-[22px] leading-tight sm:text-[28px] font-bold tracking-tight text-balance", eyebrow && "mt-1")}>{title}</h1>
       </div>
       {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </header>
@@ -100,14 +100,14 @@ export function KpiCard({
   sparklineLabel?: string;
 }) {
   return (
-    <div className={cx(cardClass, "glass-hover relative overflow-hidden p-4 pt-[18px]")} data-testid={testId}>
+    <div className={cx(cardClass, "glass-hover relative overflow-hidden p-3 pt-3.5 sm:p-4 sm:pt-[18px]")} data-testid={testId}>
       <span aria-hidden className="absolute inset-x-6 top-0 h-0.5 bg-gradient-to-r from-transparent via-gold to-transparent" />
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">{label}</span>
+        <span className="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase sm:text-[11px] sm:tracking-[0.1em]">{label}</span>
         {note && <span className="text-[11px] text-muted">{note}</span>}
       </div>
       <div className="mt-1.5 flex items-end justify-between gap-3">
-        <div className="font-mono text-[28px] leading-none font-medium tracking-tight tabular-nums">{value}</div>
+        <div className="font-mono text-[21px] leading-none sm:text-[28px] font-medium tracking-tight tabular-nums">{value}</div>
         {sparkline && <Sparkline values={sparkline} label={sparklineLabel} />}
       </div>
     </div>

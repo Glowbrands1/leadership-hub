@@ -219,7 +219,7 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
       <header className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div>
           <div className="text-xs font-bold tracking-[0.12em] text-bronze-deep">L10 MEETINGS</div>
-          <h1 className="m-0 mt-1 text-[28px] leading-tight font-bold tracking-tight">Quarterly report</h1>
+          <h1 className="m-0 mt-1 text-[22px] leading-tight sm:text-[28px] font-bold tracking-tight">Quarterly report</h1>
           <p className="m-0 text-sm text-muted">{`Built from the ${meeting.name} as it is saved now, and nothing else. Export PDF prints it landscape, one section per page.`}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
