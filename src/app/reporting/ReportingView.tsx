@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Badge, Card, CardTitle, PageHeader, cardClass, cx, tableHeadClass } from "@/components/ui";
 import { formatDate, formatLongDate } from "@/lib/format";
+import { centralDate } from "@/lib/meetings/when";
 import {
   COMP_SHEETS, STALE_AFTER_DAYS, TAB_FAMILY, TAB_LABEL, compStemLabel, compSheetsPresent, compStems, compTable, daysOld, pickCompSheet, formatValue, salesTable, spaTable,
   type CompRow, type CompSheet, type Rejection, type ReportingTab, type SalesRow, type SpaRow, type StatusRow, type Table,
@@ -80,7 +81,7 @@ export function ReportingView(props: ReportingViewProps) {
         <>
           <Card className="flex flex-wrap items-center gap-x-5 gap-y-2 p-4" aria-label="Report details">
             <span className="text-sm" data-testid="as-of"><strong>As of {formatLongDate(asOf)}</strong></span>
-            {receivedAt && <span className="text-sm text-muted">Received {formatDate(receivedAt.slice(0, 10))}</span>}
+            {receivedAt && centralDate(receivedAt) && <span className="text-sm text-muted">Received {formatDate(centralDate(receivedAt))}</span>}
             {stale && <Badge tone="warn" data-testid="stale">May be out of date: {age} days old</Badge>}
             <span className="text-sm" data-testid="not-shown">Salons not shown: {notShown}{notShown > 0 ? " (not in mapping)" : ""}</span>
           </Card>

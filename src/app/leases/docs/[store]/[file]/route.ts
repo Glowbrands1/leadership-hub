@@ -18,7 +18,9 @@ export async function GET(
   if (!hubAuthEnabled(process.env) && process.env.NODE_ENV !== "development")
     return notFound();
   const { store, file } = await params;
-  const doc = LEASE_DOCUMENTS[store]?.find((d) => d.file === file);
+  // Own keys only: a store named like an Object property ("constructor", "__proto__") is not a store.
+  const docs = Object.hasOwn(LEASE_DOCUMENTS, store) ? LEASE_DOCUMENTS[store] : undefined;
+  const doc = Array.isArray(docs) ? docs.find((d) => d.file === file) : undefined;
   if (!doc?.file) return notFound();
   let body: Buffer;
   try {

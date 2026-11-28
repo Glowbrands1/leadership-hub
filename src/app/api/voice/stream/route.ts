@@ -4,7 +4,7 @@ import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server
 import { buildVoiceHints } from "@/lib/voice/keyterms";
 import { correctSpokenNames } from "@/lib/voice/spoken-names";
 import { perMinuteMessage, VOICE_MESSAGES } from "@/lib/voice/messages";
-import { mintStreamingToken, readSessionHandle, sessionSeconds, signSessionHandle, streamingSocketUrl, SESSION_MAX_SECONDS } from "@/lib/voice/streaming";
+import { billedSessionSeconds, mintStreamingToken, readSessionHandle, signSessionHandle, streamingSocketUrl, SESSION_MAX_SECONDS } from "@/lib/voice/streaming";
 import { voiceInputEnabledFor, voiceSwitchOn } from "@/lib/voice/voice-config";
 import { finishVoiceUsage, startVoiceUsage } from "@/lib/voice/voice-usage";
 
@@ -17,7 +17,8 @@ import { finishVoiceUsage, startVoiceUsage } from "@/lib/voice/voice-usage";
  *   "start"   starts a usage row for a full session (as the person, so the database's caps apply) and mints a
  *             short-lived AssemblyAI streaming token. Answers the socket URL (never the key, never any names) and a
  *             session handle signed for this person. Any failure answers an error the browser reads as "record instead".
- *   "finish"  the final text and how long the socket was open. The row is finished with those seconds. For ✓ ("send")
+ *   "finish"  the final text. The row is finished with the seconds the SERVER measured since "start" (signed into the
+ *             handle, capped at the session maximum), never the browser's own count, so the daily caps hold. For ✓ ("send")
  *             the text is respelled against the people in the person's meetings and Salon Details' salons and stores
  *             (`spoken-names.ts`) and the corrected text answered; for ✕ ("discard") nothing but ok.
  *
@@ -84,9 +85,11 @@ export async function POST(request: Request) {
   const body = parsed.data;
 
   if (body.action === "finish") {
-    const usageId = readSessionHandle(apiKey(), userId, body.session);
-    if (!usageId) return fail("not_available", VOICE_MESSAGES.notAvailable, 404);
-    const seconds = sessionSeconds(body.seconds);
+    const handle = readSessionHandle(apiKey(), userId, body.session);
+    if (!handle) return fail("not_available", VOICE_MESSAGES.notAvailable, 404);
+    const usageId = handle.usageId;
+    // Billed by the server's clock since the row was claimed; body.seconds is the browser's count and only ever logged.
+    const seconds = billedSessionSeconds(handle.startedAtMs, Date.now());
     let text = "";
     if (body.outcome === "send" && body.text.trim()) {
       const hints = await buildVoiceHints(body.location ?? null).catch(() => null);
@@ -100,12 +103,15 @@ export async function POST(request: Request) {
       errorClass: body.outcome === "discard" ? "discarded" : sent ? null : "no_speech",
       latencyMs: Date.now() - started,
     });
-    log("finished", { outcome: body.outcome, seconds: Math.round(seconds) });
+    log("finished", { outcome: body.outcome, seconds: Math.round(seconds), reported: Math.round(body.seconds) });
     if (body.outcome === "discard") return Response.json({ ok: true }, { headers: NO_STORE });
     if (!sent) return fail("no_speech", VOICE_MESSAGES.nothingHeard, 422);
     return Response.json({ text, traceId: usageId }, { headers: NO_STORE });
   }
 
+  // When the row is claimed (taken just before, so never later than the database's own time): "finish" bills the time
+  // since then, signed into the handle so it cannot be moved.
+  const claimedAt = Date.now();
   const start = await startVoiceUsage(client, SESSION_MAX_SECONDS);
   if (!start.ok) {
     if (start.reason === "unavailable") return fail("stream_unavailable", VOICE_MESSAGES.notAvailable, 503);
@@ -122,7 +128,7 @@ export async function POST(request: Request) {
   }
   log("started", {});
   return Response.json(
-    { socketUrl: streamingSocketUrl(minted.token), session: signSessionHandle(apiKey(), userId, start.id), maxSeconds: SESSION_MAX_SECONDS },
+    { socketUrl: streamingSocketUrl(minted.token), session: signSessionHandle(apiKey(), userId, start.id, claimedAt), maxSeconds: SESSION_MAX_SECONDS },
     { headers: NO_STORE },
   );
 }

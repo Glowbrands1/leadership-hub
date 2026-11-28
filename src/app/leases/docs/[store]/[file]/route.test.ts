@@ -28,6 +28,16 @@ describe("lease document route", () => {
     expect((await call("nowhere", "x.pdf")).status).toBe(404);
   });
 
+  it("answers 404 (not a crash) for a store name that is an Object property, such as constructor", async () => {
+    vi.stubEnv("SALON_DATA_SOURCE", "supabase");
+    vi.stubEnv("LEADERSHIP_HUB_SUPABASE_URL", "https://x.supabase.co");
+    vi.stubEnv("LEADERSHIP_HUB_SUPABASE_PUBLISHABLE_KEY", "pk");
+    for (const store of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+      const res = await call(store, "x.pdf");
+      expect(res.status).toBe(404);
+    }
+  });
+
   it("serves nothing on a deployment without hub sign-in", async () => {
     vi.stubEnv("SALON_DATA_SOURCE", "fixture");
     vi.stubEnv("NODE_ENV", "production");

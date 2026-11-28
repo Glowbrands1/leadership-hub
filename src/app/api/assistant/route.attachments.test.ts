@@ -8,6 +8,14 @@ vi.mock("next/server", () => ({ after: () => {} }));
 vi.mock("@/lib/assistant/question-log.server", () => ({ saveQuestion: async () => {} }));
 vi.mock("@/lib/assistant/app-loaders.server", () => ({ appLoaders: {} }));
 vi.mock("@/lib/reporting/data.server", () => ({ loadReporting: async () => ({}) }));
+// The route checks the caller itself (route.auth.test.ts): here, always a signed-in person with an active role.
+vi.mock("@/lib/salon/supabase.server", () => ({
+  supabaseConfig: () => ({ url: "https://hub.example.test", key: "publishable-test" }),
+  createRequestClient: async () => ({
+    auth: { getUser: async () => ({ data: { user: { id: "00000000-0000-4000-8000-0000000000e2", email: "casey.example@example.test" } }, error: null }) },
+    rpc: async () => ({ data: ["salon_viewer"], error: null }),
+  }),
+}));
 vi.mock("ai", async (orig) => {
   const real = await orig<typeof import("ai")>();
   return {
@@ -21,6 +29,9 @@ vi.mock("ai", async (orig) => {
 
 beforeEach(() => {
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+  vi.stubEnv("SALON_DATA_SOURCE", "supabase");
+  vi.stubEnv("LEADERSHIP_HUB_SUPABASE_URL", "https://hub.example.test");
+  vi.stubEnv("LEADERSHIP_HUB_SUPABASE_PUBLISHABLE_KEY", "publishable-test");
   calls.model = [];
 });
 afterEach(() => vi.unstubAllEnvs());
