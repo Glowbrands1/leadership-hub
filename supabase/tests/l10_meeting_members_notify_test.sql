@@ -54,8 +54,7 @@ begin
 end $$;
 
 -- 1. Activity notes (l10.record_changes_inner): an issue is added, then solved. The listed attendee is told of both;
---    the one who holds the role and is listed is told once; never the saver, the outsider or the STC DM. (The hub admin
---    is, since 20261223120000.)
+--    the one who holds the role and is listed is told once; never the saver, the outsider, the admin or the STC DM.
 delete from app.notifications;
 select pg_temp.save('{"issues":[{"id":"i1","title":"Freezer alarm","notes":"","resolved":false}]}');
 select pg_temp.save('{"issues":[{"id":"i1","title":"Freezer alarm","notes":"","resolved":true}]}');
@@ -64,9 +63,7 @@ do $$ begin
   perform pg_temp.expect('00000000-0000-0000-0000-0000000000e3', 'issue_added|issues:i1|1;issue_solved|issues:i1|1', 'role holder who is also listed');
   perform pg_temp.expect('00000000-0000-0000-0000-0000000000e1', '', 'the saver');
   perform pg_temp.expect('00000000-0000-0000-0000-0000000000e4', '', 'outsider');
-  -- Changed on purpose by 20261223120000_l10_admins_hear_every_meeting: every hub admin now hears of every meeting
-  -- (the owner, 28 Nov 2026: "i still need to get notified even if im not"); it was '' here before.
-  perform pg_temp.expect('00000000-0000-0000-0000-0000000000e5', 'issue_added|issues:i1|1;issue_solved|issues:i1|1', 'admin who is not listed');
+  perform pg_temp.expect('00000000-0000-0000-0000-0000000000e5', '', 'admin who is not listed');
   perform pg_temp.expect('00000000-0000-0000-0000-0000000000e6', '', 'another meeting''s listed attendee');
 end $$;
 

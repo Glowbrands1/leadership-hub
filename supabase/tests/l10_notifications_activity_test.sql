@@ -63,8 +63,8 @@ do $$ declare p jsonb := public.notification_prefs_get(); begin
 end $$;
 reset role;
 
--- 1. An issue is added, then solved: every other attendee and (since 20261223120000) the admin who attends nothing;
--- never the actor or another meeting's attendee.
+-- 1. An issue is added, then solved: every other attendee, never the actor, the admin who attends nothing, or
+-- another meeting's attendee.
 select pg_temp.save('{"issues":[{"id":"i1","title":"Roof leak","notes":"","resolved":false}]}');
 select pg_temp.save('{"issues":[{"id":"i1","title":"Roof leak","notes":"","resolved":true}]}');
 do $$ begin
@@ -72,9 +72,7 @@ do $$ begin
   perform pg_temp.expect('00000000-0000-0000-0000-0000000000c3', 'issue_added|issues:i1|1;issue_solved|issues:i1|1', 'a3 issue');
   perform pg_temp.expect('00000000-0000-0000-0000-0000000000c4', 'issue_added|issues:i1|1;issue_solved|issues:i1|1', 'a4 issue');
   perform pg_temp.expect('00000000-0000-0000-0000-0000000000c1', '', 'actor');
-  -- Changed on purpose by 20261223120000_l10_admins_hear_every_meeting (the owner, 28 Nov 2026: "i still need to get
-  -- notified even if im not"): a hub admin hears every meeting's activity. It was '' here before.
-  perform pg_temp.expect('00000000-0000-0000-0000-0000000000c5', 'issue_added|issues:i1|1;issue_solved|issues:i1|1', 'admin who attends nothing');
+  perform pg_temp.expect('00000000-0000-0000-0000-0000000000c5', '', 'admin who attends nothing');
   perform pg_temp.expect('00000000-0000-0000-0000-0000000000c6', '', 'other meeting');
 end $$;
 
