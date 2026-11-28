@@ -98,6 +98,13 @@ export function afterLoginPath(next: unknown, roles: readonly string[]): string 
   return isManagerPath(new URL(target, "http://hub.invalid").pathname) ? target : MANAGER_HOME;
 }
 
+/**
+ * The Leadership Assistant's own API: the bubble renders on every page (src/app/layout.tsx), /meetings/** included, so a
+ * meetings-only person needs exactly these paths (chat, mic availability and recordings, live dictation). Each route
+ * still checks the person itself; this only stops the proxy redirecting the call to a page.
+ */
+export const ASSISTANT_API_PATHS: readonly string[] = ["/api/assistant", "/api/voice", "/api/voice/stream"];
+
 export type AuthDecision = { action: "next" } | { action: "redirect"; to: string } | { action: "unavailable" };
 
 /**
@@ -115,7 +122,7 @@ export function authDecision(path: string, search: string, roles: string[] | nul
   if (roles === "error") return isOpen(path) ? { action: "next" } : { action: "unavailable" };
   if (path === "/login") return { action: "redirect", to: roles.length ? (isManagerOnly(roles) ? MANAGER_HOME : "/salon") : "/no-access" };
   if (roles.length === 0 && !isOpen(path)) return { action: "redirect", to: "/no-access" };
-  // Meetings-only people reach /meetings/** and the open pages; everything else goes to /meetings.
-  if (isManagerOnly(roles) && !isOpen(path) && !isManagerPath(path)) return { action: "redirect", to: MANAGER_HOME };
+  // Meetings-only people reach /meetings/**, the open pages and the assistant's API; everything else goes to /meetings.
+  if (isManagerOnly(roles) && !isOpen(path) && !isManagerPath(path) && !ASSISTANT_API_PATHS.includes(path)) return { action: "redirect", to: MANAGER_HOME };
   return { action: "next" };
 }
