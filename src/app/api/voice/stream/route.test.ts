@@ -128,7 +128,10 @@ describe("POST /api/voice/stream", () => {
 
   it("✓ (i said Cade, it heard Kade): the meeting's spelling comes back, and no log line names them", async () => {
     h.people = [{ id: "00000000-0000-4000-8000-0000000000c2", name: "Cade Holloway" }];
+    // The session is billed by the server's clock since "start" (see the daily-cap tests below), so 4.2 s pass here.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
     const { session } = await started();
+    clock.mockReturnValue(1_800_000_004_200);
     const res = await (await route()).POST(post({ action: "finish", session, outcome: "send", text: "Add a to-do for Kade Holloway", seconds: 4.2 }));
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ text: "Add a to-do for Cade Holloway" });
@@ -147,5 +150,59 @@ describe("POST /api/voice/stream", () => {
     h.user = { id: "00000000-0000-4000-8000-0000000000d9", email: PILOT };
     const res = await (await route()).POST(post({ action: "finish", session, outcome: "send", text: "Kade Holloway", seconds: 2 }));
     expect(res.status).toBe(404);
+  });
+
+  /*
+   * The daily caps count billed seconds, and "finish" used to bill whatever the browser said: a client sending
+   * `seconds: 0` after a full minute of dictation used no voice time at all. It is billed by the server's clock now.
+   */
+  describe("billing a session (the daily caps cannot be dodged by the browser's seconds)", () => {
+    const T0 = 1_800_000_000_000;
+
+    it("a client that reports 0 seconds after 45 s is billed 45 s", async () => {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(T0);
+      const { session } = await started();
+      clock.mockReturnValue(T0 + 45_000);
+      const res = await (await route()).POST(post({ action: "finish", session, outcome: "discard", text: "", seconds: 0 }));
+      expect(res.status).toBe(200);
+      expect(h.rpc.at(-1)).toMatchObject({ fn: "voice_usage_finish", args: { p_status: "succeeded", p_audio_seconds: 45 } });
+    });
+
+    it("a client that reports more than the server measured is billed what the server measured", async () => {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(T0);
+      const { session } = await started();
+      clock.mockReturnValue(T0 + 3_500);
+      await (await route()).POST(post({ action: "finish", session, outcome: "discard", text: "", seconds: 50 }));
+      expect(h.rpc.at(-1)).toMatchObject({ fn: "voice_usage_finish", args: { p_audio_seconds: 3.5 } });
+    });
+
+    it("a session finished long after it started is billed the session maximum (60 s), not more", async () => {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(T0);
+      const { session } = await started();
+      clock.mockReturnValue(T0 + 600_000);
+      await (await route()).POST(post({ action: "finish", session, outcome: "discard", text: "", seconds: 0 }));
+      expect(h.rpc.at(-1)).toMatchObject({ fn: "voice_usage_finish", args: { p_audio_seconds: 60 } });
+    });
+
+    it("a handle signed before start times were recorded is billed the full session it reserved (60 s)", async () => {
+      const { createHmac } = await import("node:crypto");
+      const usage = "00000000-0000-4000-8000-0000000000aa";
+      const legacy = `${usage}.${createHmac("sha256", "test-key-not-real").update(`voice-stream:${h.user!.id}:${usage}`).digest("base64url")}`;
+      const res = await (await route()).POST(post({ action: "finish", session: legacy, outcome: "discard", text: "", seconds: 0 }));
+      expect(res.status).toBe(200);
+      expect(h.rpc.at(-1)).toMatchObject({ fn: "voice_usage_finish", args: { p_audio_seconds: 60 } });
+    });
+
+    it("the start time in the handle cannot be moved: an edited handle is refused and nothing is finished", async () => {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(T0);
+      const { session } = await started();
+      clock.mockReturnValue(T0 + 45_000);
+      const [id, , sig] = session.split(".");
+      const moved = [id, String(T0 + 44_000), sig].join(".");
+      const before = h.rpc.length;
+      const res = await (await route()).POST(post({ action: "finish", session: moved, outcome: "discard", text: "", seconds: 0 }));
+      expect(res.status).toBe(404);
+      expect(h.rpc.slice(before).map((r) => r.fn)).not.toContain("voice_usage_finish");
+    });
   });
 });
