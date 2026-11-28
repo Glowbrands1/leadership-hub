@@ -25,8 +25,8 @@ import {
   formatCurrency,
   formatDate,
   formatLongDate,
-  toIsoDate,
 } from "@/lib/format";
+import { businessDate } from "@/lib/meetings/dueStatus";
 
 /* ── Data ─────────────────────────────────────────────────── */
 
@@ -34,11 +34,14 @@ import {
 
 const subscribeNever = () => () => {};
 
-/** Today's local date as ISO, or null during server render so day counts never mismatch on hydration. */
+/**
+ * Today's Central business date (America/Chicago) as ISO, never the browser's UTC date (already tomorrow from 6 PM CST),
+ * or null during server render so day counts never mismatch on hydration.
+ */
 function useToday(): string | null {
   return useSyncExternalStore(
     subscribeNever,
-    () => toIsoDate(new Date()),
+    () => businessDate(new Date()),
     () => null,
   );
 }
