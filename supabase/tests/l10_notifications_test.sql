@@ -39,6 +39,10 @@ create function pg_temp.notes(uid text) returns text language sql as $$
   select coalesce(string_agg(kind || '|' || item_id || '|' || count, ';' order by kind, item_id), '')
   from app.notifications where recipient = uid::uuid $$;
 create function pg_temp.clear() returns void language sql as $$ delete from app.notifications $$;
+-- Whether 20261223120000_l10_admins_hear_every_meeting is applied (hub admins hear every meeting's activity and recaps).
+-- The runners written before it stop earlier; run_l10_partner_tests.sh applies it.
+create function pg_temp.admins_hear() returns boolean language sql as $$
+  select pg_get_functiondef('l10.record_recap(text, uuid, numeric, integer, uuid)'::regprocedure) like '%hub_admin%' $$;
 
 \set U1 '00000000-0000-0000-0000-0000000000b1'
 \set U2 '00000000-0000-0000-0000-0000000000b2'
@@ -194,7 +198,8 @@ do $$ begin
   if pg_temp.notes('00000000-0000-0000-0000-0000000000b2') <> 'rock_added|rocks:r1|1;rock_changed|rocks:r1|2' then raise exception 'milestone change should fold, rename should not notify: %', pg_temp.notes('00000000-0000-0000-0000-0000000000b2'); end if;
 end $$;
 
--- 7. Issues: added is OFF by default; solved is on. Members only (hub_admin n4 who is no member gets nothing); not the actor.
+-- 7. Issues: added is OFF by default; solved is on. Members, and since 20261223120000 every hub admin (n4, no member);
+--    not the actor.
 select pg_temp.clear();
 set role authenticated;
 select pg_temp.as_user(:'U1');
@@ -205,7 +210,11 @@ do $$ begin
   if pg_temp.notes('00000000-0000-0000-0000-0000000000b2') <> 'issue_solved|issues:s1|1' then raise exception 'n2: %', pg_temp.notes('00000000-0000-0000-0000-0000000000b2'); end if;
   if pg_temp.notes('00000000-0000-0000-0000-0000000000b3') <> 'issue_solved|issues:s1|1' then raise exception 'n3: %', pg_temp.notes('00000000-0000-0000-0000-0000000000b3'); end if;
   if pg_temp.notes('00000000-0000-0000-0000-0000000000b1') <> '' then raise exception 'actor notified of own change'; end if;
-  if pg_temp.notes('00000000-0000-0000-0000-0000000000b4') <> '' then raise exception 'non-member admin notified of everything'; end if;
+  -- Changed on purpose by 20261223120000_l10_admins_hear_every_meeting (the owner, 28 Nov 2026: "i still need to get
+  -- notified even if im not"): with it a hub admin who is no member hears what members hear; without it (the older
+  -- runners stop before it), nothing.
+  if pg_temp.notes('00000000-0000-0000-0000-0000000000b4') <> (case when pg_temp.admins_hear() then 'issue_solved|issues:s1|1' else '' end) then
+    raise exception 'non-member admin: %', pg_temp.notes('00000000-0000-0000-0000-0000000000b4'); end if;
   if pg_temp.notes('00000000-0000-0000-0000-0000000000b5') <> '' then raise exception 'other meeting member notified'; end if;
 end $$;
 -- Turning issue_added ON (through the API function) makes new issues notify that person only.
@@ -239,7 +248,8 @@ do $$ begin
   if pg_temp.notes('00000000-0000-0000-0000-0000000000b3') <> 'mention|cascade|1' then raise exception 'cascade: %', pg_temp.notes('00000000-0000-0000-0000-0000000000b3'); end if;
 end $$;
 
--- 9. Recap note: members except the actor, once per session; a repeated call makes no second note.
+-- 9. Recap note: members and hub admins (20261223120000) except the actor, once per session; a repeated call makes no
+--    second note.
 select pg_temp.clear();
 set role authenticated;
 select pg_temp.as_user(:'U1');
@@ -247,9 +257,13 @@ select public.l10_end_meeting('leadership', 'S1', 'c', 8, 60, '[{"name":"a"},{"n
 select public.l10_end_meeting('leadership', 'S1', 'c', 8, 60, '[{"name":"a"},{"name":"b"}]', '[]', '[]');
 reset role;
 do $$ begin
-  if (select count(*) from app.notifications where kind = 'recap_saved') <> 2 then raise exception 'recap should notify the 2 other members once, got %', (select count(*) from app.notifications); end if;
+  -- 3, not 2, with 20261223120000: the hub admin n4 is told too (on purpose; the owner, 28 Nov 2026).
+  if (select count(*) from app.notifications where kind = 'recap_saved') <> (case when pg_temp.admins_hear() then 3 else 2 end) then
+    raise exception 'recap should notify the 2 other members (and a hub admin) once, got %', (select count(*) from app.notifications); end if;
   if pg_temp.notes('00000000-0000-0000-0000-0000000000b1') <> '' then raise exception 'actor got recap note'; end if;
-  if pg_temp.notes('00000000-0000-0000-0000-0000000000b4') <> '' then raise exception 'non-member admin got recap note'; end if;
+  if (select count(*) from app.notifications where recipient = '00000000-0000-0000-0000-0000000000b4' and kind = 'recap_saved')
+     <> (case when pg_temp.admins_hear() then 1 else 0 end) then
+    raise exception 'non-member admin: recap note %', pg_temp.notes('00000000-0000-0000-0000-0000000000b4'); end if;
 end $$;
 
 -- 10. Someone who lost the meeting role sees nothing of it (list, count, table), and gets it back with the role.
