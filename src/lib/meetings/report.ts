@@ -1,5 +1,6 @@
 import { cellTone, displayName, isNaCell, formatDuration, formatHeld, formatValue, rockSections, shortDate, type CellTone } from "./doc";
 import { hasReference, hasRocks } from "./config";
+import { businessDate } from "./dueStatus";
 import { childrenOf, readSeats, type Seat } from "./seats";
 import type { Issue, MeetingDoc, RecapRow, Rock, ScorecardRow, Vto } from "./types";
 import { rockGroups, rockScore, type Status as TStatus, type TRock, type TrackerV2 } from "@/lib/tracker/v2";
@@ -15,15 +16,17 @@ import { rockGroups, rockScore, type Status as TStatus, type TRock, type Tracker
 
 export const NO_DATA = "No data tracked in the Hub yet";
 
-/** "Q4 2026" for a date (calendar quarters). */
+/** "Q4 2026" for an instant's Central calendar day (calendar quarters; New Year's Eve evening CT is still Q4). */
 export function quarterLabel(d: Date): string {
-  return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${d.getUTCFullYear()}`;
+  const [y, m] = businessDate(d).split("-").map(Number);
+  return `Q${Math.floor((m - 1) / 3) + 1} ${y}`;
 }
 
 /** "11-02-2026", as the sample's title uses. */
 export function reportDate(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}-${d.getUTCFullYear()}`;
+  // The Central calendar day (America/Chicago), never the UTC one: the evening is already tomorrow in UTC.
+  const [y, m, day] = businessDate(d).split("-");
+  return `${m}-${day}-${y}`;
 }
 
 export const initialsOf = (name: string) =>

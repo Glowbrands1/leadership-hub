@@ -510,9 +510,9 @@ export function markRecapped(issues: Issue[], sessionKey: string, sessionId: str
   return issues.map((i) => (i.resolved && (i.resolvedSession ?? null) === sessionKey ? { ...i, resolvedSession: sessionId } : i));
 }
 
-/** "2026-10-26T16:23:24Z" -> "Oct 26, 2026" (UTC, so every viewer sees the same date). */
+/** "2026-10-26T16:23:24Z" -> "Oct 26, 2026": the Central date (the owner: "timezone is in CT for all"), the same for every viewer. */
 export function formatHeld(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
 }
 
 export function formatDuration(seconds: number): string {
