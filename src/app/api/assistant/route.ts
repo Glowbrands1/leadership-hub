@@ -17,6 +17,9 @@ import { makeAppTools } from "@/lib/assistant/app-tools";
 import { makeLeaseBookTool } from "@/lib/assistant/lease-book-tool";
 import { loadLeaseBook } from "@/lib/leases/book.server";
 import { loadReporting } from "@/lib/reporting/data.server";
+import { z } from "zod";
+import { hubAuthEnabled } from "@/lib/hub-auth";
+import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 
 // Node.js is the default runtime (the `runtime` segment option is not allowed with Cache Components).
 // Deep think answers take 45 to 90 s in testing, so 60 s cut the longest ones off; 300 s is allowed on every Vercel plan.
@@ -62,11 +65,49 @@ function attachmentProblem(messages: UIMessage[]): string | undefined {
   }
 }
 
+type Caller = "ok" | "unconfigured" | "signed_out" | "no_role" | "error";
+
+/**
+ * Who is asking, checked here as the voice routes check it (src/app/api/voice/route.ts), not left to src/proxy.ts: a
+ * person signed in to the Hub (confirmed with Supabase Auth) with an active role from hub_my_roles. A deployment without
+ * Hub sign-in (sample, encrypted or private-file Salon Details) is "unconfigured": the assistant is not offered there,
+ * exactly as the mic is not, so nobody who finds the URL can spend the API key.
+ */
+async function caller(): Promise<Caller> {
+  const config = supabaseConfig(process.env);
+  if (!hubAuthEnabled(process.env) || !config) return "unconfigured";
+  try {
+    const client = await createRequestClient(config);
+    const {
+      data: { user },
+    } = await client.auth.getUser();
+    if (!user) return "signed_out";
+    const { data, error } = await client.rpc("hub_my_roles");
+    const roles = z.array(z.string()).safeParse(data);
+    if (error || !roles.success) return "error";
+    return roles.data.length > 0 ? "ok" : "no_role";
+  } catch {
+    return "error";
+  }
+}
+
+const CALLER_REFUSAL: Record<Exclude<Caller, "ok">, [number, string, string]> = {
+  unconfigured: [404, "not_available", "The Leadership Assistant isn't available on this deployment."],
+  signed_out: [401, "not_signed_in", "Sign in to the Leadership Hub to use the assistant."],
+  no_role: [403, "no_access", "Your account doesn't have access to the Leadership Hub yet."],
+  error: [503, "unavailable", "The assistant could not check your access just now. Please try again in a minute."],
+};
+
 export async function POST(req: Request) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   const gatewayKey = process.env.AI_GATEWAY_API_KEY;
   if (!apiKey && !gatewayKey) {
     return json(503, { error: "not_configured", message: "The Leadership Assistant isn't configured for this deployment yet." });
+  }
+  const who = await caller();
+  if (who !== "ok") {
+    const [status, error, message] = CALLER_REFUSAL[who];
+    return json(status, { error, message }, { "Cache-Control": "no-store" });
   }
 
   let body: RequestBody;
@@ -197,7 +238,12 @@ export async function POST(req: Request) {
   });
 }
 
-/** Lets the panel know whether to show the chat or the "not configured" fallback. Returns no secrets. */
+/**
+ * Lets the panel know whether to show the chat or the "not configured" fallback. Returns no secrets. Without Hub sign-in
+ * the chat is never answered (see caller()), so the panel shows the offline fallback there, as the mic stays hidden.
+ */
 export async function GET() {
-  return Response.json({ configured: Boolean(process.env.ANTHROPIC_API_KEY || process.env.AI_GATEWAY_API_KEY) }, { headers: { "Cache-Control": "no-store" } });
+  const key = Boolean(process.env.ANTHROPIC_API_KEY || process.env.AI_GATEWAY_API_KEY);
+  const signIn = hubAuthEnabled(process.env) && supabaseConfig(process.env) !== null;
+  return Response.json({ configured: key && signIn }, { headers: { "Cache-Control": "no-store" } });
 }

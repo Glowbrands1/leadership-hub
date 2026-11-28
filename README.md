@@ -43,7 +43,7 @@ source. It can never write data, send email or notify anyone.
 - Server: `src/app/api/assistant/route.ts` (Vercel AI SDK `streamText`, adaptive thinking, Anthropic web search/fetch, prompt caching, ~8 steps, per-session rate limit, token counts logged without content).
 - Tools (all read the hub's LIVE data as the signed-in person, through the same loaders as the pages): `src/lib/assistant/app-tools.ts` — `getMeeting` (any meeting's scorecard, rocks, to-dos, issues, headlines, business plan, seats), `getMeetingRecaps` (past meetings), `getSalonDetails` (salons, leases, HVAC), `getTracker`; `src/lib/assistant/reporting-tool.ts` — `getSalonReports` (Comp Report and Sales Totals; needs `REPORTING_SHOW=on`). No demo data. `tools.test.ts` asserts none can write.
 - Memory: the conversation and a **Chat history** list (up to 40 chats, reopen or delete) live in this browser's `localStorage`; **New chat** starts a fresh one and keeps the old one in History. Nothing is stored server-side.
-- Without a key the panel says "Assistant not configured" and falls back to the offline `routeQuestion`.
+- Without a key, or on a deployment without Hub sign-in (sample, encrypted or private-file Salon Details), the panel says "Assistant not configured" and falls back to the offline `routeQuestion`. The route checks the caller itself, as the voice routes do: signed in to the Hub with an active role (401 / 403 otherwise, 404 without sign-in).
 
 | Name | Purpose |
 | --- | --- |
