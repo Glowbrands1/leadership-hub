@@ -4,6 +4,7 @@ import { verifySvixSignature } from "./svix";
 import { admitDelivery } from "./gates";
 import { classifyAttachment, downloadAttachment, listAttachments, ResendError, type AttachmentInfo } from "./resend";
 import { inspectXlsxArchive } from "./zip-guard";
+import type { OpsAlertEvent } from "@/lib/ops/alerts";
 import type { IngestSession } from "./ingest-client";
 import { compPayload, salesPayload, spaPayload, UnmappableReportError, type FileMeta } from "./payload";
 import { MAX_ATTACHMENT_BYTES, MAX_WEBHOOK_BODY_BYTES, PARSE_TIME_BUDGET_MS } from "./limits";
@@ -21,6 +22,12 @@ import {
  *   3. JSON shape                                                      7. bytes: zip guard (xlsx) / HTML check, then parse, then ingest
  *
  * NOTHING IS LOGGED: no payload, file name, address, salon or byte, anywhere in this module. Answers are fixed words and counts.
+ *
+ * THE DEVELOPER IS TOLD (owner, 29 Nov 2026: "make sure we see problem first before manager see it"; Hub alerts go to Ask
+ * Sunny's developer bell). Every refused, unreadable or retried report email AFTER the sender and subject gates, and
+ * every ingestion the database did not accept, calls `deps.alert` with codes and counts only (the family is a fixed word).
+ * Before, each of these answered 200 or 503 to Resend and nobody heard: the Reporting tab kept old figures until the
+ * stale banner, 3 to 10 days later. Mail the gates turn away (spam, wrong sender) is not alerted.
  * Ignored or refused mail answers 200 (Resend would otherwise retry forever); a database outage answers 503 so Resend retries.
  */
 export interface InboundDeps {
@@ -30,6 +37,8 @@ export interface InboundDeps {
   /** Overrides the guarded attachment download (tests). */
   download?: (attachment: AttachmentInfo, config: InboundConfig) => Promise<Uint8Array>;
   createIngest: (connectionString: string, ca: string | null) => IngestSession;
+  /** The developer's alert (`lib/ops/alerts.ts` notifyOps); the route passes it. Absent: nothing is sent. Never throws here. */
+  alert?: (event: OpsAlertEvent) => Promise<unknown>;
 }
 
 const json = (status: number, body: Record<string, unknown>) =>
@@ -91,24 +100,39 @@ export async function handleInboundEmail(request: Request, deps: InboundDeps): P
   const gate = admitDelivery(config, { from: data.from, subject: data.subject, to: data.to, receivedFor: data.received_for });
   if (!gate.admitted) return ignored(gate.reason);
   const family = gate.family;
+  const tell = async (event: OpsAlertEvent) => {
+    try { await deps.alert?.(event); } catch { /* an alert never changes the answer */ }
+  };
+  const refuse = async (stage: string, code: string) => {
+    await tell({ kind: "hub_reporting_file_refused", title: "a report email could not be read", detail: `A ${family} report email was refused at ${stage} (${code}). The Reporting tab keeps the previous figures until a good file arrives.` });
+    return failed(stage, code);
+  };
+  const skip = async (reason: string) => {
+    await tell({ kind: "hub_reporting_attachment_refused", title: "a report email had no usable file", detail: `A ${family} report email from the right sender was set aside (${reason}). Nothing was read from it.` });
+    return ignored(reason);
+  };
+  const retry = async (stage: string) => {
+    await tell({ kind: "hub_reporting_retry", title: "a report email will be retried", detail: `A ${family} report email could not be finished at ${stage}; Resend will retry it. If it keeps failing, the figures stay old.` });
+    return json(503, { status: "retry", stage });
+  };
 
   // 6. Attachment selection (metadata first), refusing macro workbooks and oversize files before any download.
   let attachments: AttachmentInfo[];
   try { attachments = await listAttachments(emailId, config.resendApiKey, deps.fetchImpl); }
-  catch (error) { return error instanceof ResendError ? json(503, { status: "retry", stage: "list" }) : json(503, { status: "retry", stage: "list" }); }
+  catch { return await retry("list"); }
   const classes = attachments.map((a) => ({ a, c: classifyAttachment(a, family) }));
-  if (classes.some((x) => x.c === "macro")) return ignored("macro_attachment");
+  if (classes.some((x) => x.c === "macro")) return await skip("macro_attachment");
   const eligible = classes.filter((x) => x.c === "eligible").map((x) => x.a);
-  if (eligible.length === 0) return ignored("no_attachment");
-  if (eligible.length > 1) return ignored("ambiguous_attachments");
+  if (eligible.length === 0) return await skip("no_attachment");
+  if (eligible.length > 1) return await skip("ambiguous_attachments");
   const attachment = eligible[0];
-  if (attachment.sizeBytes !== null && attachment.sizeBytes > MAX_ATTACHMENT_BYTES) return ignored("too_large");
+  if (attachment.sizeBytes !== null && attachment.sizeBytes > MAX_ATTACHMENT_BYTES) return await skip("too_large");
 
   let bytes: Uint8Array;
   try { bytes = deps.download ? await deps.download(attachment, config) : await downloadAttachment(attachment, config.attachmentHosts); }
   catch (error) {
-    if (error instanceof ResendError && error.stage === "too_large") return ignored("too_large");
-    return json(503, { status: "retry", stage: "download" });
+    if (error instanceof ResendError && error.stage === "too_large") return await skip("too_large");
+    return await retry("download");
   }
 
   // 7. Structural checks on the BYTES (the file name and declared type are never trusted), then parse.
@@ -128,7 +152,7 @@ export async function handleInboundEmail(request: Request, deps: InboundDeps): P
       payloads.push(salesPayload(parseSalesTotalsFile(bytes), meta));
     } else {
       const verdict = inspectXlsxArchive(bytes);
-      if (!verdict.ok) return failed("archive", verdict.reason);
+      if (!verdict.ok) return await refuse("archive", verdict.reason);
       if (family === "comp_report") {
         // One workbook holds three sheets; each sheet is its own parser run and its own ingestion.
         let read = 0;
@@ -139,7 +163,7 @@ export async function handleInboundEmail(request: Request, deps: InboundDeps): P
             if (!(error instanceof ReportParseError) || error.code !== "unsupported_workbook") throw error;
           }
         }
-        if (read === 0) return failed("parse", "unsupported_workbook");
+        if (read === 0) return await refuse("parse", "unsupported_workbook");
         // The month-to-date sheets of one email describe the same salons on the same date: send the descriptors once (on the first payload).
         const seen = new Set<string>();
         for (const payload of payloads as { as_of: string; descriptors: unknown[] }[]) {
@@ -152,9 +176,9 @@ export async function handleInboundEmail(request: Request, deps: InboundDeps): P
       }
     }
   } catch (error) {
-    if (error instanceof ReportParseError) return failed("parse", error.code);
-    if (error instanceof UnmappableReportError) return failed("map", error.code);
-    return failed("parse", "unexpected");
+    if (error instanceof ReportParseError) return await refuse("parse", error.code);
+    if (error instanceof UnmappableReportError) return await refuse("map", error.code);
+    return await refuse("parse", error instanceof Error ? `unexpected_${error.name.replace(/[^A-Za-z]/g, "").slice(0, 30)}` : "unexpected");
   }
 
   // 8. Ingest through the one limited function; the answer is reduced to fixed words and counts.
@@ -172,9 +196,19 @@ export async function handleInboundEmail(request: Request, deps: InboundDeps): P
       });
     }
   } catch {
-    return json(503, { status: "retry", stage: "ingest" });
+    return await retry("ingest");
   } finally {
     await session.close().catch(() => undefined); // one short-lived connection per request, always closed
+  }
+  /* The database refused an ingestion, or could not map some rows to a salon: the developer hears of it. */
+  const ACCEPTED = new Set(["ingested", "ingested_with_rejections", "already_ingested"]);
+  const refused = results.filter((r) => !ACCEPTED.has(r.status));
+  if (refused.length > 0) {
+    await tell({ kind: "hub_reporting_ingest_refused", title: "a report was not saved", detail: `A ${family} report was read but the database did not save it: ${refused.map((r) => `${r.parser} ${r.status}`).sort().join(", ")}. The Reporting tab keeps the previous figures.` });
+  }
+  const unmapped = results.reduce((sum, r) => sum + r.rejected, 0);
+  if (unmapped > 0) {
+    await tell({ kind: "hub_reporting_rows_unmapped", title: "report rows matched no salon", detail: `A ${family} report was saved, but ${unmapped} row(s) matched no salon and were left out.` });
   }
   return json(200, { status: "processed", family: family satisfies InboundFamily, results });
 }
