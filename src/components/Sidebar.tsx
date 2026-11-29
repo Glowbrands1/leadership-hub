@@ -12,6 +12,7 @@ import { myMeetingsAction } from "@/app/meetings/actions";
 export const NAV_ITEMS = [
   { href: "/", label: "Home" },
   { href: "/meetings", label: "Meetings" },
+  { href: "/meetings/calendar", label: "Calendar" },
   { href: "/business-plan", label: "Business Plan" },
   { href: "/business-plan/reference", label: "Reference", sub: true },
   { href: "/meetings/tracker", label: "Quarterly Tracker" },
@@ -32,7 +33,7 @@ const REPORTING_ITEM: NavItem = { href: "/reporting", label: "Reporting" };
 /** Reporting sits before Financials (they are separate tabs) and appears only when it is switched on for a person allowed to read it. */
 const navItems = (mode: "full" | "managers" | "pending", showReporting: boolean): readonly NavItem[] =>
   mode === "managers"
-    ? ALL_ITEMS.filter((i) => i.href === "/meetings")
+    ? ALL_ITEMS.filter((i) => i.href === "/meetings" || i.href === "/meetings/calendar")
     : mode === "pending"
       ? []
       : showReporting
@@ -41,7 +42,7 @@ const navItems = (mode: "full" | "managers" | "pending", showReporting: boolean)
 
 /** /meetings/<one of the five meetings>, not the picker, recaps or org chart. */
 const NAV_GROUPS = [
-  { label: "Overview", hrefs: ["/", "/meetings", "/business-plan", "/business-plan/reference", "/meetings/tracker"] },
+  { label: "Overview", hrefs: ["/", "/meetings", "/meetings/calendar", "/business-plan", "/business-plan/reference", "/meetings/tracker"] },
   { label: "Operations", hrefs: ["/org-chart", "/salon", "/leases", "/reporting", "/financials"] },
 ];
 

@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { AssistantBubble } from "@/components/AssistantBubble";
+import { CalendarPanel } from "@/app/meetings/calendar/CalendarPanel";
 import { Sidebar } from "@/components/Sidebar";
 import { NotificationBell } from "@/components/NotificationBell";
 import { ChangePasswordLink } from "@/components/ChangePasswordLink";
 import { SignOutForm } from "@/components/SignOutForm";
-import { viewerIsManagerOnly } from "@/lib/access.server";
+import { viewerAccountId, viewerIsManagerOnly } from "@/lib/access.server";
 import { hubAuthEnabled } from "@/lib/hub-auth";
 import { viewerMayReadReporting } from "@/lib/reporting/data.server";
 import { reportingShow } from "@/lib/reporting/show";
@@ -28,6 +29,13 @@ export const metadata: Metadata = {
  * The navigation. Only a signed-in (or fixture) viewer can be meetings-only, and that is known at
  * request time; with sign-in off nothing dynamic is read, so the page stays prerendered.
  */
+/** The Calendar panel docked on the right, for signed-in people only (it reads their own calendar). */
+async function CalendarPanelSlot() {
+  if (!hubAuthEnabled(process.env) && !fixtureMode()) return null;
+  const id = await viewerAccountId();
+  return id ? <CalendarPanel userKey={id} /> : null;
+}
+
 async function Navigation() {
   const auth = hubAuthEnabled(process.env);
   // Signed-in people (or the synthetic fixture viewer) get account links in the sidebar footer.
@@ -74,6 +82,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </div>
         <Suspense fallback={null}>
           <AssistantBubble />
+        </Suspense>
+        <Suspense fallback={null}>
+          <CalendarPanelSlot />
         </Suspense>
       </body>
     </html>

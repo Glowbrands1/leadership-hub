@@ -4,6 +4,8 @@ import { LOCATIONS } from "@/lib/data/locations";
 import { MAX_FILES_PER_MESSAGE, MAX_FILE_BYTES, MAX_OUTPUT_TOKENS, MAX_STEPS, RATE_LIMIT, THINKING, WEB_TOOLS, effortFor, estimateCost, resolveModel } from "@/lib/assistant/config";
 import { rateLimit } from "@/lib/assistant/ratelimit";
 import { withoutDroppedFiles } from "@/lib/assistant/storage";
+import { resolveAttachment } from "@/lib/assistant/attachment-types";
+import { AttachmentReadError, filesAsText } from "@/lib/assistant/file-text.server";
 import { buildSystemPrompt, centralMinutes, centralToday } from "@/lib/assistant/system";
 import { describeAssistantError } from "@/lib/assistant/errors";
 import { answerText, lastQuestion, type QuestionLogEntry } from "@/lib/assistant/question-log";
@@ -12,9 +14,14 @@ import { after } from "next/server";
 import { makeReportingTool } from "@/lib/assistant/reporting-tool";
 import { appLoaders } from "@/lib/assistant/app-loaders.server";
 import { makeAppTools } from "@/lib/assistant/app-tools";
+import { makeLeaseBookTool } from "@/lib/assistant/lease-book-tool";
+import { loadLeaseBook } from "@/lib/leases/book.server";
 import { makeGoogleReviewsTool } from "@/lib/assistant/google-reviews-tool";
 import { loadAppReviews } from "@/lib/partner/app-reviews.server";
 import { loadReporting } from "@/lib/reporting/data.server";
+import { z } from "zod";
+import { hubAuthEnabled } from "@/lib/hub-auth";
+import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 
 // Node.js is the default runtime (the `runtime` segment option is not allowed with Cache Components).
 // Deep think answers take 45 to 90 s in testing, so 60 s cut the longest ones off; 300 s is allowed on every Vercel plan.
@@ -40,7 +47,10 @@ function cleanContext(body: RequestBody) {
   return { pathname, location };
 }
 
-/** Attachment guard: images and PDFs only, ≤10 MB and ≤5 per message (data URLs carry base64). */
+/**
+ * Attachment guard: images, PDFs, Word (.docx), Excel (.xlsx), CSV and text/Markdown; old .doc/.xls are refused with how to
+ * re-save them. ≤10 MB and ≤5 per message (data URLs carry base64).
+ */
 function attachmentProblem(messages: UIMessage[]): string | undefined {
   for (const m of messages) {
     if (m.role !== "user") continue;
@@ -48,7 +58,8 @@ function attachmentProblem(messages: UIMessage[]): string | undefined {
     if (files.length > MAX_FILES_PER_MESSAGE) return `Attach at most ${MAX_FILES_PER_MESSAGE} files per message.`;
     for (const f of files) {
       if (f.type !== "file") continue;
-      if (!/^(image\/(png|jpe?g|gif|webp)|application\/pdf)$/.test(f.mediaType)) return "Only images and PDFs can be attached.";
+      const type = resolveAttachment(f.filename || "attachment", f.mediaType);
+      if (!type.ok) return type.problem;
       // Only inline data URLs: a remote URL would make the server or model provider fetch an address the client chose.
       if (!f.url.startsWith("data:")) return "Attachments must be uploaded from your device.";
       if ((f.url.length * 3) / 4 > MAX_FILE_BYTES * 1.02) return "Each file must be 10 MB or smaller.";
@@ -56,11 +67,49 @@ function attachmentProblem(messages: UIMessage[]): string | undefined {
   }
 }
 
+type Caller = "ok" | "unconfigured" | "signed_out" | "no_role" | "error";
+
+/**
+ * Who is asking, checked here as the voice routes check it (src/app/api/voice/route.ts), not left to src/proxy.ts: a
+ * person signed in to the Hub (confirmed with Supabase Auth) with an active role from hub_my_roles. A deployment without
+ * Hub sign-in (sample, encrypted or private-file Salon Details) is "unconfigured": the assistant is not offered there,
+ * exactly as the mic is not, so nobody who finds the URL can spend the API key.
+ */
+async function caller(): Promise<Caller> {
+  const config = supabaseConfig(process.env);
+  if (!hubAuthEnabled(process.env) || !config) return "unconfigured";
+  try {
+    const client = await createRequestClient(config);
+    const {
+      data: { user },
+    } = await client.auth.getUser();
+    if (!user) return "signed_out";
+    const { data, error } = await client.rpc("hub_my_roles");
+    const roles = z.array(z.string()).safeParse(data);
+    if (error || !roles.success) return "error";
+    return roles.data.length > 0 ? "ok" : "no_role";
+  } catch {
+    return "error";
+  }
+}
+
+const CALLER_REFUSAL: Record<Exclude<Caller, "ok">, [number, string, string]> = {
+  unconfigured: [404, "not_available", "The Leadership Assistant isn't available on this deployment."],
+  signed_out: [401, "not_signed_in", "Sign in to the Leadership Hub to use the assistant."],
+  no_role: [403, "no_access", "Your account doesn't have access to the Leadership Hub yet."],
+  error: [503, "unavailable", "The assistant could not check your access just now. Please try again in a minute."],
+};
+
 export async function POST(req: Request) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   const gatewayKey = process.env.AI_GATEWAY_API_KEY;
   if (!apiKey && !gatewayKey) {
     return json(503, { error: "not_configured", message: "The Leadership Assistant isn't configured for this deployment yet." });
+  }
+  const who = await caller();
+  if (who !== "ok") {
+    const [status, error, message] = CALLER_REFUSAL[who];
+    return json(status, { error, message }, { "Cache-Control": "no-store" });
   }
 
   let body: RequestBody;
@@ -80,6 +129,15 @@ export async function POST(req: Request) {
   const limit = rateLimit(ip, RATE_LIMIT);
   if (!limit.ok) {
     return json(429, { error: "rate_limited", message: `Too many messages. Try again in ${limit.retryAfterSec}s.` }, { "Retry-After": String(limit.retryAfterSec) });
+  }
+
+  // Word, Excel, CSV and text files reach the model as text (Claude reads images and PDFs itself).
+  let modelMessages: UIMessage[];
+  try {
+    modelMessages = await filesAsText(messages);
+  } catch (error) {
+    if (error instanceof AttachmentReadError) return json(422, { error: "attachment", message: error.message });
+    throw error;
   }
 
   const deep = body.deep === true;
@@ -130,7 +188,7 @@ export async function POST(req: Request) {
     model,
     // AI SDK 7 refuses system messages inside `messages`; the system prompt (with its cache breakpoint) goes in `instructions`.
     instructions: system,
-    messages: await convertToModelMessages(messages),
+    messages: await convertToModelMessages(modelMessages),
     // Read-only tools over the hub's live data (as the signed-in person) plus Anthropic's server-side web tools. Nothing here can write.
     tools: {
       web_search: anthropic.tools.webSearch_20260318(WEB_TOOLS.webSearch),
@@ -138,6 +196,8 @@ export async function POST(req: Request) {
       ...makeAppTools(appLoaders),
       // Real Reporting figures, read as the signed-in person through the Reporting page's own loader (the database decides access).
       getSalonReports: makeReportingTool(loadReporting),
+      // The Leases page (BCS Lease Book + Lease portfolio): static data every signed-in person already sees on that page.
+      getLeaseBook: makeLeaseBookTool(centralToday, async () => (await loadLeaseBook()).book),
       // Google reviews, live from Ask Sunny and Ask Bubbles through each app's signed read (every Hub user sees both brands).
       getGoogleReviews: makeGoogleReviewsTool(loadAppReviews),
     },
@@ -182,7 +242,12 @@ export async function POST(req: Request) {
   });
 }
 
-/** Lets the panel know whether to show the chat or the "not configured" fallback. Returns no secrets. */
+/**
+ * Lets the panel know whether to show the chat or the "not configured" fallback. Returns no secrets. Without Hub sign-in
+ * the chat is never answered (see caller()), so the panel shows the offline fallback there, as the mic stays hidden.
+ */
 export async function GET() {
-  return Response.json({ configured: Boolean(process.env.ANTHROPIC_API_KEY || process.env.AI_GATEWAY_API_KEY) }, { headers: { "Cache-Control": "no-store" } });
+  const key = Boolean(process.env.ANTHROPIC_API_KEY || process.env.AI_GATEWAY_API_KEY);
+  const signIn = hubAuthEnabled(process.env) && supabaseConfig(process.env) !== null;
+  return Response.json({ configured: key && signIn }, { headers: { "Cache-Control": "no-store" } });
 }

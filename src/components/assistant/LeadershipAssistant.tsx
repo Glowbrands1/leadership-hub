@@ -73,7 +73,7 @@ function OnlineChat({ context, deep, onDeepChange, artifact, onNewChat }: { cont
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <NewChatBinder onNewChat={onNewChat} onReset={artifact.close} />
-      <Thread pathname={context.pathname} hasLocation={Boolean(context.location)} deep={deep} onDeepChange={onDeepChange} />
+      <Thread pathname={context.pathname} hasLocation={Boolean(context.location)} location={context.location} deep={deep} onDeepChange={onDeepChange} />
     </AssistantRuntimeProvider>
   );
 }

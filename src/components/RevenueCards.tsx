@@ -109,7 +109,7 @@ export function StcCard({ card, synthetic, word = "YTD" }: { card: RevenueCard; 
   if (card.state !== "ok") {
     return (
       <Shell title={`STC ${word} Revenue`} testId="stc-ytd-revenue">
-        <div className="font-mono text-[26px] font-medium">—</div>
+        <div className="font-mono text-[22px] font-medium sm:text-[26px]">—</div>
         <p className="m-0 text-sm text-muted">{card.reason}</p>
       </Shell>
     );
@@ -117,7 +117,7 @@ export function StcCard({ card, synthetic, word = "YTD" }: { card: RevenueCard; 
   const dir = directionOf(card.change);
   return (
     <Shell title={`STC ${word} Revenue`} testId="stc-ytd-revenue">
-      <div className="font-mono text-[26px] font-medium tabular-nums" data-testid="stc-ytd-value">
+      <div className="font-mono text-[22px] font-medium sm:text-[26px] tabular-nums" data-testid="stc-ytd-value">
         {formatWholeDollars(card.current)}
       </div>
       <div className={cx("flex flex-wrap items-baseline gap-x-2 text-sm font-semibold", TONE[dir])} data-testid="stc-ytd-change" data-direction={dir}>

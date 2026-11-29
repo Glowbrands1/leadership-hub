@@ -26,9 +26,9 @@ export const SUGGESTIONS: Record<string, string[]> = {
     "What's the best way to prepare a tanning salon for winter?",
   ],
   "/leases": [
-    "Which leases have notice dates in the next 60 days?",
-    "How should we approach a renewal negotiation in a soft retail market?",
-    "Compare our rent per square foot across salons.",
+    "Which BCS leases need action first, and why?",
+    "Analyze our weakest lease terms and what to ask for at renewal.",
+    "Compare rent per square foot and option increases across the BCS stores.",
   ],
   "/financials": [
     "Which salons are up or down vs last year on the comp report?",

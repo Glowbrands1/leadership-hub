@@ -10,6 +10,7 @@ import { suggestionsFor } from "@/lib/assistant/suggestions";
 import { cx } from "@/components/ui";
 import { PaperclipIcon, CloseIcon, SendIcon, SparkleIcon, StopIcon } from "./icons";
 import { AssistantMessage, UserMessage } from "./MessageParts";
+import { appendTranscript, useVoiceAvailability, useVoiceInput, VoiceButton, VoiceLivePanel, VoicePanel } from "./VoiceButton";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze";
 
@@ -62,7 +63,7 @@ function AttachmentChip() {
   );
 }
 
-function Composer({ deep, onDeepChange }: { deep: boolean; onDeepChange: (v: boolean) => void }) {
+function Composer({ deep, onDeepChange, location }: { deep: boolean; onDeepChange: (v: boolean) => void; location?: string }) {
   const count = useAuiState((s) => s.composer.attachments.length);
   const full = count >= MAX_FILES_PER_MESSAGE;
   // "@" offers the people from the signed-in person's meetings; picking writes "@Full Name".
@@ -70,9 +71,25 @@ function Composer({ deep, onDeepChange }: { deep: boolean; onDeepChange: (v: boo
   const text = useAuiState((s) => s.composer.text);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const mention = useMentionPicker({ people: useChatPeople(), text, setText: (t) => aui.composer().setText(t), inputRef });
+  // Voice only fills the box: the person checks the words and presses Send as usual.
+  const running = useAuiState((s) => s.thread.isRunning);
+  const voice = useVoiceInput({
+    availability: useVoiceAvailability(),
+    location,
+    onText: (t) => {
+      aui.composer().setText(appendTranscript(aui.composer().getState().text, t));
+      requestAnimationFrame(() => inputRef.current?.focus());
+    },
+    // Live dictation's ✓ (the owner, 27 Nov 2026: "press check mark and auto send"): what is typed, then the words, sent.
+    onSend: (t) => {
+      aui.composer().setText(appendTranscript(aui.composer().getState().text, t));
+      aui.composer().send();
+    },
+  });
   return (
     <ComposerPrimitive.AttachmentDropzone className="rounded-2xl data-[dragging=true]:ring-2 data-[dragging=true]:ring-gold">
-      <ComposerPrimitive.Root className="glass-tile flex flex-col gap-1.5 p-2 focus-within:ring-2 focus-within:ring-bronze">
+      <ComposerPrimitive.Root className="glass-tile relative flex flex-col gap-1.5 p-2 focus-within:ring-2 focus-within:ring-bronze">
+        <VoiceLivePanel voice={voice} />
         <div className="flex flex-wrap gap-1.5 empty:hidden">
           <ComposerPrimitive.Attachments components={{ Attachment: AttachmentChip }} />
         </div>
@@ -82,7 +99,7 @@ function Composer({ deep, onDeepChange }: { deep: boolean; onDeepChange: (v: boo
           aria-label="Message the Leadership Assistant"
           name="message"
           autoComplete="off"
-          placeholder="Ask anything, @ a teammate, or drop a PDF or image…"
+          placeholder="Ask anything, @ a teammate, or drop a file…"
           rows={1}
           maxRows={8}
           className="max-h-48 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-[15px] outline-none placeholder:text-muted"
@@ -91,11 +108,12 @@ function Composer({ deep, onDeepChange }: { deep: boolean; onDeepChange: (v: boo
         <div className="flex items-center justify-between">
           <ComposerPrimitive.AddAttachment
             disabled={full}
-            aria-label={full ? `Limit of ${MAX_FILES_PER_MESSAGE} files reached` : "Attach images or PDFs"}
+            aria-label={full ? `Limit of ${MAX_FILES_PER_MESSAGE} files reached` : "Attach files"}
             className={cx("inline-flex size-11 items-center justify-center rounded-xl text-muted hover:bg-white/70 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40", focusRing)}
           >
             <PaperclipIcon />
           </ComposerPrimitive.AddAttachment>
+          <VoiceButton voice={voice} disabled={running} />
           <button
             type="button"
             role="switch"
@@ -120,6 +138,7 @@ function Composer({ deep, onDeepChange }: { deep: boolean; onDeepChange: (v: boo
             </ComposerPrimitive.Cancel>
           </AuiIf>
         </div>
+        <VoicePanel voice={voice} />
       </ComposerPrimitive.Root>
     </ComposerPrimitive.AttachmentDropzone>
   );
@@ -148,7 +167,7 @@ function useMentionablePeople(): readonly Person[] {
   return people;
 }
 
-export function Thread({ pathname, hasLocation, deep, onDeepChange }: { pathname: string; hasLocation: boolean; deep: boolean; onDeepChange: (v: boolean) => void }) {
+export function Thread({ pathname, hasLocation, location, deep, onDeepChange }: { pathname: string; hasLocation: boolean; location?: string; deep: boolean; onDeepChange: (v: boolean) => void }) {
   const people = useMentionablePeople();
   return (
     <ChatPeople value={people}>
@@ -162,7 +181,7 @@ export function Thread({ pathname, hasLocation, deep, onDeepChange }: { pathname
         </div>
       </ThreadPrimitive.Viewport>
       <div className="flex flex-col gap-1.5 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-3">
-        <Composer deep={deep} onDeepChange={onDeepChange} />
+        <Composer deep={deep} onDeepChange={onDeepChange} location={location} />
         <p className="m-0 px-1 text-center text-[11px] text-muted">Can&apos;t change data. Notes it drafts go out only when you press Send. Questions and answers are saved for the team to read. Check important answers.</p>
       </div>
     </ThreadPrimitive.Root>

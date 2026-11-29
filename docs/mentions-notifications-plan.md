@@ -19,6 +19,7 @@ Status: proposal for Paulyne's decisions. No code, no migration, no database cha
 | `todo_assigned` | the owner of a to-do someone else added or reassigned to them | on |
 | `rock_added` / `rock_changed` | the owner of a rock: it was added for them, its status changed, or a milestone was added, ticked or removed | on |
 | `issue_added` / `issue_solved` | members of that meeting | on for issues solved, off for issues added (chatty) |
+| `item_added` / `item_resolved` / `item_archived` (23 Nov 2026) | members of that meeting | on: a to-do, rock or headline is added; a to-do ticked done or a rock marked done; a rock archived. `issue_added` is on by default since the same day. Paulyne: "notifications for all people attendees when someone resolve or add or archived something". Migration `20261209120000_notifications_meeting_activity` |
 | `recap_saved` | members of that meeting | on |
 | `ai_suggestion` | the person an assistant suggestion is waiting for | on, only once that feature exists (today it is design only) |
 | `edited` ("someone edited something of mine") | owner of the item | off by default; one note per item per 15 minutes |

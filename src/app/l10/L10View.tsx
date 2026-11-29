@@ -77,7 +77,7 @@ export function L10View() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Eyebrow>L10 MEETINGS</Eyebrow>
-          <h1 className="m-0 mt-1 text-[28px] leading-tight font-bold tracking-tight">
+          <h1 className="m-0 mt-1 text-[22px] leading-tight sm:text-[28px] font-bold tracking-tight">
             Leadership L10 · {dayName}, {shortDate}
           </h1>
         </div>

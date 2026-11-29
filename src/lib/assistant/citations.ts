@@ -71,6 +71,7 @@ export function toolLabel(toolName: string, args: unknown, done: boolean): strin
     getMeetingRecaps: "past meetings",
     getSalonDetails: "Salon Details",
     getTracker: "the Quarterly Tracker",
+    getLeaseBook: "the BCS Lease Book",
   };
 
   if (toolName === "getSalonReports") {

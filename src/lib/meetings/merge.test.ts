@@ -56,3 +56,18 @@ describe("mergeThreeWay choosing a side for clashes", () => {
     expect(mergeThreeWay(base, mine, theirs, "", "local").conflicts).toEqual(mergeThreeWay(base, mine, theirs, "", "remote").conflicts);
   });
 });
+
+// The DM L10 facilitator (Ask Sunny), 23 Nov 2026: "issues › GB for DM and Office use › resolvedAt" stopped the page all meeting.
+describe("two people solving the same issue is not a clash", () => {
+  const issue = (over: Record<string, unknown>) => ({ id: "i1", title: "GB for DM and Office use", notes: "", resolved: false, ...over });
+  it("has no conflict and keeps the earlier solve time", () => {
+    const base = { issues: [issue({})] };
+    const mine = { issues: [issue({ resolved: true, resolvedSession: "s1", resolvedAt: "2026-11-23T08:10:05.000Z" })] };
+    const theirs = { issues: [issue({ resolved: true, resolvedSession: "s1", resolvedAt: "2026-11-23T08:10:09.000Z" })] };
+    for (const prefer of ["remote", "local"] as const) {
+      const r = mergeThreeWay(base, mine, theirs, "", prefer);
+      expect(r.conflicts).toEqual([]);
+      expect((r.merged as typeof base).issues[0]).toMatchObject({ resolved: true, resolvedAt: "2026-11-23T08:10:05.000Z" });
+    }
+  });
+});

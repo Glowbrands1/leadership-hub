@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card, PageHeader } from "@/components/ui";
+import { businessDate } from "@/lib/meetings/dueStatus";
 import { loadReporting } from "@/lib/reporting/data.server";
 import { reportingFixtureMode } from "@/lib/reporting/show";
 import type { CompSheet, ReportingTab } from "@/lib/reporting/view-model";
@@ -52,11 +53,12 @@ async function ReportingContent({ searchParams }: { searchParams: PageProps<"/re
       </>
     );
   }
+  // Today is the Central business day, as on Home: the UTC date is already tomorrow from 6 PM CST.
   return (
     <ReportingView
       tab={tab} sheet={sheet} stem={one(sp.stem)} company={one(sp.company)}
       status={data.status} dates={data.dates} asOf={data.asOf} rows={data.rows} rejections={data.rejections} receivedAt={data.receivedAt}
-      todayIso={new Date().toISOString().slice(0, 10)} synthetic={reportingFixtureMode(process.env)}
+      todayIso={businessDate()} synthetic={reportingFixtureMode(process.env)}
     />
   );
 }

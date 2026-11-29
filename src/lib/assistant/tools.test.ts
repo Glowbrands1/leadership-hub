@@ -8,7 +8,15 @@ import { FIXTURE_MEETINGS, fixtureDoc } from "../meetings/fixture";
 import type { RecapRow } from "../meetings/types";
 import sample from "../salon/sample-dataset.json";
 import type { SalonDataset } from "../salon/types";
-import { daysUntil, makeAppTools, summarizeRecaps, summarizeSalons, type AppLoaders } from "./app-tools";
+import { daysUntil, makeAppTools, pickMeetingDetails, summarizeRecaps, summarizeSalons, type AppLoaders } from "./app-tools";
+import type { MeetingDetails } from "../calendar/schedules";
+
+/** Invented people only (the repository is public). */
+const SCHEDULES: MeetingDetails[] = [
+  { key: "bcs-dm", name: "BCS DM L10", team: "BCS District Managers", weekday: 2, startTime: "10:00", minutes: 90, leader: "Pat Example", attendees: ["Pat Example", "Sam Sample", "Sally Sample"], href: "/meetings/bcs-dm" },
+  { key: "stc-dm", name: "STC DM L10", team: "STC District Managers", weekday: 1, startTime: null, minutes: 90, leader: "Robin Test", attendees: ["Robin Test", "Lee Demo"], href: "/meetings/stc-dm" },
+  { key: "stc-sd-one", name: "Example SD L10", team: "STC Salon Directors", weekday: null, startTime: null, minutes: 60, leader: "Lee Demo", attendees: ["Lee Demo"], href: "/meetings/stc-sd-one" },
+];
 
 const RECAPS: RecapRow[] = [
   { id: "a", meeting_key: "leadership", session_id: "s1", held_at: "2026-11-02T15:00:00Z", rating_avg: 10, attendee_count: 3, duration_seconds: 4560, cascade: "Cascade A", attendees: [{ name: "Curt Bowen", rating: 10 }], open_todos: [{ text: "Call landlord", owner: "Marissa", dueDate: "2026-11-09" }], resolved_issues: ["company rocks?", "Tiffany AI"] },
@@ -22,6 +30,8 @@ const loaders = (over: Partial<AppLoaders> = {}): AppLoaders => ({
   listRecaps: async () => ({ ok: true, recaps: RECAPS }),
   loadSalons: async () => ({ ok: true, data: sample as unknown as SalonDataset }),
   loadTracker: async () => ({ ok: true, doc: { schema: 2, goals: ["Example"] }, updatedAt: null }),
+  loadCalendar: async (from, to) => ({ ok: true, view: { from, to, events: [], notes: [] } }),
+  loadMeetingSchedules: async () => ({ ok: true, meetings: SCHEDULES }),
   listMeetingPeople: async () => [
     { id: "u-pat", name: "Pat Example" },
     { id: "u-sam", name: "Sam Sample" },
@@ -172,10 +182,74 @@ describe("live app tools", () => {
   });
 });
 
+describe("only attendees (and admins) open a meeting (the owner, 27 Nov 2026)", () => {
+  it('getMeeting on a real meeting the person may not open: "You are not an attendee of this meeting", none of its content', async () => {
+    const onlyStc = loaders({ listMeetings: async () => ({ ok: true, meetings: FIXTURE_MEETINGS.filter((m) => m.key === "stc-dm") }) });
+    const r = await run(makeAppTools(onlyStc), "getMeeting", { meeting: "Leadership L10", part: "issues" });
+    expect(r.data.error).toMatch(/^You are not an attendee of this meeting\./);
+    expect(JSON.stringify(r.data)).not.toMatch(/issue|scorecard/i);
+  });
+  it("an admin who is not an attendee opens it: the database lists every meeting for them, so the tool reads it", async () => {
+    const r = await run(makeAppTools(loaders()), "getMeeting", { meeting: "Leadership L10", part: "overview" });
+    expect(r.data.error).toBeUndefined();
+  });
+});
+
+describe("getMeetingDetails", () => {
+  it("answers who is in a meeting and when it meets, by the name the person used", async () => {
+    const r = await run(makeAppTools(loaders()), "getMeetingDetails", { meeting: "the BCS DM L10" });
+    expect(r.source).toBe("BCS DM L10, details");
+    expect(r.data.meetings).toEqual([expect.objectContaining({ name: "BCS DM L10", day: "Tuesday", time: "10:00", minutes: 90, leader: "Pat Example", attendees: ["Pat Example", "Sam Sample", "Sally Sample"] })]);
+    expect(r.data.timeZone).toBe("Central (CT)");
+  });
+
+  it("says a time or day is not set instead of guessing one", async () => {
+    const t = makeAppTools(loaders());
+    const stc = await run(t, "getMeetingDetails", { meeting: "stc dm" });
+    expect(stc.data.meetings).toEqual([expect.objectContaining({ key: "stc-dm", day: "Monday", time: null })]);
+    const all = await run(t, "getMeetingDetails", {});
+    expect(all.data.meetings).toHaveLength(3);
+    expect(all.data.meetings.find((m: any) => m.key === "stc-sd-one")).toMatchObject({ day: null, time: null });
+    expect(all.data.note).toMatch(/no day set/);
+  });
+
+  it("names the meetings the person can open when the one asked for is not a meeting at all", async () => {
+    const r = await run(makeAppTools(loaders()), "getMeetingDetails", { meeting: "Budget sync" });
+    expect(r.data.error).toMatch(/No L10 this person can open matches/);
+    expect(r.data.meetings).toEqual(["BCS DM L10", "STC DM L10", "Example SD L10"]);
+  });
+
+  /*
+   * The owner, 27 Nov 2026: "make sure only attendees of that meeting can access that page, if not attendee it will show
+   * "you are not an attendee of this meeting"". A real meeting the person may not open (the Leadership L10 here) is
+   * that exact sentence and nothing else: no time, no attendees. (Before, it listed the person's own meetings with "No
+   * L10 this person can open matches"; changed on purpose.)
+   */
+  it('a non-attendee asking about a real meeting gets "You are not an attendee of this meeting", and no details', async () => {
+    const r = await run(makeAppTools(loaders()), "getMeetingDetails", { meeting: "Leadership" });
+    expect(r.data.error).toMatch(/^You are not an attendee of this meeting\./);
+    expect(r.data.meetings).toBeUndefined();
+    expect(JSON.stringify(r.data)).not.toMatch(/09:00|Curt|attendees"/);
+  });
+
+  it("reports an unreadable schedule plainly", async () => {
+    const r = await run(makeAppTools(loaders({ loadMeetingSchedules: async () => ({ ok: false, reason: "forbidden" }) })), "getMeetingDetails", {});
+    expect(r.data.error).toMatch(/does not have access/);
+  });
+
+  it("matches a meeting by key or name, exact first", () => {
+    expect(pickMeetingDetails(SCHEDULES, "bcs-dm").map((m) => m.key)).toEqual(["bcs-dm"]);
+    expect(pickMeetingDetails(SCHEDULES, "BCS DM").map((m) => m.key)).toEqual(["bcs-dm"]);
+    expect(pickMeetingDetails(SCHEDULES, "dm").map((m) => m.key)).toEqual(["bcs-dm", "stc-dm"]);
+    expect(pickMeetingDetails(SCHEDULES).length).toBe(3);
+  });
+});
+
 describe("assistant is read-only", () => {
   it("exposes only get* tools and draftNote (which only drafts): no write, update, delete, email or notify", () => {
     const names = Object.keys(makeAppTools(loaders()));
-    expect(names.sort()).toEqual(["draftNote", "getMeeting", "getMeetingRecaps", "getSalonDetails", "getTracker"]);
+    // 26 Nov 2026: getMeetingDetails (each L10's day, time, length and attendees) is added on purpose; it only reads.
+    expect(names.sort()).toEqual(["draftNote", "draftReminder", "getCalendar", "getMeeting", "getMeetingDetails", "getMeetingRecaps", "getSalonDetails", "getTracker"]);
     for (const n of names) expect(n).not.toMatch(/write|update|set|add|create|delete|remove|send|email|notify|save|mutate/i);
   });
 
@@ -295,5 +369,43 @@ describe("draftNote: someone picked from a store team is filed under a meeting t
     const r = await draft({ to: ["Dana Store"], message: "hi", meeting: "leadership" });
     expect(r.meeting.key).toBe("leadership");
     expect(r.unclear).toEqual([{ asked: "Dana Store", options: [] }]);
+  });
+});
+
+describe("getCalendar after a one-off time change (the owner, 27 Nov 2026)", () => {
+  it('"what time is the STC DM L10 on Nov 2?" — that date\'s own time, marked as changed for that date only', async () => {
+    const view = { from: "2026-11-01", to: "2026-11-07", notes: [], events: [{ id: "hub:meeting:stc-dm:2026-11-02", source: "leadership-hub" as const, kind: "meeting" as const, title: "STC DM L10", date: "2026-11-02", startTime: "11:30", minutes: 90, href: "/meetings/stc-dm", meetingKey: "stc-dm", oneOff: true }] };
+    const r = await run(makeAppTools(loaders({ loadCalendar: async () => ({ ok: true, view }) })), "getCalendar", { from: "2026-11-02", to: "2026-11-02" });
+    expect(r.data.events).toEqual([expect.objectContaining({ date: "2026-11-02", time: "11:30", title: "STC DM L10", changedForThisDateOnly: true })]);
+    expect(r.data.note).toMatch(/for that date only/);
+  });
+});
+
+describe("getCalendar: a meeting the person does not attend (the owner, 27 Nov 2026: \"B\")", () => {
+  it("says it exists and when, marked youAttend false, and the model is told to say nothing more", async () => {
+    const view = { from: "2026-11-30", to: "2026-11-30", notes: [], events: [{ id: "hub:meeting:leadership:2026-11-30", source: "leadership-hub" as const, kind: "meeting" as const, title: "Leadership L10", date: "2026-11-30", startTime: "09:00", href: "/meetings/leadership", meetingKey: "leadership", attending: false }] };
+    const r = await run(makeAppTools(loaders({ loadCalendar: async () => ({ ok: true, view }) })), "getCalendar", { from: "2026-11-30", to: "2026-11-30" });
+    expect(r.data.events).toEqual([expect.objectContaining({ title: "Leadership L10", date: "2026-11-30", time: "09:00", youAttend: false })]);
+    expect(r.data.note).toMatch(/youAttend false: .*say only that it exists and when/);
+  });
+});
+
+describe('getCalendar: US holidays (the owner, 27 Nov 2026: "can you also add holidays in the calendar in all apps pls US holiday")', () => {
+  it("lists them with their dates, and the model is told a holiday says nothing about opening hours", async () => {
+    const view = {
+      from: "2026-11-22",
+      to: "2026-11-28",
+      notes: [],
+      events: [
+        { id: "hub:holiday:2026-11-26:thanksgiving", source: "leadership-hub" as const, kind: "holiday" as const, title: "Thanksgiving", date: "2026-11-26", href: "/meetings/calendar" },
+        { id: "hub:holiday:2026-11-27:black-friday", source: "leadership-hub" as const, kind: "holiday" as const, title: "Black Friday (observance)", date: "2026-11-27", href: "/meetings/calendar" },
+      ],
+    };
+    const r = await run(makeAppTools(loaders({ loadCalendar: async () => ({ ok: true, view }) })), "getCalendar", { from: "2026-11-22", to: "2026-11-28" });
+    expect(r.data.events).toEqual([
+      expect.objectContaining({ what: "holiday", title: "Thanksgiving", date: "2026-11-26" }),
+      expect.objectContaining({ what: "holiday", title: "Black Friday (observance)", date: "2026-11-27" }),
+    ]);
+    expect(r.data.note).toMatch(/never state opening hours/);
   });
 });

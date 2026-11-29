@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
   outputFileTracingExcludes: {
     "/**": ["data/private/**", "tools/**"],
   },
+  // BCS lease PDFs: read from disk by the signed-in-only route that previews them; never in a public folder.
+  outputFileTracingIncludes: {
+    "/leases/docs/[store]/[file]": ["./src/lib/data/lease-docs/**/*.pdf"],
+  },
   turbopack: {
     rules: {
       "*.css": {

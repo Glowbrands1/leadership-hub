@@ -10,6 +10,8 @@ import { useArtifacts } from "./artifact-context";
 import { BrainIcon, CheckIcon, ChevronIcon, CopyIcon, DocumentIcon, GlobeIcon, PaperclipIcon, PencilIcon, RefreshIcon, ReportIcon } from "./icons";
 import { MarkdownText } from "./Markdown";
 import { NoteCard } from "./NoteCard";
+import { ReminderCard } from "./ReminderCard";
+import { isReminderDraft } from "@/lib/calendar/reminders";
 import { ChatMentionText, useChatPeople } from "./MentionPicker";
 import { SourceViewer } from "./SourceViewer";
 
@@ -215,6 +217,7 @@ export function AssistantMessage() {
                 return <AnswerText text={part.text} running={part.status.type === "running"} />;
               case "tool-call":
                 // A drafted note is a card the person sends themselves; anything else is a status chip.
+                if (part.toolName === "draftReminder" && isReminderDraft(part.result)) return <ReminderCard part={part} />;
                 return part.toolName === "draftNote" && isNoteDraft(part.result) ? <NoteCard part={part} /> : <ToolChip part={part as never} />;
               case "indicator":
                 return (

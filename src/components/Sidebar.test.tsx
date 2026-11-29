@@ -12,14 +12,14 @@ describe("Sidebar", () => {
   it("shows the whole navigation by default (admins and existing roles), without the old big Ask Sunny / Ask Bubbles buttons", () => {
     render(<Sidebar />);
     expect(screen.getAllByRole("navigation", { name: "Primary" })[0]).toBeTruthy();
-    expect(links()).toEqual(expect.arrayContaining(["Home", "Meetings", "Business Plan", "Reference", "Quarterly Tracker", "Org Chart", "Salon Details", "Leases", "Financials"]));
+    expect(links()).toEqual(expect.arrayContaining(["Home", "Meetings", "Calendar", "Business Plan", "Reference", "Quarterly Tracker", "Org Chart", "Salon Details", "Leases", "Financials"]));
     expect(links()).not.toContain("Ask Sunny");
     expect(links()).not.toContain("Ask Bubbles");
   });
-  it("shows only Meetings to a meetings-only person (no switcher, no other pages)", () => {
+  it("shows only Meetings and Calendar to a meetings-only person (no switcher, no other pages)", () => {
     render(<Sidebar mode="managers" footer={<button>Sign out</button>} />);
     const nav = screen.getAllByRole("navigation", { name: "Primary" })[0];
-    expect(Array.from(nav.querySelectorAll("a")).map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Meetings", "/meetings"]]);
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Meetings", "/meetings"], ["Calendar", "/meetings/calendar"]]);
     expect(screen.queryByText("Ask Sunny")).toBeNull();
     expect(screen.queryByText("Ask Bubbles")).toBeNull();
     expect(screen.getByText("Sign out")).toBeTruthy();
@@ -179,7 +179,7 @@ describe("Sidebar on a phone: the Menu button", () => {
     expect(menu()).toHaveAttribute("aria-expanded", "true");
     expect(sheet().dataset.open).toBe("true");
     const s = within(sheet());
-    expect(within(s.getByRole("navigation", { name: "Primary" })).getAllByRole("link").map((a) => a.textContent)).toEqual(["Home", "Meetings", "Business Plan", "Reference", "Quarterly Tracker", "Org Chart", "Salon Details", "Leases", "Financials"]);
+    expect(within(s.getByRole("navigation", { name: "Primary" })).getAllByRole("link").map((a) => a.textContent)).toEqual(["Home", "Meetings", "Calendar", "Business Plan", "Reference", "Quarterly Tracker", "Org Chart", "Salon Details", "Leases", "Financials"]);
     expect(s.getByText("Overview")).toBeTruthy();
     expect(s.getByText("Operations")).toBeTruthy();
     expect(s.getByRole("link", { name: "Change password" })).toBeTruthy();

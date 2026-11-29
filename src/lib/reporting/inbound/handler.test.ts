@@ -13,6 +13,7 @@ import { buildCompWorkbook } from "../__fixtures__/comp-workbook";
 import { buildCombinedWorkbook, buildRollingWorkbook, buildYtdWorkbook } from "../__fixtures__/comp-ytd-rolling-workbooks";
 import { salesFixtureBytes } from "../__fixtures__/sales-totals-html";
 import { buildSpaWorkbook } from "../__fixtures__/spa-workbook";
+import type { OpsAlertEvent } from "@/lib/ops/alerts";
 import { MACRO_CONTENT_TYPES, makeZip } from "../__fixtures__/zip";
 
 const SECRET_RAW = Buffer.from("synthetic-test-signing-key-0123456789");
@@ -414,5 +415,67 @@ describe("helpers", () => {
     expect(classifyAttachment(a("r.xls"), "sales_totals")).toBe("eligible");
     expect(classifyAttachment(a("r.xls"), "comp_report")).toBe("other");
     expect(classifyAttachment(a("r.XLSX"), "comp_report")).toBe("eligible");
+  });
+});
+
+/**
+ * Owner, 29 Nov 2026: "make sure we see problem first before manager see it". A real report email that is refused,
+ * set aside or retried, and an ingestion the database refused, tells the developer (deps.alert: Ask Sunny's bell). Mail
+ * the gates turn away, and a good delivery, tell nobody. Codes and counts only.
+ */
+describe("the developer hears of a report the managers would otherwise see go stale", () => {
+  function withAlerts(h: Harness, ingest?: Record<string, unknown>) {
+    const alerts: OpsAlertEvent[] = [];
+    const deps: InboundDeps = { ...h.deps, alert: async (event) => { alerts.push(event); } };
+    if (ingest) deps.createIngest = () => ({ ingest: async () => ingest, close: async () => undefined });
+    return { deps, alerts };
+  }
+
+  it("a good delivery and mail from the wrong sender alert nobody", async () => {
+    const good = withAlerts(harness(await compFile()));
+    await handleInboundEmail(signedRequest(eventFor()), good.deps);
+    const stranger = withAlerts(harness(await compFile()));
+    await handleInboundEmail(signedRequest(eventFor({ from: "bad@example.test" })), stranger.deps);
+    expect([...good.alerts, ...stranger.alerts]).toEqual([]);
+  });
+
+  it("a file that cannot be read is refused AND the developer is told, with the code", async () => {
+    const { deps, alerts } = withAlerts(harness({ bytes: new TextEncoder().encode("%PDF-1.7 not a workbook"), filename: "Comp Report.xlsx", contentType: XLSX }));
+    expect(await body(await handleInboundEmail(signedRequest(eventFor()), deps))).toMatchObject({ status: "failed", stage: "archive", code: "not_a_zip" });
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ kind: "hub_reporting_file_refused" });
+    expect(alerts[0].detail).toBe("A comp_report report email was refused at archive (not_a_zip). The Reporting tab keeps the previous figures until a good file arrives.");
+  });
+
+  it("a report email from the right sender with no file is set aside and told", async () => {
+    const { deps, alerts } = withAlerts(harness(null));
+    expect(await body(await handleInboundEmail(signedRequest(eventFor()), deps))).toMatchObject({ status: "ignored", reason: "no_attachment" });
+    expect(alerts.map((a) => a.kind)).toEqual(["hub_reporting_attachment_refused"]);
+  });
+
+  it("a database outage answers 503 for Resend's retry, and is told", async () => {
+    const { deps, alerts } = withAlerts(harness(await compFile(), { ingestFails: true }));
+    expect((await handleInboundEmail(signedRequest(eventFor()), deps)).status).toBe(503);
+    expect(alerts.map((a) => a.kind)).toEqual(["hub_reporting_retry"]);
+  });
+
+  it("\"processed\" with an ingestion the database refused is told, by parser and status", async () => {
+    const { deps, alerts } = withAlerts(harness(await compFile()), { status: "rejected", rows_written: 0, unmapped: 0 });
+    expect(await body(await handleInboundEmail(signedRequest(eventFor()), deps))).toMatchObject({ status: "processed" });
+    expect(alerts.map((a) => a.kind)).toEqual(["hub_reporting_ingest_refused"]);
+    expect(alerts[0].detail).toMatch(/^A comp_report report was read but the database did not save it: .*rejected/);
+  });
+
+  it("rows that matched no salon are told with their count", async () => {
+    const { deps, alerts } = withAlerts(harness(await compFile()), { status: "ingested_with_rejections", rows_written: 3, unmapped: 2 });
+    await handleInboundEmail(signedRequest(eventFor()), deps);
+    expect(alerts.map((a) => a.kind)).toEqual(["hub_reporting_rows_unmapped"]);
+    expect(alerts[0].detail).toMatch(/but \d+ row\(s\) matched no salon/);
+  });
+
+  it("an alert that throws never changes the answer", async () => {
+    const h = harness({ bytes: new TextEncoder().encode("%PDF-1.7"), filename: "Comp Report.xlsx", contentType: XLSX });
+    const deps: InboundDeps = { ...h.deps, alert: async () => { throw new Error("down"); } };
+    expect(await body(await handleInboundEmail(signedRequest(eventFor()), deps))).toMatchObject({ status: "failed", stage: "archive" });
   });
 });

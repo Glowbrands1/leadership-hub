@@ -67,7 +67,10 @@ test("focus stays trapped inside the dialog", async ({ page }) => {
 test("lease question: thinking streams then collapses, tool chips, report + web citations", async ({ page }) => {
   await page.goto("/leases");
   const dialog = await openBubble(page);
-  await dialog.getByRole("button", { name: "Which leases have notice dates in the next 60 days?" }).click();
+  // The /leases chips were rewritten in #112 (the assistant now reads the BCS Lease Book), so the old
+  // "Which leases have notice dates in the next 60 days?" chip is gone. Click the first current chip;
+  // it still says "lease", which is what the mock keys the lease answer on (e2e/assistant-mock.ts).
+  await dialog.getByRole("button", { name: "Which BCS leases need action first, and why?" }).click();
 
   const thinking = dialog.getByTestId("thinking-block");
   await expect(thinking).toHaveAttribute("data-open", "true");
@@ -173,7 +176,7 @@ test("attachments: image and PDF chips are sent as file parts; bad types are ref
     { name: "floorplan.png", mimeType: "image/png", buffer: png },
     { name: "lease-summary.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%demo\n") },
   ]) {
-    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog.getByRole("button", { name: "Attach images or PDFs" }).click()]);
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog.getByRole("button", { name: "Attach files" }).click()]);
     await chooser.setFiles(file);
   }
   await expect(dialog.getByTestId("attachment-chip")).toHaveCount(2);

@@ -545,3 +545,131 @@ describe("the partner assistant config is the Hub route's own settings", () => {
     expect(route).toContain("isStepCount(MAX_STEPS)");
   });
 });
+
+describe("partner calendar op (docs/calendar-design.md §3a)", () => {
+  const ROW = { key: "stc-dm", name: "STC DM L10", team: "STC District Managers", cadence: "Tuesdays · 90 min", date: "2026-12-01", start_time: "10:00", minutes: 90, tz: "America/Chicago" };
+  it("returns the person's allowlisted occurrences as events, through l10_partner_calendar with the verified partner id", async () => {
+    const db = fakeDb({ l10_partner_calendar: () => ({ data: [ROW], error: null }) });
+    const r = await handlePartnerOp({ op: "calendar", from: "2026-11-30", to: "2026-12-06", ...base }, deps(db.rpc));
+    expect(r.status).toBe(200);
+    expect(r.body.events).toEqual([{ id: "hub:meeting:stc-dm:2026-12-01", source: "leadership-hub", kind: "meeting", title: "STC DM L10", date: "2026-12-01", startTime: "10:00", minutes: 90, status: "upcoming", href: "/meetings/stc-dm", meetingKey: "stc-dm" }]);
+    expect(db.calls).toEqual([
+      ["l10_partner_calendar", { p_partner: "ask-sunny", p_email: "pat@example.test", p_from: "2026-11-30", p_to: "2026-12-06" }],
+      ["calendar_partner_reminders", { p_partner: "ask-sunny", p_email: "pat@example.test", p_from: "2026-11-30", p_to: "2026-12-06" }],
+    ]);
+    // Reminders unreadable: meetings still come back, marked partial.
+    expect(r.body.partial).toBe(true);
+  });
+  it("adds the person's Hub reminders (own and team), never with a delete handle", async () => {
+    const db = fakeDb({
+      l10_partner_calendar: () => ({ data: [], error: null }),
+      calendar_partner_reminders: () => ({ data: [{ id: "11111111-1111-1111-1111-111111111111", title: "Order lamps", date: "2026-12-02", start_time: null, visibility: "only_me", mine: true, owner_name: null }], error: null }),
+    });
+    const r = await handlePartnerOp({ op: "calendar", from: "2026-11-30", to: "2026-12-06", ...base }, deps(db.rpc));
+    const [e] = r.body.events as Record<string, unknown>[];
+    expect(e).toMatchObject({ id: "hub:reminder:11111111-1111-1111-1111-111111111111", kind: "reminder", title: "Order lamps", mine: true, visibility: "only_me" });
+    expect(e.reminderId).toBeUndefined();
+    expect(r.body.partial).toBeUndefined();
+  });
+  it("refuses a bad range before the database, and a database refusal is a plain 404", async () => {
+    const db = fakeDb({});
+    expect((await handlePartnerOp({ op: "calendar", from: "2026-12-06", to: "2026-11-30", ...base }, deps(db.rpc))).status).toBe(400);
+    expect((await handlePartnerOp({ op: "calendar", from: "2026-01-01", to: "2026-06-01", ...base }, deps(db.rpc))).status).toBe(400);
+    expect((await handlePartnerOp({ op: "calendar", from: "soon", to: "2026-06-01", ...base }, deps(db.rpc))).status).toBe(400);
+    expect(db.calls).toEqual([]);
+    expect((await handlePartnerOp({ op: "calendar", from: "2026-11-30", to: "2026-12-06", ...base }, deps(db.rpc))).status).toBe(404);
+  });
+  it("never returns meeting content, only what the occurrence rows hold", async () => {
+    const db = fakeDb({ l10_partner_calendar: () => ({ data: [{ ...ROW, data: { scorecard: [] }, description: "secret" }], error: null }) });
+    const r = await handlePartnerOp({ op: "calendar", from: "2026-11-30", to: "2026-12-06", ...base }, deps(db.rpc));
+    expect(JSON.stringify(r.body)).not.toMatch(/scorecard|secret/);
+  });
+});
+
+describe("partner meeting-schedules op (docs/calendar-design.md §5d)", () => {
+  const ROW = { key: "stc-dm", name: "STC DM L10", team: "STC District Managers", cadence: "Mondays · 90 min", weekday: 1, start_time: null, minutes: 90, tz: "America/Chicago" };
+  it("returns the person's allowlisted meetings with day, time, length and the page's attendees", async () => {
+    const db = fakeDb({ l10_partner_meeting_schedules: () => ({ data: [ROW], error: null }) });
+    const r = await handlePartnerOp({ op: "meeting-schedules", ...base }, deps(db.rpc));
+    expect(r.status).toBe(200);
+    const [m] = r.body.meetings as Record<string, unknown>[];
+    expect(m).toMatchObject({ key: "stc-dm", weekday: 1, startTime: null, minutes: 90, href: "/meetings/stc-dm" });
+    expect(Array.isArray(m.attendees) && (m.attendees as string[]).length).toBeGreaterThan(0);
+    expect(db.calls).toEqual([["l10_partner_meeting_schedules", { p_partner: "ask-sunny", p_email: "pat@example.test" }]]);
+  });
+  it("a database refusal is a plain 404, and nothing beyond the schedule rows is returned", async () => {
+    expect((await handlePartnerOp({ op: "meeting-schedules", ...base }, deps(fakeDb({}).rpc))).status).toBe(404);
+    const db = fakeDb({ l10_partner_meeting_schedules: () => ({ data: [{ ...ROW, data: { scorecard: [] }, description: "secret" }], error: null }) });
+    const r = await handlePartnerOp({ op: "meeting-schedules", ...base }, deps(db.rpc));
+    expect(JSON.stringify(r.body)).not.toMatch(/scorecard|secret/);
+  });
+});
+
+describe("calendar-only meetings and set-meeting-schedule (the owner, 27 Nov 2026: \"plot the calendar pls for all meetings recurring DM L10 etc\")", () => {
+  it("a meeting the app may show but not open is marked opensInApp false, on the calendar and in the details", async () => {
+    const db = fakeDb({
+      l10_partner_calendar: () => ({
+        data: [
+          { key: "leadership", name: "Leadership L10", date: "2026-11-30", start_time: "09:00", minutes: 90, opens_in_app: false },
+          { key: "stc-dm", name: "STC DM L10", date: "2026-11-30", start_time: null, minutes: 90, opens_in_app: true },
+        ],
+        error: null,
+      }),
+      calendar_partner_reminders: () => ({ data: [], error: null }),
+      l10_partner_meeting_schedules: () => ({ data: [{ key: "maintenance", name: "Maintenance L10", weekday: 3, start_time: null, minutes: 60, opens_in_app: false }], error: null }),
+    });
+    const cal = await handlePartnerOp({ op: "calendar", from: "2026-11-29", to: "2026-12-05", ...base }, deps(db.rpc));
+    const events = cal.body.events as Record<string, unknown>[];
+    expect(events.find((e) => e.meetingKey === "leadership")).toMatchObject({ opensInApp: false, startTime: "09:00" });
+    expect(events.find((e) => e.meetingKey === "stc-dm")).not.toHaveProperty("opensInApp");
+    const details = await handlePartnerOp({ op: "meeting-schedules", ...base }, deps(db.rpc));
+    expect((details.body.meetings as Record<string, unknown>[])[0]).toMatchObject({ key: "maintenance", weekday: 3, opensInApp: false });
+  });
+
+  it("set-meeting-schedule passes the day, Central time and length to the database, and says why a save was refused", async () => {
+    const db = fakeDb({ l10_partner_set_meeting_schedule: () => ({ data: { key: "stc-sd-one" }, error: null }) });
+    const ok = await handlePartnerOp({ op: "set-meeting-schedule", key: "stc-sd-one", weekday: 2, time: "10:30", minutes: 60, ...base }, deps(db.rpc));
+    expect(ok).toEqual({ status: 200, body: { ok: true } });
+    expect(db.calls).toEqual([
+      ["l10_partner_set_meeting_schedule", { p_partner: "ask-sunny", p_email: "pat@example.test", p_meeting_key: "stc-sd-one", p_weekday: 2, p_time: "10:30", p_minutes: 60 }],
+    ]);
+    const refused = fakeDb({ l10_partner_set_meeting_schedule: () => ({ data: null, error: { code: "42501" } }) });
+    expect((await handlePartnerOp({ op: "set-meeting-schedule", key: "stc-dm", weekday: 1, time: null, minutes: 90, ...base }, deps(refused.rpc))).body).toEqual({ ok: false, reason: "forbidden" });
+    const bad = fakeDb({ l10_partner_set_meeting_schedule: () => ({ data: null, error: { code: "22023" } }) });
+    expect((await handlePartnerOp({ op: "set-meeting-schedule", key: "stc-dm", weekday: 1, time: null, minutes: 90, ...base }, deps(bad.rpc))).body).toEqual({ ok: false, reason: "invalid" });
+  });
+});
+
+describe("set-meeting-occurrence (the owner, 27 Nov 2026: \"make it recurring or just for that specific time\")", () => {
+  it("passes one date's Central time, length or cancellation to the database, and says why a save was refused", async () => {
+    const db = fakeDb({ l10_partner_set_meeting_occurrence: () => ({ data: { key: "stc-dm" }, error: null }) });
+    const ok = await handlePartnerOp({ op: "set-meeting-occurrence", key: "stc-dm", date: "2026-11-02", time: "11:30", minutes: null, cancelled: false, ...base }, deps(db.rpc));
+    expect(ok).toEqual({ status: 200, body: { ok: true } });
+    expect(db.calls).toEqual([
+      ["l10_partner_set_meeting_occurrence", { p_partner: "ask-sunny", p_email: "pat@example.test", p_meeting_key: "stc-dm", p_date: "2026-11-02", p_time: "11:30", p_minutes: null, p_cancelled: false }],
+    ]);
+    const refused = fakeDb({ l10_partner_set_meeting_occurrence: () => ({ data: null, error: { code: "42501" } }) });
+    expect((await handlePartnerOp({ op: "set-meeting-occurrence", key: "stc-dm", date: "2026-11-02", time: null, minutes: null, cancelled: true, ...base }, deps(refused.rpc))).body).toEqual({ ok: false, reason: "forbidden" });
+    const wrongDay = fakeDb({ l10_partner_set_meeting_occurrence: () => ({ data: null, error: { code: "22023" } }) });
+    expect((await handlePartnerOp({ op: "set-meeting-occurrence", key: "stc-dm", date: "2026-11-03", time: "09:00", minutes: null, cancelled: false, ...base }, deps(wrongDay.rpc))).body).toEqual({ ok: false, reason: "invalid" });
+  });
+  it("a one-off date reaches the partner calendar marked oneOff", async () => {
+    const db = fakeDb({
+      l10_partner_calendar: () => ({ data: [{ key: "stc-dm", name: "STC DM L10", date: "2026-11-02", start_time: "11:30", minutes: 90, opens_in_app: true, one_off: true }], error: null }),
+      calendar_partner_reminders: () => ({ data: [], error: null }),
+    });
+    const r = await handlePartnerOp({ op: "calendar", from: "2026-11-01", to: "2026-11-07", ...base }, deps(db.rpc));
+    expect((r.body.events as Record<string, unknown>[])[0]).toMatchObject({ meetingKey: "stc-dm", startTime: "11:30", oneOff: true });
+  });
+});
+
+describe("calendar rows for a meeting the person does not attend (20261218120000)", () => {
+  it("are marked attending false and carry no team", async () => {
+    const db = fakeDb({
+      l10_partner_calendar: () => ({ data: [{ key: "leadership", name: "Leadership L10", date: "2026-11-30", start_time: "09:00", minutes: 90, attending: false, opens_in_app: false }], error: null }),
+      calendar_partner_reminders: () => ({ data: [], error: null }),
+    });
+    const r = await handlePartnerOp({ op: "calendar", from: "2026-11-29", to: "2026-12-05", ...base }, deps(db.rpc));
+    expect((r.body.events as Record<string, unknown>[])[0]).toMatchObject({ meetingKey: "leadership", attending: false, startTime: "09:00" });
+  });
+});

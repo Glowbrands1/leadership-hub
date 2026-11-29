@@ -32,10 +32,10 @@ export function orderMeetings<T extends { key: string }>(meetings: T[]): T[] {
 /** What each meeting card says. Public text only (no meeting data), so a card can be shown locked to someone who cannot open the meeting. */
 export const MEETING_CATALOG: Record<MeetingKey, { name: string; team: string; cadence: string; description: string }> = {
   leadership: { name: "Leadership L10", team: "Executive Team", cadence: "Mondays · 90 min", description: "Vision, scorecard, rocks, and top-priority issues for the leadership team." },
-  "stc-dm": { name: "STC DM L10", team: "STC District Managers", cadence: "Tuesdays · 90 min", description: "STC district operations, staffing, and regional priorities." },
+  "stc-dm": { name: "STC DM L10", team: "STC District Managers", cadence: "Mondays · 90 min", description: "STC district operations, staffing, and regional priorities." },
   "bcs-dm": { name: "BCS DM L10", team: "BCS District Managers", cadence: "Tuesdays · 90 min", description: "BCS district operations, staffing, and regional priorities." },
   "bcs-gm": { name: "BCS GM L10", team: "BCS General Managers", cadence: "Tuesdays · 60 min", description: "BCS GM-level performance, escalations, and store priorities." },
-  maintenance: { name: "Maintenance L10", team: "Maintenance Crew", cadence: "Thursdays · 60 min", description: "Preventive maintenance, work orders, and equipment health." },
+  maintenance: { name: "Maintenance L10", team: "Maintenance Crew", cadence: "Wednesdays · 60 min", description: "Preventive maintenance, work orders, and equipment health." },
   "stc-sd-one": { name: "Rachael's SD L10", team: "STC Salon Directors · Rachael's district", cadence: "Weekly · 60 min", description: "Manhattan, Lincoln O Street, Lincoln 27th, Lincoln Pine Lake, Grand Island and Kearney." },
   "stc-sd-two": { name: "Sarah's SD L10", team: "STC Salon Directors · Sarah's district", cadence: "Weekly · 60 min", description: "Omaha Maple, Omaha Center, Omaha Pacific, St. Joseph, Liberty and Wornall." },
   "stc-sd-three": { name: "Shelley's SD L10", team: "STC Salon Directors · Shelley's district", cadence: "Weekly · 60 min", description: "Lawrence, Overland Park and Shawnee." },
@@ -110,8 +110,10 @@ const LEADERS = ["Curt", "Marissa", "Maddie"];
 
 /**
  * Who each meeting's page SHOWS: the round-robin, the per-person Rocks sections and the IDS "Everyone's top three"
- * rows. Display only: who may open a meeting is the database's meeting role (meeting_stc_dm, …), never this list, so
- * taking a name off here hides that person from the page without taking their access away.
+ * rows. Since 20261219120000 this list is also the meeting's attendee list (the owner, 27 Nov 2026: "there are already
+ * attendees there"): everyone on it with an account opens the meeting and is told when its time changes, alongside the
+ * meeting role's holders (meeting_stc_dm, …). The database keeps a copy, l10.meeting_members, by full name: change a
+ * list here and add a migration that changes it there (meeting-members-sql.test.ts fails until both match).
  * Curt, Marissa and Maddie are shown in every meeting except the STC DM L10, which shows its three district managers
  * only (asked for by the meeting's leader, 13 Nov 2026); everyone with the meeting's role still opens it.
  */
