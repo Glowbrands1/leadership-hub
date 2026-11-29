@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { holidayId, holidaysBetween, holidayTitle } from "./holidays";
 
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
@@ -7,6 +8,7 @@ import { fixtureMeetingRows, meetingEvents } from "./meetings";
 import { REMINDER_INPUT, reminderEvents, type ReminderInput, type ReminderSaveResult } from "./reminders";
 import { mergeSources } from "./merge";
 import { fetchRemoteEvents, remoteConfigs } from "./remote";
+import { notifyOps } from "@/lib/ops/alerts";
 import { validRange } from "./range";
 import type { CalendarView, SourceResult } from "./types";
 import { OCCURRENCE_INPUT, SCHEDULE_INPUT, fixtureScheduleRows, meetingDetails, type MeetingDetails, type OccurrenceInput, type ScheduleInput, type ScheduleSaveResult } from "./schedules";
@@ -51,9 +53,24 @@ export async function loadMyCalendar(from: string, to: string): Promise<Calendar
     ({ data, error }): SourceResult => (error ? { source: "leadership-hub", state: "failed" } : { source: "leadership-hub", state: "ok", events: reminderEvents(data) }),
     (): SourceResult => ({ source: "leadership-hub", state: "failed" }),
   );
-  const { configs } = remoteConfigs(process.env);
+  const { configs, off } = remoteConfigs(process.env);
   const remote = user.email ? configs.map((c) => fetchRemoteEvents(c, { email: user.email! }, { from, to }, { fetcher: (url, init) => fetch(url, { ...init, cache: "no-store" }) })) : [];
   const results = [...(await Promise.all([own, reminders, ...remote])), holidaySource(from, to)];
+  /*
+   * Owner, 29 Nov 2026: "make sure we see problem first before manager see it". A source that failed, or an Ask app
+   * the Hub is not set up to read, tells the developer (Ask Sunny's bell), after the page is sent. Source names only.
+   */
+  const failedSources = [...new Set(results.filter((r) => r.state === "failed").map((r) => r.source))].sort();
+  if (failedSources.length > 0 || off.length > 0) {
+    after(async () => {
+      if (failedSources.length > 0) {
+        await notifyOps({ kind: "hub_calendar_source_failed", title: "the calendar could not read a source", detail: `The Hub calendar could not read: ${failedSources.join(", ")}. People see a note and those events are missing.` });
+      }
+      if (off.length > 0) {
+        await notifyOps({ kind: "hub_calendar_source_off", title: "the calendar is not set up for an app", detail: `The Hub calendar is not set up to read: ${[...off].sort().join(", ")} (URL or HUB_PARTNER_SECRET missing). Those events never show.` });
+      }
+    });
+  }
   return { ok: true, view: mergeSources(from, to, results) };
 }
 
