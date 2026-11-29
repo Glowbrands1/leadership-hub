@@ -16,6 +16,8 @@ import { appLoaders } from "@/lib/assistant/app-loaders.server";
 import { makeAppTools } from "@/lib/assistant/app-tools";
 import { makeLeaseBookTool } from "@/lib/assistant/lease-book-tool";
 import { loadLeaseBook } from "@/lib/leases/book.server";
+import { makeGoogleReviewsTool } from "@/lib/assistant/google-reviews-tool";
+import { loadAppReviews } from "@/lib/partner/app-reviews.server";
 import { loadReporting } from "@/lib/reporting/data.server";
 import { z } from "zod";
 import { hubAuthEnabled } from "@/lib/hub-auth";
@@ -196,6 +198,8 @@ export async function POST(req: Request) {
       getSalonReports: makeReportingTool(loadReporting),
       // The Leases page (BCS Lease Book + Lease portfolio): static data every signed-in person already sees on that page.
       getLeaseBook: makeLeaseBookTool(centralToday, async () => (await loadLeaseBook()).book),
+      // Google reviews, live from Ask Sunny and Ask Bubbles through each app's signed read (every Hub user sees both brands).
+      getGoogleReviews: makeGoogleReviewsTool(loadAppReviews),
     },
     stopWhen: isStepCount(MAX_STEPS),
     maxOutputTokens: MAX_OUTPUT_TOKENS,
