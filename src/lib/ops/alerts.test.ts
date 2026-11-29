@@ -26,7 +26,7 @@ function fetcher(status = 200, calls: Call[] = []) {
     },
   };
 }
-const lines = () => errors.mock.calls.map((args) => JSON.parse(String(args[0])) as Record<string, unknown>);
+const lines = (): Record<string, unknown>[] => (errors.mock.calls as unknown[][]).map((args) => JSON.parse(String(args[0])) as Record<string, unknown>);
 
 beforeEach(() => {
   clearOpsAlertThrottle();
