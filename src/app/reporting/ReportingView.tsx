@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Badge, Card, CardTitle, PageHeader, cardClass, cx, tableHeadClass } from "@/components/ui";
+import { useRef } from "react";
+import { Badge, Button, Card, CardTitle, PageHeader, cardClass, cx, tableHeadClass } from "@/components/ui";
 import { formatDate, formatLongDate } from "@/lib/format";
 import { centralDate } from "@/lib/meetings/when";
 import {
@@ -126,13 +127,13 @@ export function ReportingView(props: ReportingViewProps) {
             </p>
           )}
 
-          <section aria-label={`${TAB_LABEL[tab]} by salon`} className={cx(cardClass, "overflow-x-auto")}>
-            {table.rows.length === 0 ? (
+          {table.rows.length === 0 ? (
+            <section aria-label={`${TAB_LABEL[tab]} by salon`} className={cardClass}>
               <p className="m-0 p-5 text-sm" data-testid="no-rows">No mapped salons for this selection.</p>
-            ) : (
-              <DataTable table={table} caption={`${TAB_LABEL[tab]} by salon${tab === "comp" ? `, ${compStemLabel(stem!)}` : ""}`} />
-            )}
-          </section>
+            </section>
+          ) : (
+            <DataTable label={`${TAB_LABEL[tab]} by salon`} table={table} caption={`${TAB_LABEL[tab]} by salon${tab === "comp" ? `, ${compStemLabel(stem!)}` : ""}`} />
+          )}
 
           {table.summary.length > 0 && (
             <Card aria-label="Averages">
@@ -186,7 +187,21 @@ function NoData({ label, status }: { label: string; status?: StatusRow }) {
   );
 }
 
-function DataTable({ table, caption }: { table: Table; caption: string }) {
+/**
+ * The table scrolls inside a box no taller than the window, so its sideways scrollbar is always on screen (not only
+ * once you reach the bottom of the page); the header rows and the Salon column stay put while it scrolls, and
+ * "Earlier columns" / "Later columns" move it sideways for mouse users without a trackpad. Same pattern as the
+ * meetings scorecard.
+ */
+function DataTable({ label, table, caption }: { label: string; table: Table; caption: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const slide = (dir: 1 | -1) => {
+    const el = box.current;
+    if (!el) return;
+    const left = dir * Math.max(240, Math.round(el.clientWidth * 0.6));
+    if (typeof el.scrollBy === "function") el.scrollBy({ left, behavior: "smooth" });
+    else el.scrollLeft += left;
+  };
   const groups: { label: string; span: number }[] = [];
   for (const c of table.columns) {
     const last = groups[groups.length - 1];
@@ -194,11 +209,17 @@ function DataTable({ table, caption }: { table: Table; caption: string }) {
   }
   const hasSub = table.columns.some((c) => c.sub);
   return (
-    <table className="w-full border-collapse text-sm" style={{ minWidth: `${Math.max(640, 180 + table.columns.length * 118)}px` }} data-testid="data-table">
+    <section aria-label={label} className="flex min-w-0 flex-col gap-2">
+      <div className="flex items-center justify-end gap-2 print:hidden">
+        <Button variant="outline" aria-label="Scroll table left" onClick={() => slide(-1)}>← Scroll left</Button>
+        <Button variant="outline" aria-label="Scroll table right" onClick={() => slide(1)}>Scroll right →</Button>
+      </div>
+    <div ref={box} tabIndex={0} aria-label={`${label}, scrolls sideways`} className={cx(cardClass, "max-h-[calc(100dvh-7rem)] max-w-full overflow-auto overscroll-x-contain print:max-h-none print:overflow-visible")} data-testid="data-table-scroll">
+    <table className="w-full border-separate border-spacing-0 text-sm" style={{ minWidth: `${Math.max(640, 180 + table.columns.length * 118)}px` }} data-testid="data-table">
       <caption className="sr-only">{caption}</caption>
-      <thead className={tableHeadClass}>
+      <thead className={cx(tableHeadClass, "sticky top-0 z-20")}>
         <tr>
-          <th scope="col" rowSpan={hasSub ? 2 : 1} className="sticky left-0 bg-ink px-4 py-3 text-left">SALON</th>
+          <th scope="col" rowSpan={hasSub ? 2 : 1} className="sticky left-0 z-10 bg-ink px-4 py-3 text-left">SALON</th>
           <th scope="col" rowSpan={hasSub ? 2 : 1} className="px-3 py-3 text-left">COMPANY</th>
           {hasSub ? groups.map((g) => <th key={g.label} scope="colgroup" colSpan={g.span} className="px-3 py-2 text-right">{g.label}</th>)
             : table.columns.map((c) => <th key={c.key} scope="col" className="px-3 py-3 text-right">{c.label}</th>)}
@@ -207,13 +228,15 @@ function DataTable({ table, caption }: { table: Table; caption: string }) {
       </thead>
       <tbody>
         {table.rows.map((r) => (
-          <tr key={r.key} className="border-t border-line">
-            <th scope="row" className="sticky left-0 bg-white px-4 py-2 text-left font-semibold">{r.name}</th>
-            <td className="px-3 py-2 text-muted">{r.company ?? "—"}</td>
-            {table.columns.map((c, i) => <td key={c.key} className="px-3 py-2 text-right font-mono">{formatValue(r.cells[i], c.unit)}</td>)}
+          <tr key={r.key}>
+            <th scope="row" className="sticky left-0 z-10 border-t border-line bg-white px-4 py-2 text-left font-semibold">{r.name}</th>
+            <td className="border-t border-line px-3 py-2 text-muted">{r.company ?? "—"}</td>
+            {table.columns.map((c, i) => <td key={c.key} className="border-t border-line px-3 py-2 text-right font-mono">{formatValue(r.cells[i], c.unit)}</td>)}
           </tr>
         ))}
       </tbody>
     </table>
+    </div>
+    </section>
   );
 }
