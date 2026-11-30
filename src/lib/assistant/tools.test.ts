@@ -8,8 +8,9 @@ import { FIXTURE_MEETINGS, fixtureDoc } from "../meetings/fixture";
 import type { RecapRow } from "../meetings/types";
 import sample from "../salon/sample-dataset.json";
 import type { SalonDataset } from "../salon/types";
-import { daysUntil, makeAppTools, pickMeetingDetails, summarizeRecaps, summarizeSalons, type AppLoaders } from "./app-tools";
+import { daysUntil, makeAppTools, pickMeetingDetails, summarizeRecaps, summarizeSalons, type AppLoaders, type ToolResult } from "./app-tools";
 import type { MeetingDetails } from "../calendar/schedules";
+import type { LoadedCatalog } from "../ai-training/data.server";
 
 /** Invented people only (the repository is public). */
 const SCHEDULES: MeetingDetails[] = [
@@ -24,6 +25,21 @@ const RECAPS: RecapRow[] = [
   { id: "c", meeting_key: "leadership", session_id: "s3", held_at: "2026-10-19T15:00:00Z", rating_avg: 9, attendee_count: 3, duration_seconds: 3600, cascade: null, attendees: [], open_todos: [], resolved_issues: [], deleted_at: "2026-10-20T00:00:00Z" },
 ];
 
+/* AI Training: synthetic program (example titles only). */
+const TRAINING: LoadedCatalog = {
+  canEdit: false,
+  tracks: [{ id: "t1", slug: "example-track", title: "Example Track", sortOrder: 1 }],
+  modules: [{ id: "m1", trackId: "t1", slug: "module-1-basics", title: "Module 1: Basics", sortOrder: 1, adminOnly: false }],
+  lessons: [
+    { id: "l1", trackId: "t1", moduleId: "m1", slug: "make-it-prove-it", title: "Make It Prove It", summary: "Ask for sources.", weekNumber: 3, sortOrder: 1, status: "published", publishedAt: null },
+    { id: "l2", trackId: "t1", moduleId: "m1", slug: "example-lesson-two", title: "Example lesson two", summary: null, weekNumber: 4, sortOrder: 2, status: "published", publishedAt: null },
+  ],
+};
+const TRAINING_PAGES = [{ key: "policy", title: "AI Access & Use Policy", bodyMd: "Use approved tools only (example).", updatedAt: null }];
+const TRAINING_MINE = [
+  { id: "s1", lessonId: "l1", lessonTitle: "Make It Prove It", lessonHref: "/ai-training/example-track/make-it-prove-it", userName: "Pat Example", title: "My first try", body: "Example", linkUrl: null, status: "changes_requested" as const, feedback: "Add the sources you got.", reviewedByName: "Sam Sample", reviewedAt: "2026-11-20T15:00:00Z", createdAt: "2026-11-19T15:00:00Z" },
+];
+
 const loaders = (over: Partial<AppLoaders> = {}): AppLoaders => ({
   listMeetings: async () => ({ ok: true, meetings: FIXTURE_MEETINGS }),
   loadMeeting: async (key) => ({ ok: true, loaded: { version: 3, updatedAt: "2026-11-05T10:00:00Z", doc: fixtureDoc(key) ?? {} } }),
@@ -32,6 +48,12 @@ const loaders = (over: Partial<AppLoaders> = {}): AppLoaders => ({
   loadTracker: async () => ({ ok: true, doc: { schema: 2, goals: ["Example"] }, updatedAt: null }),
   loadCalendar: async (from, to) => ({ ok: true, view: { from, to, events: [], notes: [] } }),
   loadMeetingSchedules: async () => ({ ok: true, meetings: SCHEDULES }),
+  loadAiTraining: async () => ({ ok: true, catalog: TRAINING, pages: TRAINING_PAGES, mine: TRAINING_MINE, review: null }),
+  loadAiTrainingLesson: async (trackSlug, slug) => {
+    const lesson = TRAINING.lessons.find((l) => l.slug === slug);
+    const track = TRAINING.tracks.find((t) => t.slug === trackSlug);
+    return { ok: true, view: lesson && track ? { track, module: TRAINING.modules[0], lesson: { ...lesson, bodyMd: "## Objective\nExample objective text.", updatedAt: "" } } : null };
+  },
   listMeetingPeople: async () => [
     { id: "u-pat", name: "Pat Example" },
     { id: "u-sam", name: "Sam Sample" },
@@ -245,11 +267,51 @@ describe("getMeetingDetails", () => {
   });
 });
 
+describe("getAiTraining (the AI Training pages)", () => {
+  it("lists every track, module and lesson with its link, and the person's own submissions", async () => {
+    const r = (await run(makeAppTools(loaders()), "getAiTraining", {})) as ToolResult;
+    expect(r.href).toBe("/ai-training");
+    const data = r.data as { tracks: { track: string; groups: { module: string; lessons: { title: string; href: string; lessonNumber: number }[] }[] }[]; mySubmissions: { status: string; feedback: string }[]; editor?: boolean };
+    expect(data.tracks[0].track).toBe("Example Track");
+    expect(data.tracks[0].groups[0].module).toBe("Module 1: Basics");
+    expect(data.tracks[0].groups[0].lessons[0]).toMatchObject({ title: "Make It Prove It", lessonNumber: 3, href: "/ai-training/example-track/make-it-prove-it" });
+    expect(data.mySubmissions[0]).toMatchObject({ status: "Changes requested", feedback: "Add the sources you got." });
+    expect(data.editor).toBeUndefined();
+  });
+
+  it("reads one lesson's text by words of its title, with the person's submissions to it", async () => {
+    const r = (await run(makeAppTools(loaders()), "getAiTraining", { part: "lesson", lesson: "prove it" })) as ToolResult;
+    expect(r.href).toBe("/ai-training/example-track/make-it-prove-it");
+    expect(r.data).toMatchObject({ title: "Make It Prove It", text: expect.stringContaining("Example objective text."), mySubmissions: [{ title: "My first try" }] });
+  });
+
+  it("reads the AI policy, and says when a page is not written", async () => {
+    const tools = makeAppTools(loaders());
+    expect(((await run(tools, "getAiTraining", { part: "policy" })) as ToolResult).data).toMatchObject({ text: expect.stringContaining("approved tools") });
+    expect(((await run(tools, "getAiTraining", { part: "best_practices" })) as ToolResult).data).toMatchObject({ error: expect.any(String) });
+  });
+
+  it("gives editors everyone's submissions and the count waiting for review; others only their own", async () => {
+    const pending = { ...TRAINING_MINE[0], id: "s2", userName: "Sam Sample", status: "pending" as const, feedback: "" };
+    const editor = loaders({ loadAiTraining: async () => ({ ok: true, catalog: { ...TRAINING, canEdit: true }, pages: [], mine: [], review: [pending, TRAINING_MINE[0]] }) });
+    const r = (await run(makeAppTools(editor), "getAiTraining", { part: "submissions" })) as ToolResult;
+    expect(r.data).toMatchObject({ waitingForReview: 1, everyone: [{ person: "Sam Sample", status: "Waiting for review" }, { person: "Pat Example" }] });
+    const own = (await run(makeAppTools(loaders()), "getAiTraining", { part: "submissions" })) as ToolResult;
+    expect(own.data).not.toHaveProperty("everyone");
+  });
+
+  it("says plainly when the person has no access", async () => {
+    const r = (await run(makeAppTools(loaders({ loadAiTraining: async () => ({ ok: false, reason: "forbidden" }) })), "getAiTraining", {})) as ToolResult;
+    expect(r.data).toMatchObject({ error: expect.stringContaining("does not have access") });
+  });
+});
+
 describe("assistant is read-only", () => {
   it("exposes only get* tools and draftNote (which only drafts): no write, update, delete, email or notify", () => {
     const names = Object.keys(makeAppTools(loaders()));
     // 26 Nov 2026: getMeetingDetails (each L10's day, time, length and attendees) is added on purpose; it only reads.
-    expect(names.sort()).toEqual(["draftNote", "draftReminder", "getCalendar", "getMeeting", "getMeetingDetails", "getMeetingRecaps", "getSalonDetails", "getTracker"]);
+    // 30 Nov 2026: getAiTraining (the AI Training pages) is added on purpose; it only reads.
+    expect(names.sort()).toEqual(["draftNote", "draftReminder", "getAiTraining", "getCalendar", "getMeeting", "getMeetingDetails", "getMeetingRecaps", "getSalonDetails", "getTracker"]);
     for (const n of names) expect(n).not.toMatch(/write|update|set|add|create|delete|remove|send|email|notify|save|mutate/i);
   });
 

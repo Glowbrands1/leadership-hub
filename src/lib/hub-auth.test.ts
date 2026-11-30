@@ -105,6 +105,12 @@ describe("meetings-only people (every role is a meeting_* role)", () => {
     for (const p of ["/meetings", "/meetings/stc-dm", "/meetings/recaps", "/meetings/org-chart"]) expect(isManagerPath(p)).toBe(true);
     for (const p of ["/", "/meetings2", "/meetingsx/a", "/salon", "/l10", "/api/other"]) expect(isManagerPath(p)).toBe(false);
   });
+  it("matches AI Training and its pages (everyone signed in reads it), not look-alikes", () => {
+    for (const p of ["/ai-training", "/ai-training/claude/lesson-1", "/ai-training/manage"]) expect(isManagerPath(p)).toBe(true);
+    for (const p of ["/ai-training2", "/ai-trainingx/a", "/ai-training/../salon", "/ai-training/./x"]) expect(isManagerPath(p)).toBe(false);
+    expect(authDecision("/ai-training/claude/lesson-1", "", mgr)).toEqual({ action: "next" });
+    expect(afterLoginPath("/ai-training", mgr)).toBe("/ai-training");
+  });
   it("sends them from /login to /meetings", () => {
     expect(authDecision("/login", "", mgr)).toEqual({ action: "redirect", to: "/meetings" });
   });

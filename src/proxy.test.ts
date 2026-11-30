@@ -69,7 +69,8 @@ describe("proxy matcher: the reporting webhook exemption", () => {
     };
     walk(join(process.cwd(), "src/app/api"));
     const open = found.filter((url) => !gated(url));
-    expect(open.sort()).toEqual(["/api/partner/l10", "/api/reporting/inbound-email"]);
+    // /api/ai-training/sync added 30 Nov 2026 (AI Training published from Ask Sunny / Ask Bubbles; it checks its shared key first).
+    expect(open.sort()).toEqual(["/api/ai-training/sync", "/api/partner/l10", "/api/reporting/inbound-email"]);
   });
 });
 
@@ -85,6 +86,19 @@ describe("proxy matcher: the partner API exemption", () => {
   ])("still gates %s", (url) => {
     expect(gated(url)).toBe(true);
   });
+});
+
+describe("proxy matcher: the AI Training sync exemption", () => {
+  it("exempts exactly /api/ai-training/sync (Ask Sunny's or Ask Bubbles' server has no Hub session; the route checks its key first)", () => {
+    expect(gated("/api/ai-training/sync")).toBe(false);
+  });
+
+  it.each(["/api/ai-training", "/api/ai-training/", "/api/ai-training/sync/", "/api/ai-training/sync/x", "/api/ai-training/sync2", "/api/ai-training/syncx", "/ai-training", "/ai-training/sync", "/api/ai-training/SYNC"])(
+    "still gates %s",
+    (url) => {
+      expect(gated(url)).toBe(true);
+    },
+  );
 });
 
 describe("proxy and the change-password page", () => {

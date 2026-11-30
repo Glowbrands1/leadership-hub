@@ -16,6 +16,7 @@ accents, Public Sans + JetBrains Mono.
 | Org Chart | `/org-chart` | Region filter; add role; edit, fill or remove seats; dashed = open/structural seat |
 | Salon Details | `/salon` | Location picker + tabs (Floorplan, HVAC, Team, Documents) synced to the URL; upload floorplan preview; add HVAC service records (status recomputes everywhere) |
 | Leases | `/leases` | Region filter; computed portfolio summary; status rules (notice ≤ 90 days, expiring ≤ 12 months); row selection drives key terms + documents; add lease |
+| AI Training | `/ai-training` | The JBA AI Training program (the Hub's own copy, see below): tracks of lessons by module, each in Objective / Learn / Practice / Submit blocks; submit a response, see the review; AI Policy, Best Practices, My submissions; Manage (editors): lessons, modules, pages, review |
 | Financials | `/financials` | Period + region filters; KPIs, P&L with budget variance and prior year, revenue trend, COGS purchase targets |
 
 ## Data
@@ -62,6 +63,24 @@ check their meeting role (only accounts that can sign in), and refuse any meetin
 `l10.partner_meetings` rows (Ask Sunny: only `stc-dm`). Edits from Ask Sunny
 write the same history and notifications as edits in the Hub. The assistant in Ask Sunny uses this deployment's system
 prompt, model settings and its `getMeeting` / `getMeetingRecaps` tools through the same API (on Ask Sunny's own key).
+
+### AI Training (`/ai-training`)
+
+The Hub's own copy of the AI Training program Ask Sunny and Ask Bubbles run (setup: `docs/ai-training.md`). Everyone signed
+in reads it, meetings-only people included; the **`ai_training_editor`** role (and `hub_admin`) sees drafts and the archive,
+edits lessons, modules, tracks and pages, and reviews submissions. The database decides all of it (migration
+`20261225120000_ai_training.sql`, tests `supabase/tests/run_ai_training_tests.sh`); the pages call its functions as the
+signed-in person. Submissions stay in the Hub and are reviewed here.
+
+Lessons arrive two ways: an editor writes them in **Manage training**, or an editor in Ask Sunny / Ask Bubbles ticks
+**Also publish to Leadership Hub** (or presses **Publish everything to Leadership Hub**). Those apps call
+`POST /api/ai-training/sync` (exempt from the sign-in proxy, exactly that path) with the shared key; the database accepts the
+change only if the publishing person's email is an AI Training editor here. Same ids as the sending app, so publishing again
+updates rather than duplicates. The assistant reads it with `getAiTraining`.
+
+| Name | Purpose |
+| --- | --- |
+| `AI_TRAINING_SYNC_KEY` | Shared key for lessons published from Ask Sunny / Ask Bubbles: the same value as `AI_TRAINING_HUB_SYNC_KEY` there. 24+ random characters. Unset (or without `LEADERSHIP_HUB_SUPABASE_SECRET_KEY`): `/api/ai-training/sync` answers 404. |
 
 ### Calendar (`/meetings/calendar`)
 

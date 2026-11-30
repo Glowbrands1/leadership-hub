@@ -6,7 +6,8 @@ import type { FilesClient } from "@/lib/meetings/files.server";
 import { MIN_SECRET_LENGTH } from "./signature";
 
 /**
- * THE ONLY place the Hub uses its Supabase secret (service-role) key. It is read on the server, used only by the
+ * One of the TWO places the Hub uses its Supabase secret (service-role) key (the other is AI Training's sync
+ * receiver, src/lib/ai-training/sync-store.server.ts, which can call one function). It is read on the server, used only by the
  * partner API (/api/partner/l10), and can only call the partner functions below: never a table, never another
  * function. Those functions (supabase/migrations/20261130120000_l10_partner_access.sql) act for one person, found
  * by email, and refuse every meeting that is not on the database's allowlist (l10.partner_meetings).

@@ -11,6 +11,9 @@ import { defaultRange, isIsoDate, validRange } from "../calendar/range";
 import { REMINDER_TITLE_MAX, type ReminderDraft } from "../calendar/reminders";
 import { WEEKDAY_NAMES, type MeetingDetails } from "../calendar/schedules";
 import { NOT_ATTENDEE_FOR_MODEL, meetingNamed } from "../meetings/access";
+import { groupTrackLessons } from "../ai-training/catalog";
+import type { LessonView, LoadedCatalog } from "../ai-training/data.server";
+import { SUBMISSION_STATUS_LABEL, type TrainingPage, type TrainingSubmission } from "../ai-training/types";
 
 /**
  * The Leadership Assistant's read-only window onto the hub's LIVE data: the same loaders the pages use, called as the
@@ -35,6 +38,10 @@ export interface AppLoaders {
   loadCalendar: (from: string, to: string) => Promise<{ ok: true; view: CalendarView } | Fail>;
   /** Every L10 this person may open, with its day, Central time, length, leader and attendees (src/lib/calendar/schedules.ts). */
   loadMeetingSchedules: () => Promise<{ ok: true; meetings: MeetingDetails[] } | Fail>;
+  /** AI Training's pages (src/lib/ai-training/data.server.ts): the program this person may see, its pages, their own submissions, and (editors only, else null) everyone's submissions. */
+  loadAiTraining: () => Promise<{ ok: true; catalog: LoadedCatalog; pages: TrainingPage[]; mine: TrainingSubmission[]; review: TrainingSubmission[] | null } | Fail>;
+  /** One lesson's full text, as the lesson page reads it (null when this person cannot see it). */
+  loadAiTrainingLesson: (trackSlug: string, slug: string) => Promise<{ ok: true; view: LessonView | null } | Fail>;
 }
 
 /** "BCS DM", "the bcs-dm l10", "Maintenance" -> letters and digits only, to match a meeting's key or name. */
@@ -318,6 +325,57 @@ export function summarizeSalons(ds: SalonDataset, part: SalonPart, salon?: strin
 /** Time off never goes on the calendar (the owner, 26 Nov 2026), not even as a personal reminder. */
 export const TIME_OFF = /\b(time[\s-]?off|pto|vacation|day off|days off|leave of absence|sick (?:day|leave)|out of (?:the )?office|ooo)\b/i;
 
+/* ── AI Training ───────────────────────────────────────────── */
+
+const AI_TRAINING_PARTS = ["overview", "lesson", "policy", "best_practices", "submissions"] as const;
+const TRAINING_TEXT_MAX = 20_000;
+const clip = (text: string) => (text.length > TRAINING_TEXT_MAX ? `${text.slice(0, TRAINING_TEXT_MAX)}\n…(cut; the rest is on the page)` : text);
+const lessonHref = (trackSlug: string, slug: string) => `/ai-training/${trackSlug}/${slug}`;
+
+const submissionRow = (s: TrainingSubmission, withName: boolean) => ({
+  ...(withName ? { person: s.userName } : {}),
+  title: s.title,
+  lesson: s.lessonTitle,
+  href: s.lessonHref,
+  status: SUBMISSION_STATUS_LABEL[s.status],
+  submitted: s.createdAt ? formatCentral(s.createdAt) : null,
+  feedback: s.feedback || null,
+  reviewedBy: s.reviewedByName,
+});
+
+/** The lessons a question names (by web address or words of the title), best match first. */
+export function findTrainingLessons(catalog: LoadedCatalog, named: string) {
+  const q = named.trim().toLowerCase();
+  const words = q.split(/[^a-z0-9]+/).filter((w) => w.length > 1);
+  const track = (id: string) => catalog.tracks.find((t) => t.id === id);
+  const scored = catalog.lessons
+    .map((l) => {
+      const title = l.title.toLowerCase();
+      const score = l.slug === q || title === q ? 100 : title.includes(q) ? 50 : words.filter((w) => title.includes(w) || l.slug.includes(w)).length;
+      return { l, score, track: track(l.trackId) };
+    })
+    .filter((x) => x.score > 0 && x.track)
+    .sort((a, b) => b.score - a.score);
+  return scored.map((x) => ({ lesson: x.l, track: x.track! }));
+}
+
+/** The program as the Training tab shows it: each track, its modules in order, each lesson with its page. */
+export function trainingOverview(catalog: LoadedCatalog) {
+  return catalog.tracks.map((t) => ({
+    track: t.title,
+    groups: groupTrackLessons(catalog, t.id).map((g) => ({
+      module: g.module ? g.module.title + (g.module.adminOnly ? " (archive, editors only)" : "") : null,
+      lessons: g.lessons.map((l) => ({
+        title: l.title,
+        lessonNumber: l.weekNumber,
+        summary: l.summary,
+        ...(catalog.canEdit ? { status: l.status } : {}),
+        href: lessonHref(t.slug, l.slug),
+      })),
+    })),
+  }));
+}
+
 /* ── AI SDK tool definitions ───────────────────────────────── */
 
 export function makeAppTools(load: AppLoaders) {
@@ -483,6 +541,68 @@ export function makeAppTools(load: AppLoaders) {
         const res = await load.loadTracker();
         if (!res.ok) return { source: "Quarterly Tracker", href: "/meetings/tracker", data: { error: failText(res.reason) } };
         return { source: "Quarterly Tracker", href: "/meetings/tracker", data: { lastSaved: res.updatedAt, tracker: res.doc, note: "Live data from the hub." } };
+      },
+    }),
+    getAiTraining: tool({
+      description:
+        "Read AI Training (the AI Training page, live, as this person sees it): tracks of short lessons on using AI at work, grouped by module, each ending with an assignment people submit for review. part: overview (default: every track, module and lesson with its link, the announcement, this person's submissions and, for AI Training editors, how many are waiting for review), lesson (one lesson's full text; pass its title or web address in lesson), policy (the AI Access & Use Policy), best_practices, submissions (this person's own submissions and their review; editors also get everyone's). Use it for \"what lessons are in AI Training?\", \"what's lesson 3 about?\", \"did my submission get approved?\" and \"what does our AI policy say?\".",
+      inputSchema: z.object({
+        part: z.enum(AI_TRAINING_PARTS).optional().describe("overview (default) | lesson | policy | best_practices | submissions"),
+        lesson: z.string().max(200).optional().describe('For part "lesson": the lesson\'s title (or words of it) or its web address, e.g. "Make It Prove It".'),
+      }),
+      execute: async ({ part = "overview", lesson }): Promise<ToolResult> => {
+        const source = "AI Training";
+        const res = await load.loadAiTraining();
+        if (!res.ok) return { source, href: "/ai-training", data: { error: failText(res.reason) } };
+        const { catalog, pages, mine, review } = res;
+        const page = (key: string) => pages.find((p) => p.key === key) ?? null;
+        if (part === "policy" || part === "best_practices") {
+          const p = page(part);
+          const href = `/ai-training?tab=${part === "policy" ? "policy" : "best-practices"}`;
+          return { source: `${source}: ${part === "policy" ? "AI Policy" : "Best Practices"}`, href, data: p?.bodyMd.trim() ? { title: p.title, text: clip(p.bodyMd) } : { error: "That page has not been written yet." } };
+        }
+        if (part === "submissions") {
+          return {
+            source: `${source}: submissions`,
+            href: review ? "/ai-training/manage?tab=submissions" : "/ai-training?tab=submissions",
+            data: { mine: mine.map((s) => submissionRow(s, false)), ...(review ? { everyone: review.slice(0, 100).map((s) => submissionRow(s, true)), waitingForReview: review.filter((s) => s.status === "pending").length } : {}) },
+          };
+        }
+        if (part === "lesson") {
+          const hits = lesson ? findTrainingLessons(catalog, lesson) : [];
+          if (!hits.length) return { source, href: "/ai-training", data: { error: `No lesson this person can see matches "${lesson ?? ""}".`, lessons: trainingOverview(catalog) } };
+          const { lesson: hit, track } = hits[0];
+          const one = await load.loadAiTrainingLesson(track.slug, hit.slug);
+          if (!one.ok) return { source, href: "/ai-training", data: { error: failText(one.reason) } };
+          if (!one.view) return { source, href: "/ai-training", data: { error: "That lesson is not available to this person." } };
+          const v = one.view;
+          const href = lessonHref(v.track.slug, v.lesson.slug);
+          return {
+            source: `${source}: ${v.lesson.title}`,
+            href,
+            data: {
+              track: v.track.title,
+              module: v.module?.title ?? null,
+              title: v.lesson.title,
+              lessonNumber: v.lesson.weekNumber,
+              summary: v.lesson.summary,
+              text: clip(v.lesson.bodyMd),
+              mySubmissions: mine.filter((s) => s.lessonId === v.lesson.id).map((s) => submissionRow(s, false)),
+              otherMatches: hits.slice(1, 6).map((h) => ({ title: h.lesson.title, href: lessonHref(h.track.slug, h.lesson.slug) })),
+            },
+          };
+        }
+        return {
+          source,
+          href: "/ai-training",
+          data: {
+            announcement: page("announcement")?.bodyMd.trim() ? clip(page("announcement")!.bodyMd) : null,
+            tracks: trainingOverview(catalog),
+            mySubmissions: mine.slice(0, 50).map((s) => submissionRow(s, false)),
+            ...(review ? { editor: true, waitingForReview: review.filter((s) => s.status === "pending").length } : {}),
+            note: "Live data from the hub. Lessons are published by AI Training editors; drafts and the archive are shown only to editors.",
+          },
+        };
       },
     }),
     draftNote: tool({
