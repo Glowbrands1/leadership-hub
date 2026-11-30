@@ -86,9 +86,14 @@ export const PASSWORD_PATH = "/account/password";
 /** Notifications are for everyone signed in, meetings-only people included: exactly these two pages. */
 export const NOTIFICATION_PATHS = ["/notifications", "/notifications/settings"];
 
+/** AI Training is for everyone signed in, meetings-only people included (the owner's choice, 30 Nov 2026): it and its pages. */
+export const AI_TRAINING_PATH = "/ai-training";
+
+const under = (path: string, base: string) => (path === base || path.startsWith(`${base}/`)) && !/\/\.\.?(\/|$)/.test(path);
+
 /** The only pages a meetings-only person may reach (besides the sign-in, sign-out and no-access pages). */
 export const isManagerPath = (path: string) =>
-  ((path === MANAGER_HOME || path.startsWith(`${MANAGER_HOME}/`)) && !/\/\.\.?(\/|$)/.test(path)) || path === PASSWORD_PATH || NOTIFICATION_PATHS.includes(path);
+  under(path, MANAGER_HOME) || under(path, AI_TRAINING_PATH) || path === PASSWORD_PATH || NOTIFICATION_PATHS.includes(path);
 
 /** Where to go after signing in. Meetings-only people never land anywhere but /meetings/**. */
 export function afterLoginPath(next: unknown, roles: readonly string[]): string {

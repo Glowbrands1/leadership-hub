@@ -167,6 +167,9 @@ export function partnerLoaders(rpc: PartnerRpc, who: string): AppLoaders {
     },
     loadSalons: async () => notHere,
     loadTracker: async () => notHere,
+    // Ask Sunny and Ask Bubbles have their own AI Training, which their own assistant reads.
+    loadAiTraining: async () => notHere,
+    loadAiTrainingLesson: async () => notHere,
     // The partner app reads the calendar with its own tool (docs/calendar-design.md §7), not through the Hub's assistant.
     loadCalendar: async () => notHere,
     loadMeetingSchedules: async () => {

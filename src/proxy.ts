@@ -60,7 +60,8 @@ export const config = {
   // session cookie, and checks the caller's role itself. Exactly /api/reporting/inbound-email is
   // Resend's webhook: it has no session and checks its Svix signature over the raw body first
   // (src/lib/reporting/inbound). Exactly /api/partner/l10 is the partner API: a partner app's server calls it with
-  // no Hub session and the route checks its HMAC signature first (src/lib/partner). All are end-anchored with `$`:
+  // no Hub session and the route checks its HMAC signature first (src/lib/partner). Exactly /api/ai-training/sync takes AI Training changes published from Ask Sunny and Ask Bubbles: a
+  // server call with no session that checks its shared key first (src/lib/ai-training/sync-receive.ts). All are end-anchored with `$`:
   // no sub-path or look-alike is exempt.
-  matcher: ["/((?!_next/static|_next/image|icon.svg|favicon.ico|api/salon_parse$|api/reporting/inbound-email$|api/partner/l10$).*)"],
+  matcher: ["/((?!_next/static|_next/image|icon.svg|favicon.ico|api/salon_parse$|api/reporting/inbound-email$|api/partner/l10$|api/ai-training/sync$).*)"],
 };

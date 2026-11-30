@@ -16,6 +16,7 @@ export const NAV_ITEMS = [
   { href: "/business-plan", label: "Business Plan" },
   { href: "/business-plan/reference", label: "Reference", sub: true },
   { href: "/meetings/tracker", label: "Quarterly Tracker" },
+  { href: "/ai-training", label: "AI Training" },
   { href: "/org-chart", label: "Org Chart" },
   { href: "/salon", label: "Salon Details" },
   { href: "/leases", label: "Leases" },
@@ -23,7 +24,7 @@ export const NAV_ITEMS = [
 ] as const;
 
 /**
- * `mode` "managers" is for meetings-only people: just Meetings, no app switcher. "pending" is the
+ * `mode` "managers" is for meetings-only people: just Meetings, Calendar and AI Training, no app switcher. "pending" is the
  * brand alone, shown for a moment while the person's roles load.
  */
 type NavItem = { href: string; label: string; /** A page under the one above it: indented. */ sub?: boolean };
@@ -33,7 +34,7 @@ const REPORTING_ITEM: NavItem = { href: "/reporting", label: "Reporting" };
 /** Reporting sits before Financials (they are separate tabs) and appears only when it is switched on for a person allowed to read it. */
 const navItems = (mode: "full" | "managers" | "pending", showReporting: boolean): readonly NavItem[] =>
   mode === "managers"
-    ? ALL_ITEMS.filter((i) => i.href === "/meetings" || i.href === "/meetings/calendar")
+    ? ALL_ITEMS.filter((i) => i.href === "/meetings" || i.href === "/meetings/calendar" || i.href === "/ai-training")
     : mode === "pending"
       ? []
       : showReporting
@@ -42,7 +43,7 @@ const navItems = (mode: "full" | "managers" | "pending", showReporting: boolean)
 
 /** /meetings/<one of the five meetings>, not the picker, recaps or org chart. */
 const NAV_GROUPS = [
-  { label: "Overview", hrefs: ["/", "/meetings", "/meetings/calendar", "/business-plan", "/business-plan/reference", "/meetings/tracker"] },
+  { label: "Overview", hrefs: ["/", "/meetings", "/meetings/calendar", "/business-plan", "/business-plan/reference", "/meetings/tracker", "/ai-training"] },
   { label: "Operations", hrefs: ["/org-chart", "/salon", "/leases", "/reporting", "/financials"] },
 ];
 

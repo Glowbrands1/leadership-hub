@@ -6,6 +6,7 @@ import { loadSalonDataset } from "@/lib/salon/data.server";
 import { GATE_COOKIE, salonAccess } from "@/lib/salon/gate.server";
 import { loadTracker } from "@/lib/tracker/data.server";
 import { loadMyCalendar, loadMySchedules } from "@/lib/calendar/data.server";
+import { loadCatalog, loadLesson, loadMySubmissions, loadPages, loadReviewList } from "@/lib/ai-training/data.server";
 import type { AppLoaders } from "./app-tools";
 
 /**
@@ -38,5 +39,16 @@ export const appLoaders: AppLoaders = {
   loadTracker: async () => {
     const res = await loadTracker();
     return res.ok ? { ok: true, doc: res.loaded.doc, updatedAt: res.loaded.updatedAt } : { ok: false, reason: res.reason };
+  },
+  // The AI Training pages' own readers: the database shows each person what their page shows them.
+  loadAiTraining: async () => {
+    const [catalog, pages, mine] = await Promise.all([loadCatalog(), loadPages(), loadMySubmissions()]);
+    if (!catalog.ok) return { ok: false, reason: catalog.reason };
+    const review = catalog.value.canEdit ? await loadReviewList("all") : null;
+    return { ok: true, catalog: catalog.value, pages: pages.ok ? pages.value : [], mine: mine.ok ? mine.value : [], review: review?.ok ? review.value : null };
+  },
+  loadAiTrainingLesson: async (trackSlug, slug) => {
+    const res = await loadLesson(trackSlug, slug);
+    return res.ok ? { ok: true, view: res.value } : { ok: false, reason: res.reason };
   },
 };
