@@ -502,13 +502,16 @@ export function makeAppTools(load: AppLoaders) {
               key: m.key,
               team: m.team,
               day: m.weekday === null ? null : WEEKDAY_NAMES[m.weekday],
+              // Every 2 weeks (20261226120000; a district manager, 1 Dec 2026, asked for "Bi-weekly").
+              repeats: m.everyWeeks === 2 ? "every 2 weeks" : "every week",
+              ...(m.everyWeeks === 2 && m.firstDate ? { aDateItIsHeldOn: m.firstDate } : {}),
               time: m.startTime,
               minutes: m.minutes,
               leader: m.leader,
               attendees: m.attendees,
               link: m.href,
             })),
-            note: "Live data. day null = no day set; time null = no start time set in the Hub yet. Hub admins set them on the Calendar page.",
+            note: "Live data. day null = no day set; time null = no start time set in the Hub yet. repeats \"every 2 weeks\" = every other week on that day (aDateItIsHeldOn is one of them). The meeting's attendees and hub admins change them on the Calendar: open the meeting, Edit time, then the regular schedule (every week or every 2 weeks), only one date, or move one date to another date.",
           },
         };
       },

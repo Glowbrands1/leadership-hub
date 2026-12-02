@@ -17,6 +17,9 @@ const MEETINGS: MeetingDetails[] = [
 const EVENT: CalendarEvent = { id: "m1", source: "leadership-hub", kind: "meeting", title: "BCS DM L10", date: "2026-12-01", startTime: "10:00", minutes: 90, href: "/meetings/bcs-dm", meetingKey: "bcs-dm" };
 const view = { from: "2026-11-29", to: "2027-01-09", events: [EVENT], notes: [] };
 
+// 1 Dec 2026 (every 2 weeks, 20261226120000), on purpose: the first choice is now "The regular schedule" (its Repeats
+// says every week or every 2 weeks), the Day is found by its label (there are two dropdowns), and a regular-schedule
+// save says everyWeeks 1 and no first date.
 describe("meeting panel on the Calendar", () => {
   it("opens from a meeting with its day, time, length, leader and attendees, and links to the L10", async () => {
     render(<CalendarView month="2026-12" today="2026-12-01" view={view} meetings={MEETINGS} />);
@@ -48,11 +51,11 @@ describe("meeting panel on the Calendar", () => {
     await userEvent.click(within(screen.getByRole("region", { name: "No day set" })).getByRole("button", { name: "Example SD L10: details" }));
     await userEvent.click(screen.getByRole("button", { name: "Add day and time" }));
     const form = screen.getByRole("form", { name: "Set Example SD L10 day and time" });
-    await userEvent.selectOptions(within(form).getByRole("combobox"), "Thursday");
+    await userEvent.selectOptions(within(form).getByLabelText("Day"), "Thursday");
     const time = form.querySelector('input[type="time"]') as HTMLInputElement;
     await userEvent.type(time, "14:00");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
-    expect(saveSchedule).toHaveBeenCalledWith({ key: "stc-sd-one", weekday: 4, time: "14:00", minutes: 60 });
+    expect(saveSchedule).toHaveBeenCalledWith({ key: "stc-sd-one", weekday: 4, time: "14:00", minutes: 60, everyWeeks: 1, firstDate: null });
     expect(refresh).toHaveBeenCalled();
   });
 
@@ -96,9 +99,9 @@ describe("edit a meeting's time, every week or only this date (the owner, 27 Nov
     render(<CalendarView month="2026-12" today="2026-12-01" view={view} meetings={MEETINGS} canEditSchedules saveSchedule={saveSchedule} saveOccurrence={saveOccurrence} />);
     await userEvent.click(screen.getAllByRole("button", { name: /BCS DM L10 on 2026-12-01: edit time/ })[0]);
     let form = screen.getByRole("form", { name: "Set BCS DM L10 day and time" });
-    expect(within(form).getByRole("radio", { name: "Every week" })).toHaveProperty("checked", true);
+    expect(within(form).getByRole("radio", { name: "The regular schedule" })).toHaveProperty("checked", true);
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
-    expect(saveSchedule).toHaveBeenCalledWith({ key: "bcs-dm", weekday: 2, time: "10:00", minutes: 90 });
+    expect(saveSchedule).toHaveBeenCalledWith({ key: "bcs-dm", weekday: 2, time: "10:00", minutes: 90, everyWeeks: 1, firstDate: null });
 
     await userEvent.click(screen.getAllByRole("button", { name: /BCS DM L10 on 2026-12-01: edit time/ })[0]);
     form = screen.getByRole("form", { name: "Set BCS DM L10 day and time" });
@@ -155,7 +158,7 @@ describe('edit the time on the panel\'s Time row (the owner, 27 Nov 2026: "need 
     const form = screen.getByRole("form", { name: "Set BCS DM L10 day and time" });
     await userEvent.type(form.querySelector('input[type="time"]') as HTMLInputElement, "10:00");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
-    expect(saveSchedule).toHaveBeenCalledWith({ key: "bcs-dm", weekday: 2, time: "10:00", minutes: 90 });
+    expect(saveSchedule).toHaveBeenCalledWith({ key: "bcs-dm", weekday: 2, time: "10:00", minutes: 90, everyWeeks: 1, firstDate: null });
     expect(refresh).toHaveBeenCalled();
   });
 });
@@ -186,7 +189,7 @@ describe('a meeting with no day: "either for a specific day or for all recurring
     await userEvent.click(within(screen.getByRole("region", { name: "No day set" })).getByRole("button", { name: "Example SD L10: details" }));
     await userEvent.click(screen.getByRole("button", { name: "Add day and time" }));
     const form = screen.getByRole("form", { name: "Set Example SD L10 day and time" });
-    expect(within(form).getByRole("radio", { name: "Every week" })).toHaveProperty("checked", true);
+    expect(within(form).getByRole("radio", { name: "The regular schedule" })).toHaveProperty("checked", true);
     await userEvent.click(within(form).getByRole("radio", { name: "Only one date" }));
     await userEvent.type(within(form).getByLabelText("Date"), "2026-12-03");
     await userEvent.type(form.querySelector('input[type="time"]') as HTMLInputElement, "14:00");
@@ -203,10 +206,10 @@ describe('a meeting with no day: "either for a specific day or for all recurring
     await userEvent.click(within(screen.getByRole("region", { name: "No day set" })).getByRole("button", { name: "Example SD L10: details" }));
     await userEvent.click(screen.getByRole("button", { name: "Add day and time" }));
     const form = screen.getByRole("form", { name: "Set Example SD L10 day and time" });
-    await userEvent.selectOptions(within(form).getByRole("combobox"), "Thursday");
+    await userEvent.selectOptions(within(form).getByLabelText("Day"), "Thursday");
     await userEvent.type(form.querySelector('input[type="time"]') as HTMLInputElement, "15:00");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
-    expect(saveSchedule).toHaveBeenCalledWith({ key: "stc-sd-one", weekday: 4, time: "15:00", minutes: 60 });
+    expect(saveSchedule).toHaveBeenCalledWith({ key: "stc-sd-one", weekday: 4, time: "15:00", minutes: 60, everyWeeks: 1, firstDate: null });
   });
 
   it('"Only one date" needs a date and a time', async () => {

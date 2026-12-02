@@ -10,6 +10,7 @@ import { businessDate } from "@/lib/meetings/dueStatus";
 import { getViewer, listMyMeetings, listRecaps, loadMeeting, loadMeetingPeople } from "@/lib/meetings/data.server";
 import { endMeetingAction, loadMeetingAction, saveMeetingAction } from "../actions";
 import { MeetingView } from "../MeetingView";
+import { loadMySchedules } from "@/lib/calendar/data.server";
 
 export const metadata: Metadata = { title: "L10 Meeting" };
 
@@ -64,8 +65,16 @@ async function Meeting({ params, searchParams }: { params: Promise<{ key: string
   }
   // A Bloom-style meeting (the DM L10s) shows "Last meeting's summary". A side load that fails leaves its part empty, and
   // the page says so ("Couldn't load ... refresh to try again") instead of looking like there is nothing (24 Nov 2026).
-  const [viewer, people, recaps] = await Promise.all([getViewer(), loadMeetingPeople(key), bloomStyle(key) ? listRecaps(key) : null]);
+  // This meeting's schedule, for "Edit time" in the header (the owner, 2 Dec 2026: "Can we also set time inside the
+  // meetings not just calendar"). When it cannot be read the header shows the cadence as before, without the button.
+  const [viewer, people, recaps, schedules] = await Promise.all([
+    getViewer(),
+    loadMeetingPeople(key),
+    bloomStyle(key) ? listRecaps(key) : null,
+    loadMySchedules().catch(() => ({ ok: false as const, reason: "unavailable" as const })),
+  ]);
+  const schedule = schedules.ok ? (schedules.meetings.find((s) => s.key === key) ?? null) : null;
   const mentionPeople = people.people;
   const loadProblems = [...(recaps && !recaps.ok ? ["the last meeting"] : []), ...(people.ok ? [] : ["the people list"])];
-  return <MeetingView initialView={initialView} mentionPeople={mentionPeople} info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} canSignOut={hubAuthEnabled(process.env)} dateLabel={dateLabel(new Date())} serverTime={new Date().getTime()} today={businessDate()} recaps={recaps?.ok ? recaps.recaps : []} loadProblems={loadProblems} />;
+  return <MeetingView initialView={initialView} mentionPeople={mentionPeople} info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} canSignOut={hubAuthEnabled(process.env)} dateLabel={dateLabel(new Date())} serverTime={new Date().getTime()} today={businessDate()} recaps={recaps?.ok ? recaps.recaps : []} loadProblems={loadProblems} schedule={schedule} canEditSchedule={schedules.ok && schedules.canEdit} />;
 }

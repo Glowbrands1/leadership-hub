@@ -334,3 +334,23 @@ that, either for a specific day or for all recurring".
 - The panel always offers "Every week" (weekday, time, length) and "Only this date" (opened from a day) or "Only one
   date" with a date picker (opened from the panel or the "No day set" list). Ask Sunny and Ask Bubbles: the same form,
   saving through `set-meeting-occurrence`.
+
+## 5l. Every 2 weeks, and moving a date
+
+A district manager, 1 Dec 2026: "I tried to get on Ask Sunny and change the time and date of my meetings to
+Bi-weekly. I figured out how to add it to the calendar but I can't figure out how to change the date and time."
+
+- Migration `20261226120000_l10_every_two_weeks.sql`: `l10.meetings.schedule_every_weeks` (1 or 2) and
+  `schedule_first_date` (with 2: one date it is held on, on its weekday). `l10._on_schedule` is the one rule for "is
+  this a regular date" (its weekday, and an even number of weeks from the first date), used by the calendar and by
+  "Only this date" (an off week is an extra date, not a regular one).
+- Setting the schedule takes `p_every_weeks` and `p_first_date`. Left out, what is stored is kept, so an app that does
+  not know about every 2 weeks never makes a fortnightly meeting weekly again. If such an app moves the weekday, the
+  first date moves to the same week. Attendees are told: "Regular schedule: from Tue 10:00 AM · 60 min to every
+  other Tue 10:00 AM · 60 min (from Dec 8)".
+- The schedules readers return `every_weeks` and `first_date`. The partner API's `meeting-schedules` sends them as
+  `everyWeeks` and `firstDate`, and Ask Sunny and Ask Bubbles offer "Every 2 weeks" only when they see them.
+- The panel's form: "The regular schedule" (Repeats: every week or every 2 weeks, with "A date it is held on"), "Only
+  this date", and "Move <date> to another date" (the new date is saved first, then the old date is cancelled or
+  cleared). The Ask apps have the same form, plus Edit time on the meeting's own tab.
+- The assistant's meeting details say `repeats` and where to change it.

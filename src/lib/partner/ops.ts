@@ -340,6 +340,8 @@ export async function handlePartnerOp(
         p_weekday: req.weekday,
         p_time: req.time,
         p_minutes: req.minutes,
+        // Every 2 weeks (20261226120000): only when the app sends it; left out, the database keeps what is stored.
+        ...(req.everyWeeks !== undefined ? { p_every_weeks: req.everyWeeks, p_first_date: req.firstDate ?? null } : {}),
       });
       if (!error) return { status: 200, body: { ok: true } };
       if (error.code === "42501") return { status: 200, body: { ok: false, reason: "forbidden" } };
