@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button, ButtonLink, Card, Modal, cx } from "@/components/ui";
+import { scheduleLabel, type MeetingDetails } from "@/lib/calendar/schedules";
+import { ScheduleEditor } from "./ScheduleEditor";
 import { agendaFor, bloomStyle, cadenceLabel, hasReference, MEETING_LEADER, MEMBERS, sectionHintsFor, segueName, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
 import { buildRecap, displayName, effectiveAttendees, keepHiddenAttendees, markRecapped, newItemId, PENDING_SESSION, raterName, ratingAttendees } from "@/lib/meetings/doc";
 import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, plannedSeconds, isReferenceView, readTimer, resumedTimer, startMeeting, type View } from "@/lib/meetings/timer";
@@ -52,7 +54,13 @@ export function MeetingView({
   pollMs,
   recaps = [],
   loadProblems = [],
+  schedule = null,
+  canEditSchedule = false,
 }: {
+  /** This meeting's day, time, length and repeat (the Calendar's read); null when not read. */
+  schedule?: MeetingDetails | null;
+  /** The signed-in person may change it (the database checks attendees and admins again). */
+  canEditSchedule?: boolean;
   /** Open on a reference view (from a link such as ?view=accountability). */
   initialView?: "accountability" | "business-plan";
   info: MeetingInfo;
@@ -279,9 +287,10 @@ export function MeetingView({
           <h1 className="m-0 mt-0.5 text-[26px] font-bold">{info.name}</h1>
           <p className="m-0 text-sm text-muted">
             {dateLabel ? `${dateLabel} · ` : ""}
-            {info.team} · {cadenceLabel(info.key, info.cadence)}
+            {info.team} · {schedule && schedule.weekday !== null ? scheduleLabel(schedule) : cadenceLabel(info.key, info.cadence)}
             {!live && MEETING_LEADER[key] ? ` · Usually led by ${displayName(MEETING_LEADER[key])}` : ""}
           </p>
+          {schedule && !readOnly ? <ScheduleEditor schedule={schedule} canEdit={canEditSchedule} /> : null}
         </div>
         {readOnly ? (
           <div className="flex flex-wrap items-center gap-2 print:hidden">
