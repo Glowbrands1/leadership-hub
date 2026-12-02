@@ -128,7 +128,13 @@ export async function saveSchedule(input: ScheduleInput): Promise<ScheduleSaveRe
   if (!config) return { ok: false, reason: "unavailable" };
   const supabase = await createRequestClient(config);
   const r = parsed.data;
-  const { error } = await supabase.rpc("l10_set_meeting_schedule", { p_meeting_key: r.key, p_weekday: r.weekday, p_time: r.time, p_minutes: r.minutes });
+  const { error } = await supabase.rpc("l10_set_meeting_schedule", {
+    p_meeting_key: r.key,
+    p_weekday: r.weekday,
+    p_time: r.time,
+    p_minutes: r.minutes,
+    ...(r.everyWeeks !== undefined ? { p_every_weeks: r.everyWeeks, p_first_date: r.firstDate ?? null } : {}),
+  });
   if (error) return { ok: false, reason: error.code === "42501" ? "forbidden" : error.code === "22023" ? "invalid" : "unavailable" };
   return { ok: true };
 }

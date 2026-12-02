@@ -17,6 +17,9 @@ const ROW = z.object({
   start_time: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
   minutes: z.number().int().min(1).max(1440).nullable().optional(),
   opens_in_app: z.boolean().optional(),
+  /** 1 = every week, 2 = every other week (20261226120000). Older databases leave it out: every week. */
+  every_weeks: z.union([z.literal(1), z.literal(2)]).optional(),
+  first_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 });
 
 export interface MeetingDetails {
@@ -35,6 +38,13 @@ export interface MeetingDetails {
   href: string;
   /** Partner readers only: false when the partner app shows this meeting but opens it in the Hub (20261216120000). */
   opensInApp?: boolean;
+  /**
+   * 1 = every week, 2 = every other week (a district manager, 1 Dec 2026: "change the time and date of my meetings to
+   * Bi-weekly"; 20261226120000). Always sent: the Ask apps offer "Every 2 weeks" only when it is there.
+   */
+  everyWeeks?: 1 | 2;
+  /** With every 2 weeks: one date it is held on (YYYY-MM-DD); the weeks alternate from there. */
+  firstDate?: string | null;
 }
 
 const fullName = (first: string) => FULL_NAMES[first] ?? first;
@@ -53,7 +63,8 @@ export function meetingDetails(rows: unknown): MeetingDetails[] {
   const parsed = rows.flatMap((raw) => {
     const r = ROW.safeParse(raw);
     if (!r.success) return [];
-    const { key, name, team, weekday, start_time, minutes, opens_in_app } = r.data;
+    const { key, name, team, weekday, start_time, minutes, opens_in_app, every_weeks, first_date } = r.data;
+    const everyWeeks = every_weeks === 2 && weekday != null && first_date ? 2 : 1;
     return [
       {
         key,
@@ -65,7 +76,9 @@ export function meetingDetails(rows: unknown): MeetingDetails[] {
         ...attendeesOf(key),
         href: `/meetings/${key}`,
         ...(opens_in_app === false ? { opensInApp: false } : {}),
-      },
+        everyWeeks,
+        firstDate: everyWeeks === 2 ? (first_date ?? null) : null,
+      } satisfies MeetingDetails,
     ];
   });
   return orderMeetings(parsed);
@@ -76,10 +89,18 @@ export function noDaySet(details: readonly MeetingDetails[]): MeetingDetails[] {
   return details.filter((d) => d.weekday === null);
 }
 
-/** "Mondays at 9:00 AM CT · 90 min", "Tuesdays · time not set · 60 min", "No day set". */
-export function scheduleLabel(d: Pick<MeetingDetails, "weekday" | "startTime" | "minutes">): string {
+/** Whether a date is one of the meeting's regular dates (its weekday, and its week when every 2 weeks): l10._on_schedule. */
+export function onSchedule(d: Pick<MeetingDetails, "weekday"> & Partial<Pick<MeetingDetails, "everyWeeks" | "firstDate">>, iso: string): boolean {
+  if (d.weekday === null || new Date(`${iso}T12:00:00Z`).getUTCDay() !== d.weekday) return false;
+  if (d.everyWeeks !== 2 || !d.firstDate) return true;
+  const days = Math.round((Date.parse(`${iso}T12:00:00Z`) - Date.parse(`${d.firstDate}T12:00:00Z`)) / 86_400_000);
+  return (((days / 7) % 2) + 2) % 2 === 0;
+}
+
+/** "Mondays at 9:00 AM CT · 90 min", "Every other Tuesday at 10:00 AM CT · 60 min", "Tuesdays · time not set · 60 min", "No day set". */
+export function scheduleLabel(d: Pick<MeetingDetails, "weekday" | "startTime" | "minutes"> & Partial<Pick<MeetingDetails, "everyWeeks">>): string {
   if (d.weekday === null) return "No day set";
-  const day = `${WEEKDAY_NAMES[d.weekday]}s`;
+  const day = d.everyWeeks === 2 ? `Every other ${WEEKDAY_NAMES[d.weekday]}` : `${WEEKDAY_NAMES[d.weekday]}s`;
   const time = d.startTime ? `at ${clock(d.startTime)} CT` : "time not set";
   return [d.startTime ? `${day} ${time}` : `${day} · ${time}`, d.minutes ? `${d.minutes} min` : null].filter(Boolean).join(" · ");
 }
@@ -95,6 +116,12 @@ export const SCHEDULE_INPUT = z.object({
   weekday: z.number().int().min(0).max(6).nullable(),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),
   minutes: z.number().int().min(5).max(480).nullable(),
+  /** Left out: what is stored is kept (an Ask app that does not know about every 2 weeks). */
+  everyWeeks: z.union([z.literal(1), z.literal(2)]).optional(),
+  /** With everyWeeks 2: a date it is held on, on the chosen weekday. */
+  firstDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+}).refine((v) => v.everyWeeks !== 2 || (v.weekday !== null && !!v.firstDate && new Date(`${v.firstDate}T12:00:00Z`).getUTCDay() === v.weekday), {
+  message: "Every 2 weeks needs a day and a first date on that day",
 });
 export type ScheduleInput = z.infer<typeof SCHEDULE_INPUT>;
 

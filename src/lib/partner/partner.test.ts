@@ -640,6 +640,28 @@ describe("calendar-only meetings and set-meeting-schedule (the owner, 27 Nov 202
     const bad = fakeDb({ l10_partner_set_meeting_schedule: () => ({ data: null, error: { code: "22023" } }) });
     expect((await handlePartnerOp({ op: "set-meeting-schedule", key: "stc-dm", weekday: 1, time: null, minutes: 90, ...base }, deps(bad.rpc))).body).toEqual({ ok: false, reason: "invalid" });
   });
+
+  // A district manager, 1 Dec 2026: "change the time and date of my meetings to Bi-weekly" (20261226120000).
+  it("set-meeting-schedule passes every 2 weeks and its first date; left out, nothing new is sent (the database keeps it)", async () => {
+    const db = fakeDb({ l10_partner_set_meeting_schedule: () => ({ data: { key: "stc-sd-one" }, error: null }) });
+    await handlePartnerOp({ op: "set-meeting-schedule", key: "stc-sd-one", weekday: 2, time: "10:00", minutes: 60, everyWeeks: 2, firstDate: "2026-12-08", ...base }, deps(db.rpc));
+    await handlePartnerOp({ op: "set-meeting-schedule", key: "stc-sd-one", weekday: 2, time: "10:00", minutes: 60, ...base }, deps(db.rpc));
+    expect(db.calls).toEqual([
+      ["l10_partner_set_meeting_schedule", { p_partner: "ask-sunny", p_email: "pat@example.test", p_meeting_key: "stc-sd-one", p_weekday: 2, p_time: "10:00", p_minutes: 60, p_every_weeks: 2, p_first_date: "2026-12-08" }],
+      ["l10_partner_set_meeting_schedule", { p_partner: "ask-sunny", p_email: "pat@example.test", p_meeting_key: "stc-sd-one", p_weekday: 2, p_time: "10:00", p_minutes: 60 }],
+    ]);
+  });
+
+  it("meeting-schedules sends every_weeks and first_date on to the Ask apps (so they offer every 2 weeks)", async () => {
+    const db = fakeDb({
+      l10_partner_meeting_schedules: () => ({
+        data: [{ key: "stc-sd-one", name: "Example SD L10", team: "STC Salon Directors", weekday: 2, start_time: "10:00", minutes: 60, every_weeks: 2, first_date: "2026-12-08" }],
+        error: null,
+      }),
+    });
+    const details = await handlePartnerOp({ op: "meeting-schedules", ...base }, deps(db.rpc));
+    expect((details.body.meetings as Record<string, unknown>[])[0]).toMatchObject({ key: "stc-sd-one", weekday: 2, everyWeeks: 2, firstDate: "2026-12-08" });
+  });
 });
 
 describe("set-meeting-occurrence (the owner, 27 Nov 2026: \"make it recurring or just for that specific time\")", () => {
