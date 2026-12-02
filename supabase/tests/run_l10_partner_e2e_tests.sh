@@ -32,5 +32,5 @@ for m in 20261022120000_hub_access 20261114120000_l10_meetings 20261115120000_l1
   "${P[@]}" -d hub -f "$ROOT/supabase/migrations/$m.sql" >/dev/null 2>&1 || { echo "FAILED migration $m"; exit 1; }
 done
 cd "$ROOT"
-L10_E2E_PG_SOCKET="$SOCK" npx vitest run src/lib/partner/partner.e2e.pg.test.ts
+L10_E2E_PG_SOCKET="$SOCK" npx vitest run --no-file-parallelism src/lib/partner/partner.e2e.pg.test.ts src/lib/partner/every-two-weeks-across-apps.e2e.pg.test.ts
 echo "ok l10_partner_e2e"
