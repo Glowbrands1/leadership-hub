@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from "vitest";
 import { verifyPartnerRequest } from "@/lib/partner/signature";
-import { meetingEvents } from "./meetings";
+import { meetingEvents, meetingVisibility, scopeMeetingEvents } from "./meetings";
 import { failureNote, mergeSources, safeHref } from "./merge";
 import { addDays, defaultRange, mondayOf, validRange } from "./range";
 import { CACHE_MS, HUB_PARTNER_ID, clearRemoteCache, fetchRemoteEvents, remoteConfigs, type RemoteConfig } from "./remote";
@@ -42,6 +42,23 @@ describe("meeting events", () => {
     expect(meetingEvents([{ key: "Bad Key", name: "x", date: "2026-12-01" }, { key: "ok", name: "", date: "2026-12-01" }])).toEqual([]);
     expect(meetingEvents(null)).toEqual([]);
     expect(meetingEvents({})).toEqual([]);
+  });
+  it("shows a salon-only person no L10s, a Maintenance salon viewer only Maintenance, and leadership every name", () => {
+    const rows = [
+      { key: "leadership", name: "Leadership L10", date: "2026-11-30", start_time: "09:00", minutes: 90, attending: false },
+      { key: "maintenance", name: "Maintenance L10", date: "2026-12-02", start_time: "10:00", minutes: 60, attending: true },
+      { key: "stc-dm", name: "STC DM L10", date: "2026-11-30", start_time: "09:00", minutes: 90, attending: false },
+      { key: "bcs-dm", name: "BCS DM L10", date: "2026-12-01", start_time: "09:00", minutes: 90, attending: false },
+    ];
+    const events = [...meetingEvents(rows), ev({ id: "hub:holiday:2026-12-25:christmas", source: "leadership-hub", kind: "holiday", title: "Christmas Day", date: "2026-12-25", href: "/meetings/calendar" })];
+    expect(meetingVisibility(["salon_viewer"])).toBe("none");
+    expect(meetingVisibility(["salon_viewer", "meeting_maintenance"])).toBe("maintenance");
+    expect(meetingVisibility(["hub_admin"])).toBe("all");
+    expect(meetingVisibility(["meeting_leadership", "salon_viewer"])).toBe("all");
+    expect(meetingVisibility("error")).toBe("none");
+    expect(scopeMeetingEvents(events, "none").map((e) => e.title)).toEqual(["Christmas Day"]);
+    expect(scopeMeetingEvents(events, "maintenance").map((e) => e.meetingKey ?? e.title)).toEqual(["maintenance", "Christmas Day"]);
+    expect(scopeMeetingEvents(events, "all").filter((e) => e.kind === "meeting").map((e) => e.meetingKey)).toEqual(["leadership", "maintenance", "stc-dm", "bcs-dm"]);
   });
 });
 

@@ -3,6 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { isLimitedHubUser } from "@/lib/hub-auth";
 import { salonDataBlockedReason } from "./access";
 import { decryptDataset, type EncryptedDataset } from "./dataset-crypto";
 import sampleDataset from "./sample-dataset.json";
@@ -98,11 +99,18 @@ export async function editContextFrom(client: EditContextClient): Promise<EditCo
   try {
     const [roles, names] = await Promise.all([client.rpc("hub_my_roles"), client.rpc("hub_display_names")]);
     const list = !roles.error && Array.isArray(roles.data) ? (roles.data as unknown[]) : [];
+    const roleNames = list.filter((r): r is string => typeof r === "string");
     const known = !names.error && names.data && typeof names.data === "object" && !Array.isArray(names.data) ? (names.data as Record<string, unknown>) : {};
+    // The full Hub directory is for admins and leadership. These two groups do not get it; "Last edited by" says "a teammate".
+    // A failed role lookup blanks the names too, so the directory is not shown when we cannot tell who is asking.
+    const namesOut =
+      roles.error || isLimitedHubUser(roleNames)
+        ? {}
+        : Object.fromEntries(Object.entries(known).filter((e): e is [string, string] => typeof e[1] === "string"));
     return {
       canEdit: list.includes("salon_editor") || list.includes("hub_admin"),
       isAdmin: list.includes("hub_admin"),
-      names: Object.fromEntries(Object.entries(known).filter((e): e is [string, string] => typeof e[1] === "string")),
+      names: namesOut,
     };
   } catch {
     return NO_EDITING;

@@ -169,6 +169,13 @@ describe("editContextFrom", () => {
     expect((await editContextFrom(rpcs([]))).canEdit).toBe(false);
   });
 
+  it("does not hand the Hub directory to salon-only or Maintenance salon viewers", async () => {
+    expect((await editContextFrom(rpcs(["salon_viewer"], { u1: "Kim Keller", u2: "Everyone Else" }))).names).toEqual({});
+    expect((await editContextFrom(rpcs(["salon_viewer", "meeting_maintenance"], { u1: "Cory Frasier", u2: "Everyone Else" }))).names).toEqual({});
+    expect((await editContextFrom(rpcs(["salon_viewer", "meeting_leadership"], { u1: "Marissa Lempka" }))).names).toEqual({ u1: "Marissa Lempka" });
+    expect((await editContextFrom(rpcs(["hub_admin"], { u1: "Pau" }))).names).toEqual({ u1: "Pau" });
+  });
+
   it("hides the controls when the lookup fails", async () => {
     expect((await editContextFrom(rpcs(["salon_editor"], {}, { code: "500" }))).canEdit).toBe(false);
     expect(await editContextFrom({ rpc: async () => { throw new Error("down"); } })).toEqual({ canEdit: false, isAdmin: false, names: {} });

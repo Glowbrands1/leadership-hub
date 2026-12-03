@@ -4,7 +4,7 @@ import { holidayId, holidaysBetween, holidayTitle } from "./holidays";
 
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { fixtureMode, listMyMeetings } from "@/lib/meetings/data.server";
-import { fixtureMeetingRows, meetingEvents } from "./meetings";
+import { fixtureMeetingRows, meetingEvents, meetingVisibility, scopeMeetingEvents } from "./meetings";
 import { REMINDER_INPUT, reminderEvents, type ReminderInput, type ReminderSaveResult } from "./reminders";
 import { mergeSources } from "./merge";
 import { fetchRemoteEvents, remoteConfigs } from "./remote";
@@ -45,6 +45,7 @@ export async function loadMyCalendar(from: string, to: string): Promise<Calendar
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, reason: "unavailable" };
 
+  const rolesRead = Promise.resolve(supabase.rpc("hub_my_roles"));
   const own: Promise<SourceResult> = Promise.resolve(supabase.rpc("l10_my_calendar", { p_from: from, p_to: to })).then(
     ({ data, error }): SourceResult => (error ? { source: "leadership-hub", state: "failed" } : { source: "leadership-hub", state: "ok", events: meetingEvents(data) }),
     (): SourceResult => ({ source: "leadership-hub", state: "failed" }),
@@ -71,7 +72,11 @@ export async function loadMyCalendar(from: string, to: string): Promise<Calendar
       }
     });
   }
-  return { ok: true, view: mergeSources(from, to, results) };
+  const { data: roleData, error: roleError } = await rolesRead;
+  const visibility = meetingVisibility(!roleError && Array.isArray(roleData) ? (roleData as string[]) : "error");
+  const view = mergeSources(from, to, results);
+  // The database hides other L10s once its migration is applied. This also hides them before that, from the attending flag the calendar already returns.
+  return { ok: true, view: visibility === "all" ? view : { ...view, events: scopeMeetingEvents(view.events, visibility) } };
 }
 
 /** "+ New event" and the chat's reminder card: saved as the signed-in person (public.calendar_reminder_save). */

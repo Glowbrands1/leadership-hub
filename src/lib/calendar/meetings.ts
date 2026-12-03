@@ -1,5 +1,26 @@
 import { z } from "zod";
+import { isLimitedHubUser } from "@/lib/hub-auth";
 import type { CalendarEvent } from "./types";
+
+/** How many L10s a calendar may show. "all" is admins and leadership (names of meetings they do not attend stay). */
+export type MeetingVisibility = "all" | "maintenance" | "none";
+
+export function meetingVisibility(roles: readonly string[] | null | "error"): MeetingVisibility {
+  // A failed lookup shows no L10 names rather than every meeting.
+  if (roles === "error" || roles === null) return "none";
+  if (!isLimitedHubUser(roles)) return "all";
+  return roles.includes("meeting_maintenance") ? "maintenance" : "none";
+}
+
+/**
+ * Salon-only people see no L10s. Maintenance salon viewers see the Maintenance L10 only.
+ * A row with attending false is a meeting they do not attend (name, day and time only). Holidays and reminders stay.
+ */
+export function scopeMeetingEvents(events: CalendarEvent[], visibility: MeetingVisibility): CalendarEvent[] {
+  if (visibility === "all") return events;
+  if (visibility === "none") return events.filter((e) => e.kind !== "meeting");
+  return events.filter((e) => e.kind !== "meeting" || (e.meetingKey === "maintenance" && e.attending !== false));
+}
 
 /**
  * Upcoming L10 meetings as calendar events: the rows public.l10_my_calendar / l10_partner_calendar return

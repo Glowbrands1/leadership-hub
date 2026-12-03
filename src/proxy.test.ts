@@ -37,8 +37,10 @@ describe("proxy decision for a meetings-only person (every role is meeting_*)", 
     }
     expect(gated("/api/salon_parse")).toBe(false);
   });
-  it("leaves a hub admin and a salon role untouched", () => {
+  it("leaves a hub admin and a leadership salon role on Salon Details, and still lets a salon-only person open it", () => {
     for (const r of [["hub_admin"], ["salon_viewer"], ["meeting_bcs_dm", "salon_viewer"]]) expect(authDecision("/salon", "", r)).toEqual({ action: "next" });
+    expect(authDecision("/financials", "", ["salon_viewer"])).toEqual({ action: "redirect", to: "/salon" });
+    expect(authDecision("/financials", "", ["meeting_bcs_dm", "salon_viewer"])).toEqual({ action: "next" });
   });
 });
 

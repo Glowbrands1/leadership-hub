@@ -80,6 +80,50 @@ export function isManagerOnly(roles: readonly string[] | null | "error"): boolea
   return Array.isArray(roles) && roles.length > 0 && roles.every((r) => r.startsWith("meeting_"));
 }
 
+/**
+ * Salon Details people Pau limited to Salon, Leases and AI Training.
+ * Group A holds only `salon_viewer`. Group B holds `salon_viewer` and `meeting_maintenance` and may
+ * also open the Maintenance L10. Anyone with another role (hub_admin, a leadership meeting, an editor)
+ * is not limited, so their pages stay as they are.
+ */
+export function isLimitedHubUser(roles: readonly string[] | null | "error"): boolean {
+  return Array.isArray(roles) && roles.includes("salon_viewer") && roles.every((r) => r === "salon_viewer" || r === "meeting_maintenance");
+}
+
+/** Where a limited person lands when a page is outside the pages Pau approved. */
+export const LIMITED_HOME = "/salon";
+
+/** The sidebar that matches these roles. "full" is admins and leadership. */
+export type HubNavMode = "full" | "managers" | "salon" | "maintenance";
+
+export function hubNavMode(roles: readonly string[] | null | "error"): HubNavMode {
+  if (!Array.isArray(roles)) return "full";
+  if (isManagerOnly(roles)) return "managers";
+  if (!isLimitedHubUser(roles)) return "full";
+  return roles.includes("meeting_maintenance") ? "maintenance" : "salon";
+}
+
+const MAINTENANCE_MEETING = "/meetings/maintenance";
+
+/** Pages a limited person may open. Group B (meeting_maintenance) also gets the Maintenance L10, its calendar and its recaps. */
+export function isLimitedPath(path: string, roles: readonly string[]): boolean {
+  if (under(path, "/salon") || under(path, "/leases") || under(path, AI_TRAINING_PATH)) return true;
+  if (path === PASSWORD_PATH || NOTIFICATION_PATHS.includes(path) || under(path, "/assistant-questions")) return true;
+  if (!roles.includes("meeting_maintenance")) return false;
+  if (path === MANAGER_HOME || path === "/meetings/calendar" || path === "/meetings/recaps") return true;
+  return under(path, MAINTENANCE_MEETING);
+}
+
+/**
+ * The question log filter. Limited people, and a failed role lookup, read only their own rows.
+ * Null means the team's log: admins and leadership, unchanged.
+ */
+export function questionLogUserFilter(roles: readonly string[] | null | "error", userId: string | null): string | null {
+  if (!userId) return null;
+  if (roles === "error" || isLimitedHubUser(roles)) return userId;
+  return null;
+}
+
 /** Everyone signed in may change their own password; this exact page is the only one outside /meetings a meetings-only person may open. */
 export const PASSWORD_PATH = "/account/password";
 
@@ -95,12 +139,14 @@ const under = (path: string, base: string) => (path === base || path.startsWith(
 export const isManagerPath = (path: string) =>
   under(path, MANAGER_HOME) || under(path, AI_TRAINING_PATH) || path === PASSWORD_PATH || NOTIFICATION_PATHS.includes(path);
 
-/** Where to go after signing in. Meetings-only people never land anywhere but /meetings/**. */
+/** Where to go after signing in. Meetings-only people never land anywhere but /meetings/**. Limited people stay on the pages Pau approved. */
 export function afterLoginPath(next: unknown, roles: readonly string[]): string {
   if (roles.length === 0) return "/no-access";
   const target = safeNextPath(next);
-  if (!isManagerOnly(roles)) return target;
-  return isManagerPath(new URL(target, "http://hub.invalid").pathname) ? target : MANAGER_HOME;
+  const path = new URL(target, "http://hub.invalid").pathname;
+  if (isManagerOnly(roles)) return isManagerPath(path) ? target : MANAGER_HOME;
+  if (isLimitedHubUser(roles)) return isLimitedPath(path, roles) ? target : LIMITED_HOME;
+  return target;
 }
 
 /**
@@ -129,5 +175,7 @@ export function authDecision(path: string, search: string, roles: string[] | nul
   if (roles.length === 0 && !isOpen(path)) return { action: "redirect", to: "/no-access" };
   // Meetings-only people reach /meetings/**, the open pages and the assistant's API; everything else goes to /meetings.
   if (isManagerOnly(roles) && !isOpen(path) && !isManagerPath(path) && !ASSISTANT_API_PATHS.includes(path)) return { action: "redirect", to: MANAGER_HOME };
+  // Salon-only and Maintenance salon viewers reach only the pages Pau approved; everything else goes to Salon Details.
+  if (isLimitedHubUser(roles) && !isOpen(path) && !isLimitedPath(path, roles) && !ASSISTANT_API_PATHS.includes(path)) return { action: "redirect", to: LIMITED_HOME };
   return { action: "next" };
 }

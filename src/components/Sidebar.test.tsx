@@ -41,15 +41,43 @@ describe("Sidebar", () => {
     render(<Sidebar />);
     expect(screen.queryByRole("link", { name: "Reporting" })).toBeNull();
   });
-  it("shows Reporting just before Financials when switched on, never to a meetings-only person", () => {
+  it("shows Reporting just before Financials when switched on, never to a meetings-only or limited person", () => {
     const { unmount } = render(<Sidebar showReporting />);
     const nav = screen.getAllByRole("navigation", { name: "Primary" })[0];
     const labels = Array.from(nav.querySelectorAll("a")).map((a) => a.textContent);
     expect(labels.indexOf("Reporting")).toBe(labels.indexOf("Financials") - 1);
     expect(nav.querySelector('a[href="/reporting"]')).toBeTruthy();
     unmount();
-    render(<Sidebar mode="managers" showReporting />);
-    expect(screen.queryByRole("link", { name: "Reporting" })).toBeNull();
+    for (const mode of ["managers", "salon", "maintenance"] as const) {
+      const r = render(<Sidebar mode={mode} showReporting />);
+      expect(screen.queryByRole("link", { name: "Reporting" })).toBeNull();
+      r.unmount();
+    }
+  });
+
+  it("shows Salon Details, Leases and AI Training to a salon-only person, and the brand goes to Salon Details", () => {
+    render(<Sidebar mode="salon" />);
+    const nav = screen.getAllByRole("navigation", { name: "Primary" })[0];
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["AI Training", "/ai-training"],
+      ["Salon Details", "/salon"],
+      ["Leases", "/leases"],
+    ]);
+    expect(screen.getByRole("link", { name: /Leadership Hub/ }).getAttribute("href")).toBe("/salon");
+    expect(screen.queryByRole("button", { name: /Switch app/ })).toBeNull();
+  });
+
+  it("adds Meetings and Calendar for a Maintenance salon viewer, and no other L10 pages", () => {
+    path = "/meetings/maintenance";
+    render(<Sidebar mode="maintenance" />);
+    const nav = screen.getAllByRole("navigation", { name: "Primary" })[0];
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)).toEqual(["Meetings", "Calendar", "AI Training", "Salon Details", "Leases"]);
+    expect(screen.queryByRole("link", { name: "Home" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Financials" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Quarterly Tracker" })).toBeNull();
+    expect(screen.getByRole("link", { name: /Leadership Hub/ }).getAttribute("href")).toBe("/meetings");
+    expect(screen.getByRole("navigation", { name: "Primary" })).toBeTruthy();
+    path = "/meetings";
   });
 });
 
@@ -108,7 +136,7 @@ describe("Switch app", () => {
     expect(controls.indexOf(screen.getByRole("button", { name: "Sign out" }))).toBeLessThan(controls.indexOf(trigger));
     expect(aside.querySelector('nav[aria-label="Switch app"]')).toBeNull(); // nothing left under the logo
     unmount();
-    for (const mode of ["managers", "pending"] as const) {
+    for (const mode of ["managers", "pending", "salon", "maintenance"] as const) {
       const r = render(<Sidebar mode={mode} />);
       expect(screen.queryByRole("button", { name: /Switch app/ })).toBeNull();
       r.unmount();
@@ -139,7 +167,7 @@ describe("Switch app", () => {
 
 describe("the old L10 Meeting tab", () => {
   it("is gone from the navigation in every mode (Meetings replaces it)", () => {
-    for (const mode of ["full", "managers", "pending"] as const) {
+    for (const mode of ["full", "managers", "pending", "salon", "maintenance"] as const) {
       const { unmount } = render(<Sidebar mode={mode} />);
       expect(screen.queryByRole("link", { name: "L10 Meeting" })).toBeNull();
       unmount();
