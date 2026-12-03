@@ -53,13 +53,15 @@ describe("startMeeting", () => {
     expect(t.sessionId).toBe(new Date(1_700_000_000_000).toISOString());
     expect(d.attendees[0]).toMatchObject({ shared: false, rating: null });
   });
-  it("rolls to-dos over: done drop off, open carry, and one that has survived two meetings becomes an issue", () => {
+  // Changed on purpose (30 Nov 2026): an overdue to-do used to drop to IDS as "Overdue to-do: …" after two meetings.
+  // The owner: "on the DM l10, currently overdue TO-DO's end up on IDS, can you turn that off?"
+  it("rolls to-dos over: done drop off, open carry, and none becomes an IDS issue however long it is overdue", () => {
     const d = startMeeting(
       readDoc({
         todos: [
           { id: "t1", text: "done", owner: "Pat", done: true },
           { id: "t2", text: "new", owner: "Pat", done: false },
-          { id: "t3", text: "old", owner: "Sam", done: false, carryCount: 1 },
+          { id: "t3", text: "old", owner: "Sam", done: false, carryCount: 5 },
         ],
         issues: [{ id: "i1", title: "x", notes: "", resolved: true, resolvedSession: "pending" }],
       }),
@@ -67,14 +69,11 @@ describe("startMeeting", () => {
       viewer,
       [],
     );
-    expect(d.todos.map((t) => [t.id, t.carryCount, t.escalated ?? false])).toEqual([["t2", 1, false], ["t3", 2, true]]);
-    expect(d.issues.map((i) => i.title)).toEqual(["x", "Overdue to-do: old"]);
+    expect(d.todos.map((t) => [t.id, t.carryCount, t.escalated ?? false])).toEqual([["t2", 1, false], ["t3", 6, false]]);
+    expect(d.issues.map((i) => i.title)).toEqual(["x"]);
     expect(d.issues[0].resolvedSession).toBe("prior");
-    expect(d.issues[1]).toMatchObject({ addedBy: "Sam", resolved: false });
-    // starting again does not escalate the same to-do twice
     const again = startMeeting(d, 2, viewer, []);
-    expect(again.issues.filter((i) => i.title === "Overdue to-do: old")).toHaveLength(1);
-    expect(again.issues.filter((i) => i.title === "Overdue to-do: new")).toHaveLength(1); // it has now survived two meetings too
+    expect(again.issues.map((i) => i.title)).toEqual(["x"]);
   });
   it("keeps everything else in the document", () => {
     const d = startMeeting(readDoc({ weirdKey: { a: 1 }, rocks: [{ id: "r" }] }), 1, viewer, []);

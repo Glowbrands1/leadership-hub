@@ -79,15 +79,19 @@ describe("IDS numbering: the Leadership L10", () => {
     expect(titles("Open issues")).toEqual(["Alpha issue", "Bravo issue", "Charlie issue", "Delta issue"]);
   });
 
-  it("assigns topics a priority of 1, 2, 3, etc., and they move into that order as we select them", async () => {
+  // Changed on purpose (30 Nov 2026): only the top three at a time. The owner: "please only allow the top 3 rankings at
+  // a time. we should not be able to number past 3. once those 3 topics are solved, we will re-rank the next 3 topics."
+  it("assigns topics a priority of 1, 2, 3, and they move into that order as we select them; a fourth cannot be numbered", async () => {
     const saved: MeetingDoc[] = [];
     const user = userEvent.setup();
     render(<Harness onDoc={(d) => saved.push(d)} />);
     for (const t of ["Charlie issue", "Alpha issue", "Delta issue", "Bravo issue"]) await user.click(screen.getByRole("button", { name: `Set priority: ${t}` }));
     expect(titles("Open issues")).toEqual(["Charlie issue", "Alpha issue", "Delta issue", "Bravo issue"]);
-    expect(circles()).toEqual(["1", "2", "3", "4"]);
-    // Clearing #2 closes the gap.
+    expect(circles()).toEqual(["1", "2", "3", ""]);
+    expect(screen.getByRole("button", { name: "Set priority: Bravo issue" })).toHaveAttribute("aria-disabled", "true");
+    // Clearing #2 closes the gap and frees a number for the fourth.
     await user.click(screen.getByRole("button", { name: "Priority 2: Alpha issue" }));
+    await user.click(screen.getByRole("button", { name: "Set priority: Bravo issue" }));
     expect(titles("Open issues")).toEqual(["Charlie issue", "Delta issue", "Bravo issue", "Alpha issue"]);
     expect(circles()).toEqual(["1", "2", "3", ""]);
     // Stored on the issue; stored per-person votes are left in the data, unused.

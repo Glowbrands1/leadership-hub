@@ -14,6 +14,13 @@ import type { Issue } from "./types";
  * closes the gap, so the room always sees 1, 2, 3…
  */
 
+/**
+ * Only the top three at a time (the owner, 30 Nov 2026: "on the all L10 IDS section, please only allow the top 3
+ * rankings at a time. we should not be able to number past 3. once those 3 topics are solved, we will re-rank the next
+ * 3 topics"). Solving or clearing one frees its number, so the next topic can then be ranked.
+ */
+export const MAX_PRIORITIES = 3;
+
 /** When it was picked; an issue marked before numbering existed (no order) counts as picked first. */
 const orderOf = (i: Issue): number => (typeof i.priorityOrder === "number" && Number.isFinite(i.priorityOrder) ? i.priorityOrder : 0);
 
@@ -30,8 +37,21 @@ export function priorityNumbers(issues: readonly Issue[]): Map<string, number> {
   return out;
 }
 
-/** Marks an issue as the next priority, or clears it (the others keep their order; their numbers close the gap). */
+/** Whether this open issue could be given the next number: it is not marked yet, and its list has fewer than three. */
+export function canPrioritize(issues: readonly Issue[], id: string): boolean {
+  const target = issues.find((i) => i.id === id);
+  if (!target || target.resolved) return false;
+  const term = issueTerm(target);
+  return issues.filter((i) => i.priority && !i.resolved && issueTerm(i) === term).length < MAX_PRIORITIES;
+}
+
+/**
+ * Marks an issue as the next priority, or clears it (the others keep their order; their numbers close the gap).
+ * Marking a fourth open issue in the same list does nothing: clear or solve one of the three first.
+ */
 export function togglePriority(issues: readonly Issue[], id: string): Issue[] {
+  const current = issues.find((i) => i.id === id);
+  if (current && !current.priority && !canPrioritize(issues, id)) return [...issues];
   const next = Math.max(0, ...issues.map(orderOf)) + 1;
   return issues.map((i) => {
     if (i.id !== id) return i;
