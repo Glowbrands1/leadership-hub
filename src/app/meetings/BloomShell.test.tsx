@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { SaveOutcome } from "@/lib/meetings/data.server";
 import { mmddyyyy } from "@/lib/meetings/bloom";
+import { MEETING_LEADER, MEMBERS } from "@/lib/meetings/config";
+import { displayName } from "@/lib/meetings/doc";
 import type { LoadedMeeting, MeetingInfo, RecapRow } from "@/lib/meetings/types";
 import type { EndFn } from "./_components/Conclude";
 import { MeetingView } from "./MeetingView";
@@ -109,6 +111,27 @@ describe("Bloom-style meeting pages: what every page shares", () => {
     await user.type(bar.getByRole("textbox", { name: "New Issue" }), "Late shift handover{Enter}");
     await waitFor(async () => expect((await lastDoc()).issues.at(-1)).toMatchObject({ title: "Late shift handover", owner: owners[1], resolved: false }));
     expect(bar.getByRole("textbox", { name: "New Issue" })).toHaveValue("");
+  });
+
+  it("every attendee can add an issue as themselves: the leader and the signed-in person are owners even when the meeting's people list leaves them out", async () => {
+    // The STC DM L10 shows its three DMs only; its leader and anyone else in the meeting could not pick themselves (3 Dec 2026).
+    const save = vi.fn().mockResolvedValue(ok(4));
+    const user = userEvent.setup();
+    render(<MeetingView info={info("stc-dm", "Test L10")} initial={{ version: 3, updatedAt: null, doc: {} }} save={save as unknown as SaveFn} end={vi.fn() as unknown as EndFn} viewer={{ id: "u-robin", label: "Robin" }} mentionPeople={[{ id: "u-robin", name: "Robin Vale" }]} pollMs={0} debounceMs={0} today="2026-11-15" />);
+    const leader = displayName(MEETING_LEADER["stc-dm"]);
+    const bar = within(screen.getByRole("form", { name: "New Issue" }));
+    const owners = within(bar.getByLabelText("Issue owner")).getAllByRole("option").map((o) => o.textContent);
+    expect(owners).toEqual(expect.arrayContaining([...MEMBERS["stc-dm"].map(displayName), leader, "Robin Vale"]));
+    expect(new Set(owners).size).toBe(owners.length);
+    // It starts on the signed-in person, and the issue saves as theirs.
+    expect(bar.getByLabelText("Issue owner")).toHaveValue("Robin Vale");
+    await user.type(bar.getByRole("textbox", { name: "New Issue" }), "Booking gaps{Enter}");
+    await waitFor(() => expect((save.mock.calls.at(-1)![2] as { issues: unknown[] }).issues.at(-1)).toMatchObject({ title: "Booking gaps", owner: "Robin Vale", addedBy: "Robin Vale" }));
+    // The IDS page's own quick-add offers the same people.
+    await user.click(within(screen.getByRole("region", { name: "Agenda" })).getAllByRole("button", { name: /· IDS/ })[0]);
+    const quick = screen.getAllByLabelText("Issue owner").find((el) => !el.closest('form[aria-label="New Issue"]'))!;
+    expect(within(quick).getAllByRole("option").map((o) => o.textContent)).toEqual(owners);
+    expect(quick).toHaveValue("Robin Vale");
   });
 
   it('the New Issue bar is inline at the top of each page, not pinned to the bottom ("why is the issue at the bottom? It should be at the top")', async () => {

@@ -119,6 +119,12 @@ export function MeetingView({
   /** Who rates the meeting at Conclude: the attendees, plus the signed-in person if they are not listed (see ratingAttendees). */
   // Only a person the Hub lists for this meeting (by their sign-in id), with their full name, gets a row of their own.
   const meListed = (mentionPeople.find((p) => p.id === viewer.id)?.name ?? "").trim();
+  /**
+   * Who can own a new IDS issue: the meeting's people, plus its leader and the signed-in person when they are not on
+   * that list, so every attendee adds issues as themselves (Madeline, 3 Dec 2026: "i cannot add IDS topics to the STC DM
+   * L10 ... ensure all meeting attendee's can add to IDS"; the STC DM L10 shows its three DMs only).
+   */
+  const issueOwners = [...new Set([...people, ...(MEETING_LEADER[key] ? [displayName(MEETING_LEADER[key])] : []), ...(myName ? [myName] : [])])];
   const meRating = raterName(attendees, meListed, viewer.name ?? "");
   const raters = ratingAttendees(attendees, doc.attendees ?? [], meRating);
   const live = timer.started && !timer.ended;
@@ -274,7 +280,7 @@ export function MeetingView({
   // The Bloom-style meetings' New Issue bar, inline at the top of each agenda page (not on the reference views).
   const newIssueBar =
     !readOnly && bloom && !isReferenceView(view) ? (
-      <NewIssueBar people={people} me={myName} onAdd={(title, owner) => edit((d) => ({ ...d, issues: [...d.issues, { id: newItemId(), title, notes: "", resolved: false, owner, ...(myName ? { addedBy: myName } : {}) }] }))} />
+      <NewIssueBar people={issueOwners} me={myName} onAdd={(title, owner) => edit((d) => ({ ...d, issues: [...d.issues, { id: newItemId(), title, notes: "", resolved: false, owner, ...(myName ? { addedBy: myName } : {}) }] }))} />
     ) : null;
 
   return (
@@ -560,7 +566,7 @@ export function MeetingView({
             {view === "rocks" && <Rocks rocks={doc.rocks} onChange={(rocks) => edit((d) => ({ ...d, rocks }))} people={people} today={today} saveStatus={statusText(status)} bloom={bloom} />}
             {view === "headlines" && <Headlines headlines={doc.headlines} onChange={(headlines) => edit((d) => ({ ...d, headlines }))} author={myName || (people[0] ?? "")} />}
             {view === "todos" && <Todos todos={doc.todos} onChange={(todos) => edit((d) => ({ ...d, todos }))} people={people} today={today} bloom={bloom} />}
-            {view === "ids" && <Ids doc={doc} edit={edit} session={timer.sessionId ?? PENDING_SESSION} meetingKey={info.key} voter={{ id: viewer.id, name: viewer.name || viewer.label }} attendees={attendees} addedBy={myName} headlines={agenda.some((a) => a.key === "headlines")} rocks={agenda.some((a) => a.key === "rocks")} bloom={bloom} people={people} />}
+            {view === "ids" && <Ids doc={doc} edit={edit} session={timer.sessionId ?? PENDING_SESSION} meetingKey={info.key} voter={{ id: viewer.id, name: viewer.name || viewer.label }} attendees={attendees} addedBy={myName} headlines={agenda.some((a) => a.key === "headlines")} rocks={agenda.some((a) => a.key === "rocks")} bloom={bloom} people={issueOwners} />}
             {view === "conclude" && !(bloom && !timer.started) && (
               <Conclude
                 meetingKey={info.key}
