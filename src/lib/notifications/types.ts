@@ -2,7 +2,9 @@
 export interface AppNotification {
   id: string;
   kind: NotificationKind;
+  /** The meeting the note is about; "" for a note that belongs to no meeting (an AI Training submission). */
   meeting_key: string;
+  /** The meeting's name, or "AI Training". */
   meeting_name: string;
   item_id: string;
   /** Plain text, at most 140 characters (500 for a note; the database enforces it; the page renders it as text only). */
@@ -17,7 +19,7 @@ export interface AppNotification {
 }
 
 /** Kinds a person can switch on or off. */
-export const PREF_KINDS = ["mention", "todo_assigned", "rock_added", "rock_changed", "issue_added", "issue_solved", "item_added", "item_resolved", "item_archived", "schedule_changed", "recap_saved", "ai_suggestion", "edited", "message"] as const;
+export const PREF_KINDS = ["mention", "todo_assigned", "rock_added", "rock_changed", "issue_added", "issue_solved", "item_added", "item_resolved", "item_archived", "schedule_changed", "recap_saved", "ai_suggestion", "edited", "message", "ai_training_submission"] as const;
 export type PrefKind = (typeof PREF_KINDS)[number];
 /**
  * The kinds shown on the settings page: only what the hub actually sends today. "An assistant suggestion is waiting"

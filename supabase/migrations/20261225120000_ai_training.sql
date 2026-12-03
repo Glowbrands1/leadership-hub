@@ -1,4 +1,4 @@
--- DRAFT, not applied to any project. Do not apply without the user's explicit yes.
+-- Applied to the Hub's project on 3 Dec 2026, with the owner's yes ("pls make it live"); see docs/ai-training.md.
 --
 -- AI TRAINING in the Leadership Hub: the JBA AI Training program (tracks of short lessons, each ending with an
 -- assignment people submit and a reviewer approves), the Hub's OWN copy. Ask Sunny and Ask Bubbles each keep theirs;

@@ -104,3 +104,23 @@ describe("a meeting time change note (the owner, 27 Nov 2026: \"get people notif
     expect(KIND_LABEL.schedule_changed.title).toBe("A meeting's time changes");
   });
 });
+
+describe('an AI Training submission note (Pau, 3 Dec 2026: "she should get notified too in the leadership hub")', () => {
+  it("says who submitted and opens the submissions waiting for review, not a meeting", () => {
+    expect(headline({ kind: "ai_training_submission", actor_name: "Sample Person", count: 1 })).toBe("Sample Person submitted their AI Training work");
+    expect(headline({ kind: "ai_training_submission", actor_name: null, count: 2 })).toBe("Someone submitted their AI Training work (2 times)");
+    expect(noteHref({ kind: "ai_training_submission", meeting_key: "" })).toBe("/ai-training/manage?tab=submissions");
+  });
+  it("keeps a note with no meeting (the list returns an empty key and 'AI Training')", () => {
+    const [n] = parseNotifications([
+      { id: "n1", kind: "ai_training_submission", meeting_key: "", meeting_name: "AI Training", item_id: "s1", excerpt: "Lesson 1", actor_name: "Sample Person", count: 1, created_at: "2026-12-03T10:00:00Z", updated_at: "2026-12-03T10:00:00Z", read_at: null },
+    ])!;
+    expect(n).toMatchObject({ kind: "ai_training_submission", meeting_key: "", meeting_name: "AI Training", excerpt: "Lesson 1" });
+  });
+  it("is on by default and can be switched off in settings", () => {
+    expect(DEFAULT_PREFS.ai_training_submission).toBe(true);
+    expect(isPrefKind("ai_training_submission")).toBe(true);
+    expect(VISIBLE_PREF_KINDS).toContain("ai_training_submission");
+    expect(KIND_LABEL.ai_training_submission.title).toMatch(/AI Training/);
+  });
+});

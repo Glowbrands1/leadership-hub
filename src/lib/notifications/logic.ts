@@ -16,6 +16,7 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   ai_suggestion: true,
   edited: false,
   message: true,
+  ai_training_submission: true,
 };
 
 export const KIND_LABEL: Record<PrefKind, { title: string; hint: string }> = {
@@ -33,6 +34,7 @@ export const KIND_LABEL: Record<PrefKind, { title: string; hint: string }> = {
   ai_suggestion: { title: "An assistant suggestion is waiting", hint: "Only once assistant suggestions exist; nothing is sent today." },
   edited: { title: "Someone edits something of mine", hint: "Off by default. Not sent yet." },
   message: { title: "Someone sends me a note", hint: "A short note a teammate sends you, for example through the Leadership Assistant." },
+  ai_training_submission: { title: "AI Training work is waiting for review", hint: "For AI Training reviewers: someone submits their work, or sends it back after changes." },
 };
 
 export function isPrefKind(v: unknown): v is PrefKind {
@@ -66,15 +68,20 @@ export function headline(n: Pick<AppNotification, "kind" | "actor_name" | "count
     ai_suggestion: `A suggestion is waiting for you`,
     edited: `${who} edited something of yours`,
     message: `${who} sent you a note`,
+    ai_training_submission: `${who} submitted their AI Training work`,
     more: `More activity`,
   };
   const text = base[n.kind] ?? "Activity";
   return n.count > 1 && n.kind !== "more" ? `${text} (${n.count} times)` : text;
 }
 
-/** The page a note opens: the meeting (its own access check still applies), or the Calendar for a time change. */
+/**
+ * The page a note opens: the meeting (its own access check still applies), the Calendar for a time change, or AI
+ * Training's submissions to review.
+ */
 export function noteHref(n: Pick<AppNotification, "meeting_key"> & { kind?: NotificationKind }): string {
   if (n.kind === "schedule_changed") return "/meetings/calendar";
+  if (n.kind === "ai_training_submission") return "/ai-training/manage?tab=submissions";
   return /^[a-z][a-z-]*$/.test(n.meeting_key) ? `/meetings/${n.meeting_key}` : "/meetings";
 }
 
