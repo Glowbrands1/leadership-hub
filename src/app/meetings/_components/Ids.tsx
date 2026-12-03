@@ -5,7 +5,7 @@ import confetti from "canvas-confetti";
 import { Button, cx, inputClass } from "@/components/ui";
 import { MentionField, MentionText, useMentionPlain, useMentionRoster } from "@/components/Mentions";
 import { SharedFiles } from "./SharedFiles";
-import { byPriority, priorityNumbers, togglePriority } from "@/lib/meetings/priority";
+import { byPriority, canPrioritize, MAX_PRIORITIES, priorityNumbers, togglePriority } from "@/lib/meetings/priority";
 import { RANKS, canVote, groupRanks, issueTerm, myRank, newItemId, picksByVoter, recentlySolved, searchIssues, sortIssues, toggleSolved, toggleVote, usesPreviousOrder, type Rank, type Voter } from "@/lib/meetings/doc";
 import type { Attendee, Headline, Issue, IssueTerm, MeetingDoc, Rock, Todo } from "@/lib/meetings/types";
 import { idsNumbering, idsRanking } from "@/lib/meetings/config";
@@ -261,6 +261,8 @@ export function Ids({
     const room = roomRanks.get(i.id);
     const number = numbers.get(i.id) ?? null;
     const isActive = i.id === activeId;
+    // Only the top three at a time: a fourth cannot be numbered until one of the three is solved or cleared.
+    const full = number === null && !canPrioritize(doc.issues, i.id);
     return (
       <li key={i.id} data-number={number ?? undefined} className={cx("rounded-[10px] border shadow-card", isActive ? "border-bronze bg-sunny" : "border-line bg-white")}>
         <div className="flex flex-wrap items-center gap-2 p-2.5">
@@ -269,13 +271,14 @@ export function Ids({
             <button
               type="button"
               aria-pressed={number !== null}
+              aria-disabled={full || undefined}
               aria-label={number !== null ? `Priority ${number}: ${plain(i.title)}` : `Set priority: ${plain(i.title)}`}
-              title={number !== null ? `Priority ${number}. Click to clear it.` : "Click to give this issue the next priority number"}
+              title={number !== null ? `Priority ${number}. Click to clear it.` : full ? `Only the top ${MAX_PRIORITIES} at a time: solve or clear one first` : "Click to give this issue the next priority number"}
               data-testid="priority-number"
-              onClick={() => setIssues((xs) => togglePriority(xs, i.id))}
+              onClick={() => !full && setIssues((xs) => togglePriority(xs, i.id))}
               className={cx(
                 "flex size-8 flex-none items-center justify-center rounded-full border-2 font-mono text-sm font-extrabold",
-                number !== null ? "border-[#b42323] bg-[#b42323] text-white" : "border-line bg-white text-muted hover:border-[#b42323] hover:text-[#b42323]",
+                number !== null ? "border-[#b42323] bg-[#b42323] text-white" : full ? "cursor-not-allowed border-line bg-white text-muted opacity-50" : "border-line bg-white text-muted hover:border-[#b42323] hover:text-[#b42323]",
               )}
             >
               {number ?? ""}

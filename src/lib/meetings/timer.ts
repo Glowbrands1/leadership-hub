@@ -53,23 +53,14 @@ export const endedTimer = (t: Timer, now: number): Timer => ({ ...pausedTimer(t,
 
 /**
  * Starting a meeting: a clean slate for ratings and Business Best, to-dos roll over (done ones drop off, open ones
- * carry forward, and a to-do that has survived two meetings drops down to the issues list), and the starter leads.
+ * carry forward) and the starter leads. An overdue to-do stays on the To-Do list: it is no longer turned into an
+ * "Overdue to-do: …" issue on the IDS list (the owner, 30 Nov 2026: "currently overdue TO-DO's end up on IDS, can you
+ * turn that off?"), in every meeting.
  */
 export function startMeeting(doc: MeetingDoc, now: number, viewer: { id: string; label: string }, attendees: Attendee[]): MeetingDoc {
   const carried: Todo[] = doc.todos.filter((t) => !t.done).map((t) => ({ ...t, carryCount: (t.carryCount ?? 0) + 1 }));
-  const escalating = carried.filter((t) => (t.carryCount ?? 0) >= 2 && !t.escalated);
-  const ids = new Set(escalating.map((t) => t.id));
-  const todos = carried.map((t) => (ids.has(t.id) ? { ...t, escalated: true } : t));
-  const issues: Issue[] = [
-    ...doc.issues.map((i) => (i.resolvedSession === "pending" ? { ...i, resolvedSession: "prior" } : i)),
-    ...escalating.map((t, n) => ({
-      id: `rollover-${now.toString(36)}-${n}`,
-      title: `Overdue to-do: ${t.text}`,
-      notes: `Owned by ${t.owner}. Open for ${t.carryCount} weeks, dropped down from the To-Do list.`,
-      resolved: false,
-      addedBy: t.owner,
-    })),
-  ];
+  const todos = carried;
+  const issues: Issue[] = doc.issues.map((i) => (i.resolvedSession === "pending" ? { ...i, resolvedSession: "prior" } : i));
   const sessionId = new Date(now).toISOString();
   return {
     ...doc,
