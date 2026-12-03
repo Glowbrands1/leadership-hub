@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SaveOutcome } from "@/lib/meetings/data.server";
 import type { LoadedMeeting, MeetingInfo } from "@/lib/meetings/types";
+import { agendaFor, MEETING_KEYS } from "@/lib/meetings/config";
 import { MeetingView } from "./MeetingView";
 import type { EndFn } from "./_components/Conclude";
 import type { SaveFn } from "./useMeetingSync";
@@ -655,5 +656,30 @@ describe("MeetingView", () => {
         vi.useRealTimers();
       }
     });
+
+    // 3 Dec 2026, the owner: check every L10 (the SD and DM L10s too) stays on its page when the timer is done. Past the
+    // whole meeting's planned time, on the leader's screen and on everyone else's.
+    for (const key of MEETING_KEYS) {
+      for (const who of ["leader", "attendee"] as const) {
+        it(`${key}: the ${who}'s screen stays on its section after the whole meeting's planned time runs out`, async () => {
+          vi.useFakeTimers({ shouldAdvanceTime: true });
+          try {
+            const save = vi.fn().mockResolvedValue(ok(4));
+            const me = who === "leader" ? viewer : { id: "u2", label: "sam@example.com" };
+            const agenda = agendaFor(key);
+            const total = agenda.reduce((m, a) => m + a.minutes, 0);
+            render(<MeetingView info={info(key, "T")} initial={withTimer(running())} save={asSave(save)} end={asEnd(vi.fn())} viewer={me} pollMs={0} debounceMs={0} today="2026-11-01" />);
+            await act(async () => {
+              await vi.advanceTimersByTimeAsync((total + 15) * 60_000);
+            });
+            expect(screen.getByRole("heading", { level: 2, name: new RegExp(agenda[0].title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) })).toBeInTheDocument();
+            for (const later of agenda.slice(1)) expect(screen.queryByRole("heading", { level: 2, name: later.title }), later.title).toBeNull();
+            expect(save).not.toHaveBeenCalled();
+          } finally {
+            vi.useRealTimers();
+          }
+        });
+      }
+    }
   });
 });
