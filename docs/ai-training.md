@@ -24,5 +24,13 @@ The pages ship with the code; nothing shows real lessons until these steps are d
 What does not cross: submissions and reviews (each app keeps its own), deletes and reordering (do them in each app), and a
 track the Hub already has keeps the Hub's own name and order.
 
-Not in this first version (Ask Sunny has them): bell notifications for new lessons and for reviewers, and the twice-monthly
-AI assignment tracker. Editors see the count waiting for review on the AI Training page and in Manage training.
+**Reviewers hear of new work** (`20261227120000_ai_training_submission_notify`): each person who holds the
+`ai_training_editor` role itself gets a bell note when someone submits, or re-sends work after "changes requested". Hub
+admins can review but are not all notified; grant `ai_training_editor` (step 2) to the people who should hear. Each person
+can switch it off in Notification settings. Ask Sunny and Ask Bubbles never see these notes through the partner API.
+
+Status: steps 1 and 3 were done on 3 Dec 2026 (the migration applied to the Hub's project; the sync key set on all three
+apps).
+
+Not in this version (Ask Sunny has them): bell notifications for new lessons, and the twice-monthly AI assignment tracker.
+Editors also see the count waiting for review on the AI Training page and in Manage training.
