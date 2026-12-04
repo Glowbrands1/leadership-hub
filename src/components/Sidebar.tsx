@@ -8,6 +8,7 @@ import { AppSwitchMenu } from "./AppSwitchMenu";
 import { cx } from "./ui";
 import { MeetingsFlyout, type MeetingsLoader } from "./MeetingsFlyout";
 import { myMeetingsAction } from "@/app/meetings/actions";
+import type { HubNavMode } from "@/lib/hub-auth";
 
 export const NAV_ITEMS = [
   { href: "/", label: "Home" },
@@ -24,22 +25,33 @@ export const NAV_ITEMS = [
 ] as const;
 
 /**
- * `mode` "managers" is for meetings-only people: just Meetings, Calendar and AI Training, no app switcher. "pending" is the
- * brand alone, shown for a moment while the person's roles load.
+ * `mode` "managers" is for meetings-only people: just Meetings, Calendar and AI Training, no app switcher.
+ * "salon" is a salon_viewer with no meeting role: Salon Details, Leases and AI Training.
+ * "maintenance" is salon_viewer plus the Maintenance L10: those three, plus Meetings and Calendar.
+ * "pending" is the brand alone, shown for a moment while the person's roles load.
+ * "full" is admins and leadership: the whole menu, unchanged.
  */
 type NavItem = { href: string; label: string; /** A page under the one above it: indented. */ sub?: boolean };
 const ALL_ITEMS: readonly NavItem[] = NAV_ITEMS;
 const REPORTING_ITEM: NavItem = { href: "/reporting", label: "Reporting" };
+export type SidebarMode = HubNavMode | "pending";
+
+const SALON_HREFS = ["/ai-training", "/salon", "/leases"];
+const MAINTENANCE_HREFS = ["/meetings", "/meetings/calendar", "/ai-training", "/salon", "/leases"];
 
 /** Reporting sits before Financials (they are separate tabs) and appears only when it is switched on for a person allowed to read it. */
-const navItems = (mode: "full" | "managers" | "pending", showReporting: boolean): readonly NavItem[] =>
+const navItems = (mode: SidebarMode, showReporting: boolean): readonly NavItem[] =>
   mode === "managers"
     ? ALL_ITEMS.filter((i) => i.href === "/meetings" || i.href === "/meetings/calendar" || i.href === "/ai-training")
-    : mode === "pending"
-      ? []
-      : showReporting
-        ? ALL_ITEMS.flatMap((i) => (i.href === "/financials" ? [REPORTING_ITEM, i] : [i]))
-        : ALL_ITEMS;
+    : mode === "salon"
+      ? ALL_ITEMS.filter((i) => SALON_HREFS.includes(i.href))
+      : mode === "maintenance"
+        ? ALL_ITEMS.filter((i) => MAINTENANCE_HREFS.includes(i.href))
+        : mode === "pending"
+          ? []
+          : showReporting
+            ? ALL_ITEMS.flatMap((i) => (i.href === "/financials" ? [REPORTING_ITEM, i] : [i]))
+            : ALL_ITEMS;
 
 /** /meetings/<one of the five meetings>, not the picker, recaps or org chart. */
 const NAV_GROUPS = [
@@ -70,7 +82,7 @@ export function Sidebar({
   loadMeetings = myMeetingsAction,
 }: {
   footer?: ReactNode;
-  mode?: "full" | "managers" | "pending";
+  mode?: SidebarMode;
   passwordLink?: boolean;
   /** The notifications bell (signed-in and fixture viewers only). */
   bell?: ReactNode;
@@ -152,7 +164,7 @@ export function Sidebar({
       <div className="flex items-center justify-between gap-2 max-[847px]:min-w-0 max-[847px]:flex-1">
         {/* The LH mark is drawn with ::before so the link's text stays "JB & Associates Leadership Hub". */}
         <Link
-          href="/"
+          href={mode === "salon" ? "/salon" : mode === "maintenance" ? "/meetings" : "/"}
           className="flex items-center gap-2.5 rounded-xl px-2 py-1 before:inline-flex before:size-9 before:shrink-0 before:items-center before:justify-center before:rounded-[10px] before:bg-ink before:text-[15px] before:font-bold before:text-gold-head before:content-['LH'] focus-visible:outline-2 focus-visible:outline-bronze"
         >
           <span className="leading-[1.15]">
@@ -234,7 +246,7 @@ export function Sidebar({
         </nav>
         <div className="mt-auto flex flex-col gap-2 border-t border-line/50 pt-4 empty:hidden">
           {footer}
-          {/* The very last thing on the rail. Meetings-only people get no way out of /meetings, so no switcher for them. */}
+          {/* The very last thing on the rail. Limited and meetings-only people stay inside the pages they may open, so no switcher for them. */}
           {mode === "full" && <AppSwitchMenu />}
         </div>
       </div>

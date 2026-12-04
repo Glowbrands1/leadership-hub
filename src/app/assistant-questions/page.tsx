@@ -12,8 +12,8 @@ export default function AssistantQuestionsPage({ searchParams }: { searchParams:
     <>
       <PageHeader eyebrow="LEADERSHIP ASSISTANT" title="Questions asked" />
       <p className="m-0 max-w-[70ch] text-sm text-pretty text-muted">
-        Every question asked in the Leadership Assistant, newest first, with the answer it gave. Everyone who can use the Hub can read this list. Attached
-        files are not kept, only their names.
+        Questions asked in the Leadership Assistant, newest first, with the answer it gave. You see your own questions. Admins and leadership also see the
+        team&apos;s. Attached files are not kept, only their names.
       </p>
       <Suspense fallback={<p className="m-0 text-sm text-muted">Loading questions…</p>}>
         <QuestionList searchParams={searchParams} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterLoginPath, authDecision, hardenCookie, hubAuthEnabled, hubAuthMisconfigured, isManagerOnly, isManagerPath, safeNextPath, sameSiteRequest } from "./hub-auth";
+import { afterLoginPath, authDecision, hardenCookie, hubAuthEnabled, hubAuthMisconfigured, hubNavMode, isLimitedHubUser, isLimitedPath, isManagerOnly, isManagerPath, questionLogUserFilter, safeNextPath, sameSiteRequest } from "./hub-auth";
 
 const on = { SALON_DATA_SOURCE: "supabase", LEADERSHIP_HUB_SUPABASE_URL: "https://x.supabase.co", LEADERSHIP_HUB_SUPABASE_PUBLISHABLE_KEY: "k" };
 
@@ -126,8 +126,8 @@ describe("meetings-only people (every role is a meeting_* role)", () => {
     expect(authDecision("/meetings", "", "error")).toEqual({ action: "unavailable" });
     expect(authDecision("/meetings", "", null)).toMatchObject({ action: "redirect", to: expect.stringMatching(/^\/login/) });
   });
-  it("leaves admins and existing roles exactly as before", () => {
-    for (const roles of [["hub_admin"], ["salon_viewer"], ["meeting_stc_dm", "salon_viewer"], ["hub_admin", "meeting_stc_dm"]]) {
+  it("leaves admins and leadership exactly as before", () => {
+    for (const roles of [["hub_admin"], ["meeting_stc_dm", "salon_viewer"], ["hub_admin", "meeting_stc_dm"], ["salon_editor", "salon_viewer"], ["reporting_viewer"]]) {
       for (const p of ["/", "/salon", "/l10", "/meetings", "/financials", "/api/other"]) expect(authDecision(p, "", roles)).toEqual({ action: "next" });
       expect(authDecision("/login", "", roles)).toEqual({ action: "redirect", to: "/salon" });
     }
@@ -142,7 +142,7 @@ describe("meetings-only people (every role is a meeting_* role)", () => {
     });
     it("everyone else: as before", () => {
       expect(afterLoginPath(undefined, ["hub_admin"])).toBe("/salon");
-      expect(afterLoginPath("/l10", ["salon_viewer"])).toBe("/l10");
+      expect(afterLoginPath("/l10", ["meeting_stc_dm", "salon_viewer"])).toBe("/l10");
       expect(afterLoginPath("/l10", [])).toBe("/no-access");
       expect(afterLoginPath("/l10", ["unknown"])).toBe("/l10");
     });
@@ -166,5 +166,63 @@ describe("the change-password page for meetings-only people", () => {
   });
   it("lets a meetings-only person land there after sign-in when that is where they were going", () => {
     expect(afterLoginPath("/account/password", mgr)).toBe("/account/password");
+  });
+});
+
+describe("limited Hub people (salon_viewer, and salon_viewer plus the Maintenance L10)", () => {
+  const salon = ["salon_viewer"];
+  const maintenance = ["meeting_maintenance", "salon_viewer"];
+  const blocked = ["/", "/meetings", "/meetings/calendar", "/meetings/leadership", "/l10", "/financials", "/business-plan", "/business-plan/reference", "/org-chart", "/meetings/tracker", "/meetings/org-chart", "/reporting", "/api/other", "/salon2", "/leasesx"];
+
+  it("recognises only salon_viewer, with or without meeting_maintenance", () => {
+    expect(isLimitedHubUser(salon)).toBe(true);
+    expect(isLimitedHubUser(maintenance)).toBe(true);
+    expect(isLimitedHubUser(["meeting_maintenance"])).toBe(false);
+    expect(isLimitedHubUser(["salon_viewer", "meeting_stc_dm"])).toBe(false);
+    expect(isLimitedHubUser(["salon_viewer", "hub_admin"])).toBe(false);
+    expect(isLimitedHubUser(["salon_editor", "salon_viewer"])).toBe(false);
+    expect(isLimitedHubUser([])).toBe(false);
+    expect(isLimitedHubUser(null)).toBe(false);
+    expect(isLimitedHubUser("error")).toBe(false);
+    expect(hubNavMode(salon)).toBe("salon");
+    expect(hubNavMode(maintenance)).toBe("maintenance");
+    expect(hubNavMode(["meeting_stc_dm"])).toBe("managers");
+    expect(hubNavMode(["hub_admin"])).toBe("full");
+    expect(hubNavMode(["salon_viewer", "meeting_leadership"])).toBe("full");
+    expect(hubNavMode("error")).toBe("full");
+  });
+
+  it("sends a salon-only person to Salon Details, Leases and AI Training, and nowhere else", () => {
+    for (const p of ["/salon", "/salon/details", "/leases", "/leases/book", "/ai-training", "/ai-training/claude/lesson-1", "/account/password", "/notifications", "/notifications/settings", "/assistant-questions", "/logout"]) {
+      expect(authDecision(p, "", salon)).toEqual({ action: "next" });
+    }
+    for (const p of ["/api/assistant", "/api/voice", "/api/voice/stream"]) expect(authDecision(p, "", salon)).toEqual({ action: "next" });
+    for (const p of blocked) expect(authDecision(p, "", salon)).toEqual({ action: "redirect", to: "/salon" });
+    expect(authDecision("/meetings/maintenance", "", salon)).toEqual({ action: "redirect", to: "/salon" });
+    expect(authDecision("/login", "", salon)).toEqual({ action: "redirect", to: "/salon" });
+    expect(isLimitedPath("/salon/../financials", salon)).toBe(false);
+  });
+
+  it("lets a Maintenance salon viewer open only the Maintenance L10, plus Salon, Leases and AI Training", () => {
+    for (const p of ["/salon", "/leases", "/ai-training", "/meetings", "/meetings/calendar", "/meetings/maintenance", "/meetings/maintenance/history/3", "/meetings/maintenance/report", "/meetings/recaps", "/account/password", "/assistant-questions"]) {
+      expect(authDecision(p, "", maintenance)).toEqual({ action: "next" });
+    }
+    for (const p of ["/", "/meetings/leadership", "/meetings/stc-dm", "/meetings/bcs-dm", "/meetings/bcs-gm", "/meetings/stc-sd-one", "/meetings/tracker", "/meetings/org-chart", "/meetings/report", "/financials", "/business-plan", "/org-chart", "/reporting", "/meetings/maintenancex", "/api/other"]) {
+      expect(authDecision(p, "", maintenance)).toEqual({ action: "redirect", to: "/salon" });
+    }
+    expect(afterLoginPath("/financials", maintenance)).toBe("/salon");
+    expect(afterLoginPath("/meetings/maintenance", maintenance)).toBe("/meetings/maintenance");
+    expect(afterLoginPath("/ai-training/claude/week-1", salon)).toBe("/ai-training/claude/week-1");
+    expect(afterLoginPath("/", salon)).toBe("/salon");
+  });
+
+  it("limits the assistant question log to their own rows, and leaves admins and leadership on the team log", () => {
+    expect(questionLogUserFilter(salon, "user-a")).toBe("user-a");
+    expect(questionLogUserFilter(maintenance, "user-b")).toBe("user-b");
+    expect(questionLogUserFilter("error", "user-a")).toBe("user-a");
+    expect(questionLogUserFilter(["hub_admin"], "admin")).toBeNull();
+    expect(questionLogUserFilter(["meeting_leadership", "salon_viewer"], "lead")).toBeNull();
+    expect(questionLogUserFilter(["meeting_stc_dm"], "dm")).toBeNull();
+    expect(questionLogUserFilter(salon, null)).toBeNull();
   });
 });

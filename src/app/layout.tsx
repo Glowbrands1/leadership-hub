@@ -6,7 +6,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { NotificationBell } from "@/components/NotificationBell";
 import { ChangePasswordLink } from "@/components/ChangePasswordLink";
 import { SignOutForm } from "@/components/SignOutForm";
-import { viewerAccountId, viewerIsManagerOnly } from "@/lib/access.server";
+import { viewerAccountId, viewerNavMode } from "@/lib/access.server";
 import { hubAuthEnabled } from "@/lib/hub-auth";
 import { viewerMayReadReporting } from "@/lib/reporting/data.server";
 import { reportingShow } from "@/lib/reporting/show";
@@ -32,6 +32,8 @@ export const metadata: Metadata = {
 /** The Calendar panel docked on the right, for signed-in people only (it reads their own calendar). */
 async function CalendarPanelSlot() {
   if (!hubAuthEnabled(process.env) && !fixtureMode()) return null;
+  // Salon-only people have no L10s. The panel is the calendar, so it stays off for them.
+  if ((await viewerNavMode()) === "salon") return null;
   const id = await viewerAccountId();
   return id ? <CalendarPanel userKey={id} /> : null;
 }
@@ -48,13 +50,13 @@ async function Navigation() {
   ) : null;
   const reporting = reportingShow(process.env);
   if (!account && !reporting) return <Sidebar footer={footer} />;
-  const managers = await viewerIsManagerOnly();
-  // REPORTING_SHOW off (the default): the navigation is exactly as before.
-  const showReporting = !managers && reporting && (await viewerMayReadReporting());
+  const mode = await viewerNavMode();
+  // REPORTING_SHOW off (the default): the navigation is exactly as before. Limited people never see Reporting.
+  const showReporting = mode === "full" && reporting && (await viewerMayReadReporting());
   return (
     <Sidebar
       footer={footer}
-      mode={managers ? "managers" : "full"}
+      mode={mode}
       passwordLink={account}
       bell={account ? <NotificationBell /> : undefined}
       showReporting={showReporting}

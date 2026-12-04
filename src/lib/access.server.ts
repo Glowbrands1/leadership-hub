@@ -2,7 +2,7 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { connection } from "next/server";
-import { isManagerOnly } from "@/lib/hub-auth";
+import { hubNavMode, isManagerOnly, type HubNavMode } from "@/lib/hub-auth";
 import { fixtureMode } from "@/lib/meetings/data.server";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 
@@ -21,6 +21,22 @@ export async function viewerIsManagerOnly(): Promise<boolean> {
   const supabase = await createRequestClient(config);
   const { data, error } = await supabase.rpc("hub_my_roles");
   return !error && Array.isArray(data) && isManagerOnly(data as string[]);
+}
+
+/**
+ * Which navigation to draw. "salon" and "maintenance" are the two groups Pau limited.
+ * Anything unclear stays "full" (the proxy still refuses a request whose roles could not be read).
+ * Fixture mode: the fixture-viewer cookie "manager" is meetings-only; everyone else sees the full menu.
+ */
+export async function viewerNavMode(): Promise<HubNavMode> {
+  await connection();
+  if (fixtureMode()) return (await cookies()).get("fixture-viewer")?.value === "manager" ? "managers" : "full";
+  const config = supabaseConfig(process.env);
+  if (!config) return "full";
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("hub_my_roles");
+  if (error || !Array.isArray(data)) return "full";
+  return hubNavMode(data as string[]);
 }
 
 /**

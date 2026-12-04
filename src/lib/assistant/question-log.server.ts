@@ -1,5 +1,6 @@
 import "server-only";
 
+import { questionLogUserFilter } from "@/lib/hub-auth";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { toRpcArgs, type QuestionLogEntry } from "./question-log";
 
@@ -36,12 +37,26 @@ export interface LoggedQuestion {
 
 export const QUESTIONS_PAGE_SIZE = 50;
 
-/** The newest questions (older than `before` when paging), read as the signed-in person: the database decides who may read. */
+/**
+ * The newest questions (older than `before` when paging), read as the signed-in person.
+ * Limited people pass their own id, so the list is theirs even before the database policy is applied.
+ * Admins and leadership pass no id and still read the team's log. The database enforces the same split.
+ */
 export async function listQuestions(before: number | null): Promise<{ ok: true; rows: LoggedQuestion[] } | { ok: false; reason: "not-configured" | "unavailable" }> {
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, reason: "not-configured" };
   const supabase = await createRequestClient(config);
-  const { data, error } = await supabase.rpc("assistant_list_questions", { p_limit: QUESTIONS_PAGE_SIZE, p_before: before, p_user: null });
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, reason: "unavailable" };
+  const { data: roleData, error: roleError } = await supabase.rpc("hub_my_roles");
+  const roles = roleError || !Array.isArray(roleData) ? "error" : (roleData as string[]);
+  const { data, error } = await supabase.rpc("assistant_list_questions", {
+    p_limit: QUESTIONS_PAGE_SIZE,
+    p_before: before,
+    p_user: questionLogUserFilter(roles, user.id),
+  });
   if (error || !Array.isArray(data)) return { ok: false, reason: "unavailable" };
   return { ok: true, rows: data as LoggedQuestion[] };
 }
