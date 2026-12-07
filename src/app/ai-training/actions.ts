@@ -14,8 +14,13 @@ import {
   saveModule,
   savePage,
   submitResponse,
+  trainingFilesContext,
   type Write,
 } from "@/lib/ai-training/data.server";
+import { cleanSubmissionFiles, extensionOf, fail, looksLike, parseTrainingPath, validateTrainingUpload, type SubmissionFile, type TrainingFileReply } from "@/lib/ai-training/files";
+import { finishTrainingUpload, openTrainingFile, prepareTrainingUpload, type OpenedTrainingFile, type PreparedTrainingUpload } from "@/lib/ai-training/files.server";
+import { fixtureMode } from "@/lib/meetings/data.server";
+import { fixtureFiles } from "@/lib/meetings/files.fixture";
 import { cleanNewModuleTitle } from "@/lib/ai-training/module-name";
 import type { LessonStatus, SubmissionStatus } from "@/lib/ai-training/types";
 
@@ -66,32 +71,93 @@ function linkField(value: unknown): string | null {
   return s;
 }
 
-function response(input: { body?: unknown; linkUrl?: unknown }) {
+function response(input: { body?: unknown; linkUrl?: unknown; files?: unknown }) {
   const body = textField(input.body, "Your response", 20_000, false);
   const linkUrl = linkField(input.linkUrl);
-  if (!body && !linkUrl) throw new Invalid("Write a response or add a link.");
-  return { body, linkUrl };
+  const files = cleanSubmissionFiles(input.files);
+  if (typeof files === "string") throw new Invalid(files);
+  if (!body && !linkUrl && files.length === 0) throw new Invalid("Write a response, add a link or attach a file.");
+  return { body, linkUrl, files };
 }
 
 /* ── Everyone ───────────────────────────────────────────────────────────── */
 
-export async function submitLessonResponseAction(input: { lessonId: string; title: string; body: string; linkUrl: string }): Promise<ActionResult> {
+export async function submitLessonResponseAction(input: {
+  lessonId: string;
+  title: string;
+  body: string;
+  linkUrl: string;
+  files?: { name: string; path: string }[];
+}): Promise<ActionResult> {
   return attempt(async () => {
     const lessonId = id(input?.lessonId, "lesson");
-    const { body, linkUrl } = response(input);
-    const saved = await submitResponse({ lessonId, title: textField(input.title, "Title", 300, false), body, linkUrl });
+    const { body, linkUrl, files } = response(input);
+    const saved = await submitResponse({ lessonId, title: textField(input.title, "Title", 300, false), body, linkUrl, files });
     return saved.ok ? { ok: true, value: undefined } : saved;
   });
 }
 
-export async function editMySubmissionAction(input: { id: string; title: string; body: string; linkUrl: string }): Promise<ActionResult> {
+export async function editMySubmissionAction(input: {
+  id: string;
+  title: string;
+  body: string;
+  linkUrl: string;
+  files?: { name: string; path: string }[];
+}): Promise<ActionResult> {
   return attempt(async () => {
     const submissionId = id(input?.id, "submission");
-    const { body, linkUrl } = response(input);
-    const saved = await editSubmission({ id: submissionId, title: textField(input.title, "Title", 300), body, linkUrl });
+    const { body, linkUrl, files } = response(input);
+    const saved = await editSubmission({ id: submissionId, title: textField(input.title, "Title", 300), body, linkUrl, files });
     if (!saved.ok) return saved;
     return saved.value ? { ok: true, value: undefined } : { ok: false, message: "That submission can no longer be edited." };
   });
+}
+
+/* ── Files on a response (anyone who can submit; the bucket decides who may add and open) ── */
+
+/** Step 1 of attaching a file: a one-time address to upload it to, in the signed-in person's own folder. */
+export async function prepareTrainingFileAction(input: { name: string; size: number }): Promise<TrainingFileReply<PreparedTrainingUpload>> {
+  try {
+    const c = await trainingFilesContext();
+    return c.ok ? await prepareTrainingUpload(c.ctx, input) : fail(c.message);
+  } catch {
+    return fail("The file could not be uploaded. Nothing was attached; try again in a moment.");
+  }
+}
+
+/** Step 2: the file arrived; check it is what its name says and return what the response will list. */
+export async function finishTrainingFileAction(input: { path: string; name: string }): Promise<TrainingFileReply<SubmissionFile>> {
+  try {
+    const c = await trainingFilesContext();
+    return c.ok ? await finishTrainingUpload(c.ctx, input) : fail(c.message);
+  } catch {
+    return fail("The file could not be checked. Nothing was attached; try again in a moment.");
+  }
+}
+
+/** Open a file on a response: a link for one hour, for the author or an AI Training reviewer. */
+export async function openTrainingFileAction(input: { path: string; name?: string }): Promise<TrainingFileReply<OpenedTrainingFile>> {
+  try {
+    const c = await trainingFilesContext();
+    return c.ok ? await openTrainingFile(c.ctx, input, undefined, c.canSeeAll) : fail(c.message);
+  } catch {
+    return fail("The file could not be opened. Try again in a moment.");
+  }
+}
+
+/** Fixture mode only: puts the bytes in the fake in-memory store (refused anywhere else). */
+export async function putFixtureTrainingFileAction(form: FormData): Promise<TrainingFileReply<{ path: string }>> {
+  if (!fixtureMode()) return fail("File storage is not available here. Nothing was uploaded.");
+  const path = form.get("path");
+  const file = form.get("file");
+  const parsed = parseTrainingPath(path);
+  if (!parsed || !(file instanceof Blob)) return fail("That file could not be read.");
+  const bad = validateTrainingUpload(`x.${parsed.ext}`, file.size);
+  if (bad) return fail(bad);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!looksLike(extensionOf(`x.${parsed.ext}`) as string, bytes.slice(0, 16))) return fail("The file does not look like its type.");
+  fixtureFiles().set(path as string, { bytes, mime: file.type || "application/octet-stream" });
+  return { ok: true, data: { path: path as string } };
 }
 
 /* ── Editors (the database refuses anyone else) ─────────────────────────── */

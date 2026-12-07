@@ -339,6 +339,9 @@ const submissionRow = (s: TrainingSubmission, withName: boolean) => ({
   href: s.lessonHref,
   status: SUBMISSION_STATUS_LABEL[s.status],
   submitted: s.createdAt ? formatCentral(s.createdAt) : null,
+  // What the response was sent with (7 Dec 2026: files can be attached). The names only: the file itself opens on the page.
+  link: s.linkUrl,
+  attachedFiles: (s.files ?? []).map((f) => f.name),
   feedback: s.feedback || null,
   reviewedBy: s.reviewedByName,
 });
@@ -548,7 +551,7 @@ export function makeAppTools(load: AppLoaders) {
     }),
     getAiTraining: tool({
       description:
-        "Read AI Training (the AI Training page, live, as this person sees it): tracks of short lessons on using AI at work, grouped by module, each ending with an assignment people submit for review. part: overview (default: every track, module and lesson with its link, the announcement, this person's submissions and, for AI Training editors, how many are waiting for review), lesson (one lesson's full text; pass its title or web address in lesson), policy (the AI Access & Use Policy), best_practices, submissions (this person's own submissions and their review; editors also get everyone's). Use it for \"what lessons are in AI Training?\", \"what's lesson 3 about?\", \"did my submission get approved?\" and \"what does our AI policy say?\".",
+        "Read AI Training (the AI Training page, live, as this person sees it): tracks of short lessons on using AI at work, grouped by module, each ending with an assignment people submit for review. part: overview (default: every track, module and lesson with its link, the announcement, this person's submissions and, for AI Training editors, how many are waiting for review), lesson (one lesson's full text; pass its title or web address in lesson), policy (the AI Access & Use Policy), best_practices, submissions (this person's own submissions, with the link and the names of any files attached, and their review; editors also get everyone's). Use it for \"what lessons are in AI Training?\", \"what's lesson 3 about?\", \"did my submission get approved?\" and \"what does our AI policy say?\".",
       inputSchema: z.object({
         part: z.enum(AI_TRAINING_PARTS).optional().describe("overview (default) | lesson | policy | best_practices | submissions"),
         lesson: z.string().max(200).optional().describe('For part "lesson": the lesson\'s title (or words of it) or its web address, e.g. "Make It Prove It".'),

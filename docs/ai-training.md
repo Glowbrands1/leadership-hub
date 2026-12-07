@@ -29,6 +29,15 @@ track the Hub already has keeps the Hub's own name and order.
 admins can review but are not all notified; grant `ai_training_editor` (step 2) to the people who should hear. Each person
 can switch it off in Notification settings. Ask Sunny and Ask Bubbles never see these notes through the partner API.
 
+**Files on a response** (`20261228120000_ai_training_submission_files`): a response takes written text, a link and/or up
+to 5 files (PDF, Word, Excel, PowerPoint, PNG, JPG; 25 MB each), as in Ask Sunny and Ask Bubbles. A manager wrote on 7 Dec
+2026: "I can see the option to submit, but I cannot attach a document." The files go from the browser straight to the
+private bucket `ai-training-files`, in the author's own folder (`<user id>/<random>-<name>`); the author and AI Training
+reviewers (and hub admins) can open them, through a one-hour link. Nobody deletes a stored file through the app: removing
+it from a response only takes it off the list. The Hub Assistant's getAiTraining names the files a response was sent with
+(never their storage paths). The migration is additive and keeps the old submit/edit functions working, so it can be
+applied before or after the app is deployed.
+
 Status: steps 1 and 3 were done on 3 Dec 2026 (the migration applied to the Hub's project; the sync key set on all three
 apps).
 
