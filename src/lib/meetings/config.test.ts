@@ -54,7 +54,7 @@ describe("STC SD L10 attendees (Madeline's list, 19 Nov 2026)", () => {
   const shown = (key: "stc-sd-one" | "stc-sd-two" | "stc-sd-three") => MEMBERS[key].map((f) => FULL_NAMES[f] ?? f);
   it("each district meeting has its DM and every SD and ASD on her list, by Woven's spelling", () => {
     expect(shown("stc-sd-one")).toEqual([
-      // Changed on purpose 7 Dec 2026 (Pau): Rachael Dugan, NE Central's DM, is no longer with the company.
+      // Changed on purpose 7 Dec 2026 (Pau): NE Central's DM is no longer with the company.
       "Kivryn Belville", "Sydney Young", "Brandi Algya", "Kateryna Wiggam", "Taylor Garcia", "Machelle Jewett", "Kammala Ruckle", "Allison Brandt",
     ]);
     expect(shown("stc-sd-two")).toEqual([
@@ -63,7 +63,7 @@ describe("STC SD L10 attendees (Madeline's list, 19 Nov 2026)", () => {
     expect(shown("stc-sd-three")).toEqual(["Shelley Harrison", "Veronica Farris", "Kaitlyn Mazzei"]);
   });
   it("shows each person's role: District Manager, SD or ASD (\"We will have SD and ASD roles on these\")", () => {
-    // Changed on purpose 7 Dec 2026 (Pau): NE Central has no DM since Rachael Dugan left, so its list is SDs and ASDs only.
+    // Changed on purpose 7 Dec 2026 (Pau): NE Central has no DM, so its list is SDs and ASDs only.
     for (const key of ["stc-sd-two", "stc-sd-three"] as const) {
       const [dm, ...rest] = shown(key);
       expect(KNOWN_ROLES[dm]).toBe("District Manager");
@@ -78,13 +78,13 @@ describe("STC SD L10 attendees (Madeline's list, 19 Nov 2026)", () => {
 // Pau, 7 Dec 2026: "Her district name can be updated to NE Central, Sarahs can be updated to Omaha NE, Shelleys can be
 // renamed Kansas City."
 describe("STC SD L10s are named by area", () => {
-  it("NE Central, Omaha NE and Kansas City; no DM's name, and Rachael Dugan on no meeting", () => {
+  it("NE Central, Omaha NE and Kansas City; no DM's name, and only Sarah and Shelley are DMs on the lists", () => {
     expect(STC_SD_KEYS.map((k) => MEETING_CATALOG[k].name)).toEqual(["NE Central SD L10", "Omaha NE SD L10", "Kansas City SD L10"]);
     expect(STC_SD_KEYS.map((k) => MEETING_CATALOG[k].team)).toEqual([
       "STC Salon Directors · NE Central district", "STC Salon Directors · Omaha NE district", "STC Salon Directors · Kansas City district",
     ]);
-    expect(JSON.stringify(MEETING_CATALOG)).not.toMatch(/Rachael|Sarah|Shelley/);
-    expect(MEETING_KEYS.flatMap((k) => MEMBERS[k]).map((f) => FULL_NAMES[f] ?? f)).not.toContain("Rachael Dugan");
+    expect(JSON.stringify(MEETING_CATALOG)).not.toMatch(/Sarah|Shelley/);
+    expect(MEETING_KEYS.flatMap((k) => MEMBERS[k]).filter((f) => KNOWN_ROLES[FULL_NAMES[f] ?? f] === "District Manager").sort()).toEqual(["Sarah", "Sarah", "Shelley", "Shelley"]);
   });
   it("the database names them the same (newest migration)", () => {
     const sql = readFileSync(join(process.cwd(), "supabase/migrations/20261228120000_l10_stc_districts_renamed.sql"), "utf8");

@@ -70,10 +70,9 @@ describe("MeetingView", () => {
 
   it("segue lists this meeting's own members, not one shared list", () => {
     render(<MeetingView info={info("stc-dm", "S")} initial={loaded(0, {})} save={asSave(vi.fn())} end={asEnd(vi.fn())} viewer={viewer} pollMs={0} today="2026-11-01" />);
-    // Changed on purpose 13 Nov 2026: the STC DM L10 shows Sarah, Shelley and Rachael only, and has no Headlines (its leader asked).
-    // Changed on purpose 7 Dec 2026 (Pau): Rachael Dugan is no longer with the company; Sarah and Shelley remain.
+    // Changed on purpose 13 Nov 2026: the STC DM L10 shows its three DMs only, and has no Headlines (its leader asked).
+    // Changed on purpose 7 Dec 2026 (Pau): NE Central's DM is no longer with the company; Sarah and Shelley remain.
     expect(screen.getAllByRole("button", { pressed: false }).filter((b) => /Cotton|Harrison/.test(b.textContent ?? ""))).toHaveLength(2);
-    expect(screen.queryAllByRole("button").filter((b) => /Dugan/.test(b.textContent ?? ""))).toHaveLength(0);
     expect(screen.queryAllByRole("button").filter((b) => /Wade|Schildt|Bowen|Lempka/.test(b.textContent ?? ""))).toHaveLength(0);
   });
 
@@ -95,7 +94,7 @@ describe("MeetingView", () => {
     await user.click(screen.getByRole("button", { name: /Shelley Harrison/ }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     const sent = save.mock.calls[0][2] as { attendees: { name: string; shared: boolean; rating: number | null }[] };
-    // Changed on purpose 7 Dec 2026 (Pau): Rachael Dugan is no longer with the company.
+    // Changed on purpose 7 Dec 2026 (Pau): NE Central's DM is no longer with the company.
     expect(sent.attendees.map((a) => a.name)).toEqual(["Sarah Cotton", "Shelley Harrison", "DJ Wade"]);
     expect(sent.attendees.find((a) => a.name === "Shelley Harrison")?.shared).toBe(true);
     expect(sent.attendees.find((a) => a.name === "DJ Wade")).toEqual(hidden);

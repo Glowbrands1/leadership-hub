@@ -10,7 +10,7 @@ const cx = (...classes: (string | false | null | undefined)[]) => classes.filter
 import { PrintButton } from "../../_components/PrintButton";
 import { readDoc } from "@/lib/meetings/doc";
 import type { CellTone } from "@/lib/meetings/doc";
-import { hasReference, hasRocks, isMeetingKey, MEETING_KEYS } from "@/lib/meetings/config";
+import { FULL_NAMES, hasReference, hasRocks, isMeetingKey, MEETING_KEYS, MEMBERS, scorecardByLocation } from "@/lib/meetings/config";
 import { listMyMeetings, listRecaps, loadMeeting } from "@/lib/meetings/data.server";
 import { loadTracker } from "@/lib/tracker/data.server";
 import {
@@ -212,7 +212,9 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
   const plan = planSection(doc.vto, doc.rocks);
   const seats = seatTree(doc.seats);
   const issues = issuesSection(doc.issues, recaps);
-  const metrics = metricsSection(doc);
+  // A store scorecard prints one table per store, as the meeting page shows it (Pau, 7 Dec 2026).
+  const locationMode = scorecardByLocation(key);
+  const metrics = metricsSection(doc, 13, locationMode ? { mode: locationMode, people: MEMBERS[key].map((f) => FULL_NAMES[f] ?? f) } : undefined);
   const recapLines = recapsSection(recaps);
   const pct = goals.total ? Math.round((goals.done / goals.total) * 100) : 0;
 

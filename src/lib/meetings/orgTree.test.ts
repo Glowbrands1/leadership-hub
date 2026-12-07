@@ -11,7 +11,7 @@ describe("company org tree", () => {
     expect(ORG_ROLES.length).toBe(43);
     expect(root.children.map((c) => c.title)).toEqual(["Executive Vice President of People and Operations", "Chief Financial Operator", "STC RDO", "BCS RDO", "Marketing Manager"]);
     // The counts on the page stay the same: 43 seats, 25 open. Changed on purpose 7 Dec 2026: 26 open, since STC DMIT —
-    // NE is open (Rachael Dugan is no longer with the company).
+    // NE is open (its DM is no longer with the company).
     expect(countSeats(root)).toMatchObject({ seats: 43, open: 26 });
   });
 
@@ -65,6 +65,6 @@ describe("STC DMIT — NE is an open seat", () => {
     expect(seat.title).toBe("STC DMIT — NE");
     expect(isOpenSeat(seat)).toBe(true);
     expect(seat.children.map((c) => c.title)).toEqual(["SD — Omaha Maple", "SD — Lincoln PL", "SD — Kearney", "SD — Grand Island", "SD — Manhattan"]);
-    expect(ORG_ROLES.some((r) => r.name === "Rachael Dugan")).toBe(false);
+    expect(ORG_ROLES.find((r) => r.id === "o-21")?.name).toBeNull();
   });
 });

@@ -120,7 +120,7 @@ const LEADERS = ["Curt", "Marissa", "Maddie"];
  */
 export const MEMBERS: Record<MeetingKey, string[]> = {
   leadership: [...LEADERS],
-  // 7 Dec 2026 (Pau): Rachael Dugan is no longer with the company; she is off every list.
+  // 7 Dec 2026 (Pau): NE Central's DM is no longer with the company and is off every list.
   "stc-dm": ["Sarah", "Shelley"],
   "bcs-dm": [...LEADERS, "Colene", "DJ", "Amber", "Crystal"],
   // The BCS General Managers in Woven (17 Nov 2026), with the leaders.
@@ -147,7 +147,7 @@ export const MEETING_LEADER: Record<MeetingKey, string> = {
   "bcs-dm": "Marissa",
   "bcs-gm": "Marissa",
   maintenance: "Marissa",
-  // NE Central has no DM since 7 Dec 2026 (Rachael Dugan left); Madeline, who leads the STC DM L10, until one is named.
+  // NE Central has no DM since 7 Dec 2026; Madeline, who leads the STC DM L10, is its interim leader (Pau).
   "stc-sd-one": "Maddie",
   "stc-sd-two": "Sarah",
   "stc-sd-three": "Shelley",

@@ -43,7 +43,7 @@ describe("MeetingList", () => {
     expect(links()).toEqual(["/meetings/maintenance"]);
     // An attendee on the STC DM L10 and her own SD L10 only (by full name, and by first name). Was the STC DM L10 alone
     // until 17 Nov 2026, when each STC DM got her district's SD L10. Changed on purpose 7 Dec 2026: Omaha NE's DM (NE
-    // Central has had no DM since Rachael Dugan left).
+    // Central has had no DM since 7 Dec 2026).
     const only = MEMBERS["stc-sd-two"][0];
     expect(MEETING_KEYS.filter((k) => MEMBERS[k].includes(only))).toEqual(["stc-dm", "stc-sd-two"]);
     await user.clear(search);

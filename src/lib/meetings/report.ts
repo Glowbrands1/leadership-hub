@@ -1,5 +1,6 @@
 import { cellTone, displayName, isNaCell, formatDuration, formatHeld, formatValue, rockSections, shortDate, type CellTone } from "./doc";
 import { hasReference, hasRocks } from "./config";
+import { metricUnderLocation, scorecardGroups, type LocationMode } from "./bloom";
 import { businessDate } from "./dueStatus";
 import { childrenOf, readSeats, type Seat } from "./seats";
 import type { Issue, MeetingDoc, RecapRow, Rock, ScorecardRow, Vto } from "./types";
@@ -179,8 +180,12 @@ export interface MetricsSection {
   owners: { owner: string; rows: { metric: string; goal: string; cells: MetricCell[] }[] }[];
 }
 
-/** The last `count` weeks of the scorecard, one table per owner. */
-export function metricsSection(doc: Pick<MeetingDoc, "scorecard" | "weekEndings">, count = 13): MetricsSection {
+/**
+ * The last `count` weeks of the scorecard, one table per owner. A store scorecard (`byLocation`: the STC SD L10s and
+ * the BCS GM L10) has one table per store instead, headed by the store's name, with District first, as on the meeting
+ * page (Pau, 7 Dec 2026: "these are set up by location, we wouldnt need the DM name").
+ */
+export function metricsSection(doc: Pick<MeetingDoc, "scorecard" | "weekEndings">, count = 13, byLocation?: { mode: LocationMode; people: string[] }): MetricsSection {
   const rows = Array.isArray(doc.scorecard) ? doc.scorecard : [];
   const n = Math.max(Array.isArray(doc.weekEndings) ? doc.weekEndings.length : 0, ...rows.map((r) => (Array.isArray(r.weeks) ? r.weeks.length : 0)), 0);
   const from = Math.max(0, n - count);
@@ -195,6 +200,22 @@ export function metricsSection(doc: Pick<MeetingDoc, "scorecard" | "weekEndings"
       return { text: formatValue(v, r.format), tone: cellTone(r, v) };
     });
     byOwner.set(owner, [...(byOwner.get(owner) ?? []), { metric: r.metric, goal: r.goal, cells }]);
+  }
+  if (byLocation) {
+    const valid = (rows as ScorecardRow[]).map((r) => ({ ...r, metric: text(r.metric), owner: text(r.owner) }));
+    const cellsFor = (r: ScorecardRow) =>
+      idx.map((i) => {
+        const v = r.weeks?.[i] ?? null;
+        if (Array.isArray(r.weeks) && isNaCell(r, i)) return { text: "N/A", tone: "plain" as CellTone };
+        return { text: formatValue(v, r.format), tone: cellTone(r, v) };
+      });
+    return {
+      weeks,
+      owners: scorecardGroups(valid, byLocation.mode, byLocation.people).map((g) => ({
+        owner: g.label,
+        rows: g.rows.map((r) => ({ metric: g.store ? metricUnderLocation(r, g.label) : r.metric, goal: r.goal, cells: cellsFor(r) })),
+      })),
+    };
   }
   return { weeks, owners: [...byOwner].map(([owner, rs]) => ({ owner, rows: rs })) };
 }

@@ -37,7 +37,7 @@ create function pg_temp.notes(p_who text) returns setof app.notifications langua
 
 -- 0. The migration's list equals the page's (spot check; the full comparison is meeting-members-sql.test.ts).
 do $$ begin
-  -- Changed on purpose 7 Dec 2026 (20261228120000): Rachael Dugan left the company, so the STC DM L10 lists two DMs.
+  -- Changed on purpose 7 Dec 2026 (20261228120000): NE Central's DM left the company, so the STC DM L10 lists two DMs.
   if (select count(*) from l10.meeting_members where meeting_key = 'stc-dm') <> 2 then raise exception 'stc-dm list'; end if;
 end $$;
 
