@@ -77,3 +77,20 @@ export function inWeek(ending: string | undefined, today: string): boolean {
   const day = Date.UTC(Number(t[1]), Number(t[2]) - 1, Number(t[3]));
   return day <= end && day > end - 7 * 86_400_000;
 }
+
+/**
+ * The store a scorecard row belongs to on a meeting whose scorecard is set up by location (config.ts
+ * scorecardByLocation): the part of the metric before " · " ("Omaha Maple · YOY Revenue" → "Omaha Maple", the STC SD
+ * L10s), else the row's owner (the BCS GM L10 names each store as the owner, "BCS Bellevue"; its district rows keep
+ * their DM). Pau's request, 7 Dec 2026: "create dividers between stores ... these are set up by location".
+ */
+export function scorecardLocation(row: { metric: string; owner: string }): string {
+  const cut = row.metric.indexOf(" · ");
+  return cut > 0 ? row.metric.slice(0, cut).trim() : row.owner;
+}
+
+/** The metric's name under its store's divider: without the store in front ("Omaha Maple · PPTA" → "PPTA"). */
+export function metricUnderLocation(row: { metric: string }, location: string): string {
+  const prefix = `${location} · `;
+  return row.metric.startsWith(prefix) ? row.metric.slice(prefix.length) : row.metric;
+}

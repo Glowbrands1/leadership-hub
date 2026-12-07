@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Button, cx, inputClass } from "@/components/ui";
-import { inWeek, initials, ownerColor, weekBounds, weekRange } from "@/lib/meetings/bloom";
+import { inWeek, initials, metricUnderLocation, ownerColor, scorecardLocation, weekBounds, weekRange } from "@/lib/meetings/bloom";
 import { addWeek, cellTone, formatValue, isNaCell, newestFirst, newItemId, parseCell, setCell, shortDate, type CellTone } from "@/lib/meetings/doc";
 import type { MeetingDoc, MetricFormat, ScorecardRow } from "@/lib/meetings/types";
 
@@ -97,6 +97,7 @@ export function Scorecard({
   bloom = false,
   today = "",
   part = "all",
+  byLocation = false,
 }: {
   doc: MeetingDoc;
   edit: (fn: (d: MeetingDoc) => MeetingDoc) => void;
@@ -110,6 +111,8 @@ export function Scorecard({
    * "The scorecard sits too far to the right, leaving a lot of unused space"). "all" draws both, as in the Hub.
    */
   part?: "all" | "controls" | "table";
+  /** The scorecard is set up by store (config.ts scorecardByLocation): a divider per store, no Who column. */
+  byLocation?: boolean;
 }) {
   const order = newestFirst(doc);
   const [metric, setMetric] = useState("");
@@ -163,7 +166,7 @@ export function Scorecard({
     </div>
   );
 
-  if (bloom && part === "table") return doc.scorecard.length > 0 ? <BloomTable doc={doc} edit={edit} order={order} today={today} /> : null;
+  if (bloom && part === "table") return doc.scorecard.length > 0 ? <BloomTable doc={doc} edit={edit} order={order} today={today} byLocation={byLocation} /> : null;
 
   return (
     <div className="flex flex-col gap-3">
@@ -176,7 +179,7 @@ export function Scorecard({
         </Button>
       </div>
       {doc.scorecard.length > 0 && bloom ? (
-        part === "controls" ? null : <BloomTable doc={doc} edit={edit} order={order} today={today} />
+        part === "controls" ? null : <BloomTable doc={doc} edit={edit} order={order} today={today} byLocation={byLocation} />
       ) : doc.scorecard.length === 0 ? (
         <p className="m-0 rounded-[10px] border border-dashed border-line p-4 text-sm text-muted">No metrics yet. Add the first one {bloom ? "above" : "below"}.</p>
       ) : (
@@ -241,10 +244,19 @@ const tableHead = "bg-ink text-xs font-bold tracking-[0.06em] text-gold-head";
  * than the window, so its sideways scrollbar is always on screen; the header row and the Who column stay put while it
  * scrolls; and "Newer weeks" / "Older weeks" move it sideways a few weeks at a time. The box is as wide as the table
  * (up to the page's width) and centred.
+ *
+ * A scorecard set up by location (`byLocation`, the STC SD L10s and the BCS GM L10; Pau, 7 Dec 2026) groups its rows by
+ * store instead, each store opening with a divider row headed by its name, and has no Who column: the metrics belong to
+ * the store, not to a person.
  */
-function BloomTable({ doc, edit, order, today }: { doc: MeetingDoc; edit: (fn: (d: MeetingDoc) => MeetingDoc) => void; order: number[]; today: string }) {
+function BloomTable({ doc, edit, order, today, byLocation = false }: { doc: MeetingDoc; edit: (fn: (d: MeetingDoc) => MeetingDoc) => void; order: number[]; today: string; byLocation?: boolean }) {
   const groups = new Map<string, ScorecardRow[]>();
-  for (const r of doc.scorecard) groups.set(r.owner, [...(groups.get(r.owner) ?? []), r]);
+  for (const r of doc.scorecard) {
+    const key = byLocation ? scorecardLocation(r) : r.owner;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const who = !byLocation;
+  const columns = (who ? 3 : 2) + order.length;
   const current = (i: number) => inWeek(doc.weekEndings[i], today);
   const box = useRef<HTMLDivElement>(null);
   const slide = (dir: 1 | -1) => {
@@ -268,10 +280,12 @@ function BloomTable({ doc, edit, order, today }: { doc: MeetingDoc; edit: (fn: (
       <table className="border-collapse text-sm">
         <thead className="sticky top-0 z-20">
           <tr className={tableHead}>
-            <th scope="col" className="sticky left-0 z-10 w-14 min-w-14 bg-ink px-3 py-2.5 text-left">
-              Who
-            </th>
-            <th scope="col" className="sticky left-14 z-10 bg-ink px-3 py-2.5 text-left">
+            {who && (
+              <th scope="col" className="sticky left-0 z-10 w-14 min-w-14 bg-ink px-3 py-2.5 text-left">
+                Who
+              </th>
+            )}
+            <th scope="col" className={cx("sticky z-10 bg-ink px-3 py-2.5 text-left", who ? "left-14" : "left-0")}>
               Metric
             </th>
             <th scope="col" className="bg-ink px-3 py-2.5 text-left">
@@ -300,18 +314,32 @@ function BloomTable({ doc, edit, order, today }: { doc: MeetingDoc; edit: (fn: (
           </tr>
         </thead>
         {[...groups].map(([owner, rows]) => (
-          <tbody key={owner} aria-label={`${owner}'s metrics`} className="border-t-[10px] border-cream first-of-type:border-t-0">
+          <tbody
+            key={owner}
+            aria-label={byLocation ? `${owner} metrics` : `${owner}'s metrics`}
+            data-location={byLocation ? owner : undefined}
+            className={byLocation ? "border-t-2 border-ink/70 first-of-type:border-t-0" : "border-t-[10px] border-cream first-of-type:border-t-0"}
+          >
+            {byLocation && (
+              <tr data-store-divider className="bg-cream">
+                <th scope="colgroup" colSpan={columns} className="p-0 text-left">
+                  <span className="sticky left-0 inline-block px-3 py-1.5 text-xs font-bold tracking-[0.06em] text-bronze-deep uppercase">{owner}</span>
+                </th>
+              </tr>
+            )}
             {rows.map((r) => (
-              <tr key={r.id} data-owner-row={ownerColor(owner)} className="border-t border-rule">
-                <td className="sticky left-0 z-10 w-14 min-w-14 bg-white px-3 py-2">
-                  <span title={owner} data-owner-color={ownerColor(owner)} className="flex size-8 items-center justify-center rounded-full text-[11px] font-bold">
-                    <span aria-hidden>{initials(owner)}</span>
-                    <span className="sr-only">{owner}</span>
-                  </span>
-                </td>
-                <td className="sticky left-14 z-10 min-w-[170px] bg-white px-3 py-2 font-semibold shadow-[6px_0_6px_-6px_rgba(0,0,0,0.18)]">
+              <tr key={r.id} data-owner-row={byLocation ? undefined : ownerColor(owner)} className="border-t border-rule">
+                {who && (
+                  <td className="sticky left-0 z-10 w-14 min-w-14 bg-white px-3 py-2">
+                    <span title={owner} data-owner-color={ownerColor(owner)} className="flex size-8 items-center justify-center rounded-full text-[11px] font-bold">
+                      <span aria-hidden>{initials(owner)}</span>
+                      <span className="sr-only">{owner}</span>
+                    </span>
+                  </td>
+                )}
+                <td className={cx("sticky z-10 min-w-[170px] bg-white px-3 py-2 font-semibold shadow-[6px_0_6px_-6px_rgba(0,0,0,0.18)]", who ? "left-14" : "left-0")}>
                   <span className="flex items-center justify-between gap-2">
-                    {r.metric}
+                    {byLocation ? metricUnderLocation(r, owner) : r.metric}
                     <button
                       type="button"
                       aria-label={`Remove metric ${r.metric}`}

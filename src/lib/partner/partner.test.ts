@@ -144,7 +144,8 @@ describe("partner operations", () => {
     expect(r.hints["business-best"]).toBe("Round-robin: each person shares one AI best practice, then you check them off.");
     // Changed on purpose 19 Nov 2026: Sarah and Rachael host the STC SD L10s, which show each person's role (Madeline:
     // "SD and ASD roles"), so all three DMs carry "District Manager", as Shelley already did here.
-    expect(r.members.map((m) => [m.name, m.role])).toEqual([["Sarah Cotton", "District Manager"], ["Shelley Harrison", "District Manager"], ["Rachael Dugan", "District Manager"]]);
+    // Changed on purpose 7 Dec 2026 (Pau): Rachael Dugan is no longer with the company.
+    expect(r.members.map((m) => [m.name, m.role])).toEqual([["Sarah Cotton", "District Manager"], ["Shelley Harrison", "District Manager"]]);
     expect(r.leader).toBe("Madeline Patterson");
     // No Reference for the STC DM L10 (13 Nov 2026): the roster says so and carries no seats or plan at all.
     expect(r.reference).toBe(false);

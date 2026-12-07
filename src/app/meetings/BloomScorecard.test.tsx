@@ -212,3 +212,51 @@ describe("N/A in a scorecard cell", () => {
     expect(row.weeks[row.na![0]]).toBeNull();
   });
 });
+
+// Pau, 7 Dec 2026: "On the scorecard for ALL meetings, can you please create dividers between stores? You can also
+// remove the "who" under the store scorecards since these are set up by location, we wouldnt need the DM name."
+describe("store scorecards (set up by location): a divider per store, no Who", () => {
+  const storeDoc = (rows: ReturnType<typeof row>[]) => ({ weekEndings: ["11/01/2026", "11/08/2026", "11/15/2026"], scorecard: rows });
+  function render2(key: string, rows: ReturnType<typeof row>[]) {
+    const save = vi.fn().mockResolvedValue({ ok: true, version: 4, updatedAt: "2026-11-01T00:00:00Z" } satisfies SaveOutcome);
+    const user = userEvent.setup();
+    render(<MeetingView info={info(key)} initial={{ version: 3, updatedAt: null, doc: storeDoc(rows) }} save={save as unknown as SaveFn} end={vi.fn() as unknown as EndFn} viewer={{ id: "u", label: "u" }} pollMs={0} debounceMs={0} today="2026-11-12" />);
+    return { user, open: () => user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /Scorecard|Metrics/ })) };
+  }
+  const sd = [
+    row("a1", "Alder Street · YOY Revenue", "Avery Quill", [1, 2, 3]),
+    row("a2", "Alder Street · Club Close", "Avery Quill", [4, 5, 6]),
+    row("b1", "Birch Road · YOY Revenue", "Avery Quill", [7, 8, 9]),
+  ];
+
+  it.each(["stc-sd-one", "stc-sd-two", "stc-sd-three"])("%s: each store opens with a divider headed by its name, and there is no Who column", async (key) => {
+    const { open } = render2(key, sd);
+    await open();
+    const table = within(screen.getByTestId("bloom-scorecard"));
+    expect(within(table.getAllByRole("rowgroup")[0]).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Metric", "Goal", "9 Nov / 15 Nov", "2 Nov / 8 Nov", "26 Oct / 1 Nov"]);
+    expect(table.queryByTitle("Avery Quill")).not.toBeInTheDocument();
+    const groups = table.getAllByRole("rowgroup").slice(1);
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Alder Street metrics", "Birch Road metrics"]);
+    expect(groups.map((g) => within(g).getByRole("columnheader").textContent)).toEqual(["Alder Street", "Birch Road"]);
+    // Under its store's divider a metric is named without the store in front; the cells still say which store.
+    const metrics = within(groups[0]).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0].textContent?.replace("✕", ""));
+    expect(metrics).toEqual(["YOY Revenue", "Club Close"]);
+    expect(within(groups[0]).getByRole("button", { name: "Alder Street · YOY Revenue 9 Nov / 15 Nov: 3" })).toBeInTheDocument();
+  });
+
+  it("bcs-gm: each store (its owner) gets a divider, the district rows keep theirs, and there is no Who column", async () => {
+    const { open } = render2("bcs-gm", [row("d1", "District AOV", "Avery Quill", [1, 2, 3]), row("s1", "AS - AOV", "Store Alder", [4, 5, 6]), row("s2", "AS - Fullness %", "Store Alder", [4, 5, 6])]);
+    await open();
+    const table = within(screen.getByTestId("bloom-scorecard"));
+    expect(within(table.getAllByRole("rowgroup")[0]).getAllByRole("columnheader").map((h) => h.textContent)[0]).toBe("Metric");
+    expect(table.getAllByRole("rowgroup").slice(1).map((g) => within(g).getByRole("columnheader").textContent)).toEqual(["Avery Quill", "Store Alder"]);
+  });
+
+  it("the DM L10s are not store scorecards: they keep Who and no dividers", async () => {
+    const { open } = render2("stc-dm", sd);
+    await open();
+    const table = within(screen.getByTestId("bloom-scorecard"));
+    expect(table.getAllByRole("columnheader").map((h) => h.textContent)[0]).toBe("Who");
+    expect(document.querySelectorAll("[data-store-divider]")).toHaveLength(0);
+  });
+});

@@ -36,9 +36,9 @@ export const MEETING_CATALOG: Record<MeetingKey, { name: string; team: string; c
   "bcs-dm": { name: "BCS DM L10", team: "BCS District Managers", cadence: "Tuesdays · 90 min", description: "BCS district operations, staffing, and regional priorities." },
   "bcs-gm": { name: "BCS GM L10", team: "BCS General Managers", cadence: "Tuesdays · 60 min", description: "BCS GM-level performance, escalations, and store priorities." },
   maintenance: { name: "Maintenance L10", team: "Maintenance Crew", cadence: "Wednesdays · 60 min", description: "Preventive maintenance, work orders, and equipment health." },
-  "stc-sd-one": { name: "Rachael's SD L10", team: "STC Salon Directors · Rachael's district", cadence: "Weekly · 60 min", description: "Manhattan, Lincoln O Street, Lincoln 27th, Lincoln Pine Lake, Grand Island and Kearney." },
-  "stc-sd-two": { name: "Sarah's SD L10", team: "STC Salon Directors · Sarah's district", cadence: "Weekly · 60 min", description: "Omaha Maple, Omaha Center, Omaha Pacific, St. Joseph, Liberty and Wornall." },
-  "stc-sd-three": { name: "Shelley's SD L10", team: "STC Salon Directors · Shelley's district", cadence: "Weekly · 60 min", description: "Lawrence, Overland Park and Shawnee." },
+  "stc-sd-one": { name: "NE Central SD L10", team: "STC Salon Directors · NE Central district", cadence: "Weekly · 60 min", description: "Manhattan, Lincoln O Street, Lincoln 27th, Lincoln Pine Lake, Grand Island and Kearney." },
+  "stc-sd-two": { name: "Omaha NE SD L10", team: "STC Salon Directors · Omaha NE district", cadence: "Weekly · 60 min", description: "Omaha Maple, Omaha Center, Omaha Pacific, St. Joseph, Liberty and Wornall." },
+  "stc-sd-three": { name: "Kansas City SD L10", team: "STC Salon Directors · Kansas City district", cadence: "Weekly · 60 min", description: "Lawrence, Overland Park and Shawnee." },
 };
 
 export interface PickerEntry {
@@ -62,7 +62,6 @@ export const FULL_NAMES: Record<string, string> = {
   Maddie: "Madeline Patterson",
   DJ: "DJ Wade",
   Sarah: "Sarah Cotton",
-  Rachael: "Rachael Dugan",
   Colene: "Colene Schildt",
   Cory: "Cory Frasier",
   Caden: "Caden",
@@ -119,7 +118,8 @@ const LEADERS = ["Curt", "Marissa", "Maddie"];
  */
 export const MEMBERS: Record<MeetingKey, string[]> = {
   leadership: [...LEADERS],
-  "stc-dm": ["Sarah", "Shelley", "Rachael"],
+  // 7 Dec 2026 (Pau): Rachael Dugan is no longer with the company; she is off every list.
+  "stc-dm": ["Sarah", "Shelley"],
   "bcs-dm": [...LEADERS, "Colene", "DJ", "Amber", "Crystal"],
   // The BCS General Managers in Woven (17 Nov 2026), with the leaders.
   // 18 Nov 2026 (the owner: "make sure they can all rate the meeting ... in the drop down"): every store's GM in Woven,
@@ -133,7 +133,7 @@ export const MEMBERS: Record<MeetingKey, string[]> = {
   // 18 Nov 2026: plus the Assistant Salon Director who runs each salon with no SD (Pine Lake; Maple and Center; Shawnee).
   // 19 Nov 2026, Madeline's attendee list ("We will have SD and ASD roles on these for the STC side"): every SD and ASD
   // she named, in her order, after the DM who hosts it. Their titles (SD, ASD, District Manager) are in KNOWN_ROLES.
-  "stc-sd-one": ["Rachael", "Kivryn", "Sydney", "Brandi", "Kateryna", "Taylor", "Machelle", "Kammala", "Allison"],
+  "stc-sd-one": ["Kivryn", "Sydney", "Brandi", "Kateryna", "Taylor", "Machelle", "Kammala", "Allison"],
   "stc-sd-two": ["Sarah", "Savana", "Courtnee", "Erin", "Kristin", "Kailey", "Kylie", "Aundasey", "Carly", "Grace"],
   "stc-sd-three": ["Shelley", "Veronica", "Kaitlyn"],
 };
@@ -145,7 +145,8 @@ export const MEETING_LEADER: Record<MeetingKey, string> = {
   "bcs-dm": "Marissa",
   "bcs-gm": "Marissa",
   maintenance: "Marissa",
-  "stc-sd-one": "Rachael",
+  // NE Central has no DM since 7 Dec 2026 (Rachael Dugan left); Madeline, who leads the STC DM L10, until one is named.
+  "stc-sd-one": "Maddie",
   "stc-sd-two": "Sarah",
   "stc-sd-three": "Shelley",
 };
@@ -178,6 +179,15 @@ export const AGENDA: AgendaSection[] = [
  */
 export const NO_REFERENCE: readonly string[] = ["stc-dm", "bcs-dm", "bcs-gm", ...STC_SD_KEYS];
 export const hasReference = (key: string): boolean => !NO_REFERENCE.includes(key);
+
+/**
+ * The meetings whose scorecard is set up by location, one block of metrics per store (Pau, 7 Dec 2026: "create
+ * dividers between stores ... remove the 'who' under the store scorecards since these are set up by location"): the
+ * STC SD L10s and the BCS GM L10. Their scorecard has a divider headed by the store's name between stores, and no Who
+ * column.
+ */
+export const SCORECARD_BY_LOCATION: readonly string[] = ["bcs-gm", ...STC_SD_KEYS];
+export const scorecardByLocation = (key: string): boolean => SCORECARD_BY_LOCATION.includes(key);
 
 /** What each person shares in the segue: "Business Best", except the DM L10s' AI round (their Bloom Growth agendas). */
 /**
@@ -309,7 +319,6 @@ export const KNOWN_ROLES: Record<string, string> = {
   "Shelley Harrison": "District Manager",
   // The STC SD L10s show each person's role under their name (Madeline, 19 Nov 2026: "SD and ASD roles"), from Woven.
   "Sarah Cotton": "District Manager",
-  "Rachael Dugan": "District Manager",
   ...Object.fromEntries(
     ["Kivryn", "Sydney", "Taylor", "Machelle", "Kammala", "Savana", "Courtnee", "Kristin", "Kailey", "Veronica"].map((f) => [FULL_NAMES[f], "SD"]),
   ),

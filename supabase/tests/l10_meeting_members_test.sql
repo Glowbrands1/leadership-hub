@@ -37,7 +37,8 @@ create function pg_temp.notes(p_who text) returns setof app.notifications langua
 
 -- 0. The migration's list equals the page's (spot check; the full comparison is meeting-members-sql.test.ts).
 do $$ begin
-  if (select count(*) from l10.meeting_members where meeting_key = 'stc-dm') <> 3 then raise exception 'stc-dm list'; end if;
+  -- Changed on purpose 7 Dec 2026 (20261228120000): Rachael Dugan left the company, so the STC DM L10 lists two DMs.
+  if (select count(*) from l10.meeting_members where meeting_key = 'stc-dm') <> 2 then raise exception 'stc-dm list'; end if;
 end $$;
 
 -- 1. Opening: a listed person with no role opens the Leadership L10 (and only it); someone unlisted does not.
