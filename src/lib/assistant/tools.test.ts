@@ -310,6 +310,15 @@ describe("getAiTraining (the AI Training pages)", () => {
     expect(JSON.stringify(r.data)).not.toContain("abcdef123456"); // the storage path never reaches the model
   });
 
+  // Madeline, 7 Dec 2026: "when AI submissions happen on bubbles or sunny, its not showing on my leadership hub. can you
+  // ensure these are all connected?" The assistant reads the same merged list as Manage training.
+  it("gives a reviewer the work submitted in Ask Sunny and Ask Bubbles, marked, and says when an app could not be read", async () => {
+    const sunny = { ...TRAINING_MINE[0], id: "s4", source: "sunny" as const, userName: "Dana Whitlock", status: "pending" as const, feedback: "", lessonTitle: "Lesson 21: Prompts" };
+    const editor = loaders({ loadAiTraining: async () => ({ ok: true, catalog: { ...TRAINING, canEdit: true }, pages: [], mine: [], review: [sunny], remoteProblems: ["Ask Bubbles could not be reached just now. Try again in a minute."] }) });
+    const r = (await run(makeAppTools(editor), "getAiTraining", { part: "submissions" })) as ToolResult;
+    expect(r.data).toMatchObject({ waitingForReview: 1, everyone: [{ person: "Dana Whitlock", submittedIn: "Ask Sunny", lesson: "Lesson 21: Prompts" }], notReadable: [expect.stringContaining("Ask Bubbles")] });
+  });
+
   it("says plainly when the person has no access", async () => {
     const r = (await run(makeAppTools(loaders({ loadAiTraining: async () => ({ ok: false, reason: "forbidden" }) })), "getAiTraining", {})) as ToolResult;
     expect(r.data).toMatchObject({ error: expect.stringContaining("does not have access") });

@@ -2,14 +2,17 @@ import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
 import type { ImportTable, ParsedImport } from "./import";
+import type { NotifyInput } from "./remote";
 import type { StoreResult } from "./sync-receive";
 
 /**
  * THE SECOND PLACE THE HUB USES ITS SUPABASE SECRET (SERVICE-ROLE) KEY (the first is the partner API,
  * src/lib/partner/service.server.ts). It is used only by /api/ai-training/sync, only after the shared sync key matched
  * and the rows passed validation, and it can call exactly one function: public.ai_training_sync_receive (migration
- * 20261225120000), which itself checks that the publishing editor is an AI Training editor in the Hub, by email. Never
- * a table, never another function, never Storage.
+ * 20261225120000), which itself checks that the publishing editor is an AI Training editor in the Hub, by email. And, by
+ * /api/ai-training/notify only, after the shared review key matched, public.ai_training_notify_remote (migration
+ * 20261229120000): it rings AI Training reviewers' bells for work submitted in Ask Sunny / Ask Bubbles. Never a table,
+ * never another function, never Storage.
  */
 export const SYNC_FUNCTION = "ai_training_sync_receive";
 
@@ -18,17 +21,34 @@ export function syncStoreReady(env: Record<string, string | undefined> = process
   return !!env.LEADERSHIP_HUB_SUPABASE_URL && !!env.LEADERSHIP_HUB_SUPABASE_SECRET_KEY;
 }
 
+export const REMOTE_NOTIFY_FUNCTION = "ai_training_notify_remote";
+
 let client: ReturnType<typeof createClient> | null = null;
 let clientFor = "";
 
-export async function storeSync(actorEmail: string, bundle: Pick<ParsedImport, ImportTable>, env: Record<string, string | undefined> = process.env): Promise<StoreResult> {
+function serviceClient(env: Record<string, string | undefined>): ReturnType<typeof createClient> | null {
   const url = env.LEADERSHIP_HUB_SUPABASE_URL;
   const serviceKey = env.LEADERSHIP_HUB_SUPABASE_SECRET_KEY;
-  if (!url || !serviceKey) return { ok: false, status: 500, error: "the Leadership Hub's database is not connected" };
+  if (!url || !serviceKey) return null;
   if (!client || clientFor !== url + serviceKey) {
     client = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
     clientFor = url + serviceKey;
   }
+  return client;
+}
+
+/** Rings the bell for work submitted in Ask Sunny / Ask Bubbles. True when the database took it. */
+export async function storeRemoteNotify(input: NotifyInput, env: Record<string, string | undefined> = process.env): Promise<boolean> {
+  const c = serviceClient(env);
+  if (!c) return false;
+  const { error } = await c.rpc(REMOTE_NOTIFY_FUNCTION, { p_app: input.app, p_submission: input.submissionId, p_lesson: input.lessonTitle, p_actor: input.submitterName } as never);
+  if (error) console.error("[ai-training] the bell for a remote submission was not saved:", error.code, error.message);
+  return !error;
+}
+
+export async function storeSync(actorEmail: string, bundle: Pick<ParsedImport, ImportTable>, env: Record<string, string | undefined> = process.env): Promise<StoreResult> {
+  const client = serviceClient(env);
+  if (!client) return { ok: false, status: 500, error: "the Leadership Hub's database is not connected" };
   const { data, error } = await client.rpc(SYNC_FUNCTION, { p_actor_email: actorEmail, p_bundle: bundle } as never);
   if (error || !data || typeof data !== "object") return { ok: false, status: 500, error: "the change could not be saved there" };
   const d = data as { ok?: unknown; status?: unknown; error?: unknown; counts?: unknown };

@@ -30,8 +30,9 @@ vi.mock("../actions", () => ({
   saveModuleAction: vi.fn(),
   addTrackAction: vi.fn(),
   savePageAction: vi.fn(),
-  reviewSubmissionAction: vi.fn(),
+  reviewSubmissionAction: (...a: unknown[]) => review(...a),
 }));
+const review = vi.fn((...a: unknown[]) => Promise.resolve({ ok: true, args: a.length }));
 
 import type { TrainingCatalog, TrainingSubmission } from "@/lib/ai-training/types";
 import { LessonScreen } from "./LessonScreen";
@@ -205,5 +206,34 @@ describe("Manage AI Training", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Submissions (1 to review)" }));
     expect(screen.getByText(/Pat Example ·/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+  });
+
+  // Madeline, 7 Dec 2026: "when AI submissions happen on bubbles or sunny, its not showing on my leadership hub. can you
+  // ensure these are all connected?"
+  it("lists work submitted in Ask Sunny with its app, saves its review there, and opens its files through it", async () => {
+    const sunny: TrainingSubmission = {
+      ...MINE[0],
+      id: "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
+      source: "sunny",
+      userName: "Dana Whitlock",
+      title: "Lesson 21",
+      lessonTitle: "Lesson 21: Prompts",
+      lessonHref: "https://sunny.example.test/ai-training/prompts",
+      status: "pending",
+      feedback: "",
+      files: [{ name: "Lesson 21.pdf", path: "u/abc-Lesson_21.pdf", size: 1200 }],
+    };
+    openFile.mockResolvedValueOnce({ ok: true, data: { kind: "url", url: "https://storage.example.test/signed" } });
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    render(<ManageScreen data={{ catalog: CATALOG, pages: [], submissions: [sunny], remoteProblems: ["Ask Bubbles could not be reached just now. Try again in a minute."] }} initialTab="submissions" />);
+    expect(screen.getByRole("tab", { name: "Submissions (1 to review)" })).toBeTruthy();
+    expect(screen.getByTestId("submission-app").textContent).toBe("Ask Sunny");
+    expect(screen.getByRole("alert").textContent).toMatch(/Ask Bubbles could not be reached/);
+    expect(screen.getByRole("link", { name: /Lesson 21: Prompts/ }).getAttribute("href")).toBe("https://sunny.example.test/ai-training/prompts");
+    await userEvent.click(screen.getByRole("button", { name: /Lesson 21\.pdf/ }));
+    expect(openFile).toHaveBeenCalledWith({ path: "u/abc-Lesson_21.pdf", name: "Lesson 21.pdf", source: "sunny", submissionId: sunny.id });
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(review).toHaveBeenCalledWith({ id: sunny.id, status: "approved", feedback: "", source: "sunny" });
+    open.mockRestore();
   });
 });

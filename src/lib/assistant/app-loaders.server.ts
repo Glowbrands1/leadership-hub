@@ -7,6 +7,7 @@ import { GATE_COOKIE, salonAccess } from "@/lib/salon/gate.server";
 import { loadTracker } from "@/lib/tracker/data.server";
 import { loadMyCalendar, loadMySchedules } from "@/lib/calendar/data.server";
 import { loadCatalog, loadLesson, loadMySubmissions, loadPages, loadReviewList } from "@/lib/ai-training/data.server";
+import { loadRemoteReviewList } from "@/lib/ai-training/remote.server";
 import type { AppLoaders } from "./app-tools";
 
 /**
@@ -44,8 +45,10 @@ export const appLoaders: AppLoaders = {
   loadAiTraining: async () => {
     const [catalog, pages, mine] = await Promise.all([loadCatalog(), loadPages(), loadMySubmissions()]);
     if (!catalog.ok) return { ok: false, reason: catalog.reason };
-    const review = catalog.value.canEdit ? await loadReviewList("all") : null;
-    return { ok: true, catalog: catalog.value, pages: pages.ok ? pages.value : [], mine: mine.ok ? mine.value : [], review: review?.ok ? review.value : null };
+    // An editor's review list is Manage training's: the Hub's own and Ask Sunny's / Ask Bubbles' (read live from them).
+    const [review, remote] = catalog.value.canEdit ? await Promise.all([loadReviewList("all"), loadRemoteReviewList("all")]) : [null, null];
+    const everyone = review?.ok ? [...review.value, ...(remote?.submissions ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : null;
+    return { ok: true, catalog: catalog.value, pages: pages.ok ? pages.value : [], mine: mine.ok ? mine.value : [], review: everyone, remoteProblems: remote?.problems ?? [] };
   },
   loadAiTrainingLesson: async (trackSlug, slug) => {
     const res = await loadLesson(trackSlug, slug);

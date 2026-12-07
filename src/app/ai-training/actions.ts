@@ -22,6 +22,8 @@ import { finishTrainingUpload, openTrainingFile, prepareTrainingUpload, type Ope
 import { fixtureMode } from "@/lib/meetings/data.server";
 import { fixtureFiles } from "@/lib/meetings/files.fixture";
 import { cleanNewModuleTitle } from "@/lib/ai-training/module-name";
+import { isRemoteApp, type RemoteApp } from "@/lib/ai-training/remote";
+import { openRemote, reviewRemote } from "@/lib/ai-training/remote.server";
 import type { LessonStatus, SubmissionStatus } from "@/lib/ai-training/types";
 
 /**
@@ -135,9 +137,18 @@ export async function finishTrainingFileAction(input: { path: string; name: stri
   }
 }
 
-/** Open a file on a response: a link for one hour, for the author or an AI Training reviewer. */
-export async function openTrainingFileAction(input: { path: string; name?: string }): Promise<TrainingFileReply<OpenedTrainingFile>> {
+/**
+ * Open a file on a response: a link for one hour, for the author or an AI Training reviewer. A response made in Ask Sunny
+ * or Ask Bubbles (`source`) is opened by that app, which signs the link (src/lib/ai-training/remote.server.ts).
+ */
+export async function openTrainingFileAction(input: { path: string; name?: string; source?: RemoteApp; submissionId?: string }): Promise<TrainingFileReply<OpenedTrainingFile>> {
   try {
+    if (input?.source !== undefined) {
+      if (!isRemoteApp(input.source) || typeof input.submissionId !== "string" || !UUID.test(input.submissionId)) return fail("That file is not available.");
+      if (typeof input.path !== "string" || !input.path || input.path.length > 300) return fail("That file is not available.");
+      const r = await openRemote({ app: input.source, submissionId: input.submissionId, path: input.path });
+      return r.ok ? { ok: true, data: { kind: "url", url: r.url } } : fail(r.message);
+    }
     const c = await trainingFilesContext();
     return c.ok ? await openTrainingFile(c.ctx, input, undefined, c.canSeeAll) : fail(c.message);
   } catch {
@@ -264,9 +275,14 @@ export async function savePageAction(input: { key: string; title: string; bodyMd
   });
 }
 
-export async function reviewSubmissionAction(input: { id: string; status: SubmissionStatus; feedback: string }): Promise<ActionResult> {
+/** A review; `source` saves it in Ask Sunny / Ask Bubbles, where the submission was made (the person sees it there). */
+export async function reviewSubmissionAction(input: { id: string; status: SubmissionStatus; feedback: string; source?: RemoteApp }): Promise<ActionResult> {
   return attempt(async () => {
     if (!["pending", "approved", "changes_requested"].includes(input?.status)) throw new Invalid("Unknown status.");
+    if (input.source !== undefined) {
+      if (!isRemoteApp(input.source)) throw new Invalid("Unknown app.");
+      return reviewRemote({ app: input.source, id: id(input.id, "submission"), status: input.status, feedback: textField(input.feedback, "Feedback", 10_000, false) });
+    }
     return reviewSubmission({ id: id(input.id, "submission"), status: input.status, feedback: textField(input.feedback, "Feedback", 10_000, false) });
   });
 }
