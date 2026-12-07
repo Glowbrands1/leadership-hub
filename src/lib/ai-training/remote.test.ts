@@ -1,0 +1,146 @@
+import { describe, expect, it, vi } from "vitest";
+import { fromBridge, listRemoteSubmissions, noteApp, openRemoteFile, receiveRemoteNotify, remoteConfig, reviewKey, reviewRemoteSubmission, type FetchLike } from "./remote";
+
+/**
+ * Madeline, 7 Dec 2026: "Paulyne, when AI submissions happen on bubbles or sunny, its not showing on my leadership hub.
+ * can you ensure these are all connected?" Invented names only.
+ */
+const KEY = "review-key-0123456789abcdefghij";
+const ENV = { AI_TRAINING_REVIEW_KEY: KEY, AI_TRAINING_SUNNY_URL: "https://sunny.example.test/", AI_TRAINING_BUBBLES_URL: "https://bubbles.example.test" };
+const ID = "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
+const REVIEWER = { email: "reviewer@example.test", name: "Robin Reviewer" };
+
+const row = (over: Record<string, unknown> = {}) => ({
+  id: ID,
+  lessonId: null,
+  lessonTitle: "Lesson 21: Prompts",
+  lessonUrl: "https://sunny.example.test/ai-training/prompts",
+  userName: "Dana Whitlock",
+  title: "Lesson 21",
+  body: "My work",
+  linkUrl: null,
+  files: [{ name: "Lesson 21.pdf", path: "u/abc-Lesson_21.pdf", size: 1200 }],
+  status: "pending",
+  feedback: "",
+  reviewedByName: null,
+  reviewedAt: null,
+  createdAt: "2026-12-07T15:00:00Z",
+  ...over,
+});
+
+function fakeFetch(answers: Record<string, { status?: number; body?: unknown } | "down">) {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const f: FetchLike = vi.fn(async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    const host = new URL(url).host.split(".")[0];
+    const a = answers[host];
+    if (!a || a === "down") throw new Error("connection refused");
+    return { ok: (a.status ?? 200) < 300, status: a.status ?? 200, json: async () => a.body };
+  });
+  return { f, calls };
+}
+
+describe("the shared review key and the apps' addresses", () => {
+  it("is off without a long enough key, or with the lesson sync key reused", () => {
+    expect(reviewKey({})).toBeNull();
+    expect(reviewKey({ AI_TRAINING_REVIEW_KEY: "short" })).toBeNull();
+    expect(reviewKey({ AI_TRAINING_REVIEW_KEY: KEY, AI_TRAINING_SYNC_KEY: KEY })).toBeNull();
+    expect(reviewKey({ AI_TRAINING_REVIEW_KEY: KEY })).toBe(KEY);
+  });
+
+  it("reads only https addresses (http for localhost), without the trailing slash", () => {
+    expect(remoteConfig(ENV)?.apps).toEqual([
+      { app: "sunny", url: "https://sunny.example.test" },
+      { app: "bubbles", url: "https://bubbles.example.test" },
+    ]);
+    expect(remoteConfig({ ...ENV, AI_TRAINING_SUNNY_URL: "http://sunny.example.test", AI_TRAINING_BUBBLES_URL: "" })).toBeNull();
+    expect(remoteConfig({ AI_TRAINING_REVIEW_KEY: KEY, AI_TRAINING_SUNNY_URL: "http://localhost:3000" })?.apps).toEqual([{ app: "sunny", url: "http://localhost:3000" }]);
+    expect(remoteConfig({ AI_TRAINING_SUNNY_URL: "https://sunny.example.test" })).toBeNull();
+  });
+});
+
+describe("Manage training lists Ask Sunny's and Ask Bubbles' work", () => {
+  it("asks each app with the key and the reviewer, and marks each submission with its app", async () => {
+    const { f, calls } = fakeFetch({ sunny: { body: { app: "Ask Sunny", submissions: [row()] } }, bubbles: { body: { app: "Ask Bubbles", submissions: [row({ userName: "Ellis Marsh" })] } } });
+    const r = await listRemoteSubmissions(remoteConfig(ENV), REVIEWER, "pending", f);
+    expect(r.problems).toEqual([]);
+    expect(r.submissions.map((s) => [s.source, s.userName])).toEqual([["sunny", "Dana Whitlock"], ["bubbles", "Ellis Marsh"]]);
+    expect(r.submissions[0]).toMatchObject({ lessonTitle: "Lesson 21: Prompts", lessonHref: "https://sunny.example.test/ai-training/prompts", files: [{ name: "Lesson 21.pdf" }] });
+    expect(calls[0].url).toBe("https://sunny.example.test/api/ai-training/review-bridge");
+    expect((calls[0].init.headers as Record<string, string>).authorization).toBe(`Bearer ${KEY}`);
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ action: "list", status: "pending", reviewerEmail: "reviewer@example.test", reviewerName: "Robin Reviewer" });
+  });
+
+  it("still shows one app's work when the other is down or refuses the reviewer, and says which", async () => {
+    const { f } = fakeFetch({ sunny: { body: { submissions: [row()] } }, bubbles: "down" });
+    const r = await listRemoteSubmissions(remoteConfig(ENV), REVIEWER, "all", f);
+    expect(r.submissions).toHaveLength(1);
+    expect(r.problems).toEqual(["Ask Bubbles could not be reached just now. Try again in a minute."]);
+    const refused = await listRemoteSubmissions(remoteConfig(ENV), REVIEWER, "all", fakeFetch({ sunny: { status: 403, body: {} }, bubbles: { body: { submissions: [] } } }).f);
+    expect(refused.problems).toEqual(["You are not on Ask Sunny's AI Training editor list, so its submissions cannot be shown or reviewed here."]);
+  });
+
+  it("drops rows it cannot read, and links that are not https", () => {
+    expect(fromBridge("sunny", row({ id: "nope" }))).toBeNull();
+    expect(fromBridge("sunny", row({ status: "deleted" }))).toBeNull();
+    expect(fromBridge("sunny", row({ lessonUrl: "javascript:alert(1)", linkUrl: "javascript:alert(1)" }))).toMatchObject({ lessonHref: null, linkUrl: null });
+  });
+
+  it("asks nobody when the bridge is off", async () => {
+    const { f } = fakeFetch({});
+    expect(await listRemoteSubmissions(null, REVIEWER, "all", f)).toEqual({ submissions: [], problems: [] });
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe("reviewing from the Hub saves in the app the work was submitted in", () => {
+  it("sends the review with the Hub reviewer's name", async () => {
+    const { f, calls } = fakeFetch({ sunny: { body: { ok: true } } });
+    const r = await reviewRemoteSubmission(remoteConfig(ENV), REVIEWER, { app: "sunny", id: ID, status: "approved", feedback: "Great work" }, f);
+    expect(r).toEqual({ ok: true, value: true });
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ action: "review", id: ID, status: "approved", feedback: "Great work", reviewerName: "Robin Reviewer", reviewerEmail: "reviewer@example.test" });
+    const gone = await reviewRemoteSubmission(remoteConfig(ENV), REVIEWER, { app: "sunny", id: ID, status: "approved", feedback: "" }, fakeFetch({ sunny: { status: 404, body: {} } }).f);
+    expect(gone).toMatchObject({ ok: false, message: expect.stringContaining("Ask Sunny did not find that") });
+  });
+
+  it("opens a file through the app's one-hour link, https only", async () => {
+    const { f, calls } = fakeFetch({ bubbles: { body: { url: "https://storage.example.test/signed" } } });
+    expect(await openRemoteFile(remoteConfig(ENV), REVIEWER, { app: "bubbles", submissionId: ID, path: "u/abc-a.pdf" }, f)).toEqual({ ok: true, value: "https://storage.example.test/signed" });
+    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ action: "open_file", submissionId: ID, path: "u/abc-a.pdf" });
+    expect(await openRemoteFile(remoteConfig(ENV), REVIEWER, { app: "bubbles", submissionId: ID, path: "x" }, fakeFetch({ bubbles: { body: { url: "http://x" } } }).f)).toMatchObject({ ok: false });
+  });
+});
+
+describe("/api/ai-training/notify: work submitted in Ask Sunny or Ask Bubbles rings the Hub's bell", () => {
+  const req = (body: unknown, auth = `Bearer ${KEY}`) => ({ headers: new Headers({ authorization: auth }), text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
+  const good = { app: "sunny", submissionId: ID.toUpperCase(), submitterName: "Dana Whitlock", lessonTitle: "Lesson 21: Prompts" };
+
+  it("rings it for a notice with the key", async () => {
+    const store = vi.fn(async () => true);
+    expect(await receiveRemoteNotify(req(good), { key: KEY, store })).toEqual({ status: 200, body: { ok: true } });
+    expect(store).toHaveBeenCalledWith({ app: "sunny", submissionId: ID, submitterName: "Dana Whitlock", lessonTitle: "Lesson 21: Prompts" });
+  });
+
+  it("is not there without the key set, and refuses a wrong key or a bad notice before touching the database", async () => {
+    const store = vi.fn(async () => true);
+    expect((await receiveRemoteNotify(req(good), { key: null, store })).status).toBe(404);
+    expect((await receiveRemoteNotify(req(good, "Bearer wrong"), { key: KEY, store })).status).toBe(401);
+    expect((await receiveRemoteNotify(req(good, ""), { key: KEY, store })).status).toBe(401);
+    expect((await receiveRemoteNotify(req("{"), { key: KEY, store })).status).toBe(400);
+    expect((await receiveRemoteNotify(req({ ...good, app: "elsewhere" }), { key: KEY, store })).status).toBe(400);
+    expect((await receiveRemoteNotify(req({ ...good, submissionId: "x" }), { key: KEY, store })).status).toBe(400);
+    expect((await receiveRemoteNotify(req("x".repeat(20_000)), { key: KEY, store })).status).toBe(413);
+    expect(store).not.toHaveBeenCalled();
+  });
+
+  it("says so when the database did not take it", async () => {
+    expect((await receiveRemoteNotify(req(good), { key: KEY, store: async () => false })).status).toBe(500);
+    expect((await receiveRemoteNotify(req(good), { key: KEY, store: async () => Promise.reject(new Error("down")) })).status).toBe(500);
+  });
+
+  it("knows which app a bell note is about", () => {
+    expect(noteApp(`sunny:${ID}`)).toBe("sunny");
+    expect(noteApp(`bubbles:${ID}`)).toBe("bubbles");
+    expect(noteApp(ID)).toBeNull();
+  });
+});

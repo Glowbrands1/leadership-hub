@@ -149,8 +149,11 @@ export function AttachFiles({
   );
 }
 
-/** The files on a response, each opened in a new tab through a one-hour link (the author or a reviewer). */
-export function FileLinks({ files }: { files: SubmissionFile[] }) {
+/**
+ * The files on a response, each opened in a new tab through a one-hour link (the author or a reviewer). A response made in
+ * Ask Sunny or Ask Bubbles (`source`) has its link signed by that app.
+ */
+export function FileLinks({ files, source, submissionId }: { files: SubmissionFile[]; source?: "sunny" | "bubbles"; submissionId?: string }) {
   const [note, setNote] = useState<{ text: string; href?: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   if (!files.length) return null;
@@ -158,7 +161,7 @@ export function FileLinks({ files }: { files: SubmissionFile[] }) {
     setNote(null);
     setBusy(f.path);
     try {
-      const r = await openTrainingFileAction({ path: f.path, name: f.name });
+      const r = await openTrainingFileAction(source ? { path: f.path, name: f.name, source, submissionId } : { path: f.path, name: f.name });
       if (!r.ok) {
         setNote({ text: r.message });
         return;

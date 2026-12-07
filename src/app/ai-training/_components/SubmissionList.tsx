@@ -81,7 +81,7 @@ export function SubmissionBody({ submission }: { submission: TrainingSubmission 
           <span aria-hidden>↗</span>
         </a>
       ) : null}
-      <FileLinks files={submission.files ?? []} />
+      <FileLinks files={submission.files ?? []} source={submission.source} submissionId={submission.id} />
       {submission.feedback ? (
         <div className="mt-3 rounded-xl bg-cream p-3 text-sm">
           <p className="m-0 text-xs font-semibold text-muted">Feedback{submission.reviewedByName ? ` from ${submission.reviewedByName}` : ""}</p>

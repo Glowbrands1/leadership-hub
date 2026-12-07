@@ -24,7 +24,11 @@ export interface ManageData {
   catalog: TrainingCatalog;
   pages: TrainingPage[];
   submissions: TrainingSubmission[];
+  /** An app (Ask Sunny / Ask Bubbles) whose submissions could not be read just now, in words. */
+  remoteProblems?: string[];
 }
+
+const APP_NAME = { sunny: "Ask Sunny", bubbles: "Ask Bubbles" } as const;
 
 /** Runs a Server Function, shows its failure, and refreshes the page's data on success. */
 function useRun() {
@@ -86,7 +90,7 @@ export function ManageScreen({ data, initialTab }: { data: ManageData; initialTa
         idPrefix="manage"
       />
       <div role="tabpanel" id={`manage-panel-${tab}`} aria-labelledby={`manage-tab-${tab}`} className="flex flex-col gap-5">
-        {tab === "lessons" ? <LessonsTab catalog={data.catalog} /> : tab === "pages" ? <PagesTab pages={data.pages} /> : <SubmissionsTab submissions={data.submissions} />}
+        {tab === "lessons" ? <LessonsTab catalog={data.catalog} /> : tab === "pages" ? <PagesTab pages={data.pages} /> : <SubmissionsTab submissions={data.submissions} problems={data.remoteProblems ?? []} />}
       </div>
     </>
   );
@@ -376,11 +380,19 @@ export function MarkdownSplit({ value, onChange, label }: { value: string; onCha
 
 /* ── Submissions ────────────────────────────────────────────────────────── */
 
-function SubmissionsTab({ submissions }: { submissions: TrainingSubmission[] }) {
+function SubmissionsTab({ submissions, problems }: { submissions: TrainingSubmission[]; problems: string[] }) {
   const [filter, setFilter] = useState<SubmissionStatus | "all">("pending");
   const shown = submissions.filter((s) => filter === "all" || s.status === filter);
   return (
     <>
+      <p className="m-0 max-w-3xl text-sm text-muted">
+        Work submitted here, in Ask Sunny and in Ask Bubbles. A review is saved in the app the work was submitted in, so the person sees it there.
+      </p>
+      {problems.map((p) => (
+        <p key={p} className="m-0 rounded-xl bg-cream p-3 text-sm font-semibold text-bronze-deep" role="alert">
+          {p}
+        </p>
+      ))}
       <PillTabs
         tabs={[
           { id: "pending" as const, label: `To review (${submissions.filter((s) => s.status === "pending").length})` },
@@ -392,7 +404,7 @@ function SubmissionsTab({ submissions }: { submissions: TrainingSubmission[] }) 
         onChange={setFilter}
         label="Show submissions"
       />
-      {shown.length ? shown.map((s) => <ReviewCard key={s.id} submission={s} />) : <EmptyState>Nothing here. No submissions match this filter.</EmptyState>}
+      {shown.length ? shown.map((s) => <ReviewCard key={`${s.source ?? "hub"}:${s.id}`} submission={s} />) : <EmptyState>Nothing here. No submissions match this filter.</EmptyState>}
     </>
   );
 }
@@ -406,12 +418,21 @@ function ReviewCard({ submission }: { submission: TrainingSubmission }) {
         <div className="min-w-0">
           <p className="m-0 text-xs text-muted">
             {submission.userName || "Unknown"} · {formatWhen(submission.createdAt)}
+            {submission.source ? (
+              <span className="ml-2 rounded-full bg-cream px-2 py-0.5 font-semibold text-bronze-deep" data-testid="submission-app">
+                {APP_NAME[submission.source]}
+              </span>
+            ) : null}
           </p>
           <p className="m-0 mt-0.5 font-semibold break-words">{submission.title}</p>
           {submission.lessonTitle ? (
             <p className="m-0 mt-0.5 text-sm text-muted">
               Lesson:{" "}
-              {submission.lessonHref ? (
+              {submission.lessonHref && submission.source ? (
+                <a href={submission.lessonHref} target="_blank" rel="noreferrer" className="text-bronze-deep underline underline-offset-2">
+                  {submission.lessonTitle} <span aria-hidden>↗</span>
+                </a>
+              ) : submission.lessonHref ? (
                 <Link href={submission.lessonHref} className="text-bronze-deep underline underline-offset-2">
                   {submission.lessonTitle}
                 </Link>
@@ -437,14 +458,14 @@ function ReviewCard({ submission }: { submission: TrainingSubmission }) {
         </Field>
         <ErrorLine error={error} />
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" disabled={pending} onClick={() => run(() => reviewSubmissionAction({ id: submission.id, status: "approved", feedback }))}>
+          <Button variant="primary" disabled={pending} onClick={() => run(() => reviewSubmissionAction({ id: submission.id, status: "approved", feedback, source: submission.source }))}>
             Approve
           </Button>
-          <Button disabled={pending || !feedback.trim()} onClick={() => run(() => reviewSubmissionAction({ id: submission.id, status: "changes_requested", feedback }))}>
+          <Button disabled={pending || !feedback.trim()} onClick={() => run(() => reviewSubmissionAction({ id: submission.id, status: "changes_requested", feedback, source: submission.source }))}>
             Request changes
           </Button>
           {submission.status !== "pending" ? (
-            <Button variant="outline" disabled={pending} onClick={() => run(() => reviewSubmissionAction({ id: submission.id, status: "pending", feedback }))}>
+            <Button variant="outline" disabled={pending} onClick={() => run(() => reviewSubmissionAction({ id: submission.id, status: "pending", feedback, source: submission.source }))}>
               Back to review
             </Button>
           ) : null}
