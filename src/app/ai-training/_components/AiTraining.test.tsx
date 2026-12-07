@@ -12,9 +12,17 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace, refresh: vi.fn(), push: vi.fn() }),
 }));
 const submit = vi.fn();
+const edit = vi.fn();
+const prepareFile = vi.fn();
+const finishFile = vi.fn();
+const openFile = vi.fn();
 vi.mock("../actions", () => ({
   submitLessonResponseAction: (...a: unknown[]) => submit(...a),
-  editMySubmissionAction: vi.fn(),
+  editMySubmissionAction: (...a: unknown[]) => edit(...a),
+  prepareTrainingFileAction: (...a: unknown[]) => prepareFile(...a),
+  finishTrainingFileAction: (...a: unknown[]) => finishFile(...a),
+  openTrainingFileAction: (...a: unknown[]) => openFile(...a),
+  putFixtureTrainingFileAction: vi.fn(),
   saveLessonAction: vi.fn(),
   setLessonStatusAction: vi.fn(),
   deleteLessonAction: vi.fn(),
@@ -44,7 +52,7 @@ const CATALOG: TrainingCatalog = {
   ],
 };
 const MINE: TrainingSubmission[] = [
-  { id: "s1", lessonId: "l1", lessonTitle: "Make It Prove It", lessonHref: "/ai-training/example-track/make-it-prove-it", userName: "Pat Example", title: "My first try", body: "What I tried", linkUrl: null, status: "changes_requested", feedback: "Add the sources you got.", reviewedByName: "Sam Sample", reviewedAt: "2026-11-20T15:00:00Z", createdAt: "2026-11-19T15:00:00Z" },
+  { id: "s1", lessonId: "l1", lessonTitle: "Make It Prove It", lessonHref: "/ai-training/example-track/make-it-prove-it", userName: "Pat Example", title: "My first try", body: "What I tried", linkUrl: null, files: [], status: "changes_requested", feedback: "Add the sources you got.", reviewedByName: "Sam Sample", reviewedAt: "2026-11-20T15:00:00Z", createdAt: "2026-11-19T15:00:00Z" },
 ];
 const DATA: TrainingHomeData = {
   catalog: CATALOG,
@@ -89,6 +97,18 @@ describe("AI Training home", () => {
     expect(screen.getByText("Feedback from Sam Sample")).toBeTruthy();
   });
 
+  it("shows the files on a submission and opens one through a short-lived link", async () => {
+    openFile.mockResolvedValue({ ok: true, data: { kind: "url", url: "https://storage.example.test/signed" } });
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const withFile: TrainingSubmission = { ...MINE[0], files: [{ name: "Lesson 4.docx", path: "00000000-0000-4000-8000-0000000000e1/abcdef123456-Lesson_4.docx", size: 48213 }] };
+    search = new URLSearchParams("tab=submissions");
+    render(<TrainingHome canEdit={false} data={{ ...DATA, mine: [withFile] }} />);
+    await userEvent.click(screen.getByRole("button", { name: /Lesson 4\.docx/ }));
+    expect(openFile).toHaveBeenCalledWith({ path: withFile.files[0].path, name: "Lesson 4.docx" });
+    await waitFor(() => expect(opened).toHaveBeenCalledWith("https://storage.example.test/signed", "_blank", "noopener,noreferrer"));
+    opened.mockRestore();
+  });
+
   it("offers Manage training, with the count waiting for review, to editors only", () => {
     render(<TrainingHome canEdit pendingReviews={2} data={DATA} />);
     expect(screen.getByRole("link", { name: "Manage training · 2 to review" }).getAttribute("href")).toBe("/ai-training/manage");
@@ -121,17 +141,52 @@ describe("AI Training lesson", () => {
     const dialog = screen.getByRole("dialog");
     await userEvent.type(within(dialog).getByLabelText("Your response"), "Here is what I did");
     await userEvent.click(within(dialog).getByRole("button", { name: "Submit" }));
-    await waitFor(() => expect(submit).toHaveBeenCalledWith({ lessonId: "l1", title: "", body: "Here is what I did", linkUrl: "" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith({ lessonId: "l1", title: "", body: "Here is what I did", linkUrl: "", files: [] }));
     await waitFor(() => expect(screen.getByText(/your submission was sent for review/)).toBeTruthy());
   });
 
   it("shows the database's refusal in the dialog", async () => {
-    submit.mockResolvedValue({ ok: false, message: "Write a response or add a link." });
+    submit.mockResolvedValue({ ok: false, message: "Write a response, add a link or attach a file." });
     render(<LessonScreen view={view} mine={[]} canEdit />);
     expect(screen.getByRole("link", { name: "Edit" }).getAttribute("href")).toBe("/ai-training/manage/lessons/l1");
     await userEvent.click(screen.getByRole("button", { name: "+ Submit your work" }));
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Submit" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Write a response or add a link.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Write a response, add a link or attach a file.");
+  });
+
+  // A manager, 7 Dec 2026, by email: "I was not able to upload my lesson 4 through the new leadership hub." — "I can see the
+  // option to submit, but I cannot attach a document." Before this change the dialog had a title, a text box and a link,
+  // and no way to attach a file (this test fails there: there is no "Attach a file" control).
+  it("attaches a document to a response and sends it with nothing else filled in", async () => {
+    submit.mockResolvedValue({ ok: true });
+    prepareFile.mockResolvedValue({ ok: true, data: { mode: "storage", path: "00000000-0000-4000-8000-0000000000e1/abcdef123456-Lesson_4.docx", signedUrl: "https://storage.example.test/upload", contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" } });
+    finishFile.mockResolvedValue({ ok: true, data: { name: "Lesson 4.docx", path: "00000000-0000-4000-8000-0000000000e1/abcdef123456-Lesson_4.docx", size: 48213 } });
+    const put = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    render(<LessonScreen view={view} mine={[]} canEdit={false} />);
+    await userEvent.click(screen.getByRole("button", { name: "+ Submit your work" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Attach a file (optional)")).toBeTruthy();
+    expect(within(dialog).getByText(/PDF, Word, Excel, PowerPoint, PNG or JPG, up to 25 MB each/)).toBeTruthy();
+    const docx = new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4])], "Lesson 4.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+    await userEvent.upload(within(dialog).getByLabelText("Attach a file"), docx);
+    expect(await within(dialog).findByText(/Lesson 4\.docx/)).toBeTruthy();
+    expect(prepareFile).toHaveBeenCalledWith({ name: "Lesson 4.docx", size: docx.size });
+    expect(put).toHaveBeenCalledWith("https://storage.example.test/upload", expect.objectContaining({ method: "PUT" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Submit" }));
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith({ lessonId: "l1", title: "", body: "", linkUrl: "", files: [{ name: "Lesson 4.docx", path: "00000000-0000-4000-8000-0000000000e1/abcdef123456-Lesson_4.docx" }] }),
+    );
+    put.mockRestore();
+  });
+
+  it("refuses a file that is not what its name says, before uploading it", async () => {
+    prepareFile.mockClear();
+    render(<LessonScreen view={view} mine={[]} canEdit={false} />);
+    await userEvent.click(screen.getByRole("button", { name: "+ Submit your work" }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.upload(within(dialog).getByLabelText("Attach a file"), new File(["just text"], "Lesson 4.pdf", { type: "application/pdf" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Lesson 4.pdf does not look like a real PDF file, so it was not attached.");
+    expect(prepareFile).not.toHaveBeenCalled();
   });
 
   it("says when a lesson is not available", () => {

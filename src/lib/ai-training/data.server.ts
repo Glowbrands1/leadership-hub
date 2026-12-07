@@ -2,8 +2,10 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { fixtureMode, type Unavailable } from "@/lib/meetings/data.server";
+import { fixtureFiles } from "@/lib/meetings/files.fixture";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { canShowLesson, visibleCatalog } from "./catalog";
+import { toSubmissionFiles, type SubmissionFile } from "./files";
 import type {
   LessonStatus,
   SubmissionStatus,
@@ -110,6 +112,7 @@ export const toSubmission = (r: Raw): TrainingSubmission => {
     title: str(r.title),
     body: str(r.body),
     linkUrl: strOrNull(r.link_url),
+    files: toSubmissionFiles(r.files),
     status: (["approved", "changes_requested"].includes(str(r.status)) ? r.status : "pending") as SubmissionStatus,
     feedback: str(r.feedback),
     reviewedByName: strOrNull(r.reviewed_by_name),
@@ -192,6 +195,14 @@ function fixture(): Fixture {
   return g.__aiTrainingFixture;
 }
 
+/** Fixture mode: the files a submission lists, sized from the in-memory store (as the database takes the size from Storage). */
+function fixtureFilesFor(files: { name: string; path: string }[]): SubmissionFile[] {
+  return files.map((f) => ({ ...f, size: fixtureFiles().get(f.path)?.bytes.length ?? 0 }));
+}
+
+/** Fixture mode: the signed-in person's stand-in user id (the folder their files go in). */
+export const FIXTURE_USER_ID = "00000000-0000-4000-8000-0000000000e1";
+
 async function fixtureEditor(): Promise<boolean> {
   return !["manager", "restricted"].includes((await cookies()).get("fixture-viewer")?.value ?? "");
 }
@@ -259,7 +270,7 @@ export async function viewerCanEditTraining(): Promise<boolean> {
 
 const forbidden = { ok: false as const, message: "Only an AI Training editor can do that." };
 
-export async function submitResponse(input: { lessonId: string; title: string; body: string; linkUrl: string | null }): Promise<Write<string>> {
+export async function submitResponse(input: { lessonId: string; title: string; body: string; linkUrl: string | null; files: { name: string; path: string }[] }): Promise<Write<string>> {
   if (fixtureMode()) {
     const f = fixture();
     const lesson = f.catalog.lessons.find((l) => l.id === input.lessonId);
@@ -275,6 +286,7 @@ export async function submitResponse(input: { lessonId: string; title: string; b
       title: input.title || lesson.title,
       body: input.body,
       linkUrl: input.linkUrl,
+      files: fixtureFilesFor(input.files),
       status: "pending",
       feedback: "",
       reviewedByName: null,
@@ -283,17 +295,17 @@ export async function submitResponse(input: { lessonId: string; title: string; b
     });
     return { ok: true, value: id };
   }
-  return write("ai_training_submit", { p_lesson_id: input.lessonId, p_title: input.title, p_body: input.body, p_link_url: input.linkUrl }, "submission", (d) => str(d));
+  return write("ai_training_submit", { p_lesson_id: input.lessonId, p_title: input.title, p_body: input.body, p_link_url: input.linkUrl, p_files: input.files }, "submission", (d) => str(d));
 }
 
-export async function editSubmission(input: { id: string; title: string; body: string; linkUrl: string | null }): Promise<Write<boolean>> {
+export async function editSubmission(input: { id: string; title: string; body: string; linkUrl: string | null; files: { name: string; path: string }[] }): Promise<Write<boolean>> {
   if (fixtureMode()) {
     const s = fixture().submissions.find((x) => x.id === input.id && x.mine && x.status !== "approved");
     if (!s) return { ok: true, value: false };
-    Object.assign(s, { title: input.title, body: input.body, linkUrl: input.linkUrl, status: "pending" });
+    Object.assign(s, { title: input.title, body: input.body, linkUrl: input.linkUrl, files: fixtureFilesFor(input.files), status: "pending" });
     return { ok: true, value: true };
   }
-  return write("ai_training_edit_submission", { p_id: input.id, p_title: input.title, p_body: input.body, p_link_url: input.linkUrl }, "submission", (d) => d === true);
+  return write("ai_training_edit_submission", { p_id: input.id, p_title: input.title, p_body: input.body, p_link_url: input.linkUrl, p_files: input.files }, "submission", (d) => d === true);
 }
 
 export async function reviewSubmission(input: { id: string; status: SubmissionStatus; feedback: string }): Promise<Write> {
@@ -430,4 +442,21 @@ export async function savePage(key: string, title: string, bodyMd: string): Prom
     return { ok: true, value: undefined };
   }
   return write("ai_training_save_page", { p_key: key, p_title: title, p_body_md: bodyMd }, "page", () => undefined);
+}
+
+/* ── Files on a submission ──────────────────────────────────────────────── */
+
+/**
+ * The signed-in person's Storage client for the attachment steps (src/lib/ai-training/files.server.ts), or why there is
+ * none. Fixture mode uses an in-memory store and a stand-in user id; an editor there may open everyone's files.
+ */
+export async function trainingFilesContext(): Promise<
+  { ok: true; ctx: import("./files.server").TrainingFilesCtx; canSeeAll: boolean } | { ok: false; message: string }
+> {
+  if (fixtureMode()) return { ok: true, ctx: { client: null, fixtureUserId: FIXTURE_USER_ID }, canSeeAll: await fixtureEditor() };
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, message: "AI Training is not connected in this environment, so files cannot be attached here." };
+  const client = (await createRequestClient(config)) as unknown as import("./files.server").TrainingFilesClient;
+  // Who may open which file is the bucket's decision (the author, or a reviewer); canSeeAll only matters in fixture mode.
+  return { ok: true, ctx: { client }, canSeeAll: false };
 }

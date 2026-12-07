@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Badge, Button, Card, Field, inputClass, type Tone } from "@/components/ui";
 import { SUBMISSION_STATUS_LABEL, type SubmissionStatus, type TrainingSubmission } from "@/lib/ai-training/types";
+import type { SubmissionFile } from "@/lib/ai-training/files";
 import { editMySubmissionAction } from "../actions";
+import { AttachFiles, FileLinks } from "./SubmissionFiles";
 
 export const SUBMISSION_TONE: Record<SubmissionStatus, Tone> = { pending: "ok", approved: "ok", changes_requested: "warn" };
 
@@ -79,6 +81,7 @@ export function SubmissionBody({ submission }: { submission: TrainingSubmission 
           <span aria-hidden>↗</span>
         </a>
       ) : null}
+      <FileLinks files={submission.files ?? []} />
       {submission.feedback ? (
         <div className="mt-3 rounded-xl bg-cream p-3 text-sm">
           <p className="m-0 text-xs font-semibold text-muted">Feedback{submission.reviewedByName ? ` from ${submission.reviewedByName}` : ""}</p>
@@ -93,6 +96,8 @@ function EditForm({ submission, onDone }: { submission: TrainingSubmission; onDo
   const [title, setTitle] = useState(submission.title);
   const [body, setBody] = useState(submission.body);
   const [link, setLink] = useState(submission.linkUrl ?? "");
+  const [files, setFiles] = useState<SubmissionFile[]>(submission.files ?? []);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   return (
@@ -101,7 +106,7 @@ function EditForm({ submission, onDone }: { submission: TrainingSubmission; onDo
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          const result = await editMySubmissionAction({ id: submission.id, title, body, linkUrl: link });
+          const result = await editMySubmissionAction({ id: submission.id, title, body, linkUrl: link, files: files.map(({ name, path }) => ({ name, path })) });
           if (result.ok) onDone();
           else setError(result.message);
         });
@@ -116,6 +121,7 @@ function EditForm({ submission, onDone }: { submission: TrainingSubmission; onDo
       <Field label="Link (optional)">
         <input className={inputClass} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" />
       </Field>
+      <AttachFiles files={files} onChange={setFiles} onBusy={setUploading} disabled={pending} />
       {error ? (
         <p className="m-0 text-sm font-semibold text-bronze-deep" role="alert">
           {error}
@@ -123,8 +129,8 @@ function EditForm({ submission, onDone }: { submission: TrainingSubmission; onDo
       ) : null}
       <p className="m-0 text-xs text-muted">Saving sends it back for review.</p>
       <div className="flex gap-2">
-        <Button type="submit" variant="primary" disabled={pending}>
-          {pending ? "Saving…" : "Save"}
+        <Button type="submit" variant="primary" disabled={pending || uploading}>
+          {pending ? "Saving…" : uploading ? "Uploading…" : "Save"}
         </Button>
         <Button variant="outline" onClick={onDone} disabled={pending}>
           Cancel

@@ -8,7 +8,9 @@ import { lessonDisplayTitle, lessonLayout, type LessonLayout } from "@/lib/ai-tr
 import { splitModuleTitle } from "@/lib/ai-training/markdown";
 import { SUBMISSION_STATUS_LABEL, type TrainingLesson, type TrainingModule, type TrainingSubmission, type TrainingTrack } from "@/lib/ai-training/types";
 import { submitLessonResponseAction } from "../actions";
+import { AttachFiles } from "./SubmissionFiles";
 import { SubmissionList } from "./SubmissionList";
+import type { SubmissionFile } from "@/lib/ai-training/files";
 import { TrainingBlocks, TrainingMarkdown, TrainingRich } from "./TrainingMarkdown";
 
 export type LessonViewData = { lesson: TrainingLesson; track: TrainingTrack; module: TrainingModule | null };
@@ -423,6 +425,8 @@ function SubmitDialog({ open, onClose, lesson, onSent }: { open: boolean; onClos
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [link, setLink] = useState("");
+  const [files, setFiles] = useState<SubmissionFile[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const formId = "ai-training-submit";
@@ -431,14 +435,14 @@ function SubmitDialog({ open, onClose, lesson, onSent }: { open: boolean; onClos
     <Modal
       open={open}
       title="Submit your response"
-      onClose={() => (pending ? undefined : onClose())}
+      onClose={() => (pending || uploading ? undefined : onClose())}
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button type="submit" form={formId} variant="primary" disabled={pending}>
-            {pending ? "Sending…" : "Submit"}
+          <Button type="submit" form={formId} variant="primary" disabled={pending || uploading}>
+            {pending ? "Sending…" : uploading ? "Uploading…" : "Submit"}
           </Button>
         </>
       }
@@ -450,17 +454,18 @@ function SubmitDialog({ open, onClose, lesson, onSent }: { open: boolean; onClos
           e.preventDefault();
           setError(null);
           start(async () => {
-            const result = await submitLessonResponseAction({ lessonId: lesson.id, title, body, linkUrl: link });
+            const result = await submitLessonResponseAction({ lessonId: lesson.id, title, body, linkUrl: link, files: files.map(({ name, path }) => ({ name, path })) });
             if (result.ok) {
               setTitle("");
               setBody("");
               setLink("");
+              setFiles([]);
               onSent();
             } else setError(result.message);
           });
         }}
       >
-        <p className="m-0 text-sm text-muted">For “{lesson.title}”. Share what you tried and what came out of it.</p>
+        <p className="m-0 text-sm text-muted">For “{lesson.title}”. Share what you tried and what came out of it: write it, add a link or attach a file.</p>
         <Field label="Title">
           <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={lesson.title} maxLength={300} />
         </Field>
@@ -477,6 +482,7 @@ function SubmitDialog({ open, onClose, lesson, onSent }: { open: boolean; onClos
         <Field label="Link (optional)">
           <input className={inputClass} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https:// (a shared chat, a document, a screenshot)" />
         </Field>
+        <AttachFiles files={files} onChange={setFiles} onBusy={setUploading} disabled={pending} />
         <p className="m-0 text-xs text-muted">Only you and the AI Training editors can see your submission.</p>
         {error ? (
           <p className="m-0 text-sm font-semibold text-bronze-deep" role="alert">

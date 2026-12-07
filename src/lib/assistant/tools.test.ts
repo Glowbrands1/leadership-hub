@@ -37,7 +37,7 @@ const TRAINING: LoadedCatalog = {
 };
 const TRAINING_PAGES = [{ key: "policy", title: "AI Access & Use Policy", bodyMd: "Use approved tools only (example).", updatedAt: null }];
 const TRAINING_MINE = [
-  { id: "s1", lessonId: "l1", lessonTitle: "Make It Prove It", lessonHref: "/ai-training/example-track/make-it-prove-it", userName: "Pat Example", title: "My first try", body: "Example", linkUrl: null, status: "changes_requested" as const, feedback: "Add the sources you got.", reviewedByName: "Sam Sample", reviewedAt: "2026-11-20T15:00:00Z", createdAt: "2026-11-19T15:00:00Z" },
+  { id: "s1", lessonId: "l1", lessonTitle: "Make It Prove It", lessonHref: "/ai-training/example-track/make-it-prove-it", userName: "Pat Example", title: "My first try", body: "Example", linkUrl: null, files: [], status: "changes_requested" as const, feedback: "Add the sources you got.", reviewedByName: "Sam Sample", reviewedAt: "2026-11-20T15:00:00Z", createdAt: "2026-11-19T15:00:00Z" },
 ];
 
 const loaders = (over: Partial<AppLoaders> = {}): AppLoaders => ({
@@ -298,6 +298,16 @@ describe("getAiTraining (the AI Training pages)", () => {
     expect(r.data).toMatchObject({ waitingForReview: 1, everyone: [{ person: "Sam Sample", status: "Waiting for review" }, { person: "Pat Example" }] });
     const own = (await run(makeAppTools(loaders()), "getAiTraining", { part: "submissions" })) as ToolResult;
     expect(own.data).not.toHaveProperty("everyone");
+  });
+
+  // 7 Dec 2026, a manager: "I can see the option to submit, but I cannot attach a document." Files can now be attached; a
+  // reviewer asking the assistant whether the Lesson 4 document came in must get the file's name, not just the title.
+  it("tells a reviewer which files a submission was sent with (and its link)", async () => {
+    const withFile = { ...TRAINING_MINE[0], id: "s3", userName: "Robin Example", status: "pending" as const, feedback: "", linkUrl: "https://example.test/chat", files: [{ name: "Lesson 4.docx", path: "00000000-0000-4000-8000-0000000000e1/abcdef123456-Lesson_4.docx", size: 48213 }] };
+    const editor = loaders({ loadAiTraining: async () => ({ ok: true, catalog: { ...TRAINING, canEdit: true }, pages: [], mine: [], review: [withFile] }) });
+    const r = (await run(makeAppTools(editor), "getAiTraining", { part: "submissions" })) as ToolResult;
+    expect(r.data).toMatchObject({ everyone: [{ person: "Robin Example", attachedFiles: ["Lesson 4.docx"], link: "https://example.test/chat" }] });
+    expect(JSON.stringify(r.data)).not.toContain("abcdef123456"); // the storage path never reaches the model
   });
 
   it("says plainly when the person has no access", async () => {
