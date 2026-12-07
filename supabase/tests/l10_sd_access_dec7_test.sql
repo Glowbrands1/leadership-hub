@@ -1,4 +1,4 @@
--- SD L10 access (20261229120000). SYNTHETIC accounts only. Run after every L10 migration
+-- SD L10 access (20261230120000). SYNTHETIC accounts only. Run after every L10 migration
 -- (supabase/tests/run_l10_partner_tests.sh). Every check raises on failure.
 --
 -- Madeline, 7 Dec 2026: "can you please give sarah cotton access all SD L10 meetings in ask sunny, and remove Sydney
@@ -22,7 +22,7 @@ insert into app.user_roles (user_id, role) values
   ('00000000-0000-0000-0000-0000000000e2', 'meeting_maintenance'),
   ('00000000-0000-0000-0000-0000000000e3', 'meeting_stc_sd_one');
 
-\ir ../migrations/20261229120000_l10_sd_access_dec7.sql
+\ir ../migrations/20261230120000_l10_sd_access_dec7.sql
 
 do $$
 declare w jsonb;
@@ -47,7 +47,7 @@ begin
 end $$;
 
 -- Running it once more changes nothing.
-\ir ../migrations/20261229120000_l10_sd_access_dec7.sql
+\ir ../migrations/20261230120000_l10_sd_access_dec7.sql
 do $$ begin
   if (select count(*) from app.user_roles where user_id = '00000000-0000-0000-0000-0000000000e1') <> 3 then raise exception 're-run: Sarah''s roles'; end if;
 end $$;
