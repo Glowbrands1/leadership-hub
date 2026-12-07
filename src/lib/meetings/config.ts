@@ -135,7 +135,9 @@ export const MEMBERS: Record<MeetingKey, string[]> = {
   // 18 Nov 2026: plus the Assistant Salon Director who runs each salon with no SD (Pine Lake; Maple and Center; Shawnee).
   // 19 Nov 2026, Madeline's attendee list ("We will have SD and ASD roles on these for the STC side"): every SD and ASD
   // she named, in her order, after the DM who hosts it. Their titles (SD, ASD, District Manager) are in KNOWN_ROLES.
-  "stc-sd-one": ["Kivryn", "Sydney", "Brandi", "Kateryna", "Taylor", "Machelle", "Kammala", "Allison"],
+  // 7 Dec 2026 (Madeline): Sydney Young is no longer on NE Central; her account loses the meeting's role
+  // (20261230120000_l10_sd_access_dec7.sql). Sarah Cotton opens every SD L10 by role, and is listed on her own only.
+  "stc-sd-one": ["Kivryn", "Brandi", "Kateryna", "Taylor", "Machelle", "Kammala", "Allison"],
   "stc-sd-two": ["Sarah", "Savana", "Courtnee", "Erin", "Kristin", "Kailey", "Kylie", "Aundasey", "Carly", "Grace"],
   "stc-sd-three": ["Shelley", "Veronica", "Kaitlyn"],
 };
