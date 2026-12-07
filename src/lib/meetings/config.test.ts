@@ -54,8 +54,8 @@ describe("STC SD L10 attendees (Madeline's list, 19 Nov 2026)", () => {
   const shown = (key: "stc-sd-one" | "stc-sd-two" | "stc-sd-three") => MEMBERS[key].map((f) => FULL_NAMES[f] ?? f);
   it("each district meeting has its DM and every SD and ASD on her list, by Woven's spelling", () => {
     expect(shown("stc-sd-one")).toEqual([
-      // Changed on purpose 7 Dec 2026 (Pau): NE Central's DM is no longer with the company.
-      "Kivryn Belville", "Sydney Young", "Brandi Algya", "Kateryna Wiggam", "Taylor Garcia", "Machelle Jewett", "Kammala Ruckle", "Allison Brandt",
+      // Changed on purpose 7 Dec 2026 (Pau): NE Central's DM is no longer with the company. And (Madeline): Sydney Young is off NE Central.
+      "Kivryn Belville", "Brandi Algya", "Kateryna Wiggam", "Taylor Garcia", "Machelle Jewett", "Kammala Ruckle", "Allison Brandt",
     ]);
     expect(shown("stc-sd-two")).toEqual([
       "Sarah Cotton", "Savana Sonier", "Courtnee Bond", "Erin Nelson", "Kristin Foltz", "Kailey Sejkora", "Kylie Burt", "Aundasey Wilson", "Carly Dolt", "Grace Heusinkvelt",
