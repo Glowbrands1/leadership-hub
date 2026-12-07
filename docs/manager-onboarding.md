@@ -21,7 +21,6 @@ insert into _grants (email, role, note) values
   ('EMAIL_COLENE_SCHILDT', 'meeting_stc_dm',      'Colene Schildt: STC DM L10'),
   ('EMAIL_COLENE_SCHILDT', 'meeting_bcs_dm',      'Colene Schildt: BCS DM L10'),
   ('EMAIL_SARAH_COTTON',   'meeting_stc_dm',      'Sarah Cotton: STC DM L10'),
-  ('EMAIL_RACHAEL_DUGAN',  'meeting_stc_dm',      'Rachael Dugan: STC DM L10'),
   ('EMAIL_AMBER',          'meeting_bcs_dm',      'Amber: BCS DM L10'),
   ('EMAIL_CRYSTAL',        'meeting_bcs_dm',      'Crystal: BCS DM L10')
   -- when their emails are known:

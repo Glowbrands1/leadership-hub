@@ -25,7 +25,8 @@ export const ORG_ROLES: OrgRole[] = [
   { id: "o-18", name: null, title: "SD — MO St. Joe", level: 4, region: "MO", structural: true },
   { id: "o-19", name: null, title: "SD — Lincoln 27th", level: 4, region: "NE", structural: true },
   { id: "o-20", name: null, title: "SD — Lincoln O St", level: 4, region: "NE", structural: true },
-  { id: "o-21", name: "Rachael Dugan", title: "STC DMIT — NE", level: 3, region: "NE" },
+  // Open since 7 Dec 2026 (Pau: the DM is no longer with the company). The seat stays, with the SD seats under it.
+  { id: "o-21", name: null, title: "STC DMIT — NE", level: 3, region: "NE", structural: true },
   { id: "o-22", name: null, title: "SD — Omaha Maple", level: 4, region: "NE", structural: true },
   { id: "o-23", name: null, title: "SD — Lincoln PL", level: 4, region: "NE", structural: true },
   { id: "o-24", name: null, title: "SD — Kearney", level: 4, region: "NE", structural: true },

@@ -137,14 +137,15 @@ describe("partner operations", () => {
     expect(r.members.every((m) => m.first && m.name)).toBe(true);
     expect(r.leader).toBeTruthy();
     // Changed on purpose 13 Nov 2026 (the STC DM L10's leader asked): no Headlines, IDS 65, "AI Best Practice", and
-    // Sarah, Shelley and Rachael on the page; Madeline still leads it. Ask Sunny gets all of it from here.
+    // its three DMs on the page; Madeline still leads it. Ask Sunny gets all of it from here.
     // Changed again on purpose 15 Nov 2026 (the owner's request): its Bloom Growth agenda, titles and minutes.
     expect(r.agenda.map((a) => `${a.key} ${a.minutes}`)).toEqual(["business-best 5", "scorecard 10", "rocks 8", "todos 5", "ids 25", "conclude 5"]);
     expect(r.agenda[0].title).toBe("AI Best Practice");
     expect(r.hints["business-best"]).toBe("Round-robin: each person shares one AI best practice, then you check them off.");
-    // Changed on purpose 19 Nov 2026: Sarah and Rachael host the STC SD L10s, which show each person's role (Madeline:
+    // Changed on purpose 19 Nov 2026: the DMs host the STC SD L10s, which show each person's role (Madeline:
     // "SD and ASD roles"), so all three DMs carry "District Manager", as Shelley already did here.
-    expect(r.members.map((m) => [m.name, m.role])).toEqual([["Sarah Cotton", "District Manager"], ["Shelley Harrison", "District Manager"], ["Rachael Dugan", "District Manager"]]);
+    // Changed on purpose 7 Dec 2026 (Pau): NE Central's DM is no longer with the company.
+    expect(r.members.map((m) => [m.name, m.role])).toEqual([["Sarah Cotton", "District Manager"], ["Shelley Harrison", "District Manager"]]);
     expect(r.leader).toBe("Madeline Patterson");
     // No Reference for the STC DM L10 (13 Nov 2026): the roster says so and carries no seats or plan at all.
     expect(r.reference).toBe(false);

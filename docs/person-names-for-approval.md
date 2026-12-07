@@ -19,7 +19,6 @@ How to read the last column:
 | Madeline Patterson | Maddie | Madeline Patterson | all five | approved ("Maddie" and "Madeline" both map to this account) |
 | DJ Wade | DJ | DJ Wade | STC DM, BCS DM | approved |
 | Sarah Cotton | Sarah | Sarah Cotton | STC DM | exact match |
-| Rachael Dugan | Rachael | Rachael Dugan | STC DM | exact match |
 | Colene Schildt | Colene | Colene Schildt | STC DM, BCS DM | exact match |
 | Cory Frasier | Cory | Cory Frasier | Maintenance (now has an account) | exact match |
 | Amber Needham | Amber | (none) | BCS DM | **HOLD: do not map** |

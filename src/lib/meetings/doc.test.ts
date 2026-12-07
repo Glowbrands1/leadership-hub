@@ -40,8 +40,9 @@ describe("attendees", () => {
     expect(effectiveAttendees("stc-sd-three", []).map((a) => a.name)).toEqual(["Shelley Harrison", "Veronica Farris", "Kaitlyn Mazzei"]);
     expect(effectiveAttendees("maintenance", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson", "Jon", "Caden"]);
     expect(effectiveAttendees("bcs-dm", [])).toHaveLength(7);
-    // Changed on purpose 13 Nov 2026: the STC DM L10 shows Sarah, Shelley and Rachael only, and has no Headlines (its leader asked).
-    expect(effectiveAttendees("stc-dm", []).map((a) => a.name)).toEqual(["Sarah Cotton", "Shelley Harrison", "Rachael Dugan"]);
+    // Changed on purpose 13 Nov 2026: the STC DM L10 shows its three DMs only, and has no Headlines (its leader asked).
+    // Changed on purpose 7 Dec 2026 (Pau): NE Central's DM is no longer with the company.
+    expect(effectiveAttendees("stc-dm", []).map((a) => a.name)).toEqual(["Sarah Cotton", "Shelley Harrison"]);
   });
   it('everyone in Woven who runs a store or salon is listed, so each can rate the meeting and own items ("check woven, make sure they can all rate the meeting", 18 Nov 2026)', () => {
     const names = (key: Parameters<typeof effectiveAttendees>[0]) => effectiveAttendees(key, []).map((a) => a.name);
@@ -67,20 +68,23 @@ describe("people taken off a meeting's display list (STC DM L10, 13 Nov 2026)", 
     { id: "att-sarah", name: "Sarah Cotton", role: "", shared: true, rating: 8 },
     { id: "att-dj", name: "DJ Wade", role: "", shared: true, rating: 9 },
     { id: "att-colene", name: "Colene Schildt", role: "", shared: false, rating: 7 },
+    // 7 Dec 2026: someone who left the company (invented name): their past rating stays saved.
+    { id: "att-robin", name: "Robin Example", role: "District Manager", shared: true, rating: 9 },
   ];
   it("are hidden from the page, never deleted: saving the segue keeps their saved rows as they were", () => {
     const shown = effectiveAttendees("stc-dm", saved);
-    expect(shown.map((a) => a.name)).toEqual(["Sarah Cotton", "Shelley Harrison", "Rachael Dugan"]);
+    expect(shown.map((a) => a.name)).toEqual(["Sarah Cotton", "Shelley Harrison"]);
     expect(shown[0]).toMatchObject({ shared: true, rating: 8 }); // still on the list: state kept
     const next = keepHiddenAttendees(saved, shown.map((a) => (a.name === "Shelley Harrison" ? { ...a, shared: true } : a)));
-    expect(next.map((a) => a.name)).toEqual(["Sarah Cotton", "Shelley Harrison", "Rachael Dugan", "DJ Wade", "Colene Schildt"]);
+    expect(next.map((a) => a.name)).toEqual(["Sarah Cotton", "Shelley Harrison", "DJ Wade", "Colene Schildt", "Robin Example"]);
+    expect(next.find((a) => a.name === "Robin Example")).toEqual(saved[3]);
     expect(next.find((a) => a.name === "DJ Wade")).toEqual(saved[1]);
     expect(next.find((a) => a.name === "Colene Schildt")).toEqual(saved[2]);
   });
   it("rocks owned by someone no longer listed still show, under their name (nothing is hidden or lost)", () => {
     const rocks = [{ id: "r1", title: "Open the new salon", owner: "DJ Wade", status: "on-track", milestones: [] }] as Rock[];
-    const sections = rockSections(rocks, ["Sarah Cotton", "Shelley Harrison", "Rachael Dugan"], false);
-    expect(sections.map(([who, list]) => [who, list.length])).toEqual([["Company", 0], ["Sarah Cotton", 0], ["Shelley Harrison", 0], ["Rachael Dugan", 0], ["DJ Wade", 1]]);
+    const sections = rockSections(rocks, ["Sarah Cotton", "Shelley Harrison", "Robin Example"], false);
+    expect(sections.map(([who, list]) => [who, list.length])).toEqual([["Company", 0], ["Sarah Cotton", 0], ["Shelley Harrison", 0], ["Robin Example", 0], ["DJ Wade", 1]]);
   });
   it("the other meetings' lists are unchanged", () => {
     expect(effectiveAttendees("leadership", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"]);

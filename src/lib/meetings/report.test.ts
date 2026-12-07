@@ -89,6 +89,21 @@ describe("quarterly report sections", () => {
     expect(metricsSection({ weekEndings: [], scorecard: [] })).toEqual({ weeks: [], owners: [] });
   });
 
+  // Pau, 7 Dec 2026 ("these are set up by location, we wouldnt need the DM name"): the printed report of a store
+  // scorecard was one table headed by the DM's name. Now one table per store, District first, as on the page.
+  it("metrics on a store scorecard: one table per store, District first, never the DM's name", () => {
+    const row = (metric: string, owner = "Avery Quill"): ScorecardRow => ({ id: metric, metric, owner, goal: "≥ 1", goalValue: 1, higherIsBetter: true, format: "number", weeks: [2] });
+    const sd = metricsSection({ weekEndings: ["11/01/2026"], scorecard: [row("Birch Road · PPTA"), row("District PTA"), row("alder street ·PPTA"), row("Alder Street · Club Close")] }, 13, { mode: "metric", people: ["Avery Quill"] });
+    expect(sd.owners.map((o) => [o.owner, o.rows.map((r) => r.metric)])).toEqual([
+      ["District", ["District PTA"]],
+      ["Alder Street", ["PPTA", "Club Close"]],
+      ["Birch Road", ["PPTA"]],
+    ]);
+    expect(JSON.stringify(sd)).not.toMatch(/Avery Quill/);
+    const gm = metricsSection({ weekEndings: ["11/01/2026"], scorecard: [row("S - AOV", "Store South"), row("District AOV"), row("N - AOV", "Store North")] }, 13, { mode: "owner", people: ["Avery Quill"] });
+    expect(gm.owners.map((o) => o.owner)).toEqual(["Avery Quill", "Store North", "Store South"]);
+  });
+
   it("recaps: this meeting's, newest first, with rating, solved, open to-dos and the auto-saved mark", () => {
     const base = { meeting_key: "stc-dm", session_id: "s", attendee_count: 2, attendees: [], cascade: null, open_todos: [], resolved_issues: [] };
     const lines = recapsSection([
