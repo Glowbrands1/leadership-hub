@@ -49,6 +49,13 @@ function itemNoun(itemId: string | undefined): string {
   return list === "todos" ? "a to-do" : list === "rocks" ? "a rock" : list === "headlines" ? "a headline" : list === "issues" ? "an issue" : "an item";
 }
 
+/** " in Ask Sunny" / " in Ask Bubbles" for AI Training work submitted there (item id "sunny:<id>" / "bubbles:<id>"). */
+function remoteSuffix(itemId: string | undefined): string {
+  const app = (itemId ?? "").split(":");
+  if (app.length < 2) return "";
+  return app[0] === "sunny" ? " in Ask Sunny" : app[0] === "bubbles" ? " in Ask Bubbles" : "";
+}
+
 /** What the note says, without the excerpt. Plain text. */
 export function headline(n: Pick<AppNotification, "kind" | "actor_name" | "count"> & { item_id?: string }): string {
   const who = n.actor_name?.trim() || "Someone";
@@ -68,7 +75,7 @@ export function headline(n: Pick<AppNotification, "kind" | "actor_name" | "count
     ai_suggestion: `A suggestion is waiting for you`,
     edited: `${who} edited something of yours`,
     message: `${who} sent you a note`,
-    ai_training_submission: `${who} submitted their AI Training work`,
+    ai_training_submission: `${who} submitted their AI Training work${remoteSuffix(n.item_id)}`,
     more: `More activity`,
   };
   const text = base[n.kind] ?? "Activity";

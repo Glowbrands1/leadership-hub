@@ -38,6 +38,25 @@ it from a response only takes it off the list. The Hub Assistant's getAiTraining
 (never their storage paths). The migration is additive and keeps the old submit/edit functions working, so it can be
 applied before or after the app is deployed.
 
+**Work submitted in Ask Sunny and Ask Bubbles** (`20261229120000_ai_training_remote_notify`, `src/lib/ai-training/remote.ts`).
+Madeline, 7 Dec 2026: "when AI submissions happen on bubbles or sunny, its not showing on my leadership hub. can you ensure
+these are all connected?" A submission stays stored in the app it was made in; the Hub reads it live:
+
+- Manage training → Submissions lists the Hub's own work and each app's, with an "Ask Sunny" / "Ask Bubbles" badge. The
+  pending count (here and on the AI Training page) includes them. Approve / Request changes saves the review in that app,
+  under the Hub reviewer's name, so the person who submitted sees it there as before. Files open through that app.
+- When work arrives in Ask Sunny or Ask Bubbles (new, or sent again after "changes requested"), that app calls
+  `POST /api/ai-training/notify` here, and every AI Training editor (`ai_training_editor`) gets the usual bell:
+  "<name> submitted their AI Training work in Ask Sunny".
+- The Hub calls each app's `POST /api/ai-training/review-bridge` (list / review / open_file) only for someone the Hub's
+  database says can edit AI Training; the app checks that person's email against ITS OWN editor list too.
+- If an app cannot be reached, Manage training says so and shows the rest.
+- The Hub Assistant's getAiTraining gives editors the same merged list (`submittedIn`).
+
+Settings (all three apps): `AI_TRAINING_REVIEW_KEY`, one shared random value of 24+ characters, different from both sync
+keys. On the Hub also `AI_TRAINING_SUNNY_URL` and `AI_TRAINING_BUBBLES_URL` (each app's https address). Without them
+everything above is off and the notify endpoint answers 404.
+
 Status: steps 1 and 3 were done on 3 Dec 2026 (the migration applied to the Hub's project; the sync key set on all three
 apps).
 

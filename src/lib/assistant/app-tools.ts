@@ -39,7 +39,7 @@ export interface AppLoaders {
   /** Every L10 this person may open, with its day, Central time, length, leader and attendees (src/lib/calendar/schedules.ts). */
   loadMeetingSchedules: () => Promise<{ ok: true; meetings: MeetingDetails[] } | Fail>;
   /** AI Training's pages (src/lib/ai-training/data.server.ts): the program this person may see, its pages, their own submissions, and (editors only, else null) everyone's submissions. */
-  loadAiTraining: () => Promise<{ ok: true; catalog: LoadedCatalog; pages: TrainingPage[]; mine: TrainingSubmission[]; review: TrainingSubmission[] | null } | Fail>;
+  loadAiTraining: () => Promise<{ ok: true; catalog: LoadedCatalog; pages: TrainingPage[]; mine: TrainingSubmission[]; review: TrainingSubmission[] | null; remoteProblems?: string[] } | Fail>;
   /** One lesson's full text, as the lesson page reads it (null when this person cannot see it). */
   loadAiTrainingLesson: (trackSlug: string, slug: string) => Promise<{ ok: true; view: LessonView | null } | Fail>;
 }
@@ -334,6 +334,8 @@ const lessonHref = (trackSlug: string, slug: string) => `/ai-training/${trackSlu
 
 const submissionRow = (s: TrainingSubmission, withName: boolean) => ({
   ...(withName ? { person: s.userName } : {}),
+  // Work submitted in Ask Sunny / Ask Bubbles is reviewed here too (7 Dec 2026); the review is saved in that app.
+  ...(s.source ? { submittedIn: s.source === "sunny" ? "Ask Sunny" : "Ask Bubbles" } : {}),
   title: s.title,
   lesson: s.lessonTitle,
   href: s.lessonHref,
@@ -551,7 +553,7 @@ export function makeAppTools(load: AppLoaders) {
     }),
     getAiTraining: tool({
       description:
-        "Read AI Training (the AI Training page, live, as this person sees it): tracks of short lessons on using AI at work, grouped by module, each ending with an assignment people submit for review. part: overview (default: every track, module and lesson with its link, the announcement, this person's submissions and, for AI Training editors, how many are waiting for review), lesson (one lesson's full text; pass its title or web address in lesson), policy (the AI Access & Use Policy), best_practices, submissions (this person's own submissions, with the link and the names of any files attached, and their review; editors also get everyone's). Use it for \"what lessons are in AI Training?\", \"what's lesson 3 about?\", \"did my submission get approved?\" and \"what does our AI policy say?\".",
+        "Read AI Training (the AI Training page, live, as this person sees it): tracks of short lessons on using AI at work, grouped by module, each ending with an assignment people submit for review. part: overview (default: every track, module and lesson with its link, the announcement, this person's submissions and, for AI Training editors, how many are waiting for review), lesson (one lesson's full text; pass its title or web address in lesson), policy (the AI Access & Use Policy), best_practices, submissions (this person's own submissions, with the link and the names of any files attached, and their review; editors also get everyone's, including work submitted in Ask Sunny and Ask Bubbles, marked submittedIn). Use it for \"what lessons are in AI Training?\", \"what's lesson 3 about?\", \"did my submission get approved?\" and \"what does our AI policy say?\".",
       inputSchema: z.object({
         part: z.enum(AI_TRAINING_PARTS).optional().describe("overview (default) | lesson | policy | best_practices | submissions"),
         lesson: z.string().max(200).optional().describe('For part "lesson": the lesson\'s title (or words of it) or its web address, e.g. "Make It Prove It".'),
@@ -560,7 +562,7 @@ export function makeAppTools(load: AppLoaders) {
         const source = "AI Training";
         const res = await load.loadAiTraining();
         if (!res.ok) return { source, href: "/ai-training", data: { error: failText(res.reason) } };
-        const { catalog, pages, mine, review } = res;
+        const { catalog, pages, mine, review, remoteProblems = [] } = res;
         const page = (key: string) => pages.find((p) => p.key === key) ?? null;
         if (part === "policy" || part === "best_practices") {
           const p = page(part);
@@ -571,7 +573,7 @@ export function makeAppTools(load: AppLoaders) {
           return {
             source: `${source}: submissions`,
             href: review ? "/ai-training/manage?tab=submissions" : "/ai-training?tab=submissions",
-            data: { mine: mine.map((s) => submissionRow(s, false)), ...(review ? { everyone: review.slice(0, 100).map((s) => submissionRow(s, true)), waitingForReview: review.filter((s) => s.status === "pending").length } : {}) },
+            data: { mine: mine.map((s) => submissionRow(s, false)), ...(review ? { everyone: review.slice(0, 100).map((s) => submissionRow(s, true)), waitingForReview: review.filter((s) => s.status === "pending").length, ...(remoteProblems.length ? { notReadable: remoteProblems } : {}) } : {}) },
           };
         }
         if (part === "lesson") {

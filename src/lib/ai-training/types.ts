@@ -72,6 +72,8 @@ export const SUBMISSION_STATUS_LABEL: Record<SubmissionStatus, string> = {
 
 export interface TrainingSubmission {
   id: string;
+  /** Made in Ask Sunny or Ask Bubbles (stored there, read and reviewed live: src/lib/ai-training/remote.ts); absent for the Hub's own. */
+  source?: "sunny" | "bubbles";
   lessonId: string | null;
   lessonTitle: string | null;
   lessonHref: string | null;

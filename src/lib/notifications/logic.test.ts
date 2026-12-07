@@ -110,6 +110,10 @@ describe('an AI Training submission note (Pau, 3 Dec 2026: "she should get notif
     expect(headline({ kind: "ai_training_submission", actor_name: "Sample Person", count: 1 })).toBe("Sample Person submitted their AI Training work");
     expect(headline({ kind: "ai_training_submission", actor_name: null, count: 2 })).toBe("Someone submitted their AI Training work (2 times)");
     expect(noteHref({ kind: "ai_training_submission", meeting_key: "" })).toBe("/ai-training/manage?tab=submissions");
+    // Madeline, 7 Dec 2026: "when AI submissions happen on bubbles or sunny, its not showing on my leadership hub".
+    expect(headline({ kind: "ai_training_submission", actor_name: "Dana Whitlock", count: 1, item_id: "sunny:6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f" })).toBe("Dana Whitlock submitted their AI Training work in Ask Sunny");
+    expect(headline({ kind: "ai_training_submission", actor_name: "Ellis Marsh", count: 2, item_id: "bubbles:6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f" })).toBe("Ellis Marsh submitted their AI Training work in Ask Bubbles (2 times)");
+    expect(headline({ kind: "ai_training_submission", actor_name: "Dana Whitlock", count: 1, item_id: "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f" })).toBe("Dana Whitlock submitted their AI Training work");
   });
   it("keeps a note with no meeting (the list returns an empty key and 'AI Training')", () => {
     const [n] = parseNotifications([
