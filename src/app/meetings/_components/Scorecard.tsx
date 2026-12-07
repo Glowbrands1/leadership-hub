@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Button, cx, inputClass } from "@/components/ui";
-import { inWeek, initials, metricUnderLocation, ownerColor, scorecardLocation, weekBounds, weekRange } from "@/lib/meetings/bloom";
+import { inWeek, initials, metricUnderLocation, ownerColor, scorecardGroups, weekBounds, weekRange, type LocationMode } from "@/lib/meetings/bloom";
 import { addWeek, cellTone, formatValue, isNaCell, newestFirst, newItemId, parseCell, setCell, shortDate, type CellTone } from "@/lib/meetings/doc";
 import type { MeetingDoc, MetricFormat, ScorecardRow } from "@/lib/meetings/types";
 
@@ -97,7 +97,7 @@ export function Scorecard({
   bloom = false,
   today = "",
   part = "all",
-  byLocation = false,
+  byLocation,
 }: {
   doc: MeetingDoc;
   edit: (fn: (d: MeetingDoc) => MeetingDoc) => void;
@@ -112,7 +112,7 @@ export function Scorecard({
    */
   part?: "all" | "controls" | "table";
   /** The scorecard is set up by store (config.ts scorecardByLocation): a divider per store, no Who column. */
-  byLocation?: boolean;
+  byLocation?: LocationMode;
 }) {
   const order = newestFirst(doc);
   const [metric, setMetric] = useState("");
@@ -166,7 +166,7 @@ export function Scorecard({
     </div>
   );
 
-  if (bloom && part === "table") return doc.scorecard.length > 0 ? <BloomTable doc={doc} edit={edit} order={order} today={today} byLocation={byLocation} /> : null;
+  if (bloom && part === "table") return doc.scorecard.length > 0 ? <BloomTable doc={doc} edit={edit} order={order} today={today} byLocation={byLocation} people={people} /> : null;
 
   return (
     <div className="flex flex-col gap-3">
@@ -179,7 +179,7 @@ export function Scorecard({
         </Button>
       </div>
       {doc.scorecard.length > 0 && bloom ? (
-        part === "controls" ? null : <BloomTable doc={doc} edit={edit} order={order} today={today} byLocation={byLocation} />
+        part === "controls" ? null : <BloomTable doc={doc} edit={edit} order={order} today={today} byLocation={byLocation} people={people} />
       ) : doc.scorecard.length === 0 ? (
         <p className="m-0 rounded-[10px] border border-dashed border-line p-4 text-sm text-muted">No metrics yet. Add the first one {bloom ? "above" : "below"}.</p>
       ) : (
@@ -249,12 +249,10 @@ const tableHead = "bg-ink text-xs font-bold tracking-[0.06em] text-gold-head";
  * store instead, each store opening with a divider row headed by its name, and has no Who column: the metrics belong to
  * the store, not to a person.
  */
-function BloomTable({ doc, edit, order, today, byLocation = false }: { doc: MeetingDoc; edit: (fn: (d: MeetingDoc) => MeetingDoc) => void; order: number[]; today: string; byLocation?: boolean }) {
-  const groups = new Map<string, ScorecardRow[]>();
-  for (const r of doc.scorecard) {
-    const key = byLocation ? scorecardLocation(r) : r.owner;
-    groups.set(key, [...(groups.get(key) ?? []), r]);
-  }
+function BloomTable({ doc, edit, order, today, byLocation, people = [] }: { doc: MeetingDoc; edit: (fn: (d: MeetingDoc) => MeetingDoc) => void; order: number[]; today: string; byLocation?: LocationMode; people?: string[] }) {
+  const byOwner = new Map<string, ScorecardRow[]>();
+  for (const r of doc.scorecard) byOwner.set(r.owner, [...(byOwner.get(r.owner) ?? []), r]);
+  const groups: [string, ScorecardRow[]][] = byLocation ? scorecardGroups(doc.scorecard, byLocation, people).map((g) => [g.label, g.rows]) : [...byOwner];
   const who = !byLocation;
   const columns = (who ? 3 : 2) + order.length;
   const current = (i: number) => inWeek(doc.weekEndings[i], today);
@@ -313,7 +311,7 @@ function BloomTable({ doc, edit, order, today, byLocation = false }: { doc: Meet
             ))}
           </tr>
         </thead>
-        {[...groups].map(([owner, rows]) => (
+        {groups.map(([owner, rows]) => (
           <tbody
             key={owner}
             aria-label={byLocation ? `${owner} metrics` : `${owner}'s metrics`}

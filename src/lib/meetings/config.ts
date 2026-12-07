@@ -4,6 +4,8 @@
  * by first name, as Lovable did; FULL_NAMES gives the name shown on the page
  * (exactly as Lovable had them, including the ones that are still a first name).
  */
+import type { LocationMode } from "./bloom";
+
 export type MeetingKey = "leadership" | "stc-dm" | "bcs-dm" | "bcs-gm" | "maintenance" | StcSdKey;
 
 /**
@@ -186,8 +188,12 @@ export const hasReference = (key: string): boolean => !NO_REFERENCE.includes(key
  * STC SD L10s and the BCS GM L10. Their scorecard has a divider headed by the store's name between stores, and no Who
  * column.
  */
-export const SCORECARD_BY_LOCATION: readonly string[] = ["bcs-gm", ...STC_SD_KEYS];
-export const scorecardByLocation = (key: string): boolean => SCORECARD_BY_LOCATION.includes(key);
+export const SCORECARD_BY_LOCATION: Readonly<Record<string, LocationMode>> = {
+  // The SD L10s name the salon in the metric ("Omaha Maple · YOY Revenue"); the GM L10 makes each store the owner.
+  "bcs-gm": "owner",
+  ...Object.fromEntries(STC_SD_KEYS.map((k) => [k, "metric" as const])),
+};
+export const scorecardByLocation = (key: string): LocationMode | undefined => SCORECARD_BY_LOCATION[key];
 
 /** What each person shares in the segue: "Business Best", except the DM L10s' AI round (their Bloom Growth agendas). */
 /**

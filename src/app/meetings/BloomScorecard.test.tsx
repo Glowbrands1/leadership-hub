@@ -252,6 +252,24 @@ describe("store scorecards (set up by location): a divider per store, no Who", (
     expect(table.getAllByRole("rowgroup").slice(1).map((g) => within(g).getByRole("columnheader").textContent)).toEqual(["Avery Quill", "Store Alder"]);
   });
 
+  // QA, 7 Dec 2026: "On SD L10 scorecards, metrics with no store prefix get a divider titled with the DM's name. Put
+  // those under a "District" divider instead"; "Store dividers: keep a stable order (sort by store name), and make
+  // grouping tolerant of spacing/case differences in the store prefix."
+  it("SD L10: district metrics under District at the top, then stores sorted by name, whatever the spacing or case", async () => {
+    const { open } = render2("stc-sd-two", [
+      row("b1", "Birch Road · YOY Revenue", "Avery Quill", [1, 2, 3]),
+      row("d1", "District PTA", "Avery Quill", [1, 2, 3]),
+      row("a1", "Alder Street · YOY Revenue", "Avery Quill", [1, 2, 3]),
+      row("a2", " alder  street ·Club Close", "Avery Quill", [1, 2, 3]),
+    ]);
+    await open();
+    const table = within(screen.getByTestId("bloom-scorecard"));
+    const groups = table.getAllByRole("rowgroup").slice(1);
+    expect(groups.map((g) => within(g).getByRole("columnheader").textContent)).toEqual(["District", "Alder Street", "Birch Road"]);
+    expect(screen.getByTestId("bloom-scorecard").textContent).not.toMatch(/Avery Quill/);
+    expect(within(groups[1]).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0].textContent?.replace("✕", ""))).toEqual(["YOY Revenue", "Club Close"]);
+  });
+
   it("the DM L10s are not store scorecards: they keep Who and no dividers", async () => {
     const { open } = render2("stc-dm", sd);
     await open();

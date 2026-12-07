@@ -78,19 +78,60 @@ export function inWeek(ending: string | undefined, today: string): boolean {
   return day <= end && day > end - 7 * 86_400_000;
 }
 
+/** How a store scorecard says which store a row is for (config.ts scorecardByLocation). */
+export type LocationMode = "metric" | "owner";
+
+/** "<store> · <metric>", with any spacing around the dot. */
+const STORE_PREFIX = /^\s*(.+?)\s*·\s*(.+?)\s*$/;
+const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
+const nameKey = (s: string) => tidy(s).toLowerCase();
+
+export interface ScorecardGroup<R> {
+  /** The divider's title: the store, "District", or (a person's rows on the BCS GM L10) their name. */
+  label: string;
+  /** A store's rows (sorted by name, after the others). */
+  store: boolean;
+  rows: R[];
+}
+
 /**
- * The store a scorecard row belongs to on a meeting whose scorecard is set up by location (config.ts
- * scorecardByLocation): the part of the metric before " · " ("Omaha Maple · YOY Revenue" → "Omaha Maple", the STC SD
- * L10s), else the row's owner (the BCS GM L10 names each store as the owner, "BCS Bellevue"; its district rows keep
- * their DM). Pau's request, 7 Dec 2026: "create dividers between stores ... these are set up by location".
+ * A store scorecard's rows, one group per store (Pau, 7 Dec 2026: "create dividers between stores ... these are set up
+ * by location"; QA, 7 Dec 2026: no divider named after the DM, a stable order sorted by store name, and spacing or case
+ * in the store's name never splits a store in two).
+ *   "metric" (the STC SD L10s): the store is the part of the metric before " · " ("Omaha Maple · YOY Revenue"); a
+ *            metric with none is a district figure, under "District".
+ *   "owner"  (the BCS GM L10): the store is the row's owner ("BCS Bellevue"); rows owned by one of the meeting's people
+ *            (the DMs' district rows) are grouped under that person.
+ * The groups that are not stores come first, in the order they appear; then the stores, sorted by name.
  */
-export function scorecardLocation(row: { metric: string; owner: string }): string {
-  const cut = row.metric.indexOf(" · ");
-  return cut > 0 ? row.metric.slice(0, cut).trim() : row.owner;
+export function scorecardGroups<R extends { metric: string; owner: string }>(rows: R[], mode: LocationMode, people: string[] = []): ScorecardGroup<R>[] {
+  const groups = new Map<string, ScorecardGroup<R>>();
+  const isPerson = (owner: string) => people.some((p) => nameKey(p) === nameKey(owner));
+  for (const r of rows) {
+    let label: string;
+    let store: boolean;
+    if (mode === "metric") {
+      const m = STORE_PREFIX.exec(r.metric);
+      label = m ? tidy(m[1]) : "District";
+      store = !!m;
+    } else {
+      label = tidy(r.owner);
+      store = !isPerson(r.owner);
+    }
+    const key = `${store ? "s" : "o"}:${nameKey(label)}`;
+    const g = groups.get(key);
+    if (g) {
+      g.rows.push(r);
+      // The divider shows a capitalised spelling over an all-lowercase one ("Alder Street", not "alder street").
+      if (g.label === g.label.toLowerCase() && label !== label.toLowerCase()) g.label = label;
+    } else groups.set(key, { label, store, rows: [r] });
+  }
+  const all = [...groups.values()];
+  return [...all.filter((g) => !g.store), ...all.filter((g) => g.store).sort((a, b) => a.label.localeCompare(b.label, "en", { sensitivity: "base" }))];
 }
 
 /** The metric's name under its store's divider: without the store in front ("Omaha Maple · PPTA" → "PPTA"). */
 export function metricUnderLocation(row: { metric: string }, location: string): string {
-  const prefix = `${location} · `;
-  return row.metric.startsWith(prefix) ? row.metric.slice(prefix.length) : row.metric;
+  const m = STORE_PREFIX.exec(row.metric);
+  return m && nameKey(m[1]) === nameKey(location) ? m[2] : row.metric;
 }

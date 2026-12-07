@@ -10,8 +10,9 @@ describe("company org tree", () => {
     expect(countSeats(root).seats).toBe(ORG_ROLES.length);
     expect(ORG_ROLES.length).toBe(43);
     expect(root.children.map((c) => c.title)).toEqual(["Executive Vice President of People and Operations", "Chief Financial Operator", "STC RDO", "BCS RDO", "Marketing Manager"]);
-    // The counts on the page stay the same: 43 seats, 25 open.
-    expect(countSeats(root)).toMatchObject({ seats: 43, open: 25 });
+    // The counts on the page stay the same: 43 seats, 25 open. Changed on purpose 7 Dec 2026: 26 open, since STC DMIT —
+    // NE is open (Rachael Dugan is no longer with the company).
+    expect(countSeats(root)).toMatchObject({ seats: 43, open: 26 });
   });
 
   it("puts each seat under the nearest seat one level up", () => {
@@ -50,5 +51,20 @@ describe("company org tree", () => {
   it("makes initials", () => {
     expect(initials("Curt Bowen")).toBe("CB");
     expect(initials(null)).toBe("—");
+  });
+});
+
+// Pau, 7 Dec 2026: "make "STC DMIT — NE" an open seat (name: null), don't delete it — the seats under it stay."
+describe("STC DMIT — NE is an open seat", () => {
+  it("keeps its place and the five SD seats under it, with no name", async () => {
+    const { ORG_ROLES } = await import("@/lib/data/org");
+    const { buildOrgTree, isOpenSeat } = await import("./orgTree");
+    const find = (n: ReturnType<typeof buildOrgTree>, id: string): NonNullable<ReturnType<typeof buildOrgTree>> | null =>
+      !n ? null : n.id === id ? n : n.children.reduce<ReturnType<typeof find>>((hit, c) => hit ?? find(c, id), null);
+    const seat = find(buildOrgTree(ORG_ROLES), "o-21")!;
+    expect(seat.title).toBe("STC DMIT — NE");
+    expect(isOpenSeat(seat)).toBe(true);
+    expect(seat.children.map((c) => c.title)).toEqual(["SD — Omaha Maple", "SD — Lincoln PL", "SD — Kearney", "SD — Grand Island", "SD — Manhattan"]);
+    expect(ORG_ROLES.some((r) => r.name === "Rachael Dugan")).toBe(false);
   });
 });
