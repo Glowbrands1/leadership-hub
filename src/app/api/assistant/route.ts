@@ -196,7 +196,7 @@ export async function POST(req: Request) {
       ...makeAppTools(appLoaders),
       // Real Reporting figures, read as the signed-in person through the Reporting page's own loader (the database decides access).
       getSalonReports: makeReportingTool(loadReporting),
-      // The Leases page (BCS Lease Book + Lease portfolio): static data every signed-in person already sees on that page.
+      // The Leases page (the BCS Lease Book): static data every signed-in person already sees on that page.
       getLeaseBook: makeLeaseBookTool(centralToday, async () => (await loadLeaseBook()).book),
       // Google reviews, live from Ask Sunny and Ask Bubbles through each app's signed read (every Hub user sees both brands).
       getGoogleReviews: makeGoogleReviewsTool(loadAppReviews),

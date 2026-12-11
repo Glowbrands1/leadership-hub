@@ -7,7 +7,7 @@ const SECTIONS = [
   { nav: "Quarterly Tracker", path: "/meetings/tracker", heading: "Quarterly Tracker" },
   { nav: "Org Chart", path: "/org-chart", heading: "Org Chart" },
   { nav: "Salon Details", path: "/salon", heading: "Omaha West" },
-  { nav: "Leases", path: "/leases", heading: "Lease portfolio" },
+  { nav: "Leases", path: "/leases", heading: "BCS Lease Book" },
   { nav: "Financials", path: "/financials", heading: "Financials" },
 ];
 
@@ -64,16 +64,6 @@ test("the sidebar has no Ask buttons; Switch app is the last control and lists t
   await expect(menu.getByRole("menuitem", { name: /Ask Bubbles/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
-});
-
-test("leases row selection drives key terms and documents", async ({ page }) => {
-  await page.goto("/leases");
-  await page.getByRole("row", { name: /Lincoln South/ }).click();
-  await expect(page.getByRole("heading", { name: "Key terms · Lincoln South" })).toBeVisible();
-  await page.getByRole("button", { name: "Renewal notice template.pdf" }).click();
-  await expect(page.getByRole("dialog", { name: "Renewal notice template.pdf" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 // CHANGED with the Home/Financials build: the mock P&L, KPI cards, trend and COGS blocks are gone. Real figures need reporting access, which
