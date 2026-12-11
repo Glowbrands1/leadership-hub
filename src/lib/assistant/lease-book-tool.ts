@@ -5,13 +5,11 @@ import {
   LEASE_DOCUMENTS,
   type LeaseBookData,
 } from "../data/lease-book";
-import { LEASES } from "../data/leases";
-import { LOCATIONS } from "../data/locations";
 import { daysUntil, type ToolResult } from "./app-tools";
 
 /**
  * The Leadership Assistant's window onto the Leases page: the BCS Lease Book (the seven Buff City Soap leases
- * abstracted from the signed lease documents) and the Lease portfolio tab (sample data). Everything here is what the
+ * abstracted from the signed lease documents). Everything here is what the
  * Leases page already shows to anyone signed in to the hub, so it needs no extra access check. Read-only.
  */
 
@@ -20,7 +18,6 @@ export const LEASE_BOOK_PARTS = [
   "compare",
   "rent",
   "store",
-  "portfolio",
 ] as const;
 export type LeaseBookPart = (typeof LEASE_BOOK_PARTS)[number];
 
@@ -187,50 +184,29 @@ export function summarizeLeaseBook(
     };
   }
 
-  if (part === "store") {
-    const k = opts.store ? findStore(book, opts.store) : null;
-    if (!k)
-      return {
-        error: opts.store
-          ? `No BCS store matches "${opts.store}".`
-          : "Name a store for part store.",
-        storesAvailable: book.order.map((x) => book.stores[x].name),
-      };
+  // store
+  const k = opts.store ? findStore(book, opts.store) : null;
+  if (!k)
     return {
-      summary: storeRow(k),
-      ratings: book.dims.map((d) => ({
-        term: d.label,
-        rating: RATING[d.r[k][0]],
-        detail: d.r[k][1],
-        bestInPortfolio: d.best,
-      })),
-      fullAbstract: book.abstracts[k],
-      documentsOnFile: (LEASE_DOCUMENTS[k] ?? []).map((d) => ({
-        title: d.title,
-        note: d.note,
-        uploaded: Boolean(d.file),
-      })),
+      error: opts.store
+        ? `No BCS store matches "${opts.store}".`
+        : "Name a store for part store.",
+      storesAvailable: book.order.map((x) => book.stores[x].name),
     };
-  }
-
-  // portfolio: the Leases page's "Lease portfolio" tab.
   return {
-    leases: LEASES.map((l) => ({
-      location:
-        LOCATIONS.find((x) => x.id === l.locationId)?.name ?? l.locationId,
-      landlord: l.landlord,
-      start: l.start,
-      expires: l.expires,
-      noticeDue: l.noticeDue,
-      daysUntilNotice: daysUntil(l.noticeDue, today),
-      monthlyRent: l.monthlyRent,
-      renewalOptions: l.renewalOptions,
-      escalations: l.escalations,
-      camNnn: l.camNnn,
-      documents: l.documents.map((d) => d.name),
+    summary: storeRow(k),
+    ratings: book.dims.map((d) => ({
+      term: d.label,
+      rating: RATING[d.r[k][0]],
+      detail: d.r[k][1],
+      bestInPortfolio: d.best,
     })),
-    warning:
-      "The Lease portfolio tab is SAMPLE data (placeholder locations), not real leases. Say so if you use it. The real leases are in the BCS Lease Book.",
+    fullAbstract: book.abstracts[k],
+    documentsOnFile: (LEASE_DOCUMENTS[k] ?? []).map((d) => ({
+      title: d.title,
+      note: d.note,
+      uploaded: Boolean(d.file),
+    })),
   };
 }
 
@@ -241,12 +217,12 @@ export function makeLeaseBookTool(
 ) {
   return tool({
     description:
-      "Read the Leases page: the BCS Lease Book, the seven Buff City Soap leases (Dodge, Grand Island, Bellevue, Lee's Summit, Kearney, Empire, Dawley) abstracted from the signed lease documents. Use it for any question about these leases and for analysis (renewal risk, negotiation strategy, comparing terms, rent, deadlines). part: overview (every store: landlord, size, rent, term, notice deadline with days left and urgency, next action, remaining options, how long we can hold the site; use withinDays for what is due soon); compare (12 key terms rated Strong/Fair/Weak per store with the best version in the portfolio, plus tenant scores); rent (rent ladder: $/sf now, scheduled steps, option rents and % increases); store (one store's FULL lease abstract: parties, guaranty, dates, every option and rent period, CAM/taxes/insurance, use, exclusive, co-tenancy, radius, go-dark, repairs, HVAC, default, assignment, franchisor rider, our asks for the next renewal, terms working for and against us, data gaps and the source document for each fact); portfolio (the Lease portfolio tab, which is sample data). For a deep analysis read overview and compare first, then store for each store that matters.",
+      "Read the Leases page: the BCS Lease Book, the seven Buff City Soap leases (Dodge, Grand Island, Bellevue, Lee's Summit, Kearney, Empire, Dawley) abstracted from the signed lease documents. Use it for any question about these leases and for analysis (renewal risk, negotiation strategy, comparing terms, rent, deadlines). part: overview (every store: landlord, size, rent, term, notice deadline with days left and urgency, next action, remaining options, how long we can hold the site; use withinDays for what is due soon); compare (12 key terms rated Strong/Fair/Weak per store with the best version in the portfolio, plus tenant scores); rent (rent ladder: $/sf now, scheduled steps, option rents and % increases); store (one store's FULL lease abstract: parties, guaranty, dates, every option and rent period, CAM/taxes/insurance, use, exclusive, co-tenancy, radius, go-dark, repairs, HVAC, default, assignment, franchisor rider, our asks for the next renewal, terms working for and against us, data gaps and the source document for each fact). For a deep analysis read overview and compare first, then store for each store that matters.",
     inputSchema: z.object({
       part: z
         .enum(LEASE_BOOK_PARTS)
         .optional()
-        .describe("overview (default) | compare | rent | store | portfolio"),
+        .describe("overview (default) | compare | rent | store"),
       store: z
         .string()
         .max(80)
@@ -277,22 +253,16 @@ export function makeLeaseBookTool(
         compare: "Compare terms",
         rent: "Rent ladder",
         store: store ?? "Store file",
-        portfolio: "Lease portfolio",
       }[part];
       return {
-        source:
-          part === "portfolio"
-            ? "Leases · Lease portfolio (sample)"
-            : `BCS Lease Book · ${label}`,
+        source: `BCS Lease Book · ${label}`,
         href: "/leases",
         data: {
           today: t,
           ...data,
           builtOn: book.builtOn,
           caution:
-            part === "portfolio"
-              ? undefined
-              : "Abstracted from the signed leases (mostly scans) and kept in sync as new documents are approved: tell the person to confirm figures against the signed originals before sending any notice. Operating summary, not legal advice. Two leases (Empire, Kearney) have confidentiality clauses; keep it internal.",
+            "Abstracted from the signed leases (mostly scans) and kept in sync as new documents are approved: tell the person to confirm figures against the signed originals before sending any notice. Operating summary, not legal advice. Two leases (Empire, Kearney) have confidentiality clauses; keep it internal.",
         },
       };
     },
