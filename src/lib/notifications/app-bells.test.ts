@@ -5,10 +5,13 @@ import { isNoteId, mergeBells, mergedUnread, parseAppBell, splitNoteIds, type Ap
 import type { AppNotification } from "./types";
 
 /**
- * Pau, 11 Dec 2026: "check if sunny and bubble notif go to leadership hub as well especially for madeline especially AI
+ * Pau, 11 Dec 2026: "check if sunny and bubble notif go to leadership hub as well especially for tessa especially AI
  * training approval etc and if someone submitted their work ai training", then "i just need it to sync to leadership
- * hub, the notification in sunny bubble and leadership hub so maddie dont have to keep switching apps", "just like how
- * its set up for coleen in approving forms", "she gets notified in 1 app and syncs".
+ * hub, the notification in sunny bubble and leadership hub so tessa dont have to keep switching apps", "just like how
+ * its set up for nora in approving forms", "she gets notified in 1 app and syncs". Then the reviewer, leadership
+ * meeting the same day: "I don't want all of the notifications. The only thing that I was requesting was if somebody
+ * submitted their AI homework in Ask Sunny, I had to go into Ask Sunny to approve it." On terminations: "I don't think
+ * that's necessary for us to have in there. It was mostly just getting the AI training."
  *
  * The names below are invented.
  */
@@ -48,7 +51,8 @@ const bubbles = () => parseAppBell(bubblesAnswer, "bubbles", "https://askbubbles
 describe("Ask Sunny's and Ask Bubbles' notes in the Hub's bell", () => {
   it("lists both apps' notes beside the Hub's, newest first, named by app and opening that app's page", () => {
     const { notes } = mergeBells([], [sunny(), bubbles()]);
-    expect(notes.map((n) => n.id)).toEqual([`bubbles:${BCS}`, `sunny:${SUBMITTED}`, `sunny:${APPROVED}`, `sunny:${HR}`]);
+    // HR's form request is not among them: AI Training only (the reviewer, 11 Dec 2026).
+    expect(notes.map((n) => n.id)).toEqual([`bubbles:${BCS}`, `sunny:${SUBMITTED}`, `sunny:${APPROVED}`]);
     const approval = notes.find((n) => n.id === `sunny:${APPROVED}`)!;
     expect(approval).toMatchObject({ kind: "app", meeting_name: "Ask Sunny", excerpt: "Lesson 2: Safe use", source: "sunny" });
     // The AI Training approval in Ask Sunny reaches the Hub's bell, in Ask Sunny's own words.
@@ -56,9 +60,13 @@ describe("Ask Sunny's and Ask Bubbles' notes in the Hub's bell", () => {
     expect(noteHref(approval)).toBe(`${SUNNY}/ai-training/manage?tab=submissions`);
   });
 
-  it("a form still waiting for HR in the app stays unread here, as it does there", () => {
-    const hr = mergeBells([], [sunny()]).notes.find((n) => n.id === `sunny:${HR}`)!;
-    expect(hr).toMatchObject({ read_at: null, pinned: true });
+  it("only AI Training reaches the Hub: a form request or a termination an app answers is dropped, and not counted", () => {
+    const termination = { ...sunnyAnswer.items[0], id: "55555555-5555-4555-8555-555555555555", kind: "woven_termination", title: "Someone was terminated", readAt: null };
+    const bell = parseAppBell({ ...sunnyAnswer, unread: 9, items: [...sunnyAnswer.items, termination] }, "sunny", SUNNY)!;
+    expect(bell.items.map((i) => i.kind)).toEqual(["ai_training_submission", "ai_training_review_done"]);
+    expect(bell.items.some((i) => i.id === HR)).toBe(false);
+    expect(bell.unread).toBe(2);
+    expect(mergedUnread(0, [], [bell])).toBe(2);
   });
 
   it("one note per submission: the Hub's own note hides behind the app's, and reading the app's clears both", () => {
@@ -66,8 +74,9 @@ describe("Ask Sunny's and Ask Bubbles' notes in the Hub's bell", () => {
     expect(hidden.map((n) => n.id)).toEqual([HUB_NOTE]);
     expect(notes.some((n) => n.id === HUB_NOTE)).toBe(false);
     expect(notes.find((n) => n.id === `sunny:${SUBMITTED}`)?.also).toEqual([HUB_NOTE]);
-    // The count is the Hub's unread (1) less the hidden one, plus Ask Sunny's 3.
-    expect(mergedUnread(1, hidden, [sunny()])).toBe(3);
+    // The count is the Hub's unread (1) less the hidden one, plus Ask Sunny's AI Training unread.
+    // 2, not 3: HR's form request in the answer is dropped, so Ask Sunny's unread is its two AI Training notes.
+    expect(mergedUnread(1, hidden, [sunny()])).toBe(2);
   });
 
   it("keeps the Hub's own note when the app has nothing about it (a reviewer not on that app's list)", () => {

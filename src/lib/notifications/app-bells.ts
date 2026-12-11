@@ -5,12 +5,17 @@ import { APP_BELL_SOURCES, type AppBellSource, type AppNotification } from "./ty
  * ASK SUNNY'S AND ASK BUBBLES' BELLS, IN THE HUB'S BELL (Pau, 11 Dec 2026)
  * ============================================================================
  *
- * "i just need it to sync to leadership hub, the notification in sunny bubble and leadership hub so maddie dont have to
- * keep switching apps", "just like how its set up for coleen in approving forms", "she gets notified in 1 app and
+ * "i just need it to sync to leadership hub, the notification in sunny bubble and leadership hub so tessa dont have to
+ * keep switching apps", "just like how its set up for nora in approving forms", "she gets notified in 1 app and
  * syncs".
  *
- * The Hub's bell lists the signed-in person's own notes from Ask Sunny and Ask Bubbles beside the Hub's, each named by
- * its app and opening that app's page. Opening one here, or Mark all read, marks it read in that app too
+ * ONLY AI TRAINING (the AI Training reviewer, leadership meeting the same day): "I don't want all of the notifications.
+ * The only thing that I was requesting was if somebody submitted their AI homework in Ask Sunny, I had to go into Ask
+ * Sunny to approve it." Terminations, form requests and the rest stay in each app's own bell. The apps send only
+ * `ai_training_*` notes (their `lib/partner/hub-bell.ts`), and this file drops anything else an app answers.
+ *
+ * The Hub's bell lists the signed-in person's own AI Training notes from Ask Sunny and Ask Bubbles beside the Hub's,
+ * each named by its app and opening that app's page. Opening one here, or Mark all read, marks it read in that app too
  * (`lib/partner/app-bell.server.ts` asks the app; the app applies its own rules, so a form still waiting for HR stays
  * unread until it is settled there). The number on the bell counts all three.
  *
@@ -47,6 +52,8 @@ const ITEM_LIMIT = 30;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const APP_NOTE_ID = /^(sunny|bubbles):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const SAME_SUBMISSION_MS = 15 * 60_000;
+/** The only app notes the Hub's bell shows: AI Training's. */
+export const isAppBellKind = (kind: string): boolean => kind.startsWith("ai_training_");
 /** The app's notes to reviewers that the Hub's own `ai_training_submission` note duplicates. */
 const APP_SUBMISSION_KINDS = ["ai_training_submission", "ai_training_resubmission"];
 
@@ -59,11 +66,17 @@ export function parseAppBell(raw: unknown, source: AppBellSource, baseUrl: strin
   const o = raw as { app?: unknown; account?: unknown; items?: unknown; unread?: unknown };
   if (o.account !== true || !Array.isArray(o.items)) return null;
   const items: AppBellItem[] = [];
+  let dropped = false;
   for (const r of o.items.slice(0, ITEM_LIMIT)) {
     if (!r || typeof r !== "object") continue;
     const i = r as Record<string, unknown>;
     const title = str(i.title, 300)?.trim();
     if (typeof i.id !== "string" || !UUID.test(i.id) || !title || !isTime(i.createdAt)) continue;
+    // AI Training only: an app that answers more (an older deploy) has the rest dropped here.
+    if (typeof i.kind !== "string" || !isAppBellKind(i.kind)) {
+      dropped = true;
+      continue;
+    }
     const path = str(i.path, 500);
     items.push({
       id: i.id.toLowerCase(),
@@ -77,7 +90,8 @@ export function parseAppBell(raw: unknown, source: AppBellSource, baseUrl: strin
       pinned: i.pinned === true,
     });
   }
-  const unread = typeof o.unread === "number" && o.unread >= 0 ? Math.floor(o.unread) : items.filter((i) => !i.readAt).length;
+  // The app's own count is used only when it answered AI Training alone; otherwise count what is shown.
+  const unread = !dropped && typeof o.unread === "number" && o.unread >= 0 ? Math.floor(o.unread) : items.filter((i) => !i.readAt).length;
   return { source, app: str(o.app, 60)?.trim() || (source === "sunny" ? "Ask Sunny" : "Ask Bubbles"), baseUrl, items, unread };
 }
 

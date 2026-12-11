@@ -6,7 +6,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * ============================================================================
  *
  * Pau, 11 Dec 2026: "i just need it to sync to leadership hub, the notification in sunny bubble and leadership hub so
- * maddie dont have to keep switching apps", "just like how its set up for coleen in approving forms", "she gets notified
+ * tessa dont have to keep switching apps", "just like how its set up for nora in approving forms", "she gets notified
  * in 1 app and syncs". The Hub's server asks each app's `/api/partner/hub-bell` for the signed-in person's bell, and
  * tells it when they read something here, signed with a secret only the two servers hold (HUB_BELL_SECRET_ASK_SUNNY /
  * _ASK_BUBBLES here; HUB_BELL_SECRET in each app). Its own secret and its own signature version, apart from the Google
