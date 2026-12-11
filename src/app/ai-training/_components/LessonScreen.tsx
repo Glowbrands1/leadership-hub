@@ -424,7 +424,6 @@ function PrevNext({ nav }: { nav: LessonNav }) {
 function SubmitDialog({ open, onClose, lesson, onSent }: { open: boolean; onClose: () => void; lesson: TrainingLesson; onSent: () => void }) {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [link, setLink] = useState("");
   const [files, setFiles] = useState<SubmissionFile[]>([]);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -454,18 +453,17 @@ function SubmitDialog({ open, onClose, lesson, onSent }: { open: boolean; onClos
           e.preventDefault();
           setError(null);
           start(async () => {
-            const result = await submitLessonResponseAction({ lessonId: lesson.id, title, body, linkUrl: link, files: files.map(({ name, path }) => ({ name, path })) });
+            const result = await submitLessonResponseAction({ lessonId: lesson.id, title, body, linkUrl: "", files: files.map(({ name, path }) => ({ name, path })) });
             if (result.ok) {
               setTitle("");
               setBody("");
-              setLink("");
               setFiles([]);
               onSent();
             } else setError(result.message);
           });
         }}
       >
-        <p className="m-0 text-sm text-muted">For “{lesson.title}”. Share what you tried and what came out of it: write it, add a link or attach a file.</p>
+        <p className="m-0 text-sm text-muted">For “{lesson.title}”. Share what you tried and what came out of it: write it or attach a file.</p>
         <Field label="Title">
           <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={lesson.title} maxLength={300} />
         </Field>
@@ -478,9 +476,6 @@ function SubmitDialog({ open, onClose, lesson, onSent }: { open: boolean; onClos
             maxLength={20000}
             placeholder="What did you ask the AI to do, what did it produce, and how did you use it?"
           />
-        </Field>
-        <Field label="Link (optional)">
-          <input className={inputClass} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https:// (a shared chat, a document, a screenshot)" />
         </Field>
         <AttachFiles files={files} onChange={setFiles} onBusy={setUploading} disabled={pending} />
         <p className="m-0 text-xs text-muted">Only you and the AI Training editors can see your submission.</p>
