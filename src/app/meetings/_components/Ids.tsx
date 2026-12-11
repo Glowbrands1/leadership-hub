@@ -8,6 +8,8 @@ import { SharedFiles } from "./SharedFiles";
 import { byPriority, canPrioritize, MAX_PRIORITIES, priorityNumbers, togglePriority } from "@/lib/meetings/priority";
 import { RANKS, canVote, groupRanks, issueTerm, myRank, newItemId, picksByVoter, recentlySolved, searchIssues, sortIssues, toggleSolved, toggleVote, usesPreviousOrder, type Rank, type Voter } from "@/lib/meetings/doc";
 import type { Attendee, Headline, Issue, IssueTerm, MeetingDoc, Rock, Todo } from "@/lib/meetings/types";
+import { markSent, sentFromOf, sentLabel, sentToOf } from "@/lib/meetings/send-issue";
+import { SendToMeeting, type SendIssueFn, type SendTarget } from "./SendToMeeting";
 import { idsNumbering, idsRanking } from "@/lib/meetings/config";
 
 /** The three IDS lists, as in Bloom Growth: this week's issues, the ones parked for later, and the recently solved. */
@@ -132,6 +134,8 @@ export function Ids({
   bloom = false,
   rocks = true,
   people = [],
+  sendTargets = [],
+  sendIssue,
 }: {
   doc: MeetingDoc;
   edit: (fn: (d: MeetingDoc) => MeetingDoc) => void;
@@ -155,6 +159,10 @@ export function Ids({
   rocks?: boolean;
   /** The meeting's people, for the owner picker. */
   people?: string[];
+  /** The person's other meetings, for "Send to meeting" (Marissa, 10 Dec 2026). Empty or no `sendIssue`: no button. */
+  sendTargets?: SendTarget[];
+  /** Copies an issue onto another meeting's IDS (send-issue.ts). */
+  sendIssue?: SendIssueFn;
 }) {
   // The DM-type L10s work IDS without ranking (config.ts IDS_WITHOUT_RANKING).
   const ranking = idsRanking(meetingKey);
@@ -172,6 +180,9 @@ export function Ids({
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [owner, setOwner] = useState(people.includes(addedBy) ? addedBy : (people[0] ?? ""));
   const [newestFirst, setNewestFirst] = useState(false);
+  /** The issue whose "Send to meeting" picker is open. */
+  const [sendingId, setSendingId] = useState<string | null>(null);
+  const canSend = !!sendIssue && sendTargets.length > 0;
 
   const setIssues = (fn: (xs: Issue[]) => Issue[]) => edit((d) => ({ ...d, issues: fn(d.issues) }));
   // Numbering: the list in the order issues were added (open first), Oldest or Newest first on the Bloom-style pages,
@@ -224,6 +235,7 @@ export function Ids({
           </Button>
         </div>
       </div>
+      <SentNotes issue={active} />
       <MentionField multiline aria-label="Discussion notes" value={active.notes ?? ""} onChange={(v) => patch(active.id, { notes: v })} placeholder="Discussion notes: root cause, proposed solution, decisions…" className="min-h-[160px] py-2" />
       <SharedFiles
         meetingKey={meetingKey}
@@ -246,6 +258,11 @@ export function Ids({
         {headlines && (
           <Button variant="outline" onClick={() => edit((d) => ({ ...d, headlines: [...d.headlines, { id: newItemId(), kind: "customer", text: active.title, author: "IDS" } as Headline] }))}>
             Headline
+          </Button>
+        )}
+        {canSend && !active.resolved && (
+          <Button variant="outline" aria-expanded={sendingId === active.id} onClick={() => setSendingId(sendingId === active.id ? null : active.id)}>
+            Send to meeting…
           </Button>
         )}
         {!active.resolved && (
@@ -335,6 +352,13 @@ export function Ids({
                 </span>{" "}
               </>
             )}
+            {sentFromOf(i) && (
+              <>
+                <span data-testid="sent-from" title={sentLabel("from", sentFromOf(i)!)} className="mr-1.5 inline-flex items-center rounded-full bg-cream px-2 py-0.5 align-middle text-[11px] font-bold whitespace-nowrap text-ink">
+                  Sent from {sentFromOf(i)!.meetingName}
+                </span>{" "}
+              </>
+            )}
             <span className="font-semibold"><MentionText text={i.title} /></span>
             {(i.files?.length ?? 0) > 0 && <span className="ml-2 text-xs text-muted">📎 {i.files!.length}</span>}
           </button>
@@ -368,12 +392,28 @@ export function Ids({
                   {issueTerm(i) === "long" ? "Short term" : "Long-term"}
                 </Button>
               )}
+              {/* "Send to meeting" (Marissa, 10 Dec 2026): copy it onto another meeting's IDS, "Sent from" this one. */}
+              {canSend && !i.resolved && (
+                <Button variant="outline" aria-expanded={sendingId === i.id} aria-label={`Send to meeting: ${plain(i.title)}`} onClick={() => setSendingId(sendingId === i.id ? null : i.id)}>
+                  Send to…
+                </Button>
+              )}
               <Button variant="outline" className="text-red-700" aria-label={`Delete ${plain(i.title)}`} onClick={() => setConfirmId(i.id)}>
                 Delete
               </Button>
             </>
           )}
         </div>
+        {canSend && sendingId === i.id && (
+          <SendToMeeting
+            issueId={i.id}
+            title={plain(i.title)}
+            targets={sendTargets}
+            send={sendIssue!}
+            onSent={(r) => setIssues((xs) => xs.map((x) => (x.id === i.id ? markSent(x, r.sentTo) : x)))}
+            onClose={() => setSendingId(null)}
+          />
+        )}
         {isActive && detail(i)}
       </li>
     );
@@ -430,5 +470,20 @@ export function Ids({
         </ul>
       </div>
     </div>
+  );
+}
+
+/** Where a sent issue came from, and where this one was sent ("Sent from BCS DM L10 by Marissa · Dec 11"). */
+function SentNotes({ issue }: { issue: Issue }) {
+  const from = sentFromOf(issue);
+  const to = sentToOf(issue);
+  if (!from && to.length === 0) return null;
+  return (
+    <ul aria-label="Sent between meetings" className="m-0 flex list-none flex-col gap-0.5 p-0 text-xs text-muted">
+      {from && <li>{sentLabel("from", from)}</li>}
+      {to.map((t) => (
+        <li key={t.meetingKey}>{sentLabel("to", t)}</li>
+      ))}
+    </ul>
   );
 }

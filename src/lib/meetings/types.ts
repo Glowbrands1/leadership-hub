@@ -113,6 +113,10 @@ export interface Issue {
   /** When the issue was solved (ISO time), for the "Recently solved" list. Missing on issues solved before it was recorded. */
   resolvedAt?: string;
   files?: IssueFile[];
+  /** Copied here from another meeting with "Send to meeting" (send-issue.ts): "Sent from BCS DM L10". */
+  sentFrom?: { meetingKey: string; meetingName: string; issueId: string; by: string; at: string };
+  /** The meetings this issue was sent to (send-issue.ts). */
+  sentTo?: { meetingKey: string; meetingName: string; by: string; at: string }[];
   [extra: string]: unknown;
 }
 
