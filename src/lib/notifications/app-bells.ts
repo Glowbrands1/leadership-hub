@@ -176,3 +176,6 @@ export function mergedUnread(hubUnread: number, hidden: AppNotification[], bells
 }
 
 export const APP_BELLS: readonly AppBellSource[] = APP_BELL_SOURCES;
+
+/** Whose bell carries the apps' notes: an AI Training reviewer's (Hub role `ai_training_editor`), nobody else's. */
+export const isAppBellViewer = (roles: unknown): boolean => Array.isArray(roles) && roles.includes("ai_training_editor");

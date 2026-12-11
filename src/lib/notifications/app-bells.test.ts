@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { headline, noteHref } from "./logic";
-import { isNoteId, mergeBells, mergedUnread, parseAppBell, splitNoteIds, type AppBell } from "./app-bells";
+import { isAppBellViewer, isNoteId, mergeBells, mergedUnread, parseAppBell, splitNoteIds, type AppBell } from "./app-bells";
 import type { AppNotification } from "./types";
 
 /**
@@ -109,5 +109,12 @@ describe("Ask Sunny's and Ask Bubbles' notes in the Hub's bell", () => {
     });
     expect([HUB_NOTE, `sunny:${SUBMITTED}`].every(isNoteId)).toBe(true);
     expect(isNoteId(`other:${BCS}`)).toBe(false);
+  });
+
+  it("only an AI Training reviewer's bell carries the apps' notes; everyone else's is the Hub's alone", () => {
+    expect(isAppBellViewer(["ai_training_editor", "leadership"])).toBe(true);
+    expect(isAppBellViewer(["leadership", "hub_admin"])).toBe(false);
+    expect(isAppBellViewer(["salon_manager"])).toBe(false);
+    expect(isAppBellViewer(null)).toBe(false);
   });
 });

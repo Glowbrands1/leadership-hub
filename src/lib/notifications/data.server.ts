@@ -3,7 +3,7 @@ import "server-only";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { fixtureMode, getViewer, listMeetingPeople, listMyMeetings } from "@/lib/meetings/data.server";
 import { DEFAULT_PREFS, parseNotifications, parsePrefs } from "./logic";
-import { APP_BELLS, mergeBells, mergedUnread, splitNoteIds, type AppBell } from "./app-bells";
+import { APP_BELLS, isAppBellViewer, mergeBells, mergedUnread, splitNoteIds, type AppBell } from "./app-bells";
 import { appBellConnected, askAppBell, type AppBellAction } from "@/lib/partner/app-bell.server";
 import type { AppNotification, NoteResult, NoteStatus, NotificationPrefs, NotificationsResult, PrefKind } from "./types";
 
@@ -20,8 +20,11 @@ import type { AppNotification, NoteResult, NoteStatus, NotificationPrefs, Notifi
 /** The signed-in person's confirmed email, the only thing the apps are asked about; null otherwise. */
 async function bellEmail(config: { url: string; key: string }): Promise<string | null> {
   const supabase = await createRequestClient(config);
-  const { data } = await supabase.auth.getUser();
+  const [{ data }, roles] = await Promise.all([supabase.auth.getUser(), supabase.rpc("hub_my_roles")]);
   const user = data.user;
+  // Only AI Training reviewers (11 Dec 2026: this was asked for the reviewer, so she need not open the apps to review).
+  // Everyone else's bell is the Hub's alone, as before.
+  if (roles.error || !isAppBellViewer(roles.data)) return null;
   return user?.email && user.email_confirmed_at ? user.email.trim().toLowerCase() : null;
 }
 
