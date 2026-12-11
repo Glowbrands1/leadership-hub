@@ -3,13 +3,37 @@ import "server-only";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { fixtureMode, getViewer, listMeetingPeople, listMyMeetings } from "@/lib/meetings/data.server";
 import { DEFAULT_PREFS, parseNotifications, parsePrefs } from "./logic";
+import { APP_BELLS, isAppBellViewer, mergeBells, mergedUnread, splitNoteIds, type AppBell } from "./app-bells";
+import { appBellConnected, askAppBell, type AppBellAction } from "@/lib/partner/app-bell.server";
 import type { AppNotification, NoteResult, NoteStatus, NotificationPrefs, NotificationsResult, PrefKind } from "./types";
 
 /**
  * In-app notifications, read as the signed-in person through the public.notifications_* functions
  * (the database decides what a person may see: own notes only, and only while they hold the meeting's role).
  * Fixture mode (synthetic, never production) keeps a small in-memory store per fixture viewer.
+ *
+ * The person's Ask Sunny and Ask Bubbles notes are added to the list and the count, and reading one here reads it
+ * there (Pau, 11 Dec 2026: "she gets notified in 1 app and syncs"; `app-bells.ts`). Only for a signed-in person with a
+ * confirmed email, which is all each app is told; never in fixture mode.
  */
+
+/** The signed-in person's confirmed email, the only thing the apps are asked about; null otherwise. */
+async function bellEmail(config: { url: string; key: string }): Promise<string | null> {
+  const supabase = await createRequestClient(config);
+  const [{ data }, roles] = await Promise.all([supabase.auth.getUser(), supabase.rpc("hub_my_roles")]);
+  const user = data.user;
+  // Only AI Training reviewers (11 Dec 2026: this was asked for the reviewer, so she need not open the apps to review).
+  // Everyone else's bell is the Hub's alone, as before.
+  if (roles.error || !isAppBellViewer(roles.data)) return null;
+  return user?.email && user.email_confirmed_at ? user.email.trim().toLowerCase() : null;
+}
+
+/** Each connected app's bell for this person, after the action; an app that is off, down or has no account is left out. */
+async function appBells(email: string | null, action: AppBellAction = { action: "list" }): Promise<AppBell[]> {
+  if (!email) return [];
+  const answers = await Promise.all(APP_BELLS.map((source) => askAppBell(source, email, action)));
+  return answers.filter((b): b is AppBell => b !== null);
+}
 
 type FixtureStore = { notes: Map<string, AppNotification[]>; prefs: Map<string, NotificationPrefs> };
 const g = globalThis as unknown as { __notificationsFixtureStore?: FixtureStore };
@@ -53,9 +77,14 @@ export async function listNotifications(opts: { limit?: number; unreadOnly?: boo
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, reason: "not-configured" };
   const supabase = await createRequestClient(config);
-  const { data, error } = await supabase.rpc("notifications_list", { p_limit: limit, p_unread_only: !!opts.unreadOnly });
-  const parsed = error ? null : parseNotifications(data);
-  return parsed ? { ok: true, notifications: parsed } : { ok: false, reason: "unavailable" };
+  const [hub, bells] = await Promise.all([
+    supabase.rpc("notifications_list", { p_limit: limit, p_unread_only: !!opts.unreadOnly }),
+    bellEmail(config).then((email) => appBells(email)),
+  ]);
+  const parsed = hub.error ? null : parseNotifications(hub.data);
+  if (!parsed) return { ok: false, reason: "unavailable" };
+  const { notes } = mergeBells(parsed, bells, limit);
+  return { ok: true, notifications: opts.unreadOnly ? notes.filter((n) => !n.read_at) : notes };
 }
 
 export async function unreadCount(): Promise<number | null> {
@@ -63,12 +92,24 @@ export async function unreadCount(): Promise<number | null> {
   const config = supabaseConfig(process.env);
   if (!config) return null;
   const supabase = await createRequestClient(config);
-  const { data, error } = await supabase.rpc("notifications_unread_count");
-  return error || typeof data !== "number" ? null : data;
+  const email = await bellEmail(config);
+  const [count, unreadHub, bells] = await Promise.all([
+    supabase.rpc("notifications_unread_count"),
+    // Only needed to leave out the Hub's own notes that an app's note stands in for (`mergeBells`).
+    email ? supabase.rpc("notifications_list", { p_limit: 200, p_unread_only: true }) : Promise.resolve({ data: [], error: null }),
+    appBells(email),
+  ]);
+  if (count.error || typeof count.data !== "number") return null;
+  const { hidden } = mergeBells(unreadHub.error ? [] : (parseNotifications(unreadHub.data) ?? []), bells);
+  return mergedUnread(count.data, hidden, bells);
 }
 
-/** Marks the given notes read (yours only). Returns false when it could not be done. */
+/**
+ * Marks the given notes read (yours only): the Hub's own here, and an Ask Sunny / Ask Bubbles note in its app. Returns
+ * false when any of it could not be done.
+ */
 export async function markRead(ids: string[]): Promise<boolean> {
+  const split = splitNoteIds(ids);
   if (fixtureMode()) {
     const set = new Set(ids);
     const now = new Date().toISOString();
@@ -78,8 +119,17 @@ export async function markRead(ids: string[]): Promise<boolean> {
   const config = supabaseConfig(process.env);
   if (!config) return false;
   const supabase = await createRequestClient(config);
-  const { error } = await supabase.rpc("notifications_mark_read", { p_ids: ids });
-  return !error;
+  const email = await bellEmail(config);
+  const [hub, ...apps] = await Promise.all([
+    split.hub.length ? supabase.rpc("notifications_mark_read", { p_ids: split.hub }) : Promise.resolve({ error: null }),
+    ...APP_BELLS.flatMap((source) => {
+      const appIds = split.apps[source];
+      if (!appIds?.length) return [];
+      if (!email || !appBellConnected(source)) return [Promise.resolve(false)];
+      return [askAppBell(source, email, { action: "read", ids: appIds }).then((b) => b !== null)];
+    }),
+  ]);
+  return !hub.error && apps.every(Boolean);
 }
 
 export async function markAllRead(): Promise<boolean> {
@@ -91,8 +141,10 @@ export async function markAllRead(): Promise<boolean> {
   const config = supabaseConfig(process.env);
   if (!config) return false;
   const supabase = await createRequestClient(config);
-  const { error } = await supabase.rpc("notifications_mark_all_read");
-  return !error;
+  const email = await bellEmail(config);
+  // Everything in each app too; an app the person has no account in, or that is not connected, is left alone.
+  const [hub] = await Promise.all([supabase.rpc("notifications_mark_all_read"), appBells(email, { action: "read_all" })]);
+  return !hub.error;
 }
 
 export async function getPrefs(): Promise<NotificationPrefs | null> {
