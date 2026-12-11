@@ -8,7 +8,7 @@ import { bloomStyle, hasReference, isMeetingKey, MEETING_KEYS } from "@/lib/meet
 import { hubAuthEnabled } from "@/lib/hub-auth";
 import { businessDate } from "@/lib/meetings/dueStatus";
 import { getViewer, listMyMeetings, listRecaps, loadMeeting, loadMeetingPeople } from "@/lib/meetings/data.server";
-import { endMeetingAction, loadMeetingAction, saveMeetingAction } from "../actions";
+import { endMeetingAction, loadMeetingAction, saveMeetingAction, sendIssueAction } from "../actions";
 import { MeetingView } from "../MeetingView";
 import { loadMySchedules } from "@/lib/calendar/data.server";
 
@@ -76,5 +76,5 @@ async function Meeting({ params, searchParams }: { params: Promise<{ key: string
   const schedule = schedules.ok ? (schedules.meetings.find((s) => s.key === key) ?? null) : null;
   const mentionPeople = people.people;
   const loadProblems = [...(recaps && !recaps.ok ? ["the last meeting"] : []), ...(people.ok ? [] : ["the people list"])];
-  return <MeetingView initialView={initialView} mentionPeople={mentionPeople} info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} canSignOut={hubAuthEnabled(process.env)} dateLabel={dateLabel(new Date())} serverTime={new Date().getTime()} today={businessDate()} recaps={recaps?.ok ? recaps.recaps : []} loadProblems={loadProblems} schedule={schedule} canEditSchedule={schedules.ok && schedules.canEdit} />;
+  return <MeetingView initialView={initialView} mentionPeople={mentionPeople} info={info} initial={loaded.loaded} save={saveMeetingAction} end={endMeetingAction} load={loadMeetingAction} viewer={viewer} canSignOut={hubAuthEnabled(process.env)} dateLabel={dateLabel(new Date())} serverTime={new Date().getTime()} today={businessDate()} recaps={recaps?.ok ? recaps.recaps : []} loadProblems={loadProblems} schedule={schedule} canEditSchedule={schedules.ok && schedules.canEdit} sendTargets={mine.meetings.filter((m) => m.key !== key).map((m) => ({ key: m.key, name: m.name }))} sendIssue={sendIssueAction} />;
 }

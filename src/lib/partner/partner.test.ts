@@ -218,6 +218,44 @@ describe("partner operations", () => {
   });
 });
 
+describe("partner send-issue (Send to meeting on IDS)", () => {
+  const SD = { ...STC, key: "stc-sd-one", name: "STC SD L10" };
+  const SEND = { ...base, op: "send-issue", key: "stc-dm", issueId: "i1", to: "stc-sd-one" };
+  const docs: Record<string, Record<string, unknown>> = {};
+  const db = () =>
+    fakeDb({
+      l10_partner_whoami: () => ({ data: { user_id: "u1", name: "Pat Example", meetings: [STC, SD] }, error: null }),
+      l10_partner_load_meeting: (a) => ({ data: { version: 1, updated_at: null, data: docs[a.p_meeting_key as string] ?? {} }, error: null }),
+      l10_partner_save_meeting: (a) => {
+        docs[a.p_meeting_key as string] = a.p_data as Record<string, unknown>;
+        return { data: { version: 2, updated_at: "x" }, error: null };
+      },
+    });
+
+  it("copies the issue onto the other allowlisted meeting through the partner save, Sent from this one", async () => {
+    docs["stc-dm"] = { issues: [{ id: "i1", title: "Weekly topic", notes: "", resolved: false }] };
+    docs["stc-sd-one"] = { issues: [] };
+    const d = db();
+    const res = await handlePartnerOp(SEND, deps(d.rpc));
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ ok: true, already: false, sentTo: { meetingKey: "stc-sd-one", meetingName: "STC SD L10", by: "Pat" } });
+    expect((docs["stc-sd-one"].issues as { title: string; sentFrom: { meetingName: string } }[])[0]).toMatchObject({ title: "Weekly topic", sentFrom: { meetingName: "STC DM L10", issueId: "i1" } });
+    expect(d.calls.filter(([fn]) => fn === "l10_partner_save_meeting").map(([, a]) => [a.p_partner, a.p_meeting_key])).toEqual([["ask-sunny", "stc-sd-one"]]);
+  });
+
+  it("a meeting the person may not open here (off the allowlist or not theirs) is a 404, and nothing is saved", async () => {
+    const d = db();
+    for (const to of ["leadership", "stc-sd-two"]) expect((await handlePartnerOp({ ...SEND, to }, deps(d.rpc))).status).toBe(404);
+    expect(d.calls.some(([fn]) => fn === "l10_partner_save_meeting")).toBe(false);
+  });
+
+  it("the meeting op lists the person's other meetings here as targets", async () => {
+    const d = db();
+    const res = await handlePartnerOp({ ...base, op: "meeting", key: "stc-dm" }, deps(d.rpc));
+    expect(res.body.sendTargets).toEqual([{ key: "stc-sd-one", name: "STC SD L10" }]);
+  });
+});
+
 describe("partner notes", () => {
   const NOTE = { ...base, op: "send-note", key: "stc-dm", recipientIds: ["00000000-0000-4000-8000-000000000002"], text: "Please send the plan", ref: "tool_abc-1" };
 
