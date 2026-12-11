@@ -78,7 +78,7 @@ function response(input: { body?: unknown; linkUrl?: unknown; files?: unknown })
   const linkUrl = linkField(input.linkUrl);
   const files = cleanSubmissionFiles(input.files);
   if (typeof files === "string") throw new Invalid(files);
-  if (!body && !linkUrl && files.length === 0) throw new Invalid("Write a response, add a link or attach a file.");
+  if (!body && !linkUrl && files.length === 0) throw new Invalid("Write a response or attach a file.");
   return { body, linkUrl, files };
 }
 

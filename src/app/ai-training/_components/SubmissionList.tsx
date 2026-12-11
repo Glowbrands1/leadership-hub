@@ -95,7 +95,6 @@ export function SubmissionBody({ submission }: { submission: TrainingSubmission 
 function EditForm({ submission, onDone }: { submission: TrainingSubmission; onDone: () => void }) {
   const [title, setTitle] = useState(submission.title);
   const [body, setBody] = useState(submission.body);
-  const [link, setLink] = useState(submission.linkUrl ?? "");
   const [files, setFiles] = useState<SubmissionFile[]>(submission.files ?? []);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +105,7 @@ function EditForm({ submission, onDone }: { submission: TrainingSubmission; onDo
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          const result = await editMySubmissionAction({ id: submission.id, title, body, linkUrl: link, files: files.map(({ name, path }) => ({ name, path })) });
+          const result = await editMySubmissionAction({ id: submission.id, title, body, linkUrl: submission.linkUrl ?? "", files: files.map(({ name, path }) => ({ name, path })) });
           if (result.ok) onDone();
           else setError(result.message);
         });
@@ -117,9 +116,6 @@ function EditForm({ submission, onDone }: { submission: TrainingSubmission; onDo
       </Field>
       <Field label="Your response">
         <textarea className={`${inputClass} py-2`} value={body} onChange={(e) => setBody(e.target.value)} rows={6} maxLength={20000} />
-      </Field>
-      <Field label="Link (optional)">
-        <input className={inputClass} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" />
       </Field>
       <AttachFiles files={files} onChange={setFiles} onBusy={setUploading} disabled={pending} />
       {error ? (
