@@ -1,4 +1,4 @@
--- Scorecard week added every Sunday (20261231120000). SYNTHETIC data only. Run after local_supabase_stub.sql and every
+-- Scorecard week added every Sunday (20261231120000; every L10 since 20270101120000). SYNTHETIC data only. Run after local_supabase_stub.sql and every
 -- migration (supabase/tests/run_l10_partner_tests.sh). Every check raises on failure.
 \set ON_ERROR_STOP on
 \o /dev/null
@@ -25,15 +25,14 @@ begin
   reset role;
 end $$;
 
--- The BCS DM L10 is the one switched on; nobody can reach the job or its list through the API.
+-- Every L10 now (the owner, 14 Dec 2026: "in all L10s"): the per-meeting list is gone. Nobody can reach the job
+-- through the API.
 do $$ begin
-  if not exists (select 1 from l10.scorecard_auto_weeks where meeting_key = 'bcs-dm') then raise exception 'bcs-dm is not switched on'; end if;
-  if (select count(*) from l10.scorecard_auto_weeks) <> 1 then raise exception 'only bcs-dm should be switched on'; end if;
+  if to_regclass('l10.scorecard_auto_weeks') is not null then raise exception 'the per-meeting list should be dropped'; end if;
 end $$;
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}', false);
 select pg_temp.expect_error($$select l10.auto_add_scorecard_weeks()$$, '42501');
-select pg_temp.expect_error($$select * from l10.scorecard_auto_weeks$$, '42501');
 reset role;
 
 -- The scorecard as it was on Friday 11 Dec 2026: last column 30 Nov – 6 Dec, one cell marked N/A.
@@ -56,7 +55,8 @@ end $$;
 do $$
 declare d jsonb;
 begin
-  if l10.auto_add_scorecard_weeks('2026-12-13 06:07Z') <> 1 then raise exception 'expected one meeting to change'; end if;
+  -- Two meetings change now (was one: until 20270101120000 only bcs-dm was switched on).
+  if l10.auto_add_scorecard_weeks('2026-12-13 06:07Z') <> 2 then raise exception 'expected bcs-dm and stc-dm to change'; end if;
   select data into d from l10.meeting_state where meeting_key = 'bcs-dm';
   if d->'weekEndings' <> '["11/22/2026","11/29/2026","12/06/2026","12/13/2026"]'::jsonb then raise exception 'week endings: %', d->'weekEndings'; end if;
   if d->'weekCount' <> '4'::jsonb then raise exception 'weekCount: %', d->'weekCount'; end if;
@@ -68,9 +68,11 @@ begin
   if (select updated_by from l10.meeting_state where meeting_key = 'bcs-dm') is not null then raise exception 'saved as a person'; end if;
   if not exists (select 1 from l10.meeting_state_history where meeting_key = 'bcs-dm' and version = 1 and data->'weekCount' = '3'::jsonb)
     then raise exception 'the replaced version was not kept'; end if;
-  -- A meeting not on the list is untouched.
-  if (select data->'weekEndings' from l10.meeting_state where meeting_key = 'stc-dm') <> '["11/29/2026","12/06/2026"]'::jsonb
-    then raise exception 'stc-dm was changed'; end if;
+  -- Every L10 gets it, not only the BCS DM L10 (this check said "stc-dm untouched" until 20270101120000).
+  if (select data->'weekEndings' from l10.meeting_state where meeting_key = 'stc-dm') <> '["11/29/2026","12/06/2026","12/13/2026"]'::jsonb
+    then raise exception 'stc-dm week endings: %', (select data->'weekEndings' from l10.meeting_state where meeting_key = 'stc-dm'); end if;
+  if (select data->'scorecard'->0->'weeks' from l10.meeting_state where meeting_key = 'stc-dm') <> '[1,2,null]'::jsonb
+    then raise exception 'stc-dm row not padded'; end if;
 end $$;
 
 -- Running again the same Sunday (or later that week) adds nothing.
@@ -82,25 +84,43 @@ end $$;
 
 -- Someone already pressed "+ Add week" before Sunday: nothing more is added.
 select pg_temp.saved('bcs-dm', (select data || '{"weekEndings":["11/22/2026","11/29/2026","12/06/2026","12/13/2026","12/20/2026"],"weekCount":5}'::jsonb from l10.meeting_state where meeting_key = 'bcs-dm'));
-do $$ begin
-  if l10.auto_add_scorecard_weeks('2026-12-20 06:07Z') <> 0 then raise exception 'added a week someone already added'; end if;
+-- Checked on bcs-dm's own version: stc-dm does get 20 Dec that run, so the count is no longer 0.
+do $$
+declare v integer := (select version from l10.meeting_state where meeting_key = 'bcs-dm');
+begin
+  perform l10.auto_add_scorecard_weeks('2026-12-20 06:07Z');
+  if (select version from l10.meeting_state where meeting_key = 'bcs-dm') <> v then raise exception 'added a week someone already added'; end if;
 end $$;
 
 -- Missed Sundays are caught up: 27 Dec and 3 Jan, across the new year.
 do $$
 declare d jsonb;
 begin
-  if l10.auto_add_scorecard_weeks('2027-01-03 06:07Z') <> 1 then raise exception 'catch-up did not run'; end if;
+  -- bcs-dm and stc-dm both missed 20 and 27 Dec / 3 Jan (stc-dm since 13 Dec).
+  if l10.auto_add_scorecard_weeks('2027-01-03 06:07Z') <> 2 then raise exception 'catch-up did not run'; end if;
   select data into d from l10.meeting_state where meeting_key = 'bcs-dm';
   if d->'weekEndings'->5 <> '"12/27/2026"'::jsonb or d->'weekEndings'->6 <> '"01/03/2027"'::jsonb or jsonb_array_length(d->'weekEndings') <> 7
     then raise exception 'catch-up weeks: %', d->'weekEndings'; end if;
   if jsonb_array_length(d->'scorecard'->0->'weeks') <> 7 then raise exception 'rows not padded: %', d->'scorecard'->0; end if;
 end $$;
 
+-- A meeting far behind (the Maintenance L10 stopped at 9 Aug 2026) is caught up in one run, 18 weeks.
+select pg_temp.saved('stc-dm', '{"weekEndings": ["08/02/2026","08/09/2026"], "weekCount": 2, "scorecard": [{"id":"s1","weeks":[1,2]}]}');
+do $$
+declare d jsonb;
+begin
+  if l10.auto_add_scorecard_weeks('2026-12-13 06:07Z') <> 1 then raise exception 'the far-behind meeting was not caught up'; end if;
+  select data into d from l10.meeting_state where meeting_key = 'stc-dm';
+  if jsonb_array_length(d->'weekEndings') <> 20 or d->'weekEndings'->19 <> '"12/13/2026"'::jsonb then raise exception 'catch-up: %', d->'weekEndings'; end if;
+  if jsonb_array_length(d->'scorecard'->0->'weeks') <> 20 or d->'weekCount' <> '20'::jsonb then raise exception 'not padded to 20'; end if;
+end $$;
+
 -- A scorecard with no week endings yet is left alone.
 select pg_temp.saved('bcs-dm', '{"scorecard":[]}');
 do $$ begin
-  if l10.auto_add_scorecard_weeks('2027-01-10 06:07Z') <> 0 then raise exception 'an empty scorecard was changed'; end if;
+  -- Checked on the meeting itself: the other meetings now move on that Sunday too (the count is no longer 0).
+  perform l10.auto_add_scorecard_weeks('2027-01-10 06:07Z');
+  if (select data from l10.meeting_state where meeting_key = 'bcs-dm') <> '{"scorecard":[]}'::jsonb then raise exception 'an empty scorecard was changed'; end if;
 end $$;
 
 \o
