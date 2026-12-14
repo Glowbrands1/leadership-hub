@@ -25,11 +25,14 @@ begin
   reset role;
 end $$;
 
--- The BCS DM L10 is the one switched on; nobody can reach the job or its list through the API.
+-- The BCS DM L10 is switched on; nobody can reach the job or its list through the API.
+-- Changed on purpose by 20270101120000 (Pau, 14 Dec 2026: "all meetings"): every meeting is on the list now, so this no
+-- longer checks that bcs-dm is the only one. stc-dm is taken off here to keep checking that a meeting off the list is
+-- left alone (l10_scorecard_auto_week_all_test checks every meeting).
 do $$ begin
   if not exists (select 1 from l10.scorecard_auto_weeks where meeting_key = 'bcs-dm') then raise exception 'bcs-dm is not switched on'; end if;
-  if (select count(*) from l10.scorecard_auto_weeks) <> 1 then raise exception 'only bcs-dm should be switched on'; end if;
 end $$;
+delete from l10.scorecard_auto_weeks where meeting_key <> 'bcs-dm';
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}', false);
 select pg_temp.expect_error($$select l10.auto_add_scorecard_weeks()$$, '42501');
