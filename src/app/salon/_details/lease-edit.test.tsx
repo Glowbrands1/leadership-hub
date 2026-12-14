@@ -23,7 +23,9 @@ vi.mock("./actions", () => ({
   getRemovedRecords: (...a: unknown[]) => m.getRemovedRecords(...a),
 }));
 
-const { SalonDetailsApp } = await import("./SalonDetailsApp");
+const { StcLeaseBook } = await import("@/app/leases/stc/StcLeaseBook");
+
+const book = (canEdit: boolean) => <StcLeaseBook data={data()} today={TODAY} sample={false} isAdmin={false} filesEnabled={false} names={{}} canEdit={canEdit} />;
 
 const DOC1 = "d1111111-1111-4111-8111-111111111111";
 const ACT1 = "a1111111-1111-4111-8111-111111111111";
@@ -45,9 +47,9 @@ function data(): SalonDataset {
 
 async function openSalon(canEdit: boolean) {
   const user = userEvent.setup();
-  render(<SalonDetailsApp data={data()} today={TODAY} canEdit={canEdit} />);
-  await user.selectOptions(document.getElementById("stc-salon-select") as HTMLSelectElement, "KS-TST");
-  await user.click(screen.getByRole("tab", { name: "Lease" }));
+  render(book(canEdit));
+  await user.click(screen.getByRole("tab", { name: "Store files" }));
+  await user.selectOptions(document.getElementById("stc-lease-salon") as HTMLSelectElement, "KS-TST");
   if (canEdit) await user.click(screen.getByTestId("edit-toggle"));
   return user;
 }
@@ -149,12 +151,12 @@ describe("Lease editing", () => {
     expect(m.restoreRecord).toHaveBeenCalledWith({ table: "lease_documents", auditId: 9 });
   });
 
-  it("the portfolio Leases tab lets an editor edit actions and billbacks; adds send no salon code", async () => {
+  it("the STC Lease Book's Actions & billbacks tab lets an editor edit actions and billbacks; adds send no salon code", async () => {
     m.updateRow.mockResolvedValue({ ok: true, version: 6 });
     m.addRow.mockResolvedValue({ ok: true, version: 1 });
     const user = userEvent.setup();
-    render(<SalonDetailsApp data={data()} today={TODAY} canEdit />);
-    await user.click(screen.getByRole("tab", { name: "Leases" }));
+    render(book(true));
+    await user.click(screen.getByRole("tab", { name: "Actions & billbacks" }));
     await user.click(screen.getByTestId("edit-toggle"));
     await user.click(screen.getByTestId(`action-${ACT1}-due-edit`));
     const due = screen.getByTestId(`action-${ACT1}-due-input`);
@@ -178,8 +180,8 @@ describe("Lease editing", () => {
 
   it("billbacks: low above high is refused in the browser", async () => {
     const user = userEvent.setup();
-    render(<SalonDetailsApp data={data()} today={TODAY} canEdit />);
-    await user.click(screen.getByRole("tab", { name: "Leases" }));
+    render(book(true));
+    await user.click(screen.getByRole("tab", { name: "Actions & billbacks" }));
     await user.click(screen.getByTestId("edit-toggle"));
     await user.click(screen.getByTestId("billback-add-open"));
     await user.type(screen.getByTestId("billback-add-code-input"), "KS-TST");

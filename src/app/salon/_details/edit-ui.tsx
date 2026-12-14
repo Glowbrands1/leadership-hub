@@ -8,7 +8,11 @@ import { HistoryPanel } from "./history-ui";
 import { useSalon } from "./SalonDetailsApp";
 
 /** The Edit switch. Rendered for editors only; viewers never get the button. */
-export function EditToggle() {
+const SALON_HINT =
+  "Use the pencil beside a value. Age and status are worked out automatically. Editable: salon facts and TVs, HVAC, Equipment, Safety & Systems and Floor Plan rooms. Leases are edited in Leases → STC Lease Book.";
+
+/** hint: what this page lets you edit (the STC Lease Book passes its own). */
+export function EditToggle({ hint = SALON_HINT }: { hint?: string } = {}) {
   const { canEdit, isAdmin, filesEnabled, editMode, setEditMode } = useSalon();
   if (!canEdit) return null;
   return (
@@ -16,7 +20,7 @@ export function EditToggle() {
       <button type="button" className={`ed-toggle${editMode ? " on" : ""}`} data-testid="edit-toggle" aria-pressed={editMode} onClick={() => setEditMode(!editMode)}>
         {editMode ? "Done editing" : "Edit"}
       </button>
-      {editMode ? <span className="ed-hint">Use the pencil beside a value. Age and status are worked out automatically. Editable: salon facts and TVs, HVAC, Equipment, Safety & Systems, Floor Plan rooms, Lease (and the action and billback registers on the portfolio Leases tab).</span> : null}
+      {editMode ? <span className="ed-hint">{hint}</span> : null}
       {editMode && isAdmin && filesEnabled ? (
         <a className="ed-cancel" href="/salon/import" data-testid="import-link" style={{ marginLeft: 8, textDecoration: "none" }}>
           Import source data →

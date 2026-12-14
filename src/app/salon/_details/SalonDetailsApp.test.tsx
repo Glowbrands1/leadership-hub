@@ -4,6 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TODAY, makeFixture } from "@/lib/salon/test-fixture";
 import { SalonDetailsApp } from "./SalonDetailsApp";
 
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => {
+  const params = new URLSearchParams();
+  return { usePathname: () => "/salon", useRouter: () => ({ replace: vi.fn(), push }), useSearchParams: () => params };
+});
+
 function setup() {
   const user = userEvent.setup();
   render(<SalonDetailsApp data={makeFixture()} today={TODAY} />);
@@ -15,13 +21,14 @@ const panel = () => screen.getByRole("tabpanel");
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/salon");
+  push.mockReset();
 });
 
 describe("SalonDetailsApp", () => {
   it("opens on the Portfolio with portfolio tabs and totals", () => {
     setup();
     expect(screen.getByRole("heading", { level: 2, name: "Portfolio" })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["All Salons", "Leases", "HVAC", "All Data Gaps", "Bed Models & Lamps"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["All Salons", "HVAC", "All Data Gaps", "Bed Models & Lamps"]);
     expect(within(rail()).getByRole("button", { name: "Portfolio · 2 salons" })).toHaveAttribute("aria-current", "true");
     expect(within(panel()).getByText("numbered rooms").previousSibling).toHaveTextContent("6");
   });
@@ -30,7 +37,9 @@ describe("SalonDetailsApp", () => {
     const user = setup();
     await user.click(within(rail()).getByRole("button", { name: /Testville/ }));
     expect(screen.getByRole("heading", { level: 2, name: "Testville" })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab")).toHaveLength(11);
+    // Lease and Documents moved to Leases → STC Lease Book (Dec 2026).
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).not.toEqual(expect.arrayContaining(["Lease"]));
+    expect(screen.getAllByRole("tab")).toHaveLength(9);
     expect(window.location.search).toBe("?salon=KS-TST&tab=overview");
     await user.click(screen.getByRole("tab", { name: "HVAC" }));
     expect(window.location.search).toBe("?salon=KS-TST&tab=hvac");
@@ -60,7 +69,7 @@ describe("SalonDetailsApp", () => {
     expect(window.location.search).toBe("?salon=KS-TST&tab=plan&room=3");
   });
 
-  it("shows equipment, HVAC and lease flags without resolving them", async () => {
+  it("shows equipment and HVAC flags without resolving them, and links the HVAC lease summary to the STC Lease Book", async () => {
     const user = setup();
     await user.click(within(rail()).getByRole("button", { name: /Testville/ }));
     await user.click(screen.getByRole("tab", { name: "Equipment" }));
@@ -72,10 +81,8 @@ describe("SalonDetailsApp", () => {
     expect(within(panel()).getAllByText(/Disputed · D-T2/).length).toBeGreaterThan(0);
     expect(within(panel()).getByText(/1\.5 tons short/)).toBeInTheDocument(); // 9-ton lease minimum vs 7.5 installed
 
-    await user.click(screen.getByRole("tab", { name: "Lease" }));
-    expect(within(panel()).getByText("Demo lease status")).toBeInTheDocument();
-    expect(within(panel()).getByText("Jun 30, 2027")).toBeInTheDocument();
-    expect(within(panel()).getByText("251 days left")).toBeInTheDocument();
+    // The full lease is in Leases → STC Lease Book; HVAC keeps the "who pays" summary and links there.
+    expect(within(panel()).getByTestId("hvac-lease-link")).toHaveAttribute("href", "/leases/stc?salon=KS-TST");
   });
 
   it("lists every discrepancy on All Data Gaps and opens the related salon", async () => {
@@ -86,25 +93,15 @@ describe("SalonDetailsApp", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Testville" })).toBeInTheDocument();
   });
 
-  it("flags lease documents whose label is unconfirmed, without changing the label", async () => {
+  it("sends lease and lease-document findings to the STC Lease Book", async () => {
     const user = setup();
     await user.click(screen.getByRole("tab", { name: "All Data Gaps" }));
-    const box = within(panel()).getByText(/Demo document label/).closest(".pend-box") as HTMLElement;
-    await user.click(within(box).getByRole("button", { name: "Open Testville →" }));
-    expect(screen.getByRole("tab", { name: "Documents" })).toHaveAttribute("aria-selected", "true");
-    const row = within(panel()).getByText(/Testville Notice\.pdf/).closest("li") as HTMLElement;
-    expect(row).toHaveTextContent("Notice");
-    expect(within(row).getByText(/Unconfirmed · L-T3/)).toBeInTheDocument();
-    expect(within(panel()).getByText(/First Amendment\.pdf/).closest("li")).not.toHaveTextContent("L-T3");
-  });
-
-  it("marks overdue actions and keeps their source status", async () => {
-    const user = setup();
-    await user.click(screen.getByRole("tab", { name: "Leases" }));
-    const row = within(panel()).getByText("Demo overdue action").closest("tr")!;
-    expect(within(row).getByText("37 days overdue")).toBeInTheDocument();
-    expect(within(row).getByText("Open")).toBeInTheDocument();
-    expect(within(row).getByText(/Status may be out of date · L-T1/)).toBeInTheDocument();
+    const docBox = within(panel()).getByText(/Demo document label/).closest(".pend-box") as HTMLElement;
+    await user.click(within(docBox).getByRole("button", { name: "Open Testville →" }));
+    expect(push).toHaveBeenLastCalledWith("/leases/stc?salon=KS-TST&view=docs");
+    const leaseBox = within(panel()).getByText(/Demo lease status/).closest(".pend-box") as HTMLElement;
+    await user.click(within(leaseBox).getByRole("button", { name: "Open Testville →" }));
+    expect(push).toHaveBeenLastCalledWith("/leases/stc?salon=KS-TST");
   });
 
   it("copies the address and confirms with a toast", async () => {
@@ -143,10 +140,10 @@ describe("SalonDetailsApp on a phone (the owner's screenshots, 16 Nov 2026)", ()
     await user.click(within(rail()).getByRole("button", { name: /Testville/ }));
     const list = screen.getByRole("tablist", { name: "Sections" });
     const tabs = within(list).getAllByRole("tab");
-    expect(tabs).toHaveLength(11);
+    expect(tabs).toHaveLength(9);
     for (const t of tabs) expect(t).toHaveAttribute("aria-controls", "stc-panel");
-    await user.click(screen.getByRole("tab", { name: "Lease" }));
-    expect(tabs.filter((t) => t.getAttribute("aria-selected") === "true").map((t) => t.textContent)).toEqual(["Lease"]);
+    await user.click(screen.getByRole("tab", { name: "HVAC" }));
+    expect(tabs.filter((t) => t.getAttribute("aria-selected") === "true").map((t) => t.textContent)).toEqual(["HVAC"]);
   });
 });
 

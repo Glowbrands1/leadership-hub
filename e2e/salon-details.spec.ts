@@ -20,8 +20,8 @@ const data = available
   ? (JSON.parse(readFileSync(DATASET, "utf8")) as { SALONS: Record<string, { name: string; hvac: { tag: string }[] }>; HUB: { discrepancies: Disc[] } })
   : { SALONS: {}, HUB: { discrepancies: [] } };
 const codes = Object.keys(data.SALONS);
-const SALON_TABS = ["overview", "plan", "equipment", "dims", "systems", "hvac", "gaps", "lease", "docs", "wiring", "vendors"];
-const PORT_TABS = ["portfolio", "portleases", "porthvac", "allgaps", "models"];
+const SALON_TABS = ["overview", "plan", "equipment", "dims", "systems", "hvac", "gaps", "wiring", "vendors"];
+const PORT_TABS = ["portfolio", "porthvac", "allgaps", "models"];
 const AXE = readFileSync(path.join(process.cwd(), "node_modules/axe-core/axe.min.js"), "utf8");
 
 function trackErrors(page: Page) {
@@ -101,9 +101,12 @@ test.describe("Salon Details (SALON_V2)", () => {
     await page.goto("/salon?location=omaha-west");
     await expect(page.getByRole("heading", { level: 2, name: "Portfolio" })).toBeVisible();
 
+    // A salon's lease moved to Leases → STC Lease Book; old Lease-tab links land there.
     await page.goto(`/salon?salon=${codes[0]}&tab=lease`);
+    await expect(page).toHaveURL(new RegExp(`/leases/stc\\?salon=${codes[0]}$`));
+    await expect(page.getByTestId("stc-lease-file")).toHaveAttribute("data-salon", codes[0]);
     await page.reload();
-    await expect(page.getByRole("tab", { name: "Lease" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("stc-lease-file")).toHaveAttribute("data-salon", codes[0]);
 
     await page.evaluate(() => window.localStorage.clear());
     await page.goto(`/salon#${codes[1]}`);
@@ -124,8 +127,8 @@ test.describe("Salon Details (SALON_V2)", () => {
       const views = [
         ...PORT_TABS.map((t) => `salon=PORTFOLIO&tab=${t}`),
         ...SALON_TABS.map((t) => `salon=${plan}&tab=${t}`),
-        // Lease and HVAC panels vary most between salons (status pills, landlord/tenant colors, age flags).
-        ...codes.filter((c) => c !== plan).flatMap((c) => [`salon=${c}&tab=lease`, `salon=${c}&tab=hvac`]),
+        // HVAC panels vary most between salons (landlord/tenant colors, age flags). Lease panels are checked on the STC Lease Book.
+        ...codes.filter((c) => c !== plan).map((c) => `salon=${c}&tab=hvac`),
       ];
       // Settle the page: no transitions (the original honors reduced motion) and no hover state.
       await page.emulateMedia({ reducedMotion: "reduce", colorScheme: scheme });

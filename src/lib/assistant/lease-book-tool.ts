@@ -256,7 +256,7 @@ export function makeLeaseBookTool(
       }[part];
       return {
         source: `BCS Lease Book · ${label}`,
-        href: "/leases",
+        href: "/leases/bcs",
         data: {
           today: t,
           ...data,

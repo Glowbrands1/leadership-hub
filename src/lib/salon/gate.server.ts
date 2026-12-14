@@ -5,7 +5,8 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 /**
  * Shared-password access to Salon Details until the Leadership Hub Login Center
  * exists. The password is SALON_PASSWORD (set in Vercel, never in the code). A
- * correct entry earns a signed cookie scoped to /salon; the signing key is derived
+ * correct entry earns a signed cookie for the whole site (Salon Details at /salon and the STC Lease Book at
+ * /leases/stc both need it; other pages ignore it); the signing key is derived
  * from the password, so changing the password locks everyone out at once.
  */
 export const GATE_COOKIE = "salon_access";
@@ -62,10 +63,10 @@ function recordFailure(client: string, now: number) {
 
 export const resetFailuresForTests = () => failures.clear();
 
-/** Where to return after unlocking: only a Salon Details address on this site. */
+/** Where to return after unlocking: only a Salon Details or STC Lease Book address on this site. */
 export function safeReturnPath(next: unknown): string {
   const value = typeof next === "string" ? next : "";
-  return /^\/salon(\/details)?(\?[\w\-.=&%+]*)?$/.test(value) ? value : "/salon";
+  return /^\/(salon(\/details)?|leases\/stc)(\?[\w\-.=&%+]*)?$/.test(value) ? value : "/salon";
 }
 
 /**

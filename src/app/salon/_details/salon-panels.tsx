@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import {
   LEVELS,
@@ -25,6 +26,7 @@ import {
   systemCards,
   whoClass,
 } from "@/lib/salon/calc";
+import { stcLeaseHref } from "@/lib/salon/navigation";
 import type { Discrepancy, Room, Salon, SalonDataset } from "@/lib/salon/types";
 import { LampTable, LevelChip, PendBadge, PendBox, RowButton, StatusPill, cssVar, ink3, worstStatus } from "./parts";
 import { LastEdited } from "./edit-ui";
@@ -97,10 +99,6 @@ export function SalonPanel({ s, tab }: { s: Salon; tab: string }) {
       return <Hvac s={s} />;
     case "gaps":
       return <Gaps s={s} />;
-    case "lease":
-      return <LeasePanel s={s} />;
-    case "docs":
-      return <Documents s={s} />;
     case "wiring":
     case "vendors":
       return <Soon k={tab} />;
@@ -829,7 +827,12 @@ function Hvac({ s }: { s: Salon }) {
               .
             </div>
           ) : null}
-          <div style={{ fontSize: 12.5, color: "var(--ink-3)", marginTop: 8 }}>Full lease detail, CAM terms and the gaps list are on the Lease tab.</div>
+          <div style={{ fontSize: 12.5, color: "var(--ink-3)", marginTop: 8 }}>
+            Full lease detail, CAM terms and the gaps list:{" "}
+            <Link href={stcLeaseHref(s.code)} style={{ fontWeight: 600 }} data-testid="hvac-lease-link">
+              Leases → STC Lease Book →
+            </Link>
+          </div>
         </div>
       ) : null}
       <div className="grid tiles" style={{ marginBottom: 18 }}>
@@ -972,7 +975,8 @@ function Gaps({ s }: { s: Salon }) {
   );
 }
 
-function LeasePanel({ s }: { s: Salon }) {
+/** One salon's lease. Shown in Leases → STC Lease Book (it was the Lease tab of Salon Details). */
+export function LeasePanel({ s }: { s: Salon }) {
   const { data, today, disc, editMode } = useSalon();
   const L = data.LEASES[s.code];
   if (!L)
@@ -1156,7 +1160,8 @@ function LeasePanel({ s }: { s: Salon }) {
   );
 }
 
-function Documents({ s }: { s: Salon }) {
+/** One salon's lease documents and uploaded files. Shown in Leases → STC Lease Book (it was the Documents tab of Salon Details). */
+export function LeaseDocsPanel({ s }: { s: Salon }) {
   const { data, disc, filesEnabled } = useSalon();
   const docs = data.LEASES[s.code]?.documents ?? [];
   return (
@@ -1207,7 +1212,7 @@ const SOON: Record<string, { title: string; text: string; items: string[] }> = {
   },
   vendors: {
     title: "Vendors",
-    text: "Who to call for this location, by category. Landlord and property-manager contacts are already on the Lease tab.",
+    text: "Who to call for this location, by category. Landlord and property-manager contacts are in Leases → STC Lease Book.",
     items: [
       "Bed service and lamp supplier (KBL direct for the 7900)",
       "HVAC, plumbing, electrical",

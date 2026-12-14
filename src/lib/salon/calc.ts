@@ -29,14 +29,11 @@ export const SALON_TABS: [string, string, boolean?][] = [
   ["systems", "Safety & Systems"],
   ["hvac", "HVAC"],
   ["gaps", "Data Gaps"],
-  ["lease", "Lease"],
-  ["docs", "Documents"],
   ["wiring", "Electrical & Wiring", true],
   ["vendors", "Vendors", true],
 ];
 export const PORT_TABS: [string, string][] = [
   ["portfolio", "All Salons"],
-  ["portleases", "Leases"],
   ["porthvac", "HVAC"],
   ["allgaps", "All Data Gaps"],
   ["models", "Bed Models & Lamps"],

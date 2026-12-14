@@ -20,7 +20,8 @@ export async function POST(request: NextRequest) {
       httpOnly: true,
       secure: process.env.VERCEL === "1",
       sameSite: "lax",
-      path: "/salon",
+      // The whole site: Salon Details (/salon) and the STC Lease Book (/leases/stc) both read it.
+      path: "/",
       maxAge: GATE_MAX_AGE,
     });
   }

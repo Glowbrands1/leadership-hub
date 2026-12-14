@@ -38,7 +38,7 @@ const subscribeNever = () => () => {};
  * Today's Central business date (America/Chicago) as ISO, never the browser's UTC date (already tomorrow from 6 PM CST),
  * or null during server render so day counts never mismatch on hydration.
  */
-function useToday(): string | null {
+export function useToday(): string | null {
   return useSyncExternalStore(
     subscribeNever,
     () => businessDate(new Date()),
@@ -55,19 +55,19 @@ const money2 = (n: number | null | undefined) =>
 const psf = (n: number) => `$${n.toFixed(2)}`;
 const year = (iso: string) => Number(iso.slice(0, 4));
 
-function dayLabel(d: number) {
+export function dayLabel(d: number) {
   if (d < 0) return `${Math.abs(d)} days past`;
   if (d <= 60) return `${d} days`;
   const m = Math.round(d / 30.4);
   return m < 24 ? `${m} months` : `${(d / 365.25).toFixed(1)} years`;
 }
 
-type Urgency = "over" | "soon" | "mid" | "far";
-const urgency = (d: number): Urgency =>
+export type Urgency = "over" | "soon" | "mid" | "far";
+export const urgency = (d: number): Urgency =>
   d < 0 ? "over" : d <= 365 ? "soon" : d <= 730 ? "mid" : "far";
 
 /** Color code for how close a notice deadline is: red past due, orange within 12 months, yellow 12–24 months, green further out. */
-const URGENCY: Record<
+export const URGENCY: Record<
   Urgency,
   { label: string; color: string; pill: string; card: string }
 > = {
@@ -97,13 +97,13 @@ const URGENCY: Record<
   },
 };
 /** Short status for the portfolio table, matching the colors. */
-const STATUS_LABEL: Record<Urgency, string> = {
+export const STATUS_LABEL: Record<Urgency, string> = {
   over: "Notice past due",
   soon: "Notice soon",
   mid: "Notice in 1–2 yrs",
   far: "Active",
 };
-const URGENCY_PILL: Record<Urgency, string> = {
+export const URGENCY_PILL: Record<Urgency, string> = {
   over: URGENCY.over.pill,
   soon: URGENCY.soon.pill,
   mid: URGENCY.mid.pill,
@@ -143,7 +143,7 @@ const RATING: Record<
   },
 };
 
-function Pill({
+export function Pill({
   className,
   children,
 }: {
@@ -592,7 +592,7 @@ function Overview({
   );
 }
 
-function LegendSwatch({
+export function LegendSwatch({
   color,
   children,
 }: {

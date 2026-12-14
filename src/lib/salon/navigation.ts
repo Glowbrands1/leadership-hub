@@ -10,8 +10,28 @@ const LEGACY_TABS: Record<string, { salon: string; portfolio: string }> = {
   floorplan: { salon: "plan", portfolio: "portfolio" },
   hvac: { salon: "hvac", portfolio: "porthvac" },
   team: { salon: "overview", portfolio: "portfolio" },
-  documents: { salon: "docs", portfolio: "portfolio" },
 };
+
+/**
+ * Leases moved out of Salon Details into Leases → STC Lease Book (Dec 2026): a salon's Lease and Documents tabs and
+ * the portfolio Leases tab. Old links to them (and the old page's "documents" tab) go there instead.
+ */
+export const STC_LEASE_PATH = "/leases/stc";
+const MOVED_TABS: Record<string, "lease" | "docs" | null> = { lease: "lease", docs: "docs", documents: "docs", portleases: null };
+
+/** Where a Salon Details tab that moved to the STC Lease Book now lives, or null if the tab did not move. */
+export function movedLeaseHref(salon: string | null | undefined, tab: string | null | undefined): string | null {
+  if (!tab || !(tab in MOVED_TABS)) return null;
+  return stcLeaseHref(salon && salon !== PORTFOLIO && tab !== "portleases" ? salon : null, MOVED_TABS[tab]);
+}
+
+/** The STC Lease Book, optionally opened on one salon's lease ("lease") or its documents ("docs"). */
+export function stcLeaseHref(salon?: string | null, view?: "lease" | "docs" | null): string {
+  if (!salon) return STC_LEASE_PATH;
+  const sp = new URLSearchParams({ salon });
+  if (view === "docs") sp.set("view", "docs");
+  return `${STC_LEASE_PATH}?${sp.toString()}`;
+}
 
 export const tabsFor = (code: string) => (code === PORTFOLIO ? PORT_TABS : SALON_TABS).map((t) => t[0]);
 

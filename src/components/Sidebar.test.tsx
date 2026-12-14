@@ -12,7 +12,7 @@ describe("Sidebar", () => {
   it("shows the whole navigation by default (admins and existing roles), without the old big Ask Sunny / Ask Bubbles buttons", () => {
     render(<Sidebar />);
     expect(screen.getAllByRole("navigation", { name: "Primary" })[0]).toBeTruthy();
-    expect(links()).toEqual(expect.arrayContaining(["Home", "Meetings", "Calendar", "Business Plan", "Reference", "Quarterly Tracker", "AI Training", "Org Chart", "Salon Details", "Leases", "Financials"]));
+    expect(links()).toEqual(expect.arrayContaining(["Home", "Meetings", "Calendar", "Business Plan", "Reference", "Quarterly Tracker", "AI Training", "Org Chart", "Salon Details", "Leases", "BCS Lease Book", "STC Lease Book", "Financials"]));
     expect(links()).not.toContain("Ask Sunny");
     expect(links()).not.toContain("Ask Bubbles");
   });
@@ -62,6 +62,8 @@ describe("Sidebar", () => {
       ["AI Training", "/ai-training"],
       ["Salon Details", "/salon"],
       ["Leases", "/leases"],
+      ["BCS Lease Book", "/leases/bcs"],
+      ["STC Lease Book", "/leases/stc"],
     ]);
     expect(screen.getByRole("link", { name: /Leadership Hub/ }).getAttribute("href")).toBe("/salon");
     expect(screen.queryByRole("button", { name: /Switch app/ })).toBeNull();
@@ -71,7 +73,7 @@ describe("Sidebar", () => {
     path = "/meetings/maintenance";
     render(<Sidebar mode="maintenance" />);
     const nav = screen.getAllByRole("navigation", { name: "Primary" })[0];
-    expect(Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)).toEqual(["Meetings", "Calendar", "AI Training", "Salon Details", "Leases"]);
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)).toEqual(["Meetings", "Calendar", "AI Training", "Salon Details", "Leases", "BCS Lease Book", "STC Lease Book"]);
     expect(screen.queryByRole("link", { name: "Home" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Financials" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Quarterly Tracker" })).toBeNull();
@@ -186,6 +188,9 @@ describe("activeHref", () => {
     expect(activeHref("/meetings/leadership")).toBe("/meetings");
     expect(activeHref("/")).toBe("/");
     expect(activeHref("/meetingsx")).toBeNull();
+    expect(activeHref("/leases/stc")).toBe("/leases/stc");
+    expect(activeHref("/leases/bcs")).toBe("/leases/bcs");
+    expect(activeHref("/leases/docs/empire/lease.pdf")).toBe("/leases");
   });
 });
 
@@ -208,7 +213,7 @@ describe("Sidebar on a phone: the Menu button", () => {
     expect(menu()).toHaveAttribute("aria-expanded", "true");
     expect(sheet().dataset.open).toBe("true");
     const s = within(sheet());
-    expect(within(s.getByRole("navigation", { name: "Primary" })).getAllByRole("link").map((a) => a.textContent)).toEqual(["Home", "Meetings", "Calendar", "Business Plan", "Reference", "Quarterly Tracker", "AI Training", "Org Chart", "Salon Details", "Leases", "Financials"]);
+    expect(within(s.getByRole("navigation", { name: "Primary" })).getAllByRole("link").map((a) => a.textContent)).toEqual(["Home", "Meetings", "Calendar", "Business Plan", "Reference", "Quarterly Tracker", "AI Training", "Org Chart", "Salon Details", "Leases", "BCS Lease Book", "STC Lease Book", "Financials"]);
     expect(s.getByText("Overview")).toBeTruthy();
     expect(s.getByText("Operations")).toBeTruthy();
     expect(s.getByRole("link", { name: "Change password" })).toBeTruthy();

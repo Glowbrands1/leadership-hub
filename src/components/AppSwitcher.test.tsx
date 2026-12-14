@@ -26,7 +26,7 @@ describe("Sidebar", () => {
     render(<Sidebar />);
     const nav = within(screen.getByRole("navigation", { name: "Primary" }));
     // AI Training added on purpose (30 Nov 2026); the app switcher still adds nothing to the primary nav.
-    expect(nav.getAllByRole("link").map((a) => a.textContent)).toEqual(["Home", "Meetings", "Calendar", "Business Plan", "Reference", "Quarterly Tracker", "AI Training", "Org Chart", "Salon Details", "Leases", "Financials"]);
+    expect(nav.getAllByRole("link").map((a) => a.textContent)).toEqual(["Home", "Meetings", "Calendar", "Business Plan", "Reference", "Quarterly Tracker", "AI Training", "Org Chart", "Salon Details", "Leases", "BCS Lease Book", "STC Lease Book", "Financials"]);
   });
 });
 

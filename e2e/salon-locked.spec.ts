@@ -68,9 +68,18 @@ test.describe("Salon Details behind the shared password", () => {
     await page.goto("/salon");
     await expect(page.getByTestId("salon-unlock")).toBeVisible();
     await expect(page.getByTestId("salon-details")).toHaveCount(0);
-    for (const url of ["/salon", "/salon/details", `/salon?salon=${codes[0]}&tab=lease`, `/salon?salon=${codes[1]}&tab=hvac`, "/salon/unlock"]) {
+    for (const url of ["/salon", "/salon/details", `/salon?salon=${codes[0]}&tab=lease`, `/salon?salon=${codes[1]}&tab=hvac`, "/salon/unlock", "/leases/stc", `/leases/stc?salon=${codes[0]}`]) {
       expect(await leaked(request, url), url).toEqual([]);
     }
+  });
+
+  test("the STC Lease Book (Leases) asks for the same password and returns there", async ({ page }) => {
+    await page.goto(`/leases/stc?salon=${codes[0]}`);
+    await expect(page.getByTestId("salon-unlock")).toBeVisible();
+    await expect(page.getByTestId("stc-lease-book")).toHaveCount(0);
+    await unlock(page);
+    await expect(page).toHaveURL(new RegExp(`/leases/stc\\?salon=${codes[0]}$`));
+    await expect(page.getByTestId("stc-lease-file")).toHaveAttribute("data-salon", codes[0]);
   });
 
   test("a wrong password is refused and reveals nothing", async ({ page }) => {
@@ -91,7 +100,10 @@ test.describe("Salon Details behind the shared password", () => {
     await expect(page.locator("#salonList [data-salon]")).toHaveCount(codes.length);
 
     const cookie = (await page.context().cookies()).find((c) => c.name === "salon_access")!;
-    expect(cookie).toMatchObject({ httpOnly: true, path: "/salon", sameSite: "Lax" });
+    // The whole site: the STC Lease Book (/leases/stc) reads the same leases.
+    expect(cookie).toMatchObject({ httpOnly: true, path: "/", sameSite: "Lax" });
+    await page.goto("/leases/stc");
+    await expect(page.getByTestId("stc-lease-book")).toBeVisible();
 
     await page.goto(`/salon?salon=${codes[2]}&tab=plan`);
     await expect(page.getByRole("heading", { level: 2 })).toHaveText(real.SALONS[codes[2]].name);
