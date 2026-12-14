@@ -219,7 +219,7 @@ export function SalonDetailsApp({
                   onClick={() => setTab(k)}
                 >
                   {label}
-                  {soon ? <span className="soon">Not built</span> : null}
+                  {soon && !(k === "wiring" && salon?.electrical) ? <span className="soon">Not built</span> : null}
                   {k === "gaps" && salon?.gaps.length ? <span className="cnt">{salon.gaps.length}</span> : null}
                 </button>
               ))}
