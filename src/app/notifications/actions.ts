@@ -1,6 +1,7 @@
 "use server";
 
 import { isPrefKind } from "@/lib/notifications/logic";
+import { isNoteId } from "@/lib/notifications/app-bells";
 import { getPrefs, listNotifications, markAllRead, markRead, sendNote, setPref, unreadCount } from "@/lib/notifications/data.server";
 import type { AppNotification, NoteResult, NotificationPrefs } from "@/lib/notifications/types";
 import { listPeopleInMyMeetings } from "@/lib/meetings/data.server";
@@ -17,8 +18,9 @@ export async function listNotificationsAction(): Promise<{ ok: true; notificatio
   return r.ok ? r : { ok: false };
 }
 
+/** A Hub note's id, or an Ask Sunny / Ask Bubbles note's ("sunny:<id>"), which is marked read in that app. */
 export async function markReadAction(ids: string[]): Promise<{ ok: boolean }> {
-  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 200 || !ids.every((i) => typeof i === "string" && UUID.test(i))) return { ok: false };
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 200 || !ids.every(isNoteId)) return { ok: false };
   return { ok: await markRead(ids) };
 }
 

@@ -16,6 +16,7 @@ import { BusinessBest } from "./_components/BusinessBest";
 import { Conclude, type EndFn } from "./_components/Conclude";
 import { Headlines } from "./_components/Headlines";
 import { Ids } from "./_components/Ids";
+import type { SendIssueFn, SendTarget } from "./_components/SendToMeeting";
 import { PrintButton } from "./_components/PrintButton";
 import { ParkIt } from "./_components/ParkIt";
 import { LastMeetingSummary, MeetingNotes, NewIssueBar } from "./_components/BloomShell";
@@ -56,7 +57,13 @@ export function MeetingView({
   loadProblems = [],
   schedule = null,
   canEditSchedule = false,
+  sendTargets = [],
+  sendIssue,
 }: {
+  /** The person's other meetings, for "Send to meeting" on IDS. */
+  sendTargets?: SendTarget[];
+  /** Copies an IDS issue of this meeting onto another meeting (sendIssueAction). Not used on an old version. */
+  sendIssue?: (fromKey: string, ...args: Parameters<SendIssueFn>) => ReturnType<SendIssueFn>;
   /** This meeting's day, time, length and repeat (the Calendar's read); null when not read. */
   schedule?: MeetingDetails | null;
   /** The signed-in person may change it (the database checks attendees and admins again). */
@@ -566,7 +573,7 @@ export function MeetingView({
             {view === "rocks" && <Rocks rocks={doc.rocks} onChange={(rocks) => edit((d) => ({ ...d, rocks }))} people={people} today={today} saveStatus={statusText(status)} bloom={bloom} />}
             {view === "headlines" && <Headlines headlines={doc.headlines} onChange={(headlines) => edit((d) => ({ ...d, headlines }))} author={myName || (people[0] ?? "")} />}
             {view === "todos" && <Todos todos={doc.todos} onChange={(todos) => edit((d) => ({ ...d, todos }))} people={people} today={today} bloom={bloom} />}
-            {view === "ids" && <Ids doc={doc} edit={edit} session={timer.sessionId ?? PENDING_SESSION} meetingKey={info.key} voter={{ id: viewer.id, name: viewer.name || viewer.label }} attendees={attendees} addedBy={myName} headlines={agenda.some((a) => a.key === "headlines")} rocks={agenda.some((a) => a.key === "rocks")} bloom={bloom} people={issueOwners} />}
+            {view === "ids" && <Ids doc={doc} edit={edit} session={timer.sessionId ?? PENDING_SESSION} meetingKey={info.key} voter={{ id: viewer.id, name: viewer.name || viewer.label }} attendees={attendees} addedBy={myName} headlines={agenda.some((a) => a.key === "headlines")} rocks={agenda.some((a) => a.key === "rocks")} bloom={bloom} people={issueOwners} sendTargets={readOnly ? [] : sendTargets} sendIssue={readOnly || !sendIssue ? undefined : (id, to) => sendIssue(info.key, id, to)} />}
             {view === "conclude" && !(bloom && !timer.started) && (
               <Conclude
                 meetingKey={info.key}

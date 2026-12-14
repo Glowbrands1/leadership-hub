@@ -1,7 +1,8 @@
 "use server";
 
 import { isMeetingKey } from "@/lib/meetings/config";
-import { deleteRecap, endMeeting, listMyMeetings, loadMeeting, saveMeeting, viewerIsHubAdmin, type DeleteOutcome, type EndOutcome, type SaveOutcome } from "@/lib/meetings/data.server";
+import { deleteRecap, endMeeting, getViewer, listMyMeetings, loadMeeting, saveMeeting, viewerIsHubAdmin, type DeleteOutcome, type EndOutcome, type SaveOutcome } from "@/lib/meetings/data.server";
+import { sendIssue, type SendOutcome } from "@/lib/meetings/send-issue";
 
 /** Every save and refresh also says what time the server thinks it is, so screens can correct for a wrong laptop clock. */
 export type Timed<T> = T & { serverTime?: number };
@@ -64,4 +65,29 @@ export async function deleteRecapAction(id: string): Promise<DeleteOutcome> {
 export async function myMeetingsAction(): Promise<{ ok: true; meetings: MeetingInfo[] } | { ok: false }> {
   const mine = await listMyMeetings();
   return mine.ok ? { ok: true, meetings: mine.meetings } : { ok: false };
+}
+
+/**
+ * "Send to meeting" on IDS: copies one issue onto another meeting's IDS, "Sent from" this one (send-issue.ts). Both
+ * meetings must be ones the person can open (the database lists them, and checks the role again on the save).
+ */
+export async function sendIssueAction(fromKey: string, issueId: string, toKey: string): Promise<SendOutcome> {
+  if (typeof fromKey !== "string" || !isMeetingKey(fromKey) || typeof toKey !== "string" || !isMeetingKey(toKey)) return { ok: false, message: "Unknown meeting." };
+  if (typeof issueId !== "string" || !issueId || issueId.length > 64) return { ok: false, message: "Unknown issue." };
+  const mine = await listMyMeetings();
+  if (!mine.ok) return { ok: false, message: "The meetings database is not connected." };
+  const from = mine.meetings.find((m) => m.key === fromKey);
+  const to = mine.meetings.find((m) => m.key === toKey);
+  if (!from || !to) return { ok: false, message: "You do not have access to that meeting." };
+  const viewer = await getViewer();
+  return sendIssue(
+    {
+      load: loadMeeting,
+      save: async (key, version, doc) => {
+        const r = await saveMeeting(key, version, doc);
+        return r.ok ? { ok: true } : { ok: false, stale: r.kind === "stale", message: r.kind === "stale" ? undefined : r.message };
+      },
+    },
+    { from: { key: from.key, name: from.name }, to: { key: to.key, name: to.name }, issueId, by: viewer.name },
+  );
 }

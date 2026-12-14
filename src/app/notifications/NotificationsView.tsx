@@ -11,7 +11,10 @@ import { markAllReadAction, markReadAction } from "./actions";
 export type MarkReadFn = (ids: string[]) => Promise<{ ok: boolean }>;
 export type MarkAllFn = () => Promise<{ ok: boolean }>;
 
-/** The list of notes, newest first. Excerpts are plain text (React escapes them); each note links to its meeting. */
+/**
+ * The list of notes, newest first. Excerpts are plain text (React escapes them); each note links to its meeting, or,
+ * for a note from Ask Sunny or Ask Bubbles, to its page in that app (named after the headline).
+ */
 export function NotificationsView({
   initial,
   now,
@@ -39,7 +42,8 @@ export function NotificationsView({
   const read = (ids: string[]) => {
     if (ids.length === 0) return;
     // Opening a note marks it read; the change is shown at once and undone if it fails.
-    setNotes((all) => all.map((n) => (ids.includes(n.id) && !n.read_at ? { ...n, read_at: stamp() } : n)));
+    // A note an app keeps unread until its matter is settled (HR's waiting form) stays unread here too.
+    setNotes((all) => all.map((n) => (ids.includes(n.id) && !n.read_at && !n.pinned ? { ...n, read_at: stamp() } : n)));
     startTransition(async () => {
       const r = await markRead(ids).catch(() => ({ ok: false }));
       if (!r.ok) {
@@ -54,7 +58,7 @@ export function NotificationsView({
 
   const readAll = () => {
     const before = notes;
-    setNotes((all) => all.map((n) => (n.read_at ? n : { ...n, read_at: stamp() })));
+    setNotes((all) => all.map((n) => (n.read_at || n.pinned ? n : { ...n, read_at: stamp() })));
     startTransition(async () => {
       const r = await markAll().catch(() => ({ ok: false }));
       if (!r.ok) {
@@ -100,7 +104,8 @@ export function NotificationsView({
             <li key={n.id}>
               <Link
                 href={noteHref(n)}
-                onClick={() => (read([n.id]), onNavigate?.())}
+                // A note from Ask Sunny or Ask Bubbles opens its page (work to review: the Hub's own review page); reading it also reads the Hub's own note about the same thing.
+                onClick={() => (read([n.id, ...(n.also ?? [])]), onNavigate?.())}
                 className={cx(
                   "flex min-h-11 flex-col gap-0.5 rounded-[10px] border px-4 py-3 text-ink no-underline transition-colors hover:border-gold-hover",
                   n.read_at ? "border-line bg-white" : "border-gold bg-[#fff9e8]",

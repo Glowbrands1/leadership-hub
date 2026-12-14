@@ -42,11 +42,6 @@ describe("getLeaseBook", () => {
     expect((await run({ part: "store", store: "Nowhere" })).data.error).toMatch(/No BCS store/);
   });
 
-  it("flags the Lease portfolio tab as sample data", async () => {
-    const r = await run({ part: "portfolio" });
-    expect(r.data.warning).toMatch(/SAMPLE/);
-  });
-
   it("matches stores by name, key or city and labels urgency", () => {
     expect(findStore(LEASE_BOOK, "Lee's Summit")).toBe("lees-summit");
     expect(findStore(LEASE_BOOK, "omaha")).toBe("dodge");

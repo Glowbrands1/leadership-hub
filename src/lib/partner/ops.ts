@@ -8,6 +8,7 @@ import { parseNotifications } from "@/lib/notifications/logic";
 import type { LoadedMeeting, MeetingInfo, RecapRow } from "@/lib/meetings/types";
 import { finishUpload, openFile, prepareUpload, type FilesClient } from "@/lib/meetings/files.server";
 import type { PartnerRpc } from "./service.server";
+import { sendIssue } from "@/lib/meetings/send-issue";
 import { meetingEvents } from "@/lib/calendar/meetings";
 import { validRange } from "@/lib/calendar/range";
 import { reminderEvents } from "@/lib/calendar/reminders";
@@ -74,6 +75,8 @@ export const REQUEST = z.discriminatedUnion("op", [
   // "Only this date": one occurrence's time and length, or cancelled (20261217120000).
   z.object({ op: z.literal("set-meeting-occurrence"), ...OCCURRENCE_INPUT.shape, ...base }),
   z.object({ op: z.literal("delete-recap"), id: uuid, ...base }),
+  // "Send to meeting" on IDS: copy one issue of `key` onto `to`, both meetings this person may open from this partner.
+  z.object({ op: z.literal("send-issue"), key, issueId: z.string().min(1).max(64), to: key, ...base }),
   z.object({ op: z.literal("restore-recap"), id: uuid, ...base }),
   z.object({
     op: z.literal("send-note"),
@@ -209,7 +212,15 @@ export async function handlePartnerOp(
       if (loaded.error) return fromDbError(loaded.error.code);
       return {
         status: 200,
-        body: { info, viewer: { id: w.userId, name: w.name, isHubAdmin: w.isHubAdmin }, loaded: loadedFrom(loaded.data), people: !people.error && Array.isArray(people.data) ? people.data : [], roster },
+        body: {
+          info,
+          viewer: { id: w.userId, name: w.name, isHubAdmin: w.isHubAdmin },
+          loaded: loadedFrom(loaded.data),
+          people: !people.error && Array.isArray(people.data) ? people.data : [],
+          roster,
+          // The person's other meetings here (allowlisted and theirs), for "Send to meeting" on IDS.
+          sendTargets: w.meetings.filter((m) => m.key !== req.key).map((m) => ({ key: m.key, name: m.name })),
+        },
       };
     }
     case "load": {
@@ -389,6 +400,32 @@ export async function handlePartnerOp(
             ? await finishUpload(ctx, { key: req.key, issueId: req.issueId, path: req.path, name: req.name }, deps.fetcher)
             : await openFile(ctx, { key: req.key, path: req.path, name: req.name }, deps.fetcher);
       return { status: 200, body: reply as unknown as Record<string, unknown> };
+    }
+    case "send-issue": {
+      // The Hub's sendIssueAction (src/app/meetings/actions.ts): both meetings must be on this partner's allowlist and
+      // the person's (whoami); the copy is saved through the same version-checked, role-checked partner save.
+      const w = await whoami(rpc, who);
+      if (!w) return { status: 200, body: { ok: false, message: "The issue could not be sent just now. Nothing was changed: try again." } };
+      const from = w.meetings.find((m) => m.key === req.key);
+      const to = w.meetings.find((m) => m.key === req.to);
+      if (!from || !to) return notFound;
+      const outcome = await sendIssue(
+        {
+          load: async (k) => {
+            const { data, error } = await rpc("l10_partner_load_meeting", { p_email: who, p_meeting_key: k });
+            return error ? { ok: false } : { ok: true, loaded: loadedFrom(data) };
+          },
+          save: async (k, version, doc) => {
+            const { error } = await rpc("l10_partner_save_meeting", { p_email: who, p_meeting_key: k, p_expected_version: version, p_data: doc });
+            if (!error) return { ok: true };
+            if (error.code === "L1001") return { ok: false, stale: true };
+            if (error.code === "42501") return { ok: false, stale: false, message: `You do not have access to save ${to.name}.` };
+            return { ok: false, stale: false };
+          },
+        },
+        { from: { key: from.key, name: from.name }, to: { key: to.key, name: to.name }, issueId: req.issueId, by: (w.name ?? "").split(/\s+/)[0] || "Someone" },
+      );
+      return { status: 200, body: outcome as unknown as Record<string, unknown> };
     }
     case "send-note": {
       // The Hub's send_note, as this person's Hub account, only for an allowlisted meeting they attend (42501 -> 404).

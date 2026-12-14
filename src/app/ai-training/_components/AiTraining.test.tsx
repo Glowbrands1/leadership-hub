@@ -147,12 +147,12 @@ describe("AI Training lesson", () => {
   });
 
   it("shows the database's refusal in the dialog", async () => {
-    submit.mockResolvedValue({ ok: false, message: "Write a response, add a link or attach a file." });
+    submit.mockResolvedValue({ ok: false, message: "Write a response or attach a file." });
     render(<LessonScreen view={view} mine={[]} canEdit />);
     expect(screen.getByRole("link", { name: "Edit" }).getAttribute("href")).toBe("/ai-training/manage/lessons/l1");
     await userEvent.click(screen.getByRole("button", { name: "+ Submit your work" }));
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Submit" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Write a response, add a link or attach a file.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Write a response or attach a file.");
   });
 
   // A manager, 7 Dec 2026, by email: "I was not able to upload my lesson 4 through the new leadership hub." — "I can see the

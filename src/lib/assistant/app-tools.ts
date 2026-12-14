@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { solvedOwner, solvedTitle, type LoadedMeeting, type MeetingInfo, type RecapRow } from "../meetings/types";
+import { solvedOwner, solvedTitle, type Issue, type LoadedMeeting, type MeetingInfo, type RecapRow } from "../meetings/types";
+import { sentFromOf, sentToOf } from "../meetings/send-issue";
 import type { SalonDataset } from "../salon/types";
 import { cadenceLabel, hasReference } from "../meetings/config";
 import { NOTE_MAX, NOTE_MAX_PEOPLE, resolveRecipients, type NoteDraft } from "./notes";
@@ -141,7 +142,15 @@ export function summarizeMeeting(info: MeetingInfo, loaded: LoadedMeeting, part:
     return {
       open: all
         .filter((i) => i.resolved !== true)
-        .map((i) => ({ issue: str(i.title), notes: str(i.notes).slice(0, 400), addedBy: str(i.addedBy), votes: Object.values((i.votes ?? {}) as Record<string, { rank: number; name: string }>).map((v) => `${v.name}: #${v.rank}`) })),
+        .map((i) => ({
+          issue: str(i.title),
+          notes: str(i.notes).slice(0, 400),
+          addedBy: str(i.addedBy),
+          votes: Object.values((i.votes ?? {}) as Record<string, { rank: number; name: string }>).map((v) => `${v.name}: #${v.rank}`),
+          // "Send to meeting" (send-issue.ts): which meeting it came from, and which it was sent to.
+          ...(sentFromOf(i as unknown as Issue) ? { sentFrom: sentFromOf(i as unknown as Issue)!.meetingName } : {}),
+          ...(sentToOf(i as unknown as Issue).length ? { sentTo: sentToOf(i as unknown as Issue).map((t) => t.meetingName) } : {}),
+        })),
       resolvedCount: all.filter((i) => i.resolved === true).length,
     };
   };

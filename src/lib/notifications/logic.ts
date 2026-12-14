@@ -57,7 +57,9 @@ function remoteSuffix(itemId: string | undefined): string {
 }
 
 /** What the note says, without the excerpt. Plain text. */
-export function headline(n: Pick<AppNotification, "kind" | "actor_name" | "count"> & { item_id?: string }): string {
+export function headline(n: Pick<AppNotification, "kind" | "actor_name" | "count"> & { item_id?: string; title?: string }): string {
+  // A note from Ask Sunny or Ask Bubbles says what that app's own bell says.
+  if (n.kind === "app") return n.title?.trim() || "Activity";
   const who = n.actor_name?.trim() || "Someone";
   const what = itemNoun(n.item_id);
   const base: Record<NotificationKind, string> = {
@@ -75,6 +77,7 @@ export function headline(n: Pick<AppNotification, "kind" | "actor_name" | "count
     ai_suggestion: `A suggestion is waiting for you`,
     edited: `${who} edited something of yours`,
     message: `${who} sent you a note`,
+    app: `Activity`,
     ai_training_submission: `${who} submitted their AI Training work${remoteSuffix(n.item_id)}`,
     more: `More activity`,
   };
@@ -84,9 +87,11 @@ export function headline(n: Pick<AppNotification, "kind" | "actor_name" | "count
 
 /**
  * The page a note opens: the meeting (its own access check still applies), the Calendar for a time change, or AI
- * Training's submissions to review.
+ * Training's submissions to review. A note from Ask Sunny or Ask Bubbles opens its page in that app.
  */
-export function noteHref(n: Pick<AppNotification, "meeting_key"> & { kind?: NotificationKind }): string {
+export function noteHref(n: Pick<AppNotification, "meeting_key"> & { kind?: NotificationKind; href?: string | null }): string {
+  // A note from Ask Sunny or Ask Bubbles opens that app's own page, where its own sign-in and checks apply.
+  if (n.kind === "app") return n.href || "/notifications";
   if (n.kind === "schedule_changed") return "/meetings/calendar";
   if (n.kind === "ai_training_submission") return "/ai-training/manage?tab=submissions";
   return /^[a-z][a-z-]*$/.test(n.meeting_key) ? `/meetings/${n.meeting_key}` : "/meetings";

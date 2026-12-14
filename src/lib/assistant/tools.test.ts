@@ -65,6 +65,19 @@ const run = async (tools: ReturnType<typeof makeAppTools>, name: keyof ReturnTyp
   (tools[name].execute as (i: unknown, o: unknown) => Promise<{ source: string; href: string; data: any }>)(input, { toolCallId: "t", messages: [] });
 
 describe("live app tools", () => {
+  // "Send to meeting" (Marissa, 10 Dec 2026): the assistant can say an issue was sent from, or to, another meeting.
+  it("getMeeting issues: says which meeting an issue was sent from and to", async () => {
+    const doc = {
+      issues: [
+        { id: "a", title: "Binder pages", notes: "", resolved: false, sentFrom: { meetingKey: "bcs-dm", meetingName: "BCS DM L10", issueId: "x", by: "Pat", at: "2026-12-11T15:00:00Z" } },
+        { id: "b", title: "Scent boosters", notes: "", resolved: false, sentTo: [{ meetingKey: "bcs-gm", meetingName: "BCS GM L10", by: "Pat", at: "2026-12-11T15:00:00Z" }] },
+      ],
+    };
+    const t = makeAppTools(loaders({ loadMeeting: async () => ({ ok: true, loaded: { version: 1, updatedAt: null, doc } }) }));
+    const r = await run(t, "getMeeting", { part: "issues" });
+    expect(r.data.open).toEqual([expect.objectContaining({ issue: "Binder pages", sentFrom: "BCS DM L10" }), expect.objectContaining({ issue: "Scent boosters", sentTo: ["BCS GM L10"] })]);
+  });
+
   it("getMeeting defaults to Leadership and reads every part from the live document", async () => {
     const t = makeAppTools(loaders());
     const overview = await run(t, "getMeeting", {});
