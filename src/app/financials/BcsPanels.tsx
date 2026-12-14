@@ -142,6 +142,12 @@ function AllTable({ t, title }: { t: BcsAllStores; title: string }) {
 }
 
 const ALL = "all";
+
+/** "Latest" plus each month that has an imported date, newest first. */
+export function bcsMonthOptions(dates: { asOf: string }[]): { value: string; label: string }[] {
+  const keys = [...new Set(dates.map((d) => d.asOf.slice(0, 7)))].sort().reverse();
+  return [{ value: "", label: "Latest" }, ...keys.map((k) => ({ value: k, label: new Date(`${k}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) }))];
+}
 const METRIC_OPTIONS = BCS_METRICS.map((m) => ({ value: m.code as string, label: m.label }));
 
 export function BcsCompPanel({ initial, load }: { initial: BcsLoad | null; load?: LoadBcsFn }) {
@@ -149,8 +155,10 @@ export function BcsCompPanel({ initial, load }: { initial: BcsLoad | null; load?
   const [store, setStore] = useState("");
   const [date, setDate] = useState("");
   const [measure, setMeasure] = useState("net_sales_instore");
-  const dates = (bcs.base?.dates ?? []).filter((d) => d.windows.includes("ytd") || d.windows.includes("ptd"));
-  const asOf = date || dates[0]?.asOf || "";
+  const [month, setMonth] = useState("");
+  const allDates = (bcs.base?.dates ?? []).filter((d) => d.windows.includes("ytd") || d.windows.includes("ptd"));
+  const dates = month ? allDates.filter((d) => d.asOf.startsWith(month)) : allDates;
+  const asOf = dates.some((d) => d.asOf === date) ? date : (dates[0]?.asOf ?? "");
   const facts = bcs.byDate[asOf];
   const tables = useMemo(() => {
     if (!facts) return null;
@@ -160,7 +168,7 @@ export function BcsCompPanel({ initial, load }: { initial: BcsLoad | null; load?
   }, [facts, store, measure]);
 
   if (bcs.failed && !bcs.base) return <EmptyState>The Buff City Soap figures could not be loaded just now. Please try again in a minute.</EmptyState>;
-  if (!bcs.base || dates.length === 0) {
+  if (!bcs.base || allDates.length === 0) {
     return (
       <Section title="Comp reports" subtitle="Buff City Soap">
         <Note testId="bcs-comp-empty">No BCS Daily Summary has been imported yet. A hub admin can import it below.</Note>
@@ -170,12 +178,19 @@ export function BcsCompPanel({ initial, load }: { initial: BcsLoad | null; load?
   const storeOptions = [{ value: "", label: "Select a store" }, { value: ALL, label: "All stores" }, ...BCS_STORES.map((s) => ({ value: s.number as string, label: `${s.number} ${s.name}` }))];
   const dateOptions = dates.map((d) => ({ value: d.asOf, label: `Through ${formatLongDate(d.asOf)}` }));
   const choose = (d: string) => (setDate(d), void bcs.want(d));
+  const pickMonth = (m: string) => {
+    setMonth(m);
+    const next = (m ? allDates.filter((d) => d.asOf.startsWith(m)) : allDates)[0]?.asOf ?? "";
+    setDate(next);
+    if (next) void bcs.want(next);
+  };
   const label = store === ALL ? "All stores" : bcsStoreLabel(store);
 
   return (
     <div className="flex flex-col gap-4" data-testid="bcs-comp-panel">
       <div className="flex flex-wrap items-center gap-2">
         <ChipSelect label="BCS store" value={store} options={storeOptions} onChange={setStore} />
+        <ChipSelect label="BCS month" value={month} options={bcsMonthOptions(allDates)} onChange={pickMonth} />
         <ChipSelect label="Through date" value={asOf} options={dateOptions} onChange={choose} />
         {store === ALL && <ChipSelect label="BCS measure" value={measure} options={METRIC_OPTIONS} onChange={setMeasure} />}
         {bcs.loading && <span role="status" className="text-sm text-muted">Loading…</span>}
@@ -226,7 +241,9 @@ export function BcsSalesPanel({ initial, load }: { initial: BcsLoad | null; load
   const [win, setWin] = useState<BcsWindow>("day");
   const [date, setDate] = useState("");
   const [store, setStore] = useState<string>(ALL);
-  const dates = (bcs.base?.dates ?? []).filter((d) => d.windows.includes(win));
+  const [month, setMonth] = useState("");
+  const inMonth = (m: string) => (bcs.base?.dates ?? []).filter((d) => !m || d.asOf.startsWith(m));
+  const dates = inMonth(month).filter((d) => d.windows.includes(win));
   const asOf = dates.some((d) => d.asOf === date) ? date : (dates[0]?.asOf ?? "");
   const facts = bcs.byDate[asOf];
   const view = useMemo(() => bcsSalesView(facts ?? [], win, store), [facts, win, store]);
@@ -236,13 +253,19 @@ export function BcsSalesPanel({ initial, load }: { initial: BcsLoad | null; load
 
   const pickWindow = (w: BcsWindow) => {
     setWin(w);
-    const first = (bcs.base?.dates ?? []).find((d) => d.windows.includes(w))?.asOf;
-    const keep = (bcs.base?.dates ?? []).some((d) => d.asOf === asOf && d.windows.includes(w));
+    const first = inMonth(month).find((d) => d.windows.includes(w))?.asOf;
+    const keep = inMonth(month).some((d) => d.asOf === asOf && d.windows.includes(w));
     const next = keep ? asOf : (first ?? "");
     setDate(next);
     if (next) void bcs.want(next);
   };
   const choose = (d: string) => (setDate(d), void bcs.want(d));
+  const pickMonth = (m: string) => {
+    setMonth(m);
+    const next = inMonth(m).find((d) => d.windows.includes(win))?.asOf ?? "";
+    setDate(next);
+    if (next) void bcs.want(next);
+  };
   const storeOptions = [{ value: ALL, label: `All ${BCS_STORES.length}` }, ...BCS_STORES.map((s) => ({ value: s.number as string, label: `${s.number} ${s.name}` }))];
   const windowText = !asOf ? "" : win === "day" ? "One day" : `${SALES_WINDOWS.find((w) => w.value === win)?.label} · ${view.periodStart ? `${weekday(view.periodStart)} through ` : "through "}${weekday(asOf)}`;
   const anyPending = view.lines.some((l) => l.net !== null && l.prior === null);
@@ -257,6 +280,7 @@ export function BcsSalesPanel({ initial, load }: { initial: BcsLoad | null; load
             </button>
           ))}
         </div>
+        <ChipSelect label="BCS month" value={month} options={bcsMonthOptions(bcs.base.dates ?? [])} onChange={pickMonth} />
         <ChipSelect label="BCS sales date" value={asOf} options={dates.length ? dates.map((d) => ({ value: d.asOf, label: weekday(d.asOf) })) : [{ value: "", label: "—" }]} onChange={choose} />
         <ChipSelect label="BCS stores" value={store} options={storeOptions} onChange={setStore} />
         {bcs.loading && <span role="status" className="text-sm text-muted">Loading…</span>}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ChipSelect, cardClass, cx } from "./ui";
 import { STC_SALON_CODES, chainRevenue, directionOf, formatDollarChange, formatPctChange, formatWholeDollars, type Direction, type RevenueCard } from "@/lib/figures/comp";
 import type { DateSheets } from "@/lib/figures/data.server";
@@ -57,7 +57,20 @@ export function RevenueCards({
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const [bcsLoaded, setBcsLoaded] = useState<{ date: string; period: Period; card: BcsRevenueCard } | null>(null);
 
-  const interactive = Boolean(loadDate) && months.length > 0;
+  // Months to pick: every month with an STC comp report (value: its newest report date, as before), plus every month that has only a
+  // BCS import (value: that month's newest BCS date), newest month first.
+  const monthOptions = useMemo(() => {
+    const stcKeys = new Set(months.map((m) => m.value.slice(0, 7)));
+    const extra = new Map<string, string>();
+    for (const d of bcs?.dates ?? []) {
+      const key = d.asOf.slice(0, 7);
+      if (!stcKeys.has(key) && (!extra.has(key) || d.asOf > extra.get(key)!)) extra.set(key, d.asOf);
+    }
+    const label = (iso: string) => new Date(`${iso.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+    return [...months, ...[...extra.values()].map((v) => ({ value: v, label: label(v) }))].sort((a, b) => (a.value.slice(0, 7) < b.value.slice(0, 7) ? 1 : -1));
+  }, [months, bcs?.dates]);
+  const stcMonth = (value: string) => months.some((m) => m.value === value);
+  const interactive = (Boolean(loadDate) && months.length > 0) || (Boolean(bcs?.load) && monthOptions.length > 0);
   const latest: RevenueCard = period === "ytd" ? stc : (mtd ?? { state: "unavailable", reason: "The month-to-date comp report has not been loaded yet. It arrives with the next comp report email." });
 
   /** Buff City Soap for a chosen month: the newest BCS import in that month that has this window, or a plain "none" (never another month's figure). */
@@ -77,6 +90,12 @@ export function RevenueCards({
     setMonth(nextMonth);
     void pickBcs(nextPeriod, nextMonth);
     if (nextMonth === "" || !loadDate) return setStatus("idle");
+    // A month with a BCS import but no STC comp report: STC says so, and nothing is loaded for it.
+    if (!stcMonth(nextMonth)) {
+      const monthLabel = monthOptions.find((m) => m.value === nextMonth)?.label ?? formatLongDate(nextMonth);
+      setLoaded({ date: nextMonth, period: nextPeriod, card: { state: "unavailable", reason: `No comp report was received for ${monthLabel}.` } });
+      return setStatus("idle");
+    }
     setStatus("loading");
     const res = await loadDate(nextMonth);
     if (!res.ok) return setStatus("error");
@@ -110,7 +129,7 @@ export function RevenueCards({
               </button>
             ))}
           </div>
-          <ChipSelect label="Revenue month" value={month} options={[{ value: "", label: "Latest" }, ...months]} onChange={(m) => pick(period, m)} />
+          <ChipSelect label="Revenue month" value={month} options={[{ value: "", label: "Latest" }, ...monthOptions]} onChange={(m) => pick(period, m)} />
           {status === "loading" && <span role="status" className="text-sm text-muted">Loading…</span>}
           {status === "error" && <span role="status" className="text-sm font-semibold text-[#8a1c1c]">That month could not be loaded just now. Showing the latest.</span>}
         </div>

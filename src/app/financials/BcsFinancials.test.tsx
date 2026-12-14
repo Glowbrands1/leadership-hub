@@ -66,6 +66,39 @@ describe("Financials: Buff City Soap", () => {
     expect(within(screen.getByRole("row", { name: /0309/ })).getAllByText("Pending")).toHaveLength(2);
   });
 
+  it("the card's month picker includes a month only Buff City Soap has; STC says no comp report for it", async () => {
+    const user = userEvent.setup();
+    const loadDate = vi.fn(async () => ({ ok: false as const }));
+    render(<FinancialsView data={data({ months: [{ value: "2026-10-31", label: "October 2026" }] })} loadDate={loadDate} loadBcs={loadBcs} />);
+    const picker = screen.getByLabelText("Revenue month");
+    expect(within(picker).getByRole("option", { name: "December 2026" })).toBeInTheDocument();
+    expect(within(picker).getByRole("option", { name: "November 2026" })).toBeInTheDocument();
+    await user.selectOptions(picker, "2026-11-21");
+    expect(loadDate).not.toHaveBeenCalled();
+    expect(await screen.findByText("No comp report was received for November 2026.")).toBeInTheDocument();
+    const card = screen.getByRole("group", { name: "BCS YTD Revenue" });
+    expect(await within(card).findByText(/through Nov 21, 2026/)).toBeInTheDocument();
+  });
+
+  it("Comp Report and Sales Totals: a BCS month narrows the dates to that month", async () => {
+    const user = userEvent.setup();
+    render(<FinancialsView data={data()} loadBcs={loadBcs} loadSales={loadSales} />);
+    await user.selectOptions(screen.getByLabelText("Brand"), "bcs");
+    await user.selectOptions(screen.getByLabelText("BCS store"), "0066");
+    const month = screen.getByLabelText("BCS month");
+    expect(within(month).getAllByRole("option").map((o) => o.textContent)).toEqual(["Latest", "December 2026", "November 2026"]);
+    await user.selectOptions(month, "2026-11");
+    const through = screen.getByLabelText("Through date") as HTMLSelectElement;
+    expect(within(through).getAllByRole("option")).toHaveLength(1);
+    expect(through.value).toBe("2026-11-21");
+    expect(loadBcs).toHaveBeenCalledWith("2026-11-21");
+
+    await user.click(screen.getByRole("tab", { name: "Sales Totals" }));
+    await user.selectOptions(screen.getByLabelText("BCS month"), "2026-11");
+    expect((screen.getByLabelText("BCS sales date") as HTMLSelectElement).value).toBe("2026-11-21");
+    expect(screen.getByTestId("bcs-sales-window")).toHaveTextContent("Data through");
+  });
+
   it("offers Import only to people who may import", async () => {
     const user = userEvent.setup();
     const importBcs = vi.fn(async () => [{ ok: true as const, file: "BCS.xlsx", status: "imported" as const, asOf: "2026-12-12", sheets: ["YTD"], stores: 7, skipped: [] }]);
