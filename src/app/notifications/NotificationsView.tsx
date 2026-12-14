@@ -104,7 +104,7 @@ export function NotificationsView({
             <li key={n.id}>
               <Link
                 href={noteHref(n)}
-                // A note from Ask Sunny or Ask Bubbles opens that app; reading it also reads the Hub's own note about the same thing.
+                // A note from Ask Sunny or Ask Bubbles opens its page (work to review: the Hub's own review page); reading it also reads the Hub's own note about the same thing.
                 onClick={() => (read([n.id, ...(n.also ?? [])]), onNavigate?.())}
                 className={cx(
                   "flex min-h-11 flex-col gap-0.5 rounded-[10px] border px-4 py-3 text-ink no-underline transition-colors hover:border-gold-hover",

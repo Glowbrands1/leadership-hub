@@ -57,7 +57,9 @@ describe("Ask Sunny's and Ask Bubbles' notes in the Hub's bell", () => {
     expect(approval).toMatchObject({ kind: "app", meeting_name: "Ask Sunny", excerpt: "Lesson 2: Safe use", source: "sunny" });
     // The AI Training approval in Ask Sunny reaches the Hub's bell, in Ask Sunny's own words.
     expect(headline(approval)).toBe("Wren Halloway approved Rowan Fielding's work");
-    expect(noteHref(approval)).toBe(`${SUNNY}/ai-training/manage?tab=submissions`);
+    // Opens the Hub's own review page, not Ask Sunny's: "I will manage all of that through the leadership hub."
+    expect(noteHref(approval)).toBe("/ai-training/manage?tab=submissions");
+    expect(noteHref(notes.find((n) => n.id === `bubbles:${BCS}`)!)).toBe("/ai-training/manage?tab=submissions");
   });
 
   it("only AI Training reaches the Hub: a form request or a termination an app answers is dropped, and not counted", () => {
@@ -94,7 +96,7 @@ describe("Ask Sunny's and Ask Bubbles' notes in the Hub's bell", () => {
 
   it("drops anything unexpected in an answer, and never links off the app", () => {
     const bell = parseAppBell(
-      { app: "Ask Sunny", account: true, items: [{ id: "x", title: "t", createdAt: "2026-12-11T00:00:00Z" }, { ...sunnyAnswer.items[0], path: "//evil.test/x" }, { ...sunnyAnswer.items[1], path: "https://evil.test" }] },
+      { app: "Ask Sunny", account: true, items: [{ id: "x", title: "t", createdAt: "2026-12-11T00:00:00Z" }, { ...sunnyAnswer.items[0], kind: "ai_training_reviewed", path: "//evil.test/x" }, { ...sunnyAnswer.items[1], kind: "ai_training_submitted", path: "https://evil.test" }] },
       "sunny",
       SUNNY,
     )!;
@@ -116,5 +118,11 @@ describe("Ask Sunny's and Ask Bubbles' notes in the Hub's bell", () => {
     expect(isAppBellViewer(["leadership", "hub_admin"])).toBe(false);
     expect(isAppBellViewer(["salon_manager"])).toBe(false);
     expect(isAppBellViewer(null)).toBe(false);
+  });
+
+  it("a note about her own lesson (her work was reviewed) still opens that lesson in the app", () => {
+    const own = { ...sunnyAnswer.items[0], id: "66666666-6666-4666-8666-666666666666", kind: "ai_training_reviewed", path: "/ai-training/chatgpt/lesson-2" };
+    const note = mergeBells([], [parseAppBell({ ...sunnyAnswer, items: [own] }, "sunny", SUNNY)!]).notes[0];
+    expect(noteHref(note)).toBe(`${SUNNY}/ai-training/chatgpt/lesson-2`);
   });
 });

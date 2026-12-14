@@ -54,6 +54,13 @@ const APP_NOTE_ID = /^(sunny|bubbles):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 const SAME_SUBMISSION_MS = 15 * 60_000;
 /** The only app notes the Hub's bell shows: AI Training's. */
 export const isAppBellKind = (kind: string): boolean => kind.startsWith("ai_training_");
+/**
+ * Notes to a reviewer about work to review (or reviewed by another reviewer): they open the Hub's own review page, which
+ * lists and reviews every app's submissions (`lib/ai-training/remote.ts`). The reviewer, 11 Dec 2026: "I will manage all
+ * of that through the leadership hub." A note about her own lessons (submitted, reviewed) still opens the app.
+ */
+const HUB_REVIEW_KINDS = ["ai_training_submission", "ai_training_resubmission", "ai_training_review_done"];
+export const HUB_REVIEW_PATH = "/ai-training/manage?tab=submissions";
 /** The app's notes to reviewers that the Hub's own `ai_training_submission` note duplicates. */
 const APP_SUBMISSION_KINDS = ["ai_training_submission", "ai_training_resubmission"];
 
@@ -138,7 +145,7 @@ function appNote(bell: AppBell, item: AppBellItem, also: string[]): AppNotificat
     read_at: item.pinned ? null : item.readAt,
     source: bell.source,
     title: item.title,
-    href: `${bell.baseUrl}${item.path ?? "/"}`,
+    href: HUB_REVIEW_KINDS.includes(item.kind) ? HUB_REVIEW_PATH : `${bell.baseUrl}${item.path ?? "/"}`,
     ...(item.pinned ? { pinned: true } : {}),
     ...(also.length ? { also } : {}),
   };
