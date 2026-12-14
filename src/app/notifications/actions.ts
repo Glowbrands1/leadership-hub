@@ -13,7 +13,7 @@ export async function unreadCountAction(): Promise<number | null> {
   return unreadCount();
 }
 
-export async function listNotificationsAction(): Promise<{ ok: true; notifications: AppNotification[] } | { ok: false }> {
+export async function listNotificationsAction(): Promise<{ ok: true; notifications: AppNotification[]; quiet?: boolean } | { ok: false }> {
   const r = await listNotifications({ limit: 100 });
   return r.ok ? r : { ok: false };
 }

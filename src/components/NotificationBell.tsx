@@ -17,7 +17,7 @@ const REFRESH_MS = 60_000;
  * tab regains focus and every 60 seconds (no realtime, as elsewhere); if a refresh fails the last number stays.
  * Its look is for a dark bar (the sidebar and the slim meeting bar).
  */
-type Loaded = { notes: AppNotification[]; now: number } | "loading" | "error";
+type Loaded = { notes: AppNotification[]; now: number; quiet?: boolean } | "loading" | "error";
 
 export function NotificationBell({
   className = "",
@@ -28,7 +28,7 @@ export function NotificationBell({
   className?: string;
   refreshMs?: number;
   read?: () => Promise<number | null>;
-  list?: () => Promise<{ ok: true; notifications: AppNotification[] } | { ok: false }>;
+  list?: () => Promise<{ ok: true; notifications: AppNotification[]; quiet?: boolean } | { ok: false }>;
 }) {
   const [count, setCount] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
@@ -71,7 +71,7 @@ export function NotificationBell({
     if (!open) return;
     let live = true;
     list()
-      .then((r) => live && setLoaded(r.ok ? { notes: r.notifications, now: Date.now() } : "error"))
+      .then((r) => live && setLoaded(r.ok ? { notes: r.notifications, now: Date.now(), quiet: r.quiet } : "error"))
       .catch(() => live && setLoaded("error"));
     return () => {
       live = false;
@@ -179,7 +179,7 @@ export function NotificationBell({
                 Notifications could not be loaded just now. Please try again in a minute.
               </p>
             ) : (
-              <NotificationsView initial={loaded.notes} now={loaded.now} compact onNavigate={() => setOpen(false)} />
+              <NotificationsView initial={loaded.notes} now={loaded.now} quiet={loaded.quiet} compact onNavigate={() => setOpen(false)} />
             )}
           </div>,
           document.body,

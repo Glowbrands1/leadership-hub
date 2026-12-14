@@ -45,7 +45,7 @@ export type NotificationKind = PrefKind | "more" | "app";
 
 export type NotificationPrefs = Record<PrefKind, boolean>;
 
-export type NotificationsResult = { ok: true; notifications: AppNotification[] } | { ok: false; reason: "not-configured" | "unavailable" };
+export type NotificationsResult = { ok: true; notifications: AppNotification[]; /** A hub admin's quiet bell (`isQuietBell`). */ quiet?: boolean } | { ok: false; reason: "not-configured" | "unavailable" };
 
 /** What happened to one recipient of a note (public.send_note). */
 export type NoteStatus = "sent" | "already_sent" | "not_in_meeting" | "muted" | "self";
