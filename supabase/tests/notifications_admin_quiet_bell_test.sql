@@ -1,4 +1,4 @@
--- A hub admin's quiet bell (20270101120000_notifications_admin_quiet_bell). SYNTHETIC data only: invented addresses.
+-- A hub admin's quiet bell (20270102120000_notifications_admin_quiet_bell). SYNTHETIC data only: invented addresses.
 -- Run after every L10, notification and AI Training migration (supabase/tests/run_ai_training_notify_tests.sh). Every
 -- check raises on failure.
 --

@@ -25,15 +25,13 @@ begin
   reset role;
 end $$;
 
--- The BCS DM L10 is the one switched on; nobody can reach the job or its list through the API.
-do $$ begin
-  if not exists (select 1 from l10.scorecard_auto_weeks where meeting_key = 'bcs-dm') then raise exception 'bcs-dm is not switched on'; end if;
-  if (select count(*) from l10.scorecard_auto_weeks) <> 1 then raise exception 'only bcs-dm should be switched on'; end if;
-end $$;
+-- Nobody can reach the job through the API.
+-- Changed on purpose by 20270101120000 (Pau, 14 Dec 2026: "all meetings"): the list of switched-on meetings
+-- (l10.scorecard_auto_weeks) is gone and every meeting is covered, so the checks on that list are dropped and stc-dm,
+-- which this test used as "a meeting off the list", now gets its week too. l10_scorecard_auto_week_all_test covers it.
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}', false);
 select pg_temp.expect_error($$select l10.auto_add_scorecard_weeks()$$, '42501');
-select pg_temp.expect_error($$select * from l10.scorecard_auto_weeks$$, '42501');
 reset role;
 
 -- The scorecard as it was on Friday 11 Dec 2026: last column 30 Nov – 6 Dec, one cell marked N/A.
@@ -56,7 +54,7 @@ end $$;
 do $$
 declare d jsonb;
 begin
-  if l10.auto_add_scorecard_weeks('2026-12-13 06:07Z') <> 1 then raise exception 'expected one meeting to change'; end if;
+  if l10.auto_add_scorecard_weeks('2026-12-13 06:07Z') <> 2 then raise exception 'expected bcs-dm and stc-dm to change'; end if;
   select data into d from l10.meeting_state where meeting_key = 'bcs-dm';
   if d->'weekEndings' <> '["11/22/2026","11/29/2026","12/06/2026","12/13/2026"]'::jsonb then raise exception 'week endings: %', d->'weekEndings'; end if;
   if d->'weekCount' <> '4'::jsonb then raise exception 'weekCount: %', d->'weekCount'; end if;
@@ -68,10 +66,13 @@ begin
   if (select updated_by from l10.meeting_state where meeting_key = 'bcs-dm') is not null then raise exception 'saved as a person'; end if;
   if not exists (select 1 from l10.meeting_state_history where meeting_key = 'bcs-dm' and version = 1 and data->'weekCount' = '3'::jsonb)
     then raise exception 'the replaced version was not kept'; end if;
-  -- A meeting not on the list is untouched.
-  if (select data->'weekEndings' from l10.meeting_state where meeting_key = 'stc-dm') <> '["11/29/2026","12/06/2026"]'::jsonb
-    then raise exception 'stc-dm was changed'; end if;
+  -- stc-dm gets its week too (every meeting is covered since 20270101120000).
+  if (select data->'weekEndings' from l10.meeting_state where meeting_key = 'stc-dm') <> '["11/29/2026","12/06/2026","12/13/2026"]'::jsonb
+    then raise exception 'stc-dm: %', (select data->'weekEndings' from l10.meeting_state where meeting_key = 'stc-dm'); end if;
 end $$;
+
+-- From here on the checks are about bcs-dm alone: stc-dm's scorecard is emptied (no week endings: left alone).
+update l10.meeting_state set data = '{}' where meeting_key = 'stc-dm';
 
 -- Running again the same Sunday (or later that week) adds nothing.
 do $$ begin

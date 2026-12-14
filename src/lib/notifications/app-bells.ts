@@ -185,7 +185,7 @@ export function mergedUnread(hubUnread: number, hidden: AppNotification[], bells
 export const APP_BELLS: readonly AppBellSource[] = APP_BELL_SOURCES;
 
 /**
- * A hub admin's quiet bell (20270101120000): mentions only, plus colleagues' notes and AI Training homework to review.
+ * A hub admin's quiet bell (20270102120000): mentions only, plus colleagues' notes and AI Training homework to review.
  * The developer (`notes_watch_all`) keeps the full bell. The database applies the rule; this only picks the words shown.
  */
 export const isQuietBell = (roles: unknown): boolean => Array.isArray(roles) && roles.includes("hub_admin") && !roles.includes("notes_watch_all");
