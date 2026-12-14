@@ -4,14 +4,22 @@ import { useState } from "react";
 import { ChipSelect, cardClass, cx } from "./ui";
 import { STC_SALON_CODES, chainRevenue, directionOf, formatDollarChange, formatPctChange, formatWholeDollars, type Direction, type RevenueCard } from "@/lib/figures/comp";
 import type { DateSheets } from "@/lib/figures/data.server";
+import { bcsRevenueCard, type BcsRevenueCard } from "@/lib/bcs/figures";
+import type { BcsDate, BcsLoad } from "@/lib/bcs/data.server";
 import { formatLongDate } from "@/lib/format";
 
 /**
- * Where Buff City Soap's year-to-date revenue will come from. It is null on purpose: no revenue data is connected for Buff City Soap yet
- * (Ask Bubbles holds none), so its card says so instead of showing a number. Replace this one constant (and the card's text) when a
- * real source exists.
+ * Buff City Soap's card reads the BCS Daily Summary figures a hub admin imports on Financials (src/lib/bcs). Without them (a page
+ * that passes no `bcs`), the card says it is not connected instead of showing a number.
  */
-export const BCS_REVENUE_SOURCE: null = null;
+export interface BcsCards {
+  ytd: BcsRevenueCard;
+  ptd: BcsRevenueCard;
+  /** Every through date imported, newest first, with the windows each has. */
+  dates: BcsDate[];
+  load?: (date: string | null) => Promise<BcsLoad>;
+  synthetic?: boolean;
+}
 
 const ARROW: Record<Direction, string> = { up: "▲", down: "▼", flat: "■" };
 const WORD: Record<Direction, string> = { up: "Up", down: "Down", flat: "No change" };
@@ -31,6 +39,7 @@ export function RevenueCards({
   months = [],
   loadDate,
   synthetic = false,
+  bcs,
 }: {
   stc: RevenueCard;
   /** The latest month-to-date figure (from the newest month-to-date report), when there is one. */
@@ -39,18 +48,34 @@ export function RevenueCards({
   months?: { value: string; label: string }[];
   loadDate?: LoadDateFn;
   synthetic?: boolean;
+  /** Buff City Soap's figures; absent: its card says "Not connected yet". */
+  bcs?: BcsCards;
 }) {
   const [period, setPeriod] = useState<Period>("ytd");
   const [month, setMonth] = useState("");
   const [loaded, setLoaded] = useState<{ date: string; period: Period; card: RevenueCard } | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
+  const [bcsLoaded, setBcsLoaded] = useState<{ date: string; period: Period; card: BcsRevenueCard } | null>(null);
 
   const interactive = Boolean(loadDate) && months.length > 0;
   const latest: RevenueCard = period === "ytd" ? stc : (mtd ?? { state: "unavailable", reason: "The month-to-date comp report has not been loaded yet. It arrives with the next comp report email." });
 
+  /** Buff City Soap for a chosen month: the newest BCS import in that month that has this window, or a plain "none" (never another month's figure). */
+  async function pickBcs(nextPeriod: Period, nextMonth: string) {
+    if (!bcs || nextMonth === "") return;
+    const window = nextPeriod === "ytd" ? "ytd" : "ptd";
+    const monthLabel = new Date(`${nextMonth.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+    const date = bcs.dates.find((d) => d.asOf.slice(0, 7) === nextMonth.slice(0, 7) && d.windows.includes(window))?.asOf;
+    const none: BcsRevenueCard = { state: "unavailable", reason: `No BCS Daily Summary was imported for ${monthLabel}.` };
+    if (!date || !bcs.load) return setBcsLoaded({ date: nextMonth, period: nextPeriod, card: none });
+    const res = await bcs.load(date);
+    setBcsLoaded({ date: nextMonth, period: nextPeriod, card: res.ok ? bcsRevenueCard(res.facts, window) : { state: "unavailable", reason: "The BCS figures for that month could not be loaded just now." } });
+  }
+
   async function pick(nextPeriod: Period, nextMonth: string) {
     setPeriod(nextPeriod);
     setMonth(nextMonth);
+    void pickBcs(nextPeriod, nextMonth);
     if (nextMonth === "" || !loadDate) return setStatus("idle");
     setStatus("loading");
     const res = await loadDate(nextMonth);
@@ -65,6 +90,8 @@ export function RevenueCards({
 
   const shown = month !== "" && loaded?.date === month && loaded.period === period && status !== "error" ? loaded.card : latest;
   const word = period === "ytd" ? "YTD" : "MTD";
+  const bcsLatest = bcs ? (period === "ytd" ? bcs.ytd : bcs.ptd) : null;
+  const bcsShown = bcsLatest && month !== "" && bcsLoaded?.date === month && bcsLoaded.period === period ? bcsLoaded.card : bcsLatest;
 
   return (
     <section aria-label={period === "ytd" ? "Year-to-date revenue" : "Month-to-date revenue"} className="flex flex-col gap-3" data-testid="revenue-cards">
@@ -90,7 +117,7 @@ export function RevenueCards({
       )}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-4">
         <StcCard card={shown} synthetic={synthetic} word={word} />
-        <BcsCard word={word} />
+        {bcsShown ? <BcsFiguresCard card={bcsShown} period={period} synthetic={bcs?.synthetic ?? false} /> : <BcsCard word={word} />}
       </div>
     </section>
   );
@@ -143,7 +170,50 @@ export function BcsCard({ word = "YTD" }: { word?: string }) {
       <div className="text-[22px] font-semibold text-muted" data-testid="bcs-not-connected">
         Not connected yet
       </div>
-      <p className="m-0 text-xs text-muted">{BCS_REVENUE_SOURCE ?? "Buff City Soap revenue is not connected to the Hub yet, so there is no figure to show."}</p>
+      <p className="m-0 text-xs text-muted">Buff City Soap revenue is not connected to the Hub yet, so there is no figure to show.</p>
+    </Shell>
+  );
+}
+
+/**
+ * Buff City Soap's in-store net sales for the seven stores, from the BCS Daily Summary: year to date, or period to date (BCS runs on
+ * fiscal periods, so its "month to date" is the fiscal period to date, and the card says so). A missing 2025 figure reads "pending".
+ */
+export function BcsFiguresCard({ card, period, synthetic }: { card: BcsRevenueCard; period: Period; synthetic: boolean }) {
+  const title = `BCS ${period === "ytd" ? "YTD" : "PTD"} Revenue`;
+  if (card.state !== "ok") {
+    return (
+      <Shell title={title} testId="bcs-ytd-revenue">
+        <div className="font-mono text-[22px] font-medium sm:text-[26px]">—</div>
+        <p className="m-0 text-sm text-muted" data-testid="bcs-unavailable">{card.reason}</p>
+      </Shell>
+    );
+  }
+  const window = card.window === "ytd" ? "Year to date" : `Period to date${card.periodStart ? ` (from ${formatLongDate(card.periodStart)})` : ""}`;
+  return (
+    <Shell title={title} testId="bcs-ytd-revenue">
+      <div className="font-mono text-[22px] font-medium sm:text-[26px] tabular-nums" data-testid="bcs-ytd-value">
+        {formatWholeDollars(card.current)}
+      </div>
+      {card.change !== null ? (
+        <div className={cx("flex flex-wrap items-baseline gap-x-2 text-sm font-semibold", TONE[directionOf(card.change)])} data-testid="bcs-ytd-change" data-direction={directionOf(card.change)}>
+          <span aria-hidden>{ARROW[directionOf(card.change)]}</span>
+          <span>{WORD[directionOf(card.change)]}</span>
+          <span className="tabular-nums">{formatDollarChange(card.change)}</span>
+          <span className="tabular-nums">({formatPctChange(card.pct)})</span>
+          <span className="font-normal text-muted">vs {card.priorYear}</span>
+        </div>
+      ) : (
+        <div className="text-sm font-semibold text-muted" data-testid="bcs-ytd-change" data-direction="pending">
+          {card.priorYear} comparison pending
+        </div>
+      )}
+      <p className="m-0 text-xs text-muted">
+        {window} through {formatLongDate(card.periodEnd)} · {card.priorYear}: {card.prior === null ? "pending" : formatWholeDollars(card.prior)}
+        <br />
+        {card.prior === null ? (card.stores === card.expected ? `All ${card.expected} stores` : `${card.stores} of ${card.expected} stores`) : card.stores === card.expected ? `All ${card.expected} stores` : `${card.stores} of ${card.expected} stores (those with both years)`} · in-store net sales from the BCS Daily Summary
+        {synthetic && <strong className="block text-[#7a4a00]">Synthetic example figures: not real.</strong>}
+      </p>
     </Shell>
   );
 }

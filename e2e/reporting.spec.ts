@@ -51,7 +51,10 @@ test.describe("Reporting tab (fixture)", () => {
     await expect(page.getByTestId("reporting-synthetic")).toBeVisible();
     await expect(page.getByTestId("stc-ytd-revenue")).toContainText("STC YTD Revenue");
     await expect(page.getByTestId("stc-ytd-change")).toContainText(/Up|Down/);
-    await expect(page.getByTestId("bcs-not-connected")).toContainText("Not connected yet");
+    // Buff City Soap: synthetic BCS figures here; year to date has no 2025 on purpose, so the comparison reads pending.
+    await expect(page.getByTestId("bcs-ytd-revenue")).toContainText("BCS YTD Revenue");
+    await expect(page.getByTestId("bcs-ytd-revenue")).toContainText("All 7 stores");
+    await expect(page.getByTestId("bcs-ytd-change")).toContainText("2025 comparison pending");
     for (const id of ["kpi-ebitda", "kpi-cogs", "kpi-labor", "kpi-revenue-real"]) await expect(page.getByTestId(id)).toHaveCount(0);
     const table = page.getByRole("table", { name: "Locations" });
     await expect(table.getByRole("columnheader", { name: "MTD SALES" })).toBeVisible();
@@ -68,14 +71,17 @@ test.describe("Reporting tab (fixture)", () => {
     await page.goto("/financials");
     await expect(page.getByRole("heading", { name: "Financials", level: 1 })).toBeVisible();
     await expect(page.getByTestId("stc-ytd-revenue")).toContainText("STC YTD Revenue");
-    await expect(page.getByTestId("bcs-not-connected")).toBeVisible();
+    await expect(page.getByTestId("bcs-ytd-revenue")).toContainText("Year to date through Dec 12, 2026");
     await page.getByLabel("Store", { exact: true }).selectOption({ label: "0468 Lawrence" });
     await expect(page.getByRole("table", { name: "Year-to-date comp report: Lawrence" })).toBeVisible();
     await expect(page.getByRole("table", { name: "Month-to-date comp report: Lawrence" })).toBeVisible();
     await page.getByLabel("Year", { exact: true }).selectOption("2024");
     await expect(page.getByTestId("ytd-2024-unavailable")).toBeVisible();
     await page.getByLabel("Brand", { exact: true }).selectOption("bcs");
-    await expect(page.getByTestId("bcs-comp-not-connected")).toBeVisible();
+    await page.getByLabel("BCS store", { exact: true }).selectOption("0066");
+    await expect(page.getByRole("table", { name: "Year-to-date comp report: 0066 Kearney" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Period-to-date comp report: 0066 Kearney" })).toBeVisible();
+    await expect(page.getByTestId("bcs-import")).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
     await page.screenshot({ path: `test-results/financials-${info.project.name}.png`, fullPage: true });
