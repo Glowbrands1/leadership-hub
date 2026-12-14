@@ -185,7 +185,7 @@ export function mergedUnread(hubUnread: number, hidden: AppNotification[], bells
 export const APP_BELLS: readonly AppBellSource[] = APP_BELL_SOURCES;
 
 /**
- * A hub admin's quiet bell: mentions and to-dos given to them only (Paulyne, 14 Dec 2026: "for all admin except paulyne
+ * A hub admin's quiet bell: mentions, to-dos given to them and colleagues' notes only (Paulyne, 14 Dec 2026: "for all admin except paulyne
  * cut the bell down to mentions and to-do adds only"). The developer (`notes_watch_all`) keeps the full bell. The
  * database applies the same rule to the Hub's own notes (`app.quiet_bell`, 20270101120000).
  */

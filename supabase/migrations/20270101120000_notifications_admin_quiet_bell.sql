@@ -1,9 +1,10 @@
 -- A quiet bell for hub admins (Paulyne, 14 Dec 2026: "for all admin except paulyne cut the bell down to mentions and
 -- to-do adds only, with no termination, IDS or update notices").
 --
--- A hub admin (`hub_admin`) who is not the developer sees only two kinds of note in the bell: someone @-mentioned them
--- ('mention') and a to-do was given to them ('todo_assigned'). Everything else (issues added or solved, rocks, items,
--- schedule changes, recaps, notes, AI Training submissions) is left out of the list and of the count. The developer is
+-- A hub admin (`hub_admin`) who is not the developer sees only three kinds of note in the bell: someone @-mentioned them
+-- ('mention'), a to-do was given to them ('todo_assigned') and a note a colleague sent them ('message'; Paulyne, same day:
+-- "dont hide" those). Everything else (issues added or solved, rocks, items, schedule changes, recaps, AI Training
+-- submissions) is left out of the list and of the count. The developer is
 -- the holder of `notes_watch_all` (20261224120000; granted to Paulyne's account only), whose bell is unchanged; so is
 -- everyone who is not a hub admin.
 --
@@ -26,7 +27,7 @@ create or replace function app.notification_visible_to(p_user uuid, p_meeting_ke
 returns boolean language sql stable security definer set search_path = '' as $$
   select case when p_meeting_key is null then p_kind = 'ai_training_submission' and app.has_role_for(p_user, 'ai_training_editor')
               else app.has_role_for(p_user, l10.role_for(p_meeting_key)) end
-     and (p_kind in ('mention', 'todo_assigned') or not app.quiet_bell(p_user))
+     and (p_kind in ('mention', 'todo_assigned', 'message') or not app.quiet_bell(p_user))
 $$;
 
 revoke all on function app.notification_visible_to(uuid, text, text) from public, anon, authenticated;
