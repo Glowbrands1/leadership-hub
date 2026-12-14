@@ -53,9 +53,9 @@ select pg_temp.check((select string_agg(kind, ',' order by kind) from public.not
   'an admin''s list holds mentions, to-dos and notes only');
 select pg_temp.check(public.notifications_unread_count() = 3, 'an admin''s count holds mentions, to-dos and notes only');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000002a2');
-select pg_temp.check(public.notifications_unread_count() = 3, 'an admin who reviews AI Training: no AI Training note either');
+select pg_temp.check(public.notifications_unread_count() = 4, 'an admin who reviews AI Training keeps the homework note');
 reset role;
-select pg_temp.check(pg_temp.kinds('00000000-0000-0000-0000-0000000002a2') = 'mention,message,todo_assigned', 'reviewer admin list');
+select pg_temp.check(pg_temp.kinds('00000000-0000-0000-0000-0000000002a2') = 'ai_training_submission,mention,message,todo_assigned', 'reviewer admin list');
 -- The partner API (Ask Sunny / Ask Bubbles) reads the same rule.
 select pg_temp.check(l10._notifications_unread_count_as('00000000-0000-0000-0000-0000000002a1'::uuid, array['leadership']) = 3,
   'the partner count holds mentions, to-dos and notes only');
