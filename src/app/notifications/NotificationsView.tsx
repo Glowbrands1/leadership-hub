@@ -21,6 +21,7 @@ export function NotificationsView({
   markRead = markReadAction,
   markAll = markAllReadAction,
   compact = false,
+  quiet = false,
   onNavigate,
 }: {
   initial: AppNotification[];
@@ -30,6 +31,8 @@ export function NotificationsView({
   markAll?: MarkAllFn;
   /** Inside the bell's pop-up: tighter, with a link to the full page, and the pop-up closes when a note or link is followed. */
   compact?: boolean;
+  /** A hub admin's quiet bell: mentions only, so the empty note promises nothing else. */
+  quiet?: boolean;
   onNavigate?: () => void;
 }) {
   const [notes, setNotes] = useState(initial);
@@ -96,7 +99,11 @@ export function NotificationsView({
       )}
       {notes.length === 0 ? (
         <Card>
-          <p className="m-0 text-sm">No notifications yet. You will see a note here when someone mentions you, gives you a to-do, or something of yours changes in a meeting.</p>
+          <p className="m-0 text-sm">
+            {quiet
+              ? "No notifications yet. You will see a note here when someone mentions you."
+              : "No notifications yet. You will see a note here when someone mentions you, gives you a to-do, or something of yours changes in a meeting."}
+          </p>
         </Card>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">

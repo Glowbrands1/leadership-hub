@@ -48,6 +48,10 @@ describe("NotificationsView", () => {
     expect(screen.getByText(/No notifications yet/)).toBeTruthy();
     expect((screen.getByRole("button", { name: "Mark all read" }) as HTMLButtonElement).disabled).toBe(true);
   });
+  it("promises an admin's quiet bell mentions only", () => {
+    render(<NotificationsView now={NOW} initial={[]} quiet markRead={vi.fn()} markAll={vi.fn()} />);
+    expect(screen.getByText("No notifications yet. You will see a note here when someone mentions you.")).toBeTruthy();
+  });
 });
 
 describe("SettingsForm", () => {

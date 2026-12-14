@@ -3,7 +3,8 @@
 -- check raises on failure.
 --
 -- Paulyne, 14 Dec 2026: "for all admin except paulyne cut the bell down to mentions and to-do adds only, with no
--- termination, IDS or update notices", then of colleagues' notes: "dont hide".
+-- termination, IDS or update notices", then of colleagues' notes: "dont hide", of AI Training homework:
+-- "exception is the homework pls", and of an admin's bell: "for them it should only show mentions".
 \set ON_ERROR_STOP on
 \o /dev/null
 
@@ -46,19 +47,19 @@ create function pg_temp.kinds(uid text) returns text language sql as $$
   select string_agg(kind, ',' order by kind) from l10._notifications_list_as(uid::uuid, 200, false, null)
 $$;
 
--- 1. Hub admins: mentions, to-dos and colleagues' notes only, in the list and the count, through the Hub's own functions.
+-- 1. Hub admins: mentions and colleagues' notes only (no to-dos), in the list and the count, through the Hub's own functions.
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000002a1');
-select pg_temp.check((select string_agg(kind, ',' order by kind) from public.notifications_list(200, false)) = 'mention,message,todo_assigned',
-  'an admin''s list holds mentions, to-dos and notes only');
-select pg_temp.check(public.notifications_unread_count() = 3, 'an admin''s count holds mentions, to-dos and notes only');
+select pg_temp.check((select string_agg(kind, ',' order by kind) from public.notifications_list(200, false)) = 'mention,message',
+  'an admin''s list holds mentions and notes only');
+select pg_temp.check(public.notifications_unread_count() = 2, 'an admin''s count holds mentions and notes only');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000002a2');
-select pg_temp.check(public.notifications_unread_count() = 4, 'an admin who reviews AI Training keeps the homework note');
+select pg_temp.check(public.notifications_unread_count() = 3, 'an admin who reviews AI Training keeps the homework note');
 reset role;
-select pg_temp.check(pg_temp.kinds('00000000-0000-0000-0000-0000000002a2') = 'ai_training_submission,mention,message,todo_assigned', 'reviewer admin list');
+select pg_temp.check(pg_temp.kinds('00000000-0000-0000-0000-0000000002a2') = 'ai_training_submission,mention,message', 'reviewer admin list');
 -- The partner API (Ask Sunny / Ask Bubbles) reads the same rule.
-select pg_temp.check(l10._notifications_unread_count_as('00000000-0000-0000-0000-0000000002a1'::uuid, array['leadership']) = 3,
-  'the partner count holds mentions, to-dos and notes only');
+select pg_temp.check(l10._notifications_unread_count_as('00000000-0000-0000-0000-0000000002a1'::uuid, array['leadership']) = 2,
+  'the partner count holds mentions and notes only');
 
 -- 2. The developer (notes_watch_all) and a member who is not an admin: unchanged.
 select pg_temp.check(l10._notifications_unread_count_as('00000000-0000-0000-0000-0000000002a3'::uuid, null) = 13,
