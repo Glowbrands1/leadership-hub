@@ -39,12 +39,12 @@ describe("Home", () => {
 
   // CHANGED with the Home/Financials build: the COGS and L10 ITEMS columns, the sample key-number cards, the Period chip and the real-MTD
   // Revenue/Tans cards are gone; Home now has the two year-to-date revenue cards and a Leases column.
-  it("links Sun Tan City salons to their HVAC, floorplan and lease pages; Buff City Soap rows show a dash, never numbers", () => {
+  it("links Sun Tan City salons to their HVAC and floorplan pages and their lease in the STC Lease Book; Buff City Soap rows show a dash, never numbers", () => {
     render(<HomeView />);
     const lawrence = screen.getByRole("row", { name: /Lawrence/ });
     expect(within(lawrence).getByRole("link", { name: "HVAC records for Lawrence" })).toHaveAttribute("href", "/salon/details?salon=KS-LAW&tab=hvac");
     expect(within(lawrence).getByRole("link", { name: "Floorplan for Lawrence" })).toHaveAttribute("href", "/salon/details?salon=KS-LAW&tab=plan");
-    expect(within(lawrence).getByRole("link", { name: "Lease for Lawrence" })).toHaveAttribute("href", "/salon/details?salon=KS-LAW&tab=lease");
+    expect(within(lawrence).getByRole("link", { name: "Lease for Lawrence" })).toHaveAttribute("href", "/leases/stc?salon=KS-LAW");
     const sioux = screen.getByRole("row", { name: /Sioux Falls/ });
     expect(within(sioux).queryByRole("link")).toBeNull();
     expect(within(sioux).getAllByLabelText("No data")).toHaveLength(3); // HVAC, Floorplan, Leases

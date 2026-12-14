@@ -25,6 +25,11 @@ export const SUGGESTIONS: Record<string, string[]> = {
     "Summarize this salon's team and lease at a glance.",
     "What's the best way to prepare a tanning salon for winter?",
   ],
+  "/leases/stc": [
+    "Which Sun Tan City leases have a notice deadline in the next 6 months?",
+    "Which STC salons have no renewal option left?",
+    "Who pays for HVAC replacement across the STC leases?",
+  ],
   "/leases": [
     "Which BCS leases need action first, and why?",
     "Analyze our weakest lease terms and what to ask for at renewal.",

@@ -13,7 +13,6 @@ import {
   leaseTiles,
   modelCensus,
   money,
-  optionsShort,
   portfolioTotals,
   salonsByState,
   sqftPerTon,
@@ -23,7 +22,7 @@ import type { HvacUnit, Salon } from "@/lib/salon/types";
 import { ModelEditor, ModelTools } from "./model-edit";
 import { ComputedGapsSetting, RegisterActions, StaleYearSetting } from "./gap-edit";
 import { ActionsBillbacksEditor } from "./lease-edit";
-import { LampTable, LevelChip, PendBadge, PendBox, RowButton, StatusPill, cssVar, ink3 } from "./parts";
+import { LampTable, LevelChip, PendBadge, PendBox, RowButton, cssVar, ink3 } from "./parts";
 import { Tile } from "./salon-panels";
 import { useSalon } from "./SalonDetailsApp";
 
@@ -53,8 +52,6 @@ export function PortfolioPanel({ tab }: { tab: string }) {
   switch (tab) {
     case "portfolio":
       return <AllSalons />;
-    case "portleases":
-      return <PortLeases />;
     case "porthvac":
       return <PortHvac />;
     case "allgaps":
@@ -176,75 +173,30 @@ function AllSalons() {
   );
 }
 
-function PortLeases() {
-  const { data, today, openSalon, disc, editMode } = useSalon();
-  const t = leaseTiles(data, today);
-  const all = salonsByState(data).filter((s) => data.LEASES[s.code]);
-  const actions = data.ACTIONS.slice().sort((a, b) => (a.due || "").localeCompare(b.due || ""));
+/** Portfolio-wide lease notes awaiting confirmation. Leases → STC Lease Book, Overview. */
+export function StcLeaseFlags() {
+  const { disc } = useSalon();
   const leaseFlags = disc.portfolio.filter((d) => d.area === "lease" && !d.actions?.length);
   return (
     <>
-      <div className="grid tiles" style={{ marginBottom: 18 }}>
-        <Tile label="Expired or expiring < 12 mo" n={t.expiring} d={`of ${t.rows.length} leases`} nStyle={{ color: "var(--l4)" }} />
-        <Tile label="No option remaining" n={t.noOption} d="renewals must be negotiated" />
-        <Tile label="Landlord owes replacement" n={t.landlordReplaces} d="HVAC, per lease" nStyle={{ color: "var(--ok-ink)" }} />
-        <Tile label="$1,000 HVAC caps" n={t.caps} d="live, landlord above" />
-        <Tile label="No CAM audit right" n={t.noAudit} d="leases" nStyle={{ color: "var(--warn)" }} />
-        <Tile label="Open billbacks" n={money(t.billTotal.lo)} d={`to ${money(t.billTotal.hi)} owed to us`} nStyle={{ fontSize: 22 }} />
-      </div>
       {leaseFlags.map((d) => (
         <PendBox key={d.id} d={d} />
       ))}
-      <div className="card" style={{ marginBottom: 14 }}>
-        <h3>Critical dates · soonest first</h3>
-        <div className="tbl-wrap">
-          <table className="dims">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Salon</th>
-                <th>Landlord</th>
-                <th>Expires</th>
-                <th style={{ textAlign: "right" }}>Days</th>
-                <th>Options</th>
-                <th>Notice by</th>
-                <th style={{ textAlign: "right" }}>Days</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {t.rows.map(({ s, L, d }) => {
-                const dn = daysTo(L.noticeDeadline, today);
-                const flags = disc.forSalon(s.code).filter((x) => x.area === "lease");
-                return (
-                  <RowButton key={s.code} onActivate={() => openSalon(s.code, "lease")}>
-                    <td className="num" style={{ fontSize: 13 }}>
-                      {s.code}
-                    </td>
-                    <td>{s.name}</td>
-                    <td>{L.landlord}</td>
-                    <td className="dim">{fmtDate(L.expires)}</td>
-                    <td className="r" style={d != null && d < 365 ? warnStrong : undefined}>
-                      {d == null ? "—" : d < 0 ? `${-d} past` : d}
-                    </td>
-                    <td>{optionsShort(L)}</td>
-                    <td className="dim">{L.noticeDeadline ? fmtDate(L.noticeDeadline) : "—"}</td>
-                    <td className="r">{dn == null ? "—" : dn}</td>
-                    <td>
-                      <StatusPill status={L.status} />
-                      {flags.length ? (
-                        <>
-                          {" "}
-                          <PendBadge items={flags} />
-                        </>
-                      ) : null}
-                    </td>
-                  </RowButton>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+    </>
+  );
+}
+
+/** HVAC and CAM terms across the STC leases. Leases → STC Lease Book, "HVAC & CAM terms" (was part of the portfolio Leases tab). */
+export function StcLeaseTerms() {
+  const { data, today, openSalon } = useSalon();
+  const t = leaseTiles(data, today);
+  const all = salonsByState(data).filter((s) => data.LEASES[s.code]);
+  return (
+    <>
+      <div className="grid tiles" style={{ marginBottom: 18 }}>
+        <Tile label="Landlord owes replacement" n={t.landlordReplaces} d="HVAC, per lease" nStyle={{ color: "var(--ok-ink)" }} />
+        <Tile label="$1,000 HVAC caps" n={t.caps} d="live, landlord above" />
+        <Tile label="No CAM audit right" n={t.noAudit} d="leases" nStyle={{ color: "var(--warn)" }} />
       </div>
       <div className="card" style={{ marginBottom: 14 }}>
         <h3>HVAC · who pays, by salon</h3>
@@ -264,7 +216,7 @@ function PortLeases() {
               {all.map((s) => {
                 const Q = data.LEASES[s.code].quick;
                 return (
-                  <RowButton key={s.code} onActivate={() => openSalon(s.code, "hvac")}>
+                  <RowButton key={s.code} onActivate={() => openSalon(s.code, "lease")}>
                     <td className="num" style={{ fontSize: 13 }}>
                       {s.code}
                     </td>
@@ -291,6 +243,52 @@ function PortLeases() {
           <span style={{ fontWeight: 600, color: "var(--warn)" }}>amber</span> ours up to a limit or unsettled · plain text is ours with no cap.
         </div>
       </div>
+      <div className="card">
+        <h3>CAM · cost controls, by salon</h3>
+        <div className="tbl-wrap">
+          <table className="dims">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Salon</th>
+                <th>Structure</th>
+                <th>Cap</th>
+                <th>Admin fee</th>
+                <th>Audit right</th>
+                <th>Objection deadline</th>
+              </tr>
+            </thead>
+            <tbody>
+              {all.map((s) => {
+                const C = data.LEASES[s.code].cam;
+                return (
+                  <RowButton key={s.code} onActivate={() => openSalon(s.code, "lease")}>
+                    <td className="num" style={{ fontSize: 13 }}>
+                      {s.code}
+                    </td>
+                    <td>{s.name}</td>
+                    <td style={{ fontSize: 13 }}>{C.structure || "—"}</td>
+                    <td style={{ fontSize: 13 }}>{C.cap || "—"}</td>
+                    <td style={{ fontSize: 13 }}>{C.adminFee || "—"}</td>
+                    <td style={{ fontSize: 13 }}>{C.audit || "—"}</td>
+                    <td style={{ fontSize: 13 }}>{C.objection || "—"}</td>
+                  </RowButton>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Open billbacks and the lease action register. Leases → STC Lease Book, "Actions & billbacks" (was part of the portfolio Leases tab). */
+export function StcActionsBillbacks() {
+  const { data, today, openSalon, disc, editMode } = useSalon();
+  const actions = data.ACTIONS.slice().sort((a, b) => (a.due || "").localeCompare(b.due || ""));
+  return (
+    <>
       <div className="card" style={{ marginBottom: 14 }}>
         <h3>Open billbacks · money owed to us</h3>
         <div className="tbl-wrap">

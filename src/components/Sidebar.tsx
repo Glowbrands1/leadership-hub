@@ -21,12 +21,14 @@ export const NAV_ITEMS = [
   { href: "/org-chart", label: "Org Chart" },
   { href: "/salon", label: "Salon Details" },
   { href: "/leases", label: "Leases" },
+  { href: "/leases/bcs", label: "BCS Lease Book", sub: true },
+  { href: "/leases/stc", label: "STC Lease Book", sub: true },
   { href: "/financials", label: "Financials" },
 ] as const;
 
 /**
  * `mode` "managers" is for meetings-only people: just Meetings, Calendar and AI Training, no app switcher.
- * "salon" is a salon_viewer with no meeting role: Salon Details, Leases and AI Training.
+ * "salon" is a salon_viewer with no meeting role: Salon Details, Leases (with its BCS and STC Lease Books) and AI Training.
  * "maintenance" is salon_viewer plus the Maintenance L10: those three, plus Meetings and Calendar.
  * "pending" is the brand alone, shown for a moment while the person's roles load.
  * "full" is admins and leadership: the whole menu, unchanged.
@@ -36,8 +38,9 @@ const ALL_ITEMS: readonly NavItem[] = NAV_ITEMS;
 const REPORTING_ITEM: NavItem = { href: "/reporting", label: "Reporting" };
 export type SidebarMode = HubNavMode | "pending";
 
-const SALON_HREFS = ["/ai-training", "/salon", "/leases"];
-const MAINTENANCE_HREFS = ["/meetings", "/meetings/calendar", "/ai-training", "/salon", "/leases"];
+const LEASE_HREFS = ["/leases", "/leases/bcs", "/leases/stc"];
+const SALON_HREFS = ["/ai-training", "/salon", ...LEASE_HREFS];
+const MAINTENANCE_HREFS = ["/meetings", "/meetings/calendar", "/ai-training", "/salon", ...LEASE_HREFS];
 
 /** Reporting sits before Financials (they are separate tabs) and appears only when it is switched on for a person allowed to read it. */
 const navItems = (mode: SidebarMode, showReporting: boolean): readonly NavItem[] =>
@@ -56,7 +59,7 @@ const navItems = (mode: SidebarMode, showReporting: boolean): readonly NavItem[]
 /** /meetings/<one of the five meetings>, not the picker, recaps or org chart. */
 const NAV_GROUPS = [
   { label: "Overview", hrefs: ["/", "/meetings", "/meetings/calendar", "/business-plan", "/business-plan/reference", "/meetings/tracker", "/ai-training"] },
-  { label: "Operations", hrefs: ["/org-chart", "/salon", "/leases", "/reporting", "/financials"] },
+  { label: "Operations", hrefs: ["/org-chart", "/salon", ...LEASE_HREFS, "/reporting", "/financials"] },
 ];
 
 /** The nav items grouped under small headings (desktop only); a single group shows no heading. */

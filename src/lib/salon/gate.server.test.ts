@@ -52,6 +52,9 @@ describe("Salon Details password gate", () => {
 
   it("only returns to Salon Details addresses on this site after unlocking", () => {
     expect(safeReturnPath("/salon?salon=KS-TST&tab=lease")).toBe("/salon?salon=KS-TST&tab=lease");
+    expect(safeReturnPath("/leases/stc?salon=KS-TST&view=docs")).toBe("/leases/stc?salon=KS-TST&view=docs");
+    expect(safeReturnPath("/leases/bcs")).toBe("/salon"); // only pages behind the gate
+    expect(safeReturnPath("/leases/stcx")).toBe("/salon");
     expect(safeReturnPath("/salon/details")).toBe("/salon/details");
     for (const bad of ["https://evil.example/salon", "//evil.example", "/l10", "/salon/../l10", "/salon?x=<script>", null]) {
       expect(safeReturnPath(bad)).toBe("/salon");

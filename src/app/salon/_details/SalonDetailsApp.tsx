@@ -1,17 +1,17 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PORTFOLIO, PORT_TABS, SALON_TABS, STATES } from "@/lib/salon/calc";
 import { indexDiscrepancies, type DiscrepancyIndex } from "@/lib/salon/discrepancies";
 import { liveGaps, type GapItem } from "@/lib/salon/live-gaps";
-import { resolveView, tabsFor, viewHref } from "@/lib/salon/navigation";
+import { movedLeaseHref, resolveView, tabsFor, viewHref } from "@/lib/salon/navigation";
 import type { Salon, SalonDataset } from "@/lib/salon/types";
 import { EditToggle } from "./edit-ui";
 import { PortfolioHead, PortfolioPanel } from "./portfolio-panels";
 import { SalonHead, SalonPanel } from "./salon-panels";
 
-interface SalonCtx {
+export interface SalonCtx {
   data: SalonDataset;
   today: string;
   disc: DiscrepancyIndex;
@@ -40,9 +40,12 @@ interface SalonCtx {
 
 const Ctx = createContext<SalonCtx | null>(null);
 
+/** Supplies the Salon Details context to its panels; the STC Lease Book (Leases) reuses the lease panels with it. */
+export const SalonCtxProvider = Ctx;
+
 export function useSalon() {
   const ctx = useContext(Ctx);
-  if (!ctx) throw new Error("useSalon must be used inside SalonDetailsApp");
+  if (!ctx) throw new Error("useSalon must be used inside SalonDetailsApp or the STC Lease Book");
   return ctx;
 }
 
@@ -110,6 +113,7 @@ export function SalonDetailsApp({
   const data = live.data;
   const params = useSearchParams();
   const pathname = usePathname();
+  const router = useRouter();
   const codes = useMemo(() => new Set(Object.keys(data.SALONS)), [data]);
   const disc = useMemo(() => indexDiscrepancies(data.HUB?.discrepancies ?? []), [data]);
 
@@ -131,6 +135,9 @@ export function SalonDetailsApp({
   const scrollToRoom = useRef<string | null>(null);
 
   const openSalon = (code: string, tab?: string) => {
+    // A salon's lease and its documents are in Leases → STC Lease Book now.
+    const moved = movedLeaseHref(code, tab);
+    if (moved) return router.push(moved);
     setChosen(viewFor(code, tab));
     writeStore("last", code);
     window.scrollTo({ top: 0 });

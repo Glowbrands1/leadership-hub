@@ -31,7 +31,7 @@ vi.mock("./actions", () => ({
   fileHistory: (...a: unknown[]) => m.fileHistory(...a),
 }));
 
-const { SalonDetailsApp } = await import("./SalonDetailsApp");
+const { StcLeaseBook } = await import("@/app/leases/stc/StcLeaseBook");
 
 const F1 = "f1111111-1111-4111-8111-111111111111";
 const F2 = "f2222222-2222-4222-8222-222222222222";
@@ -40,9 +40,9 @@ const file = (id: string, name: string, extra: object = {}) => ({ id, name, size
 
 async function open(opts: { canEdit: boolean; filesEnabled?: boolean }) {
   const user = userEvent.setup();
-  render(<SalonDetailsApp data={makeFixture()} today={TODAY} canEdit={opts.canEdit} filesEnabled={opts.filesEnabled ?? true} names={{ [EDITOR]: "Edie Editor" }} />);
-  await user.selectOptions(document.getElementById("stc-salon-select") as HTMLSelectElement, "KS-TST");
-  await user.click(screen.getByRole("tab", { name: "Documents" }));
+  render(<StcLeaseBook data={makeFixture()} today={TODAY} sample={false} isAdmin={false} canEdit={opts.canEdit} filesEnabled={opts.filesEnabled ?? true} names={{ [EDITOR]: "Edie Editor" }} />);
+  await user.click(screen.getByRole("tab", { name: "Lease documents" }));
+  await user.selectOptions(document.getElementById("stc-lease-salon") as HTMLSelectElement, "KS-TST");
   if (opts.canEdit) await user.click(screen.getByTestId("edit-toggle"));
   return user;
 }
@@ -54,7 +54,7 @@ beforeEach(() => {
   m.fileHistory.mockResolvedValue({ ok: true, data: [] });
 });
 
-describe("uploaded files on the Documents tab", () => {
+describe("uploaded files on the STC Lease Book's Lease documents tab", () => {
   it("is absent where files are not available (other data sources)", async () => {
     await open({ canEdit: false, filesEnabled: false });
     expect(screen.queryByTestId("files-card")).toBeNull();

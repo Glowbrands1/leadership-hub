@@ -18,8 +18,8 @@ const sample = JSON.parse(readFileSync(path.join(process.cwd(), "src/lib/salon/s
   HUB: { discrepancies: Disc[] };
 };
 const codes = Object.keys(sample.SALONS);
-const SALON_TABS = ["overview", "plan", "equipment", "dims", "systems", "hvac", "gaps", "lease", "docs", "wiring", "vendors"];
-const PORT_TABS = ["portfolio", "portleases", "porthvac", "allgaps", "models"];
+const SALON_TABS = ["overview", "plan", "equipment", "dims", "systems", "hvac", "gaps", "wiring", "vendors"];
+const PORT_TABS = ["portfolio", "porthvac", "allgaps", "models"];
 const AXE = readFileSync(path.join(process.cwd(), "node_modules/axe-core/axe.min.js"), "utf8");
 
 function trackErrors(page: Page) {
@@ -31,7 +31,7 @@ function trackErrors(page: Page) {
 
 test.describe("Salon Details with sample data", () => {
   test("says it is sample data on every view", async ({ page }) => {
-    for (const q of ["", `?salon=${codes[0]}&tab=plan`, `?salon=${codes[2]}&tab=lease`]) {
+    for (const q of ["", `?salon=${codes[0]}&tab=plan`, `?salon=${codes[2]}&tab=hvac`]) {
       await page.goto(`/salon${q}`);
       await expect(page.getByTestId("salon-details")).toHaveAttribute("data-sample", "true");
       await expect(page.locator(".hub-banner .sample-tag")).toHaveText("Sample data");
@@ -99,10 +99,27 @@ test.describe("Salon Details with sample data", () => {
   });
 
   test("shareable links and reloads land on the same view", async ({ page }) => {
-    await page.goto(`/salon?salon=${codes[3]}&tab=lease`);
+    await page.goto(`/salon?salon=${codes[3]}&tab=hvac`);
     await page.reload();
-    await expect(page.getByRole("tab", { name: "Lease" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: "HVAC" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("heading", { level: 2 })).toHaveText(sample.SALONS[codes[3]].name);
+  });
+
+  test("leases moved to Leases → STC Lease Book: old links land there, and every section renders", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto(`/salon?salon=${codes[3]}&tab=lease`);
+    await expect(page).toHaveURL(new RegExp(`/leases/stc\\?salon=${codes[3]}$`));
+    await expect(page.getByTestId("stc-lease-file")).toHaveAttribute("data-salon", codes[3]);
+    await page.goto("/salon?salon=PORTFOLIO&tab=portleases");
+    await expect(page).toHaveURL(/\/leases\/stc$/);
+    await expect(page.getByTestId("stc-lease-book")).toHaveAttribute("data-sample", "true");
+    for (const name of ["Overview", "HVAC & CAM terms", "Actions & billbacks", "Store files", "Lease documents"]) {
+      await page.getByRole("tab", { name }).click();
+      await expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tabpanel")).not.toBeEmpty();
+    }
+    await expect(page.getByRole("navigation", { name: "Primary" }).first().getByRole("link", { name: "STC Lease Book" })).toHaveAttribute("aria-current", "page");
+    expect(errors).toEqual([]);
   });
 
   test("responses are private and not indexed", async ({ page, request }) => {

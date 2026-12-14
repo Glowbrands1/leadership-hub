@@ -439,7 +439,7 @@ export function makeAppTools(load: AppLoaders) {
     }),
     getSalonDetails: tool({
       description:
-        "Read Salon Details and Leases (live), everything those pages show. part: overview (address, phone, square footage, room and HVAC counts, lease expiry with days left); rooms (every room's dimensions, tanning level, beds with model, maker, serial number, session time, manufactured/installed dates, lamps and notes; fixtures, TVs, removed beds); leases (landlord, expiry and notice deadline with days left, options, status, required action; with a salon: HVAC and CAM terms, quick answers, documents, directory, service contract); hvac (units: make, model, tons, age, lease minimum tons); gaps (the data gaps lists); actions (lease action items with due dates and days left, and billbacks). For \"what is expiring\" use part leases with withinDays. Pass a salon name or code for one salon.",
+        "Read Salon Details and the STC Lease Book (Leases, live), everything those pages show. part: overview (address, phone, square footage, room and HVAC counts, lease expiry with days left); rooms (every room's dimensions, tanning level, beds with model, maker, serial number, session time, manufactured/installed dates, lamps and notes; fixtures, TVs, removed beds); leases (landlord, expiry and notice deadline with days left, options, status, required action; with a salon: HVAC and CAM terms, quick answers, documents, directory, service contract); hvac (units: make, model, tons, age, lease minimum tons); gaps (the data gaps lists); actions (lease action items with due dates and days left, and billbacks). For \"what is expiring\" use part leases with withinDays. Pass a salon name or code for one salon.",
       inputSchema: z.object({
         part: z.enum(SALON_PARTS).optional().describe("overview (default) | rooms | leases | hvac | gaps | actions"),
         salon: z.string().max(80).optional().describe("Salon name, code or part of the address. Omit for all salons."),
@@ -447,14 +447,18 @@ export function makeAppTools(load: AppLoaders) {
       }),
       execute: async ({ part = "overview", salon, withinDays }): Promise<ToolResult> => {
         const label = { overview: "Salons", leases: "Leases", hvac: "HVAC", rooms: "Rooms & equipment", gaps: "Data gaps", actions: "Lease actions" }[part];
+        // Leases and lease actions are in Leases → STC Lease Book; the rest is Salon Details.
+        const isLease = part === "leases" || part === "actions";
+        const page = isLease ? "STC Lease Book" : "Salon Details";
+        const href = isLease ? "/leases/stc" : "/salon/details";
         const res = await load.loadSalons();
-        if (!res.ok) return { source: `Salon Details · ${label}`, href: "/salon/details", data: { error: unavailable(res.reason) } };
+        if (!res.ok) return { source: `${page} · ${label}`, href, data: { error: unavailable(res.reason) } };
         const today = centralToday();
         const rows = summarizeSalons(res.data, part, salon, today, part === "leases" ? withinDays : undefined);
         return {
-          source: `Salon Details · ${label}${salon ? `, ${salon}` : ""}`,
-          href: "/salon/details",
-          data: { today, [part === "overview" ? "salons" : part]: rows, ...(rows.length === 0 ? { error: withinDays != null && part === "leases" ? `No lease expires or has a notice deadline within ${withinDays} days.` : `No salon matches "${salon}".` } : {}), note: "Live data from Salon Details." },
+          source: `${page} · ${label}${salon ? `, ${salon}` : ""}`,
+          href,
+          data: { today, [part === "overview" ? "salons" : part]: rows, ...(rows.length === 0 ? { error: withinDays != null && part === "leases" ? `No lease expires or has a notice deadline within ${withinDays} days.` : `No salon matches "${salon}".` } : {}), note: `Live data from ${page}.` },
         };
       },
     }),

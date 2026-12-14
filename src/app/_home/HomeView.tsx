@@ -11,6 +11,7 @@ import { MEETING_DAY, MEETING_TIME, weekdayName } from "@/lib/clock";
 import { centralMinutes, centralToday, nextL10 as nextL10From } from "@/lib/next-l10";
 import { COMPANY_OPTIONS, companyName, filterLocations, salonLink, STATE_OPTIONS, type CompanyFilter, type StateFilter } from "@/lib/data/company-locations";
 import { agendaFor } from "@/lib/meetings/config";
+import { stcLeaseHref } from "@/lib/salon/navigation";
 import { formatLongDate } from "@/lib/format";
 import { STALE_AFTER_DAYS, daysOld, formatValue, type HomeReporting } from "@/lib/reporting/view-model";
 
@@ -230,12 +231,12 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
   );
 }
 
-/** The Leases column: a link to that salon's lease tab, and the expiration flag once a real lease end date is on file. */
+/** The Leases column: a link to that salon's lease in Leases → STC Lease Book, and the expiration flag once a real lease end date is on file. */
 function LeaseCell({ code, name, expires, todayIso }: { code: string; name: string; expires: string | undefined; todayIso: string | null }) {
   const flag = leaseFlag(expires, todayIso ?? undefined);
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <Link href={salonLink(code, "lease")} className="font-semibold text-bronze-deep hover:underline" title="View the lease" aria-label={`Lease for ${name}`}>
+      <Link href={stcLeaseHref(code)} className="font-semibold text-bronze-deep hover:underline" title="View the lease" aria-label={`Lease for ${name}`}>
         View
       </Link>
       {flag.kind === "days" && (

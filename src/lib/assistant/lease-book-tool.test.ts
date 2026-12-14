@@ -12,7 +12,7 @@ const run = async (input: unknown) => {
 describe("getLeaseBook", () => {
   it("overview lists every BCS store soonest deadline first, with days left and urgency", async () => {
     const r = await run({});
-    expect(r.href).toBe("/leases");
+    expect(r.href).toBe("/leases/bcs");
     const stores = r.data.stores as { store: string; daysUntilNoticeDeadline: number; urgency: string; nextAction: string }[];
     expect(stores).toHaveLength(7);
     expect(stores[0]).toMatchObject({ store: "Dodge", daysUntilNoticeDeadline: -52, urgency: "Past due" });
