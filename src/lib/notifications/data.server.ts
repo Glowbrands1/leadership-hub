@@ -3,7 +3,7 @@ import "server-only";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { fixtureMode, getViewer, listMeetingPeople, listMyMeetings } from "@/lib/meetings/data.server";
 import { DEFAULT_PREFS, parseNotifications, parsePrefs } from "./logic";
-import { APP_BELLS, isAppBellViewer, mergeBells, mergedUnread, splitNoteIds, type AppBell } from "./app-bells";
+import { APP_BELLS, isAppBellViewer, mergeBells, parseAppBell, mergedUnread, splitNoteIds, type AppBell } from "./app-bells";
 import { appBellConnected, askAppBell, type AppBellAction } from "@/lib/partner/app-bell.server";
 import type { AppNotification, NoteResult, NoteStatus, NotificationPrefs, NotificationsResult, PrefKind } from "./types";
 
@@ -54,6 +54,25 @@ function seed(viewerId: string): AppNotification[] {
   ];
 }
 
+/**
+ * Fixture mode only (synthetic, never production): an example Ask Sunny and Ask Bubbles bell, as each app would answer
+ * an AI Training reviewer, so the bell's app notes can be seen and tried without either app. Invented people.
+ */
+const fixtureAppRead = new Set<string>();
+function fixtureAppBells(): AppBell[] {
+  const item = (id: string, kind: string, title: string, body: string, path: string, at: string) => ({
+    id, kind, title, body, path, createdAt: at, readAt: fixtureAppRead.has(id) ? at : null, pinned: false,
+  });
+  const sunny = parseAppBell({ app: "Ask Sunny", account: true, items: [
+    item("11111111-1111-4111-8111-000000000001", "ai_training_submission", "Rowan Fielding submitted their work", "Lesson 3: ChatGPT for everyday work", "/ai-training/manage?tab=submissions", "2026-11-01T14:58:00.000Z"),
+    item("11111111-1111-4111-8111-000000000002", "woven_termination", "Someone was terminated", "Not shown in the Hub", "/", "2026-11-01T14:57:00.000Z"),
+  ] }, "sunny", "https://ask-sunny.example");
+  const bubbles = parseAppBell({ app: "Ask Bubbles", account: true, items: [
+    item("22222222-2222-4222-8222-000000000001", "ai_training_resubmission", "Juno Marsh resubmitted their work", "Lesson 2: Writing great prompts", "/ai-training/manage?tab=submissions", "2026-11-01T14:40:00.000Z"),
+  ] }, "bubbles", "https://ask-bubbles.example");
+  return [sunny, bubbles].filter((b): b is AppBell => b !== null);
+}
+
 function store(): FixtureStore {
   return (g.__notificationsFixtureStore ??= { notes: new Map(), prefs: new Map() });
 }
@@ -71,8 +90,8 @@ async function fixtureNotes(): Promise<AppNotification[]> {
 export async function listNotifications(opts: { limit?: number; unreadOnly?: boolean } = {}): Promise<NotificationsResult> {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
   if (fixtureMode()) {
-    const all = (await fixtureNotes()).filter((n) => !opts.unreadOnly || !n.read_at);
-    return { ok: true, notifications: [...all].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, limit) };
+    const { notes } = mergeBells(await fixtureNotes(), fixtureAppBells(), limit);
+    return { ok: true, notifications: notes.filter((n) => !opts.unreadOnly || !n.read_at) };
   }
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, reason: "not-configured" };
@@ -88,7 +107,7 @@ export async function listNotifications(opts: { limit?: number; unreadOnly?: boo
 }
 
 export async function unreadCount(): Promise<number | null> {
-  if (fixtureMode()) return (await fixtureNotes()).filter((n) => !n.read_at).length;
+  if (fixtureMode()) return (await fixtureNotes()).filter((n) => !n.read_at).length + mergedUnread(0, [], fixtureAppBells());
   const config = supabaseConfig(process.env);
   if (!config) return null;
   const supabase = await createRequestClient(config);
@@ -114,6 +133,7 @@ export async function markRead(ids: string[]): Promise<boolean> {
     const set = new Set(ids);
     const now = new Date().toISOString();
     for (const n of await fixtureNotes()) if (set.has(n.id) && !n.read_at) n.read_at = now;
+    for (const appIds of Object.values(splitNoteIds(ids).apps)) for (const id of appIds ?? []) fixtureAppRead.add(id);
     return true;
   }
   const config = supabaseConfig(process.env);
@@ -136,6 +156,7 @@ export async function markAllRead(): Promise<boolean> {
   if (fixtureMode()) {
     const now = new Date().toISOString();
     for (const n of await fixtureNotes()) if (!n.read_at) n.read_at = now;
+    for (const b of fixtureAppBells()) for (const i of b.items) fixtureAppRead.add(i.id);
     return true;
   }
   const config = supabaseConfig(process.env);
