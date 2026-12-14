@@ -38,5 +38,5 @@ async function List() {
     );
   }
   const now = await serverNow();
-  return <NotificationsView initial={result.notifications} now={now} />;
+  return <NotificationsView initial={result.notifications} now={now} quiet={result.quiet} />;
 }

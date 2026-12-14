@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AssistantPanel } from "./AssistantPanel";
 import { Card, CardTitle, ChipSelect, EmptyState, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
-import { RevenueCards, type LoadDateFn } from "@/components/RevenueCards";
+import { RevenueCards, type BcsCards, type LoadDateFn } from "@/components/RevenueCards";
 import type { RevenueCard } from "@/lib/figures/comp";
 import { leaseFlag } from "@/lib/figures/lease";
 import { MEETING_DAY, MEETING_TIME, weekdayName } from "@/lib/clock";
@@ -27,6 +27,8 @@ export interface HomeFigures {
   mtd?: RevenueCard;
   months?: { value: string; label: string }[];
   loadDate?: LoadDateFn;
+  /** Buff City Soap's imported figures; absent, its card says "Not connected yet". */
+  bcs?: BcsCards;
 }
 
 /**
@@ -101,7 +103,7 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
         </p>
       )}
 
-      {figures && <RevenueCards stc={figures.stc} mtd={figures.mtd} months={figures.months} loadDate={figures.loadDate} synthetic={figures.synthetic} />}
+      {figures && <RevenueCards stc={figures.stc} mtd={figures.mtd} months={figures.months} loadDate={figures.loadDate} synthetic={figures.synthetic} bcs={figures.bcs} />}
 
       <section aria-label="Locations" className={cx(cardClass, "overflow-hidden")}>
         <div className="px-5 py-4">

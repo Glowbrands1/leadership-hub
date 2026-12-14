@@ -2,6 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { SalesTotalsPanel } from "./SalesTotalsPanel";
+import { BcsCompPanel, BcsImport, BcsSalesPanel, type ImportBcsFn, type LoadBcsFn } from "./BcsPanels";
+import { bcsRevenueCard } from "@/lib/bcs/figures";
+import type { BcsLoad } from "@/lib/bcs/data.server";
 import { CardTitle, ChipSelect, EmptyState, PageHeader, PillTabs, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
 import { RevenueCards } from "@/components/RevenueCards";
 import { MEASURE_ORDER, STC_SALONS, allStoresTable, formatCompChange, formatCompValue, storeCompTable, type AllStoresTable, type Descriptors, type RevenueCard, type StoreCompTable } from "@/lib/figures/comp";
@@ -23,6 +26,9 @@ export interface FinancialsData {
   dates: string[];
   /** The report date the rank and quintile come from; it is not the year-to-date date and is always shown beside them. */
   descriptorsDate: string | null;
+  /** Buff City Soap: the newest imported BCS figures (null: not loaded, so its views say "Not connected yet"), and whether this person may import. */
+  bcs?: BcsLoad | null;
+  canImportBcs?: boolean;
 }
 
 type Brand = "stc" | "bcs";
@@ -143,7 +149,7 @@ const ALL = "all";
 
 type Picked = { date: string; sheets: DateSheets };
 
-export function FinancialsView({ data, loadDate, loadSales }: { data: FinancialsData; loadDate?: (date: string) => Promise<{ ok: true; sheets: DateSheets } | { ok: false }>; loadSales?: (date: string | null) => Promise<SalesLoad> }) {
+export function FinancialsView({ data, loadDate, loadSales, loadBcs, importBcs }: { data: FinancialsData; loadDate?: (date: string) => Promise<{ ok: true; sheets: DateSheets } | { ok: false }>; loadSales?: (date: string | null) => Promise<SalesLoad>; loadBcs?: LoadBcsFn; importBcs?: ImportBcsFn }) {
   const [tab, setTab] = useState<"comp" | "sales">("comp");
   const [brand, setBrand] = useState<Brand>("stc");
   const [store, setStore] = useState("");
@@ -152,6 +158,13 @@ export function FinancialsView({ data, loadDate, loadSales }: { data: Financials
   const [date, setDate] = useState("");
   const [picked, setPicked] = useState<Picked | null>(null);
   const [dateStatus, setDateStatus] = useState<"idle" | "loading" | "error">("idle");
+  // Bumped after an import, so the BCS views start again from the page's refreshed figures.
+  const [bcsVersion, setBcsVersion] = useState(0);
+  const bcsData = data.bcs ?? null;
+  const bcsCards = useMemo(
+    () => (bcsData && bcsData.ok ? { ytd: bcsRevenueCard(bcsData.facts, "ytd"), ptd: bcsRevenueCard(bcsData.facts, "ptd"), dates: bcsData.dates, load: loadBcs, synthetic: bcsData.synthetic } : undefined),
+    [bcsData, loadBcs],
+  );
   const y = Number(year);
   const isAll = store === ALL;
   const salon = STC_SALONS.find((s) => s.code === store);
@@ -192,15 +205,15 @@ export function FinancialsView({ data, loadDate, loadSales }: { data: Financials
   return (
     <>
       <PageHeader eyebrow="FINANCIALS" title="Financials">
-        {tab === "comp" && <ChipSelect label="Brand" value={brand} options={BRAND_OPTIONS} onChange={(b) => (setBrand(b), setStore(""))} />}
-        {tab === "comp" && <ChipSelect label="Store" value={brand === "stc" ? store : ""} options={brand === "stc" ? storeOptions : [{ value: "", label: "Not connected yet" }]} onChange={setStore} />}
+        {(tab === "comp" || bcsData) && <ChipSelect label="Brand" value={brand} options={BRAND_OPTIONS} onChange={(b) => (setBrand(b), setStore(""))} />}
+        {tab === "comp" && (brand === "stc" || !bcsData) && <ChipSelect label="Store" value={brand === "stc" ? store : ""} options={brand === "stc" ? storeOptions : [{ value: "", label: "Not connected yet" }]} onChange={setStore} />}
         {tab === "comp" && brand === "stc" && <ChipSelect label="Report date" value={date} options={dateOptions} onChange={chooseDate} />}
         {tab === "comp" && brand === "stc" && isAll && <ChipSelect label="Measure" value={measure} options={MEASURE_OPTIONS} onChange={setMeasure} />}
-        {tab === "comp" && <ChipSelect label="Year" value={year} options={YEAR_OPTIONS} onChange={setYear} />}
+        {tab === "comp" && (brand === "stc" || !bcsData) && <ChipSelect label="Year" value={year} options={YEAR_OPTIONS} onChange={setYear} />}
       </PageHeader>
 
       {/* Always this year's year-to-date against last year, whichever year is chosen below. */}
-      <RevenueCards stc={data.stc} mtd={data.mtdCard} months={data.months} loadDate={loadDate} synthetic={data.synthetic} />
+      <RevenueCards stc={data.stc} mtd={data.mtdCard} months={data.months} loadDate={loadDate} synthetic={data.synthetic} bcs={bcsCards} />
 
       {loadSales && (
         <PillTabs
@@ -215,7 +228,12 @@ export function FinancialsView({ data, loadDate, loadSales }: { data: Financials
         />
       )}
 
-      {tab === "sales" && loadSales ? (
+      {brand === "bcs" && bcsData ? (
+        <div key={bcsVersion} className="flex flex-col gap-4">
+          {tab === "sales" && loadSales ? <BcsSalesPanel initial={bcsData} load={loadBcs} /> : <BcsCompPanel initial={bcsData} load={loadBcs} />}
+          {data.canImportBcs && importBcs && <BcsImport importBcs={importBcs} onImported={() => setBcsVersion((v) => v + 1)} />}
+        </div>
+      ) : tab === "sales" && loadSales ? (
         <SalesTotalsPanel load={loadSales} />
       ) : (
       <>

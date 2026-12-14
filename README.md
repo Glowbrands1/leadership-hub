@@ -17,7 +17,7 @@ accents, Public Sans + JetBrains Mono.
 | Salon Details | `/salon` | Location picker + tabs (Floorplan, HVAC, Team, Documents) synced to the URL; upload floorplan preview; add HVAC service records (status recomputes everywhere) |
 | Leases | `/leases` | Region filter; computed portfolio summary; status rules (notice ≤ 90 days, expiring ≤ 12 months); row selection drives key terms + documents; add lease |
 | AI Training | `/ai-training` | The JBA AI Training program (the Hub's own copy, see below): tracks of lessons by module, each in Objective / Learn / Practice / Submit blocks; submit a response, see the review; AI Policy, Best Practices, My submissions; Manage (editors): lessons, modules, pages, review |
-| Financials | `/financials` | Period + region filters; KPIs, P&L with budget variance and prior year, revenue trend, COGS purchase targets |
+| Financials | `/financials` | Period + region filters; KPIs, P&L with budget variance and prior year, revenue trend, COGS purchase targets. Buff City Soap: YTD / PTD card, Comp Report and Sales Totals for the seven BCS stores from the imported BCS Daily Summary / Consolidated workbooks (`src/lib/bcs`, migration `20270101120000_bcs_figures.sql`; hub admins import on Financials → Buff City Soap) |
 
 ## Data
 

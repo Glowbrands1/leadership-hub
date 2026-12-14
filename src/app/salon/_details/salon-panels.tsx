@@ -39,6 +39,7 @@ import { RoomEditor, RoomTools } from "./room-edit";
 import { SafetyEditor } from "./safety-edit";
 import { SalonEditor } from "./salon-edit";
 import { useSalon } from "./SalonDetailsApp";
+import { RoomBreakers, Wiring } from "./wiring";
 
 export function SalonHead({ s }: { s: Salon }) {
   const { copy, data } = useSalon();
@@ -100,6 +101,7 @@ export function SalonPanel({ s, tab }: { s: Salon; tab: string }) {
     case "gaps":
       return <Gaps s={s} />;
     case "wiring":
+      return s.electrical ? <Wiring key={s.code} s={s} /> : <Soon k={tab} />;
     case "vendors":
       return <Soon k={tab} />;
     default:
@@ -473,6 +475,7 @@ function RoomDetail({ s, id, models }: { s: Salon; id: string | null; models: Sa
           <LampTable m={e.m} />
         </div>
       ))}
+      <RoomBreakers s={s} r={r} />
     </>
   );
 }

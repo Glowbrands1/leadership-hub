@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { headline, noteHref } from "./logic";
-import { isAppBellViewer, isNoteId, mergeBells, mergedUnread, parseAppBell, splitNoteIds, type AppBell } from "./app-bells";
+import { isAppBellViewer, isQuietBell, isNoteId, mergeBells, mergedUnread, parseAppBell, splitNoteIds, type AppBell } from "./app-bells";
 import type { AppNotification } from "./types";
 
 /**
@@ -118,6 +118,11 @@ describe("Ask Sunny's and Ask Bubbles' notes in the Hub's bell", () => {
     expect(isAppBellViewer(["leadership", "hub_admin"])).toBe(false);
     expect(isAppBellViewer(["salon_manager"])).toBe(false);
     expect(isAppBellViewer(null)).toBe(false);
+    // A hub admin who reviews keeps the apps' homework notes (the quiet bell's exception).
+    expect(isAppBellViewer(["ai_training_editor", "hub_admin"])).toBe(true);
+    expect(isQuietBell(["hub_admin"])).toBe(true);
+    expect(isQuietBell(["hub_admin", "notes_watch_all"])).toBe(false);
+    expect(isQuietBell(["meeting_leadership"])).toBe(false);
   });
 
   it("a note about her own lesson (her work was reviewed) still opens that lesson in the app", () => {
