@@ -1,4 +1,4 @@
--- DRAFT (not applied). Buff City Soap figures on Financials: the BCS Daily Summary and BCS Consolidated workbooks, uploaded by a
+-- Applied to the Leadership Hub project on 2026-12-14 (the owner asked), as migration `bcs_figures`. Buff City Soap figures on Financials: the BCS Daily Summary and BCS Consolidated workbooks, uploaded by a
 -- hub admin from Financials (Import BCS reports). Forward-only and additive: nothing outside the new `bcs_figures` schema changes.
 --
 --  * Only the seven Bowen / Midwest Soap Makers stores the Hub shows (bcs_figures.stores). A row for any other store is refused here,
