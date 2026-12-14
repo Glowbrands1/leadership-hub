@@ -1,16 +1,21 @@
--- Every L10's scorecard gets the new week's column by itself every Sunday, not only the BCS DM L10's.
+-- Every L10 scorecard gets the new week's column by itself every Sunday, not only the BCS DM L10's.
 --
--- The owner, 14 Dec 2026: "Add the next week automatically every Sunday in all L10s." 20261231120000 did it for the
--- meetings listed in l10.scorecard_auto_weeks (only bcs-dm). Now:
+-- Pau, 14 Dec 2026: "can you check if metrics in bubbles, sunny and leadership hub auto add a column every sunday?
+-- i think we have it in bubble but lets do sunny and leadership hub too and all meetings". 20261231120000 switched the
+-- Sunday job on for bcs-dm only, so on Sunday 13 Dec every other meeting (the BCS GM L10 in Ask Bubbles, the STC DM
+-- and SD L10s in Ask Sunny, the Leadership and Maintenance L10s in the Hub) still ended at 6 Dec.
 --
--- 1. l10.auto_add_scorecard_weeks(p_now) runs over every meeting's saved document (l10.meeting_state), so a meeting
---    added later is included with nothing to switch on. What it adds is unchanged: exactly "+ Add week" (addWeek in
---    src/lib/meetings/doc.ts) until the last week ending is the Sunday on or before p_now in Central time; idempotent;
---    a meeting with no week endings yet is left alone; saved the way a save is (history row, version + 1, by nobody).
--- 2. A meeting that fell behind is caught up in one run, up to 26 weeks (was 8): the Maintenance L10 stopped at the
---    week ending 9 Aug 2026, 18 weeks back, and would otherwise take three Sundays to catch up.
--- 3. l10.scorecard_auto_weeks is no longer read and is dropped.
--- The pg_cron job l10-scorecard-auto-week (Sundays 06:07 UTC, 00:07 Central) already calls this function: unchanged.
+-- This is the SQL production ran on 14 Dec 2026 (supabase_migrations version 20261214120710, same name). It replaced
+-- an earlier draft of this file (a list of meetings plus a trigger) that was merged in #172 but never applied.
+--
+-- 1. l10.auto_add_scorecard_weeks runs for every meeting in l10.meeting_state: the list of meetings is gone, so a
+--    meeting added later is covered too. Everything else is as in 20261231120000 (idempotent, a meeting with no week
+--    endings is left alone, saved the way a save is), except:
+-- 2. a missed stretch is caught up to 26 weeks in one run (was 8), so a meeting idle since the summer (Maintenance,
+--    last week 9 Aug) is brought up to date in one go, and a scorecard with no weekEndings key at all is skipped
+--    (`is distinct from`: `<>` against null let it through).
+-- 3. l10.scorecard_auto_weeks is dropped. The pg_cron job (Sundays 06:07 UTC) is unchanged.
+-- On 14 Dec the job was then run once by hand, adding the 7 Dec – 13 Dec column to the seven meetings that lacked it.
 
 create or replace function l10.auto_add_scorecard_weeks(p_now timestamptz default now())
 returns integer

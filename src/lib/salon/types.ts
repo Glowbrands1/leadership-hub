@@ -117,8 +117,42 @@ export interface Salon {
   fixCounts: Record<string, number>;
   gaps: string[];
   leaseMinTons?: { tons: number; note: string };
+  /** Breaker panels and circuits, for salons whose panel schedules have been recorded (read-only; changes by import). */
+  electrical?: Electrical;
   /** The ZIP build's gap list, when the live page's differs. */
   baselineGaps?: string[];
+}
+
+export interface ElectricalPanel {
+  id: string;
+  make: string;
+  model: string;
+  rating: string;
+  location: string;
+  feeds: string;
+}
+
+export interface Circuit {
+  panel: string;
+  /** Breaker positions; several for a multi-pole breaker. */
+  brk: (number | string)[];
+  amps: number | null;
+  /** Given when it differs from the number of positions. */
+  poles?: number;
+  /** Room numbers, utility-room labels, "Restrooms", or "RTU:<position>" for a rooftop unit. */
+  rooms: string[];
+  desc: string;
+  label: string;
+  /** Why this row needs checking (the schedule and the panel disagree); empty when it doesn't. */
+  flag: string;
+}
+
+export interface Electrical {
+  asOf: string;
+  source: string;
+  contact?: string;
+  panels: ElectricalPanel[];
+  circuits: Circuit[];
 }
 
 export interface Lease {
