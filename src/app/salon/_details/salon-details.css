@@ -387,6 +387,35 @@
 .stc .lamp-table{table-layout:fixed;width:100%}
 .stc .lamp-table th,.stc .lamp-table td{overflow-wrap:anywhere;min-width:0}
 
+/* ---------- Electrical & Wiring (her page's .wir-* styles; her 600px breakpoint is a container query) ---------- */
+.stc .wir-top{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:flex-start;margin-bottom:14px}
+.stc .wir-src{color:var(--ink-2);font-size:14px;margin:0 0 6px;max-width:70ch}
+.stc .wir-qchip{display:inline-block;font-family:var(--stc-font-display);font-weight:600;font-size:12px;color:var(--warn);background:var(--warn-soft);padding:1px 8px;border-radius:999px;margin-right:6px}
+.stc .wir-tools{display:flex;gap:8px;flex-wrap:wrap}
+.stc .wir-tools select,.stc .wir-tools input{font:inherit;color:inherit;padding:6px 10px;min-height:36px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface)}
+.stc .wir-tools input{min-width:220px}
+.stc .wir-grid{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.stc .wir-panel{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow)}
+.stc .wir-kv dd{min-width:0;overflow-wrap:anywhere}
+.stc .wir-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.stc .wir-head h3{font-size:20px;font-weight:700}
+.stc .wir-make{color:var(--ink-3);font-size:14px}
+.stc .wir-kv{margin-bottom:12px;font-size:14px}
+.stc .wir-tbl td{vertical-align:top}
+.stc .wir-tbl td.num{font-size:14px;width:96px}
+.stc .wir-q{font-size:12.5px;color:var(--warn);margin-top:3px}
+.stc .wir-tbl tr.wir-flag td{background:var(--warn-soft)}
+.stc .wir-mini{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:6px}
+.stc .wir-mini td{padding:4px 6px 4px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.stc .wir-mini tr.wir-flag td{color:var(--warn)}
+.stc table.wir-mini td:first-child{white-space:nowrap}
+.stc .wir-link{color:var(--accent);font-weight:600;padding:0;border-radius:3px}
+.stc .wir-link:hover{text-decoration:underline}
+.stc .wir-muted{color:var(--ink-3);font-weight:400}
+.stc .wir-serves{line-height:1.5}
+.stc .wir-tbl td.dim{color:var(--ink-3);width:60px}
+@container stc (max-width:600px){.stc .wir-tools input{min-width:0;flex:1}.stc .wir-tbl td.num{width:auto}}
+
 /* ---------- Hub glass theme ----------
    Salon Details sits inside the Hub's floating glass shell, so it uses the same surfaces:
    big containers are glass cards (blur only there), small repeated items are glass tiles (no blur),
@@ -552,3 +581,10 @@
   .stc table.dims th{background:#fff!important;color:#0a0a0a!important;border-bottom:1px solid #0a0a0a!important}
   .stc .tab.active{background:#fff!important;color:#0a0a0a!important;text-decoration:underline}
 }
+
+/* Electrical & Wiring on glass: panels are glass cards, the filters are Hub inputs, and a row to confirm keeps its
+   orange background over the table's zebra rows. */
+.stc .wir-panel{background:rgb(255 255 255 / .9);border:1px solid rgb(255 255 255 / .5);border-radius:24px;box-shadow:0 0 0 1px rgb(255 255 255 / .6),var(--shadow);padding:20px 22px}
+@supports (backdrop-filter:blur(1px)){.stc .wir-panel{background:rgb(255 255 255 / .6);-webkit-backdrop-filter:blur(40px) saturate(1.5);backdrop-filter:blur(40px) saturate(1.5)}}
+.stc .wir-tools select,.stc .wir-tools input{min-height:44px;border:1px solid rgb(255 255 255 / .7);border-radius:12px;background:rgb(255 255 255 / .7);box-shadow:0 0 0 1px rgb(207 200 178 / .6);color:var(--ink)}
+.stc table.dims.wir-tbl tbody tr.wir-flag td{background:var(--warn-soft)}
