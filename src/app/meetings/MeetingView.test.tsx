@@ -590,13 +590,48 @@ describe("MeetingView", () => {
       finish(ok(4));
     });
 
-    it("the meeting over card replaces the meeting for everyone, with a clean start or a reopen", async () => {
+    // "Reopen this meeting" is now "Close" (it did the same: the message only), 15 Dec 2026; see the auto-saved tests below.
+    it("the meeting over card replaces the meeting for everyone, with a clean start or a close", async () => {
       const save = vi.fn().mockResolvedValue(ok(4));
       const user = setup(save, withTimer(running({ ended: true, running: false, startedAt: null })));
       expect(screen.getByRole("region", { name: "Meeting over" })).toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Agenda" })).not.toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Reopen this meeting" }));
+      expect(within(screen.getByRole("region", { name: "Meeting over" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Close", "Start a new meeting"]);
+      await user.click(screen.getByRole("button", { name: "Close" }));
       expect(screen.getByRole("region", { name: "Agenda" })).toBeInTheDocument();
+    });
+
+    // A DM L10 attendee (via Ask Sunny), 14 Dec 2026: "it was stuck in an auto-end meeting message, the only options are to
+    // re-open and start new meeting, which i dont want to do either of." Pau, 15 Dec 2026: "should be can pause resume, or
+    // close or end and save".
+    const autoEnded = () => withTimer(running({ ended: true, running: false, startedAt: null, accum: 45 * 60_000, autoSaved: true, leader: "u2", leaderLabel: "someone" }));
+    const lastDoc = (save: ReturnType<typeof vi.fn>) => save.mock.calls.at(-1)![2] as { timer: Record<string, unknown> };
+
+    it("an auto-saved meeting offers Resume, End meeting & save recap, Close and Start a new meeting", () => {
+      setup(vi.fn().mockResolvedValue(ok(4)), autoEnded());
+      const card = within(screen.getByRole("region", { name: "Meeting over" }));
+      expect(card.getAllByRole("button").map((b) => b.textContent)).toEqual(["Resume this meeting", "End meeting & save recap", "Close", "Start a new meeting"]);
+    });
+
+    it("Resume carries on the same meeting: same session, clock from where it stopped, this person leads with Pause", async () => {
+      const save = vi.fn().mockResolvedValue(ok(4));
+      const user = setup(save, autoEnded());
+      await user.click(screen.getByRole("button", { name: "Resume this meeting" }));
+      await waitFor(() => expect(save).toHaveBeenCalled());
+      expect(lastDoc(save).timer).toMatchObject({ started: true, running: true, ended: false, autoSaved: false, sessionId: "S-live", accum: 45 * 60_000, leader: "u1" });
+      expect(screen.queryByRole("region", { name: "Meeting over" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Pause the meeting clock" })).toBeInTheDocument();
+    });
+
+    it("End meeting & save recap saves a person's recap for the same session and drops the auto-saved mark", async () => {
+      const save = vi.fn().mockResolvedValue(ok(4));
+      const end = vi.fn().mockResolvedValue({ ok: true });
+      const user = setup(save, autoEnded(), "leadership", end);
+      await user.click(screen.getByRole("button", { name: "End meeting & save recap" }));
+      await waitFor(() => expect(end).toHaveBeenCalledTimes(1));
+      expect(JSON.stringify(end.mock.calls[0][1])).toContain("S-live");
+      await waitFor(() => expect(lastDoc(save).timer).toMatchObject({ ended: true, autoSaved: false, sessionId: "S-live" }));
+      expect(screen.getByRole("heading", { name: "This meeting was ended and its recap saved" })).toBeInTheDocument();
     });
 
     it("keyboard shortcuts move between sections and open Add to IDS, but never while typing", async () => {

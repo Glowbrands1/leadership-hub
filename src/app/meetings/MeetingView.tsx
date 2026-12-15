@@ -269,7 +269,7 @@ export function MeetingView({
         setEndError(res.message);
         return false;
       }
-      edit((d) => ({ ...d, issues: markRecapped(d.issues, sessionKey, id), timer: endedTimer(readTimer(d), serverNow()) }));
+      edit((d) => ({ ...d, issues: markRecapped(d.issues, sessionKey, id), timer: { ...endedTimer(readTimer(d), serverNow()), autoSaved: false } }));
       if (!(await flushNow())) {
         // The recap is saved, but the "meeting ended" mark on the shared page is not: say so rather than leave quietly.
         setEndError("The recap is saved, but this page could not save that the meeting has ended. Check the save status and try again.");
@@ -461,12 +461,40 @@ export function MeetingView({
               Nobody pressed End, so the recap was saved automatically from the last saved state.
             </p>
           )}
-          <p className="m-0 text-sm text-muted">{`Start a new meeting to begin with clean ratings and ${segueName(key)}, or reopen this one to keep going.`}</p>
+          {/*
+           * From Ask Sunny's DM L10 tab. A DM L10 attendee, 14 Dec 2026: "it was stuck in an auto-end meeting message, the only options
+           * are to re-open and start new meeting, which i dont want to do either of." Pau, 15 Dec 2026: "should be can pause
+           * resume, or close or end and save". So an auto-saved meeting can be resumed (same session, clock from where it
+           * stopped, Pause/Resume as before), ended and saved now (a person's recap replaces the auto-saved one: same
+           * session, see mergeEnd), or closed (the message only: clock off, recap kept, to-dos, issues, rocks and scorecard
+           * untouched). "Reopen this meeting" did the close, but read as restarting the meeting.
+           */}
+          <p data-testid="meeting-over-choices" className="m-0 text-sm text-muted">
+            {wasAutoSaved(doc)
+              ? "Resume to carry on this meeting where it stopped, End meeting & save recap to save your recap in place of the auto-saved one, or Close to go back to the meeting page. Your to-dos, issues, rocks and scorecard are kept whichever you choose."
+              : "Close to go back to the meeting page: the recap stays saved and your to-dos, issues, rocks and scorecard are kept."}
+            {` Start a new meeting for clean ratings and ${segueName(key)}.`}
+          </p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" onClick={start}>
-              Start a new meeting
+            {wasAutoSaved(doc) && (
+              <>
+                <Button
+                  variant="primary"
+                  onClick={() =>
+                    setTimer((t) => ({ ...resumedTimer({ ...t, ended: false }, serverNow()), autoSaved: false, leader: viewer.id, leaderLabel: viewer.label }))
+                  }
+                >
+                  Resume this meeting
+                </Button>
+                <Button disabled={endBusy} onClick={() => void endAndSave()}>
+                  {endBusy ? "Saving the recap…" : "End meeting & save recap"}
+                </Button>
+              </>
+            )}
+            <Button variant={wasAutoSaved(doc) ? undefined : "primary"} onClick={() => setTimer(() => emptyTimer())}>
+              Close
             </Button>
-            <Button onClick={() => setTimer(() => emptyTimer())}>Reopen this meeting</Button>
+            <Button onClick={start}>Start a new meeting</Button>
             <Link href={`/meetings/recaps?meeting=${info.key}`} className="inline-flex min-h-11 items-center px-2 text-[13px] font-semibold text-bronze-deep hover:underline">
               See recaps
             </Link>
