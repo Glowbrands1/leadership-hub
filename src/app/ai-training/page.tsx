@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { loadCatalog, loadMySubmissions, loadPages, loadReviewList } from "@/lib/ai-training/data.server";
+import { hubToday, loadAssignmentTracker } from "@/lib/ai-training/assignments.server";
 import { loadRemoteReviewList } from "@/lib/ai-training/remote.server";
 import { TrainingHome } from "./_components/TrainingHome";
 import { TrainingNotice } from "./_components/TrainingNotice";
@@ -23,11 +24,22 @@ async function Training() {
   if (!catalog.ok) return <TrainingNotice why={catalog.reason} />;
   const page = (key: string) => (pages.ok ? (pages.value.find((p) => p.key === key) ?? null) : null);
   // Waiting work from the Hub and, through their review bridges, from Ask Sunny and Ask Bubbles.
-  const [reviews, remote] = catalog.value.canEdit ? await Promise.all([loadReviewList("pending"), loadRemoteReviewList("pending")]) : [null, null];
+  const [reviews, remote, tracker] = catalog.value.canEdit
+    ? await Promise.all([loadReviewList("pending"), loadRemoteReviewList("pending"), loadAssignmentTracker()])
+    : [null, null, null];
+  // The Assignments tab (Pau, 15 Dec 2026): AI Training editors only; the database checks again.
+  const assignments = !tracker
+    ? null
+    : tracker.ok
+      ? { tracker: tracker.value, today: hubToday() }
+      : tracker.reason === "forbidden"
+        ? null
+        : { problem: "The assignment tracker could not be loaded just now. If this is a new deployment, its database tables may not have been created yet." };
   return (
     <TrainingHome
       canEdit={catalog.value.canEdit}
       pendingReviews={(reviews?.ok ? reviews.value.length : 0) + (remote?.submissions.length ?? 0)}
+      assignments={assignments}
       data={{
         catalog: catalog.value,
         policy: page("policy"),

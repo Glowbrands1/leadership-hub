@@ -96,11 +96,14 @@ describe("the AI Training sync receiver", () => {
 describe("the service key in the sync path", () => {
   // Two functions since 7 Dec 2026 (changed on purpose): the second rings the bell for work submitted in Ask Sunny / Ask
   // Bubbles (public.ai_training_notify_remote, migration 20261229120000), and the service key still reaches nothing else.
-  it("calls exactly the two named database functions and never a table or Storage", async () => {
+  // Three since 15 Dec 2026 (changed on purpose, Pau: "make sure this syncs to those who actually submitted ... in all
+  // apps"): public.ai_training_submitters (migration 20270104120000) reads who submitted, names, statuses and times only.
+  it("calls exactly the three named database functions and never a table or Storage", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync("src/lib/ai-training/sync-store.server.ts", "utf8");
-    expect(src.match(/\.rpc\(/g)).toHaveLength(2);
-    expect(src.match(/\.rpc\((\w+)/g)).toEqual([".rpc(REMOTE_NOTIFY_FUNCTION", ".rpc(SYNC_FUNCTION"]);
+    expect(src.match(/\.rpc\(/g)).toHaveLength(3);
+    expect(src.match(/\.rpc\((\w+)/g)).toEqual([".rpc(REMOTE_NOTIFY_FUNCTION", ".rpc(SUBMITTERS_FUNCTION", ".rpc(SYNC_FUNCTION"]);
+    expect(src).toContain('SUBMITTERS_FUNCTION = "ai_training_submitters"');
     expect(src).toContain('SYNC_FUNCTION = "ai_training_sync_receive"');
     expect(src).toContain('REMOTE_NOTIFY_FUNCTION = "ai_training_notify_remote"');
     expect(src).not.toMatch(/\.from\(|\.storage\b/);

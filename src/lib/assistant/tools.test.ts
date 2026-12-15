@@ -503,3 +503,41 @@ describe('getCalendar: US holidays (the owner, 27 Nov 2026: "can you also add ho
     expect(r.data.note).toMatch(/never state opening hours/);
   });
 });
+
+/*
+ * Pau, 15 Dec 2026, on AI Training -> Assignments: "add it" (to the Hub), and "make sure this syncs to those who
+ * actually submitted". A feature the assistant cannot read is not done: getAiTraining part "assignments" reads the
+ * tracker the tab shows, approved and submitted work included, for AI Training editors only. Invented people.
+ */
+describe("getAiTraining assignments (the Hub's AI assignment tracker)", () => {
+  const tracker = {
+    people: [
+      { id: "p1", name: "Wren", group: "STC", startDate: null, sortOrder: null },
+      { id: "p2", name: "Oskar Penhallow", group: "STC", startDate: null, sortOrder: null },
+      { id: "p3", name: "Tilda Marsh", group: "Support staff", startDate: null, sortOrder: null },
+    ],
+    marks: [],
+    submissions: [
+      { name: "Oskar Penhallow", day: "2026-12-04", status: "approved" as const, app: "Ask Sunny" },
+      { name: "Tilda R. Marsh", day: "2026-12-10", status: "pending" as const, app: "Leadership Hub" },
+    ],
+    unreachable: [],
+  };
+
+  it("an editor: who is done, submitted and still due this half reach the model", async () => {
+    const tools = makeAppTools(loaders({ loadAiAssignments: async () => ({ ok: true, tracker, today: "2026-12-15" }) }));
+    const r = await run(tools, "getAiTraining", { part: "assignments" });
+    expect(r.href).toBe("/ai-training?tab=assignments");
+    const text = String(r.data.tracker);
+    expect(text).toContain("Done this half: Oskar Penhallow.");
+    expect(text).toContain("Submitted this half, waiting for approval: Tilda Marsh.");
+    expect(text).toContain("Still due this half: Wren.");
+  });
+
+  it("anyone else is told it is for editors, with nothing from it", async () => {
+    const tools = makeAppTools(loaders({ loadAiAssignments: async () => ({ ok: false, reason: "forbidden" }) }));
+    const r = await run(tools, "getAiTraining", { part: "assignments" });
+    expect(JSON.stringify(r.data)).not.toMatch(/Wren|Oskar|Tilda/);
+    expect(r.data.error).toMatch(/AI Training editors only/);
+  });
+});

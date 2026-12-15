@@ -7,6 +7,7 @@ import { GATE_COOKIE, salonAccess } from "@/lib/salon/gate.server";
 import { loadTracker } from "@/lib/tracker/data.server";
 import { loadMyCalendar, loadMySchedules } from "@/lib/calendar/data.server";
 import { loadCatalog, loadLesson, loadMySubmissions, loadPages, loadReviewList } from "@/lib/ai-training/data.server";
+import { hubToday, loadAssignmentTracker } from "@/lib/ai-training/assignments.server";
 import { loadRemoteReviewList } from "@/lib/ai-training/remote.server";
 import type { AppLoaders } from "./app-tools";
 
@@ -49,6 +50,11 @@ export const appLoaders: AppLoaders = {
     const [review, remote] = catalog.value.canEdit ? await Promise.all([loadReviewList("all"), loadRemoteReviewList("all")]) : [null, null];
     const everyone = review?.ok ? [...review.value, ...(remote?.submissions ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : null;
     return { ok: true, catalog: catalog.value, pages: pages.ok ? pages.value : [], mine: mine.ok ? mine.value : [], review: everyone, remoteProblems: remote?.problems ?? [] };
+  },
+  // The Assignments tab's own reader: the database refuses anyone who is not an AI Training editor.
+  loadAiAssignments: async () => {
+    const res = await loadAssignmentTracker();
+    return res.ok ? { ok: true, tracker: res.value, today: hubToday() } : { ok: false, reason: res.reason };
   },
   loadAiTrainingLesson: async (trackSlug, slug) => {
     const res = await loadLesson(trackSlug, slug);

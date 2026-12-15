@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fromBridge, listRemoteSubmissions, noteApp, openRemoteFile, receiveRemoteNotify, remoteConfig, reviewKey, reviewRemoteSubmission, type FetchLike } from "./remote";
+import { fromBridge, listRemoteSubmissions, noteApp, openRemoteFile, receiveRemoteNotify, receiveSubmittersRequest, remoteConfig, reviewKey, reviewRemoteSubmission, type FetchLike } from "./remote";
 
 /**
  * Madeline, 7 Dec 2026: "Paulyne, when AI submissions happen on bubbles or sunny, its not showing on my leadership hub.
@@ -142,5 +142,75 @@ describe("/api/ai-training/notify: work submitted in Ask Sunny or Ask Bubbles ri
     expect(noteApp(`sunny:${ID}`)).toBe("sunny");
     expect(noteApp(`bubbles:${ID}`)).toBe("bubbles");
     expect(noteApp(ID)).toBeNull();
+  });
+});
+
+/*
+ * Pau, 15 Dec 2026, on AI Training -> Assignments in Ask Sunny / Ask Bubbles: "canu make sure this syncs to those who
+ * actually submitted" / "and if approved make sure it also syncs here" / "in all apps" / "bubble suny  and leadership".
+ * Work sent in the Hub counts on those trackers: they ask the Hub who submitted.
+ */
+describe("/api/ai-training/submitters: who submitted in the Hub, for the Assignments trackers", () => {
+  const req = (body: unknown, auth = `Bearer ${KEY}`) => ({ headers: new Headers({ authorization: auth }), text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
+
+  it("answers names, statuses and times with the key", async () => {
+    const load = vi.fn(async () => [
+      { userName: "Dana Whitlock", status: "approved", createdAt: "2026-12-04T15:00:00Z", userEmail: "never@example.test" },
+      { userName: "", status: "approved", createdAt: "2026-12-04T15:00:00Z" },
+      { userName: "Robin Vale", status: "odd", createdAt: "2026-12-05T15:00:00Z" },
+    ]);
+    const result = await receiveSubmittersRequest(req({ since: "2026-09-30" }), { key: KEY, load });
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        app: "Leadership Hub",
+        submitters: [
+          { userName: "Dana Whitlock", status: "approved", createdAt: "2026-12-04T15:00:00Z" },
+          { userName: "Robin Vale", status: "pending", createdAt: "2026-12-05T15:00:00Z" },
+        ],
+      },
+    });
+    expect(load).toHaveBeenCalledWith("2026-09-30");
+  });
+
+  it("is not there without the key set, and refuses a wrong key or a bad day before touching the database", async () => {
+    const load = vi.fn(async () => []);
+    expect((await receiveSubmittersRequest(req({ since: "2026-09-30" }), { key: null, load })).status).toBe(404);
+    expect((await receiveSubmittersRequest(req({ since: "2026-09-30" }, "Bearer wrong"), { key: KEY, load })).status).toBe(401);
+    expect((await receiveSubmittersRequest(req("{"), { key: KEY, load })).status).toBe(400);
+    expect((await receiveSubmittersRequest(req({ since: "yesterday" }), { key: KEY, load })).status).toBe(400);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("says so when the database cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await receiveSubmittersRequest(req({ since: "2026-09-30" }), { key: KEY, load: () => Promise.reject(new Error("down")) })).status).toBe(500);
+  });
+});
+
+/*
+ * Pau, 15 Dec 2026, on the Assignments grid: "add it" (to the Hub). The Hub's grid reads who submitted in Ask Sunny and
+ * Ask Bubbles through their review bridges ("submitters"): names, statuses and times only.
+ */
+describe("who submitted in Ask Sunny and Ask Bubbles, for the Hub's Assignments grid", () => {
+  const REVIEWER = { email: "reviewer@example.test", name: "Robin Reviewer" };
+  const ENV = { AI_TRAINING_REVIEW_KEY: "k".repeat(30), AI_TRAINING_SUNNY_URL: "https://sunny.example.test", AI_TRAINING_BUBBLES_URL: "https://bubbles.example.test" };
+
+  it("reads both apps, and names one that could not be read", async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    const f: FetchLike = async (url, init) => {
+      calls.push({ url, body: JSON.parse(String(init.body)) });
+      if (url.includes("bubbles")) return { ok: false, status: 400, json: async () => ({ error: "unknown action" }) };
+      return { ok: true, status: 200, json: async () => ({ submitters: [{ userName: "Dana Whitlock", status: "approved", createdAt: "2026-12-04T15:00:00Z" }, { userName: "", status: "approved", createdAt: "x" }] }) };
+    };
+    const { listRemoteSubmitters } = await import("./remote");
+    const result = await listRemoteSubmitters(remoteConfig(ENV), REVIEWER, "2026-09-30", f);
+    expect(result).toEqual({ rows: [{ userName: "Dana Whitlock", status: "approved", createdAt: "2026-12-04T15:00:00Z", app: "Ask Sunny" }], unreachable: ["Ask Bubbles"] });
+    expect(calls[0]).toMatchObject({ url: "https://sunny.example.test/api/ai-training/review-bridge", body: { action: "submitters", since: "2026-09-30" } });
+  });
+
+  it("reads nothing when the apps are not connected", async () => {
+    const { listRemoteSubmitters } = await import("./remote");
+    expect(await listRemoteSubmitters(null, REVIEWER, "2026-09-30")).toEqual({ rows: [], unreachable: [] });
   });
 });

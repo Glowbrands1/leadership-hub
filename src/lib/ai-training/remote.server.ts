@@ -3,7 +3,7 @@ import "server-only";
 import { fixtureMode } from "@/lib/meetings/data.server";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { viewerCanEditTraining, type Write } from "./data.server";
-import { listRemoteSubmissions, openRemoteFile, remoteConfig, reviewRemoteSubmission, type RemoteApp, type Reviewer } from "./remote";
+import { listRemoteSubmissions, listRemoteSubmitters, openRemoteFile, remoteConfig, reviewRemoteSubmission, type RemoteApp, type RemoteSubmitter, type Reviewer } from "./remote";
 import type { SubmissionStatus, TrainingSubmission } from "./types";
 
 /**
@@ -44,4 +44,11 @@ export async function openRemote(input: { app: RemoteApp; submissionId: string; 
   if (!who) return { ok: false, message: "Only an AI Training reviewer can open this file." };
   const reply = await openRemoteFile(remoteConfig(process.env), who, input);
   return reply.ok ? { ok: true, url: reply.value } : { ok: false, message: reply.message };
+}
+
+/** Who sent work in Ask Sunny and Ask Bubbles, for the Assignments grid (editors only; nothing otherwise). */
+export async function loadRemoteSubmitters(since: string): Promise<{ rows: RemoteSubmitter[]; unreachable: string[] }> {
+  const who = await reviewer();
+  if (!who) return { rows: [], unreachable: [] };
+  return listRemoteSubmitters(remoteConfig(process.env), who, since);
 }

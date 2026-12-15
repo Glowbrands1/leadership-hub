@@ -11,7 +11,9 @@ import type { StoreResult } from "./sync-receive";
  * and the rows passed validation, and it can call exactly one function: public.ai_training_sync_receive (migration
  * 20261225120000), which itself checks that the publishing editor is an AI Training editor in the Hub, by email. And, by
  * /api/ai-training/notify only, after the shared review key matched, public.ai_training_notify_remote (migration
- * 20261229120000): it rings AI Training reviewers' bells for work submitted in Ask Sunny / Ask Bubbles. Never a table,
+ * 20261229120000): it rings AI Training reviewers' bells for work submitted in Ask Sunny / Ask Bubbles. And, by
+ * /api/ai-training/submitters only, after the shared review key matched, public.ai_training_submitters (migration
+ * 20270104120000): who submitted here, for those apps' Assignments trackers. Never a table,
  * never another function, never Storage.
  */
 export const SYNC_FUNCTION = "ai_training_sync_receive";
@@ -22,6 +24,7 @@ export function syncStoreReady(env: Record<string, string | undefined> = process
 }
 
 export const REMOTE_NOTIFY_FUNCTION = "ai_training_notify_remote";
+export const SUBMITTERS_FUNCTION = "ai_training_submitters";
 
 let client: ReturnType<typeof createClient> | null = null;
 let clientFor = "";
@@ -44,6 +47,15 @@ export async function storeRemoteNotify(input: NotifyInput, env: Record<string, 
   const { error } = await c.rpc(REMOTE_NOTIFY_FUNCTION, { p_app: input.app, p_submission: input.submissionId, p_lesson: input.lessonTitle, p_actor: input.submitterName } as never);
   if (error) console.error("[ai-training] the bell for a remote submission was not saved:", error.code, error.message);
   return !error;
+}
+
+/** Who submitted in the Hub since a day (name, status, time), for the Assignments trackers in Ask Sunny / Ask Bubbles. */
+export async function loadSubmitters(since: string, env: Record<string, string | undefined> = process.env): Promise<unknown[]> {
+  const c = serviceClient(env);
+  if (!c) throw new Error("the Leadership Hub's database is not connected");
+  const { data, error } = await c.rpc(SUBMITTERS_FUNCTION, { p_since: since } as never);
+  if (error) throw new Error(`who submitted could not be read (${error.code}: ${error.message})`);
+  return Array.isArray(data) ? data : [];
 }
 
 export async function storeSync(actorEmail: string, bundle: Pick<ParsedImport, ImportTable>, env: Record<string, string | undefined> = process.env): Promise<StoreResult> {
