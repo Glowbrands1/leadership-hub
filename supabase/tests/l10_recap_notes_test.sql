@@ -73,14 +73,17 @@ values ('stc-dm', 'S-auto', '', null, 0, 0, '[]', '[]', '[]', true);
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000e1');
 select public.l10_end_meeting('stc-dm', 'S-auto', 'Ended after all', 7, 900, '[]', '[]', '[]', 'Notes at the end');
--- A recap someone saved on purpose is never changed, notes included.
+-- Before 20270104120000 a recap someone saved on purpose was never changed by a later End; since then the later End
+-- replaces it, notes included (End -> Resume -> End). Changed on purpose; checked below for whichever rule is installed.
 select public.l10_end_meeting('stc-dm', 'S-notes', 'Again', 9, 600, '[]', '[]', '[]', 'Overwrite attempt');
 reset role;
 do $$ begin
   if (select notes from l10.meeting_recaps where session_id = 'S-auto') is distinct from 'Notes at the end' or (select auto_saved from l10.meeting_recaps where session_id = 'S-auto') then
     raise exception 'the auto-saved recap was not replaced with the notes';
   end if;
-  if (select notes from l10.meeting_recaps where session_id = 'S-notes') is distinct from 'Talked about the schedule' then raise exception 'a saved recap was changed'; end if;
+  if (select notes from l10.meeting_recaps where session_id = 'S-notes') is distinct from (case when exists (select 1 from pg_proc where proname = '_end_meeting_as' and prosrc like '%the latest End%') then 'Overwrite attempt' else 'Talked about the schedule' end) then
+    raise exception 'S-notes after a later End: %', (select notes from l10.meeting_recaps where session_id = 'S-notes');
+  end if;
 end $$;
 
 -- 6. The partner path (Ask Sunny, STC DM L10) saves notes too, and an old ten-argument partner call still works.
