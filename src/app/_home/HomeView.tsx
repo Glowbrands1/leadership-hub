@@ -11,7 +11,7 @@ import { MEETING_DAY, MEETING_TIME, weekdayName } from "@/lib/clock";
 import { centralMinutes, centralToday, nextL10 as nextL10From } from "@/lib/next-l10";
 import { COMPANY_OPTIONS, companyName, filterLocations, salonLink, STATE_OPTIONS, type CompanyFilter, type StateFilter } from "@/lib/data/company-locations";
 import { agendaFor } from "@/lib/meetings/config";
-import { stcLeaseHref } from "@/lib/salon/navigation";
+import { bcsLeaseHref, stcLeaseHref } from "@/lib/salon/navigation";
 import { formatLongDate } from "@/lib/format";
 import { STALE_AFTER_DAYS, daysOld, formatValue, type HomeReporting } from "@/lib/reporting/view-model";
 
@@ -34,7 +34,8 @@ export interface HomeFigures {
 /**
  * `reporting` is null unless Reporting is switched on, the person may read it, and a Sales Totals report has arrived. `figures` (the two
  * year-to-date revenue cards) is null unless the person may read reporting; the cards are then simply absent. `leases` maps a Salon Details
- * code to its lease end text, for the expiration flag; empty when the person may not read Salon Details.
+ * code to its lease end text, for the expiration flag; empty when the person may not read Salon Details. `bcsLeases` maps a BCS Lease Book
+ * store key to its lease end date, for the Buff City Soap rows.
  */
 
 const LEADERSHIP_AGENDA = agendaFor("leadership");
@@ -68,7 +69,7 @@ export function useNextL10(initial: string | null, refreshMs = 60_000): string |
   return iso;
 }
 
-export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10Initial = null, figures = null, leases = {} }: { reporting?: HomeReporting | null; todayIso?: string | null; /** The next Leadership L10's date (YYYY-MM-DD), worked out from today in Central time. */ nextL10?: string | null; figures?: HomeFigures | null; leases?: Record<string, string> }) {
+export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10Initial = null, figures = null, leases = {}, bcsLeases = {} }: { reporting?: HomeReporting | null; todayIso?: string | null; /** The next Leadership L10's date (YYYY-MM-DD), worked out from today in Central time. */ nextL10?: string | null; figures?: HomeFigures | null; leases?: Record<string, string>; bcsLeases?: Record<string, string> }) {
   const [state, setState] = useState<StateFilter>("ALL");
   const [company, setCompany] = useState<CompanyFilter>("ALL");
 
@@ -174,7 +175,9 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
                   </td>
                   <td data-label="Leases" data-testid={`lease-${loc.id}`}>
                     {loc.salonCode ? (
-                      <LeaseCell code={loc.salonCode} name={loc.name} expires={leases[loc.salonCode]} todayIso={todayIso} />
+                      <LeaseCell href={stcLeaseHref(loc.salonCode)} name={loc.name} expires={leases[loc.salonCode]} todayIso={todayIso} />
+                    ) : loc.leaseBookKey ? (
+                      <LeaseCell href={bcsLeaseHref(loc.leaseBookKey)} name={loc.name} expires={bcsLeases[loc.leaseBookKey]} todayIso={todayIso} />
                     ) : (
                       <span aria-label="No data" className="text-muted">
                         {NO_DATA}
@@ -231,12 +234,12 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
   );
 }
 
-/** The Leases column: a link to that salon's lease in Leases → STC Lease Book, and the expiration flag once a real lease end date is on file. */
-function LeaseCell({ code, name, expires, todayIso }: { code: string; name: string; expires: string | undefined; todayIso: string | null }) {
+/** The Leases column: a link to that store's lease (STC or BCS Lease Book), and the expiration flag once a real lease end date is on file. */
+function LeaseCell({ href, name, expires, todayIso }: { href: string; name: string; expires: string | undefined; todayIso: string | null }) {
   const flag = leaseFlag(expires, todayIso ?? undefined);
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <Link href={stcLeaseHref(code)} className="font-semibold text-bronze-deep hover:underline" title="View the lease" aria-label={`Lease for ${name}`}>
+      <Link href={href} className="font-semibold text-bronze-deep hover:underline" title="View the lease" aria-label={`Lease for ${name}`}>
         View
       </Link>
       {flag.kind === "days" && (

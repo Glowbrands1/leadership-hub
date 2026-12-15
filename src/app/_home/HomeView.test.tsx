@@ -39,15 +39,16 @@ describe("Home", () => {
 
   // CHANGED with the Home/Financials build: the COGS and L10 ITEMS columns, the sample key-number cards, the Period chip and the real-MTD
   // Revenue/Tans cards are gone; Home now has the two year-to-date revenue cards and a Leases column.
-  it("links Sun Tan City salons to their HVAC and floorplan pages and their lease in the STC Lease Book; Buff City Soap rows show a dash, never numbers", () => {
+  it("links Sun Tan City salons to their HVAC and floorplan pages and their lease in the STC Lease Book; Buff City Soap rows link to their lease in the BCS Lease Book and show a dash for HVAC and Floorplan", () => {
     render(<HomeView />);
     const lawrence = screen.getByRole("row", { name: /Lawrence/ });
     expect(within(lawrence).getByRole("link", { name: "HVAC records for Lawrence" })).toHaveAttribute("href", "/salon/details?salon=KS-LAW&tab=hvac");
     expect(within(lawrence).getByRole("link", { name: "Floorplan for Lawrence" })).toHaveAttribute("href", "/salon/details?salon=KS-LAW&tab=plan");
     expect(within(lawrence).getByRole("link", { name: "Lease for Lawrence" })).toHaveAttribute("href", "/leases/stc?salon=KS-LAW");
     const sioux = screen.getByRole("row", { name: /Sioux Falls/ });
-    expect(within(sioux).queryByRole("link")).toBeNull();
-    expect(within(sioux).getAllByLabelText("No data")).toHaveLength(3); // HVAC, Floorplan, Leases
+    expect(within(sioux).getAllByRole("link")).toHaveLength(1);
+    expect(within(sioux).getByRole("link", { name: "Lease for Sioux Falls" })).toHaveAttribute("href", "/leases/bcs?store=empire");
+    expect(within(sioux).getAllByLabelText("No data")).toHaveLength(2); // HVAC, Floorplan
   });
 
   it("has no COGS or L10 ITEMS column, no sample key numbers and no Period chip", () => {
@@ -98,7 +99,7 @@ describe("Home with real Sales Totals figures", () => {
     expect(within(lawrence).getByText("$52,700")).toBeInTheDocument();
     expect(within(lawrence).getByText("1,420")).toBeInTheDocument();
     const kearneyBcs = rows.find((r) => within(r).queryByText("Woven 66"))!;
-    expect(within(kearneyBcs).getAllByLabelText("No data").length).toBeGreaterThanOrEqual(5);
+    expect(within(kearneyBcs).getAllByLabelText("No data").length).toBeGreaterThanOrEqual(4);
   });
 
   it("flags figures older than a few days", () => {
@@ -141,6 +142,14 @@ describe("Home lease flag", () => {
     expect(flag("stc-0306")).toBeNull(); // "TBD"
     expect(flag("stc-0311")).toBeNull(); // empty
     expect(flag("stc-0307")).toBeNull(); // no lease on file
+  });
+
+  it("flags Buff City Soap leases from the BCS Lease Book end dates", () => {
+    render(<HomeView todayIso="2026-12-15" bcsLeases={{ dodge: "2027-03-31", dawley: "2033-02-28" }} />);
+    const flag = (id: string) => within(screen.getByTestId(`lease-${id}`)).queryByTestId("lease-flag");
+    expect(flag("bcs-omaha-dodge")).toHaveTextContent("106 days left");
+    expect(flag("bcs-dawley-farms")).toHaveTextContent("days left");
+    expect(flag("bcs-bellevue")).toBeNull(); // no date passed
   });
 });
 

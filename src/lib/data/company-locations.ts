@@ -4,7 +4,8 @@
  * location lists; the state is the prefix of the store's name there.
  *
  * Sun Tan City stores that exist in Salon Details carry their salon code (e.g. KS-LAW), matched by name, so Home can link
- * to their HVAC and floorplan pages. Buff City Soap has no Salon Details pages.
+ * to their HVAC and floorplan pages. Buff City Soap has no Salon Details pages; each of its stores carries its key in the
+ * BCS Lease Book instead (Sioux Falls is "empire" there), so Home can link to its lease.
  */
 export type CompanyId = "sun-tan-city" | "buff-city-soap";
 export type StateCode = "NE" | "KS" | "MO" | "SD";
@@ -20,6 +21,8 @@ export interface CompanyLocation {
   wovenNumber?: string;
   /** The Salon Details code, when that salon exists there. */
   salonCode?: string;
+  /** Buff City Soap: the store's key in the BCS Lease Book (src/lib/data/lease-book.json). */
+  leaseBookKey?: string;
 }
 
 export const COMPANIES: { id: CompanyId; name: string }[] = [
@@ -42,12 +45,13 @@ const stc = (storeNumber: string, state: StateCode, name: string, salonCode: str
   storeNumber,
   salonCode,
 });
-const bcs = (id: string, state: StateCode, name: string, wovenNumber?: string): CompanyLocation => ({
+const bcs = (id: string, state: StateCode, name: string, leaseBookKey: string, wovenNumber?: string): CompanyLocation => ({
   id: `bcs-${id}`,
   name,
   company: "buff-city-soap",
   state,
   ...(wovenNumber ? { wovenNumber } : {}),
+  leaseBookKey,
 });
 
 export const COMPANY_LOCATIONS: CompanyLocation[] = [
@@ -66,13 +70,13 @@ export const COMPANY_LOCATIONS: CompanyLocation[] = [
   stc("0468", "KS", "Lawrence", "KS-LAW"),
   stc("0476", "KS", "Overland Park", "KS-OP"),
   stc("0495", "MO", "St Joseph", "MO-STJ"),
-  bcs("grand-island", "NE", "Grand Island", "123"),
-  bcs("lees-summit", "MO", "Lee's Summit", "219"),
-  bcs("omaha-dodge", "NE", "Omaha Dodge", "225"),
-  bcs("sioux-falls", "SD", "Sioux Falls", "264"),
-  bcs("kearney", "NE", "Kearney", "66"),
-  bcs("bellevue", "NE", "Bellevue", "67"),
-  bcs("dawley-farms", "SD", "Dawley Farms"),
+  bcs("grand-island", "NE", "Grand Island", "grand-island", "123"),
+  bcs("lees-summit", "MO", "Lee's Summit", "lees-summit", "219"),
+  bcs("omaha-dodge", "NE", "Omaha Dodge", "dodge", "225"),
+  bcs("sioux-falls", "SD", "Sioux Falls", "empire", "264"),
+  bcs("kearney", "NE", "Kearney", "kearney", "66"),
+  bcs("bellevue", "NE", "Bellevue", "bellevue", "67"),
+  bcs("dawley-farms", "SD", "Dawley Farms", "dawley"),
 ];
 
 export const companyName = (id: CompanyId) => COMPANIES.find((c) => c.id === id)?.name ?? id;

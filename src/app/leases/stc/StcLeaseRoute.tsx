@@ -1,5 +1,6 @@
 import { PageHeader } from "@/components/ui";
 import { loadGatedSalonData, unlockProps } from "@/app/salon/_details/SalonDetailsRoute";
+import { loadLeaseBook } from "@/lib/leases/book.server";
 import { StcLeaseBook } from "./StcLeaseBook";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -10,11 +11,12 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
  */
 export async function StcLeaseRoute({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const gated = await loadGatedSalonData("STC Lease Book", unlockProps(params, "/leases/stc"));
+  // The BCS leases on Overview come from the BCS Lease Book itself (the version its page shows), so the two never differ.
+  const [gated, bcs] = await Promise.all([loadGatedSalonData("STC Lease Book", unlockProps(params, "/leases/stc")), loadLeaseBook()]);
   return (
     <>
       <PageHeader eyebrow="LEASES" title="Sun Tan City Lease Book" />
-      <div className="flex flex-col gap-4">{"view" in gated ? gated.view : <StcLeaseBook {...gated} />}</div>
+      <div className="flex flex-col gap-4">{"view" in gated ? gated.view : <StcLeaseBook {...gated} bcsBook={bcs.book} />}</div>
     </>
   );
 }

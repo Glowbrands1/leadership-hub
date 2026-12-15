@@ -235,11 +235,13 @@ export function leaseBookSummary(book: LeaseBookData, today: string) {
   };
 }
 
-export function LeaseBook({ today: todayOverride, book = LEASE_BOOK }: { today?: string; book?: LeaseBookData } = {}) {
+/** initialStore (a key in book.stores) opens straight on that store's file, as Home's Leases column links do. */
+export function LeaseBook({ today: todayOverride, book = LEASE_BOOK, initialStore }: { today?: string; book?: LeaseBookData; initialStore?: string } = {}) {
   const liveToday = useToday();
   const today = todayOverride ?? liveToday;
-  const [view, setView] = useState<View>("overview");
-  const [store, setStore] = useState(book.order[0]);
+  const opened = initialStore && book.stores[initialStore] ? initialStore : null;
+  const [view, setView] = useState<View>(opened ? "files" : "overview");
+  const [store, setStore] = useState(opened ?? book.order[0]);
   const [section, setSection] = useState<Section>("summary");
 
   const summary = today ? leaseBookSummary(book, today) : null;

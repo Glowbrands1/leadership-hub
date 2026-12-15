@@ -6,7 +6,10 @@ import { Card, CardTitle, KpiCard, PillTabs, cardClass, cx, tableClass, tableHea
 import { daysTo, fmtDate, optionsShort, salonsByState, STATES } from "@/lib/salon/calc";
 import { indexDiscrepancies } from "@/lib/salon/discrepancies";
 import { liveGaps } from "@/lib/salon/live-gaps";
-import { STC_LEASE_PATH, viewHref } from "@/lib/salon/navigation";
+import Link from "next/link";
+import type { LeaseBookData } from "@/lib/data/lease-book";
+import { COMPANY_LOCATIONS } from "@/lib/data/company-locations";
+import { bcsLeaseHref, STC_LEASE_PATH, viewHref } from "@/lib/salon/navigation";
 import type { Lease, Salon } from "@/lib/salon/types";
 import { EditToggle } from "@/app/salon/_details/edit-ui";
 import { StcActionsBillbacks, StcLeaseFlags, StcLeaseTerms } from "@/app/salon/_details/portfolio-panels";
@@ -57,7 +60,8 @@ function leaseRows(salons: Salon[], leases: Record<string, Lease>, today: string
     .sort((a, b) => (a.key || "9999").localeCompare(b.key || "9999"));
 }
 
-export function StcLeaseBook({ data: rawData, today, sample, canEdit, isAdmin, filesEnabled, names }: GatedSalonData) {
+/** bcsBook: the BCS Lease Book as the BCS page reads it (latest approved version), shown under the STC portfolio on Overview. */
+export function StcLeaseBook({ data: rawData, today, sample, canEdit, isAdmin, filesEnabled, names, bcsBook }: GatedSalonData & { bcsBook?: LeaseBookData }) {
   const live = useMemo(() => liveGaps(rawData), [rawData]);
   const data = live.data;
   const disc = useMemo(() => indexDiscrepancies(data.HUB?.discrepancies ?? []), [data]);
@@ -156,7 +160,12 @@ export function StcLeaseBook({ data: rawData, today, sample, canEdit, isAdmin, f
         <PillTabs tabs={VIEWS} value={view} onChange={setView} label="Lease book sections" idPrefix="stc" />
 
         <div role="tabpanel" id={`stc-panel-${view}`} aria-labelledby={`stc-tab-${view}`} className="flex flex-col gap-4">
-          {view === "overview" && <Overview rows={rows} today={today} onOpen={(c) => open(c)} />}
+          {view === "overview" && (
+            <>
+              <Overview rows={rows} today={today} onOpen={(c) => open(c)} />
+              {bcsBook ? <BcsLeases book={bcsBook} today={today} onOpen={(k) => router.push(bcsLeaseHref(k))} /> : null}
+            </>
+          )}
           {view === "terms" && (
             <div className="stc">
               <StcLeaseTerms />
@@ -407,6 +416,97 @@ function Overview({ rows, today, onOpen }: { rows: Row[]; today: string; onOpen:
       </Card>
     </>
   );
+}
+
+/* ── Buff City Soap leases: read from the BCS Lease Book, so they always match it ───────── */
+
+/** The Home row name for a BCS Lease Book key (e.g. "empire" is Sioux Falls), when there is one. */
+const bcsHomeName = (key: string) => COMPANY_LOCATIONS.find((l) => l.leaseBookKey === key)?.name;
+
+function BcsLeases({ book, today, onOpen }: { book: LeaseBookData; today: string; onOpen: (key: string) => void }) {
+  const keys = [...book.order].filter((k) => book.stores[k]).sort((a, b) => book.stores[a].noticeDeadline.localeCompare(book.stores[b].noticeDeadline));
+  if (!keys.length) return null;
+  return (
+    <section aria-label="Buff City Soap leases" className={cx(cardClass, "overflow-hidden")} data-testid="stc-bcs-leases">
+      <div className="px-5 py-4">
+        <CardTitle>Buff City Soap leases</CardTitle>
+        <p className="m-0 mt-1 text-sm text-muted">
+          From the BCS Lease Book, so these always match it: change a lease there and it shows here. Soonest notice first. Select a store to open its file.
+        </p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className={cx(tableClass, "min-w-[980px]")} aria-label="BCS leases">
+          <thead className={tableHeadClass}>
+            <tr>
+              <th scope="col">LOCATION</th>
+              <th scope="col">LANDLORD</th>
+              <th scope="col">EXPIRES</th>
+              <th scope="col">OPTIONS</th>
+              <th scope="col">NOTICE DUE</th>
+              <th scope="col">STATUS</th>
+            </tr>
+          </thead>
+          <tbody>
+            {keys.map((k) => {
+              const st = book.stores[k];
+              const dExp = daysTo(st.exp, today);
+              const dNotice = daysTo(st.noticeDeadline, today);
+              const hasOption = st.options.length > 0;
+              const u = hasOption ? (dNotice == null ? null : urgency(dNotice)) : dExp == null ? null : urgency(dExp);
+              const home = bcsHomeName(k);
+              const label = home && home !== st.name ? `${home} (${st.name})` : st.name;
+              return (
+                <tr
+                  key={k}
+                  tabIndex={0}
+                  data-store={k}
+                  onClick={() => onOpen(k)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onOpen(k);
+                    }
+                  }}
+                  className="cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bronze"
+                >
+                  <th scope="row">
+                    <Link href={bcsLeaseHref(k)} className="hover:underline" onClick={(e) => e.stopPropagation()}>
+                      {label}
+                    </Link>
+                    <div className="text-xs font-normal text-muted">
+                      {st.city}
+                      {st.center ? ` · ${st.center}` : ""}
+                    </div>
+                  </th>
+                  <td>{st.landlord || "—"}</td>
+                  <td className="font-mono whitespace-nowrap tabular-nums">
+                    {fmtDate(st.exp)}
+                    {dExp != null ? <div className="text-xs text-muted">{dExp < 0 ? `${-dExp} days into holdover` : dayLabel(dExp)}</div> : null}
+                  </td>
+                  <td>{hasOption ? `${st.options.length} × renewal, to ${fmtDate(st.runway)}` : "None remaining"}</td>
+                  <td className="font-mono whitespace-nowrap tabular-nums">
+                    {hasOption ? fmtDate(st.noticeDeadline) : "—"}
+                    {hasOption && dNotice != null ? <div className="text-xs text-muted">{dayLabel(dNotice)}</div> : null}
+                  </td>
+                  <td>
+                    <div className="flex flex-col items-start gap-1">
+                      {u ? <Pill className={URGENCY_PILL[u]}>{bcsStatusLabel(hasOption, u)}</Pill> : null}
+                      {st.nextAction ? <span className="text-xs text-muted">{st.nextAction}</span> : null}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function bcsStatusLabel(hasOption: boolean, u: Urgency) {
+  if (!hasOption) return u === "over" ? "Term ended" : u === "far" ? "Active" : "Term ends soon";
+  return { over: "Notice past due", soon: "Notice soon", mid: "Notice in 1–2 yrs", far: "Active" }[u];
 }
 
 function statusLabel(r: Row, u: Urgency) {
