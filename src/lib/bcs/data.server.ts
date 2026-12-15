@@ -1,15 +1,12 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
 import { viewerMayReadFigures } from "@/lib/figures/data.server";
-import { inspectXlsxArchive } from "@/lib/reporting/inbound/zip-guard";
 import { reportingFixtureMode } from "@/lib/reporting/show";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { BCS_FIXTURE_DATES, bcsFixtureFacts } from "./fixture";
 import type { BcsFact, BcsWindow } from "./metrics";
-import { parseBcsWorkbook } from "./parse";
-import { readBcsWorkbook } from "./workbook";
+import { prepareBcsFile } from "./prepare";
 
 /**
  * Buff City Soap figures for Financials (and the BCS card on Home), read through public.bcs_figures_* AS THE SIGNED-IN PERSON:
@@ -82,31 +79,17 @@ export type BcsImportResult =
   | { ok: true; file: string; status: "imported" | "duplicate"; asOf: string; sheets: string[]; stores: number; skipped: string[] }
   | { ok: false; file: string; message: string };
 
-/** Each upload is at most this size (the real reports are well under 1 MB; the Server Action itself refuses more than 4 MB). */
-export const MAX_BCS_FILE_BYTES = 3 * 1024 * 1024;
+export { MAX_BCS_FILE_BYTES } from "./prepare";
 
 export async function importBcsFile(name: string, bytes: Uint8Array): Promise<BcsImportResult> {
-  const file = name.slice(0, 200);
-  if (!/\.xlsx$/i.test(file)) return { ok: false, file, message: "Only .xlsx workbooks can be imported (the BCS Daily Summary or BCS Consolidated)." };
-  if (bytes.byteLength === 0) return { ok: false, file, message: "The file is empty." };
-  if (bytes.byteLength > MAX_BCS_FILE_BYTES) return { ok: false, file, message: "The file is larger than 3 MB, which a BCS report never is. Nothing was imported." };
-  const guard = inspectXlsxArchive(bytes);
-  if (!guard.ok) return { ok: false, file, message: guard.reason === "macro_content" ? "The file contains macros. Save it as a plain .xlsx and try again." : "The file could not be read as an Excel workbook." };
-  let parsed;
-  try {
-    parsed = parseBcsWorkbook(await readBcsWorkbook(bytes));
-  } catch {
-    return { ok: false, file, message: "The file could not be read as an Excel workbook." };
-  }
-  if (!parsed.ok) return { ok: false, file, message: parsed.reason };
-  const p = parsed.parsed;
-  const sheets = p.sheets.map((s) => s.name);
-  const stores = Math.max(...p.sheets.map((s) => s.stores));
+  // The same checks and parsing as the nightly upload (POST /api/reporting/bcs-intake): src/lib/bcs/prepare.ts.
+  const prep = await prepareBcsFile(name, bytes);
+  if (!prep.ok) return { ok: false, file: prep.file, message: prep.message };
+  const { file, parsed: p, sheets, stores, sha256 } = prep;
   if (reportingFixtureMode(process.env)) return { ok: true, file, status: "imported", asOf: p.asOf, sheets, stores, skipped: p.skipped };
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, file, message: "The database is not available here. Nothing was imported." };
   const supabase = await createRequestClient(config);
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
   const { data, error } = await supabase.rpc("bcs_figures_import", { p_file_name: file, p_sha256: sha256, p_as_of: p.asOf, p_skipped: p.skipped, p_facts: p.facts });
   if (error) {
     const message = error.code === "42501" ? "Only hub admins can import BCS reports." : error.code === "22023" ? `The report was refused: ${error.message}` : "The report could not be saved just now. Nothing was imported; try again in a minute.";
