@@ -526,7 +526,7 @@ describe("getAiTraining assignments (the Hub's AI assignment tracker)", () => {
 
   it("an editor: who is done, submitted and still due this half reach the model", async () => {
     const tools = makeAppTools(loaders({ loadAiAssignments: async () => ({ ok: true, tracker, today: "2026-12-15" }) }));
-    const r = (await run(tools, "getAiTraining", { part: "assignments" })) as ToolResult;
+    const r = await run(tools, "getAiTraining", { part: "assignments" });
     expect(r.href).toBe("/ai-training?tab=assignments");
     const text = String(r.data.tracker);
     expect(text).toContain("Done this half: Oskar Penhallow.");
@@ -536,7 +536,7 @@ describe("getAiTraining assignments (the Hub's AI assignment tracker)", () => {
 
   it("anyone else is told it is for editors, with nothing from it", async () => {
     const tools = makeAppTools(loaders({ loadAiAssignments: async () => ({ ok: false, reason: "forbidden" }) }));
-    const r = (await run(tools, "getAiTraining", { part: "assignments" })) as ToolResult;
+    const r = await run(tools, "getAiTraining", { part: "assignments" });
     expect(JSON.stringify(r.data)).not.toMatch(/Wren|Oskar|Tilda/);
     expect(r.data.error).toMatch(/AI Training editors only/);
   });
