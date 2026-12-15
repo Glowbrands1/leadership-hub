@@ -1,5 +1,5 @@
--- Rollback for supabase/migrations/20270103120000_bcs_figures_machine_intake.sql (DRAFT). Run only if that migration was applied
--- and has to be undone; take BCS_INTAKE_SECRET out of Vercel first so /api/reporting/bcs-intake answers 404.
+-- Rollback for supabase/migrations/20270103120000_bcs_figures_machine_intake.sql (applied 15 Dec 2026). Run only if it has to be
+-- undone; take BCS_INTAKE_SECRET out of Vercel first so /api/reporting/bcs-intake answers 404.
 --
 -- Figures already uploaded by the nightly build stay (they are ordinary bcs_figures.imports / facts rows, imported_by NULL);
 -- only the record of which imports came from the machine (import_source) is lost. To remove those uploads as well, run the

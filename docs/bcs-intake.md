@@ -60,11 +60,11 @@ curl -sS "https://<hub host>/api/reporting/bcs-intake" -H "Authorization: Bearer
 
 Retry on 429, 500 or a network error (sending the same file again is safe); do not retry 401, 413 or 422.
 
-## Turning it on (needs Pau's approval, in this order)
+## Turning it on (approved by Pau, 15 Dec 2026)
 
-1. Apply the **draft** migration `supabase/migrations/20270103120000_bcs_figures_machine_intake.sql` to the Leadership Hub
-   Supabase project. Rollback: `supabase/rollbacks/20270103120000_bcs_figures_machine_intake_rollback.sql`.
-   Tests: `supabase/tests/run_bcs_figures_machine_intake_tests.sh`.
+1. ~~Apply the migration~~ Done 15 Dec 2026: `supabase/migrations/20270103120000_bcs_figures_machine_intake.sql` is applied to
+   the Leadership Hub Supabase project as `bcs_figures_machine_intake`. Rollback:
+   `supabase/rollbacks/20270103120000_bcs_figures_machine_intake_rollback.sql`. Tests: `supabase/tests/run_bcs_figures_machine_intake_tests.sh`.
 2. In Vercel (project `leadership-hub`, Production), add `BCS_INTAKE_SECRET` = a new random value (`openssl rand -hex 32`),
    server-only (never `NEXT_PUBLIC_`), and redeploy. Give the same value to the report server's environment.
    `LEADERSHIP_HUB_SUPABASE_SECRET_KEY` is already set for the AI Training sync.

@@ -1,4 +1,4 @@
--- DRAFT, not applied. Needs the owner's approval before it is applied to the Leadership Hub project.
+-- Applied to the Leadership Hub project on 2026-12-15 (the owner asked), as migration `bcs_figures_machine_intake`.
 --
 -- The nightly BCS report build uploads BCS_Finished_Report_YYYY-MM-DD.xlsx to POST /api/reporting/bcs-intake (src/lib/bcs/intake.ts).
 -- That route has no signed-in person, so public.bcs_figures_import (which needs app.has_role('hub_admin'), i.e. auth.uid()) refuses

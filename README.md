@@ -86,11 +86,11 @@ updates rather than duplicates. The assistant reads it with `getAiTraining`.
 
 The nightly BCS report build uploads `BCS_Finished_Report_YYYY-MM-DD.xlsx` with `Authorization: Bearer <key>`; the route reads it
 with the same checks and parser as **Import BCS reports** on Financials and saves it through `public.bcs_figures_import_machine`
-(service role only; draft migration `20270103120000`). The same file twice is a no-op. How to call it: `docs/bcs-intake.md`.
+(service role only; migration `20270103120000`, applied 15 Dec 2026). The same file twice is a no-op. How to call it: `docs/bcs-intake.md`.
 
 | Name | Purpose |
 | --- | --- |
-| `BCS_INTAKE_SECRET` | Server only. The report server's key for `/api/reporting/bcs-intake`, 32+ random characters (`openssl rand -hex 32`). Unset (or without `LEADERSHIP_HUB_SUPABASE_SECRET_KEY`): the route answers 404. Adding it needs Pau's approval, after the migration is applied. |
+| `BCS_INTAKE_SECRET` | Server only. The report server's key for `/api/reporting/bcs-intake`, 32+ random characters (`openssl rand -hex 32`). Unset (or without `LEADERSHIP_HUB_SUPABASE_SECRET_KEY`): the route answers 404. Approved 15 Dec 2026; the value is created by hand and never committed. |
 
 ### Calendar (`/meetings/calendar`)
 

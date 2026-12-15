@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the BCS nightly-upload tests (20270103120000, DRAFT) in a throwaway local Postgres (no Supabase project, no data):
+# Runs the BCS nightly-upload tests (20270103120000, applied 15 Dec 2026) in a throwaway local Postgres (no Supabase project, no data):
 # the existing BCS figures tests with the migration in place, the new function's tests, then (in a fresh copy of the
 # migrated database) the rollback script and the existing tests again.
 # Usage: supabase/tests/run_bcs_figures_machine_intake_tests.sh
