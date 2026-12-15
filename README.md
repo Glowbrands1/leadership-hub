@@ -82,6 +82,16 @@ updates rather than duplicates. The assistant reads it with `getAiTraining`.
 | --- | --- |
 | `AI_TRAINING_SYNC_KEY` | Shared key for lessons published from Ask Sunny / Ask Bubbles: the same value as `AI_TRAINING_HUB_SYNC_KEY` there. 24+ random characters. Unset (or without `LEADERSHIP_HUB_SUPABASE_SECRET_KEY`): `/api/ai-training/sync` answers 404. |
 
+### BCS nightly upload (`/api/reporting/bcs-intake`)
+
+The nightly BCS report build uploads `BCS_Finished_Report_YYYY-MM-DD.xlsx` with `Authorization: Bearer <key>`; the route reads it
+with the same checks and parser as **Import BCS reports** on Financials and saves it through `public.bcs_figures_import_machine`
+(service role only; migration `20270103120000`, applied 15 Dec 2026). The same file twice is a no-op. How to call it: `docs/bcs-intake.md`.
+
+| Name | Purpose |
+| --- | --- |
+| `BCS_INTAKE_SECRET` | Server only. The report server's key for `/api/reporting/bcs-intake`, 32+ random characters (`openssl rand -hex 32`). Unset (or without `LEADERSHIP_HUB_SUPABASE_SECRET_KEY`): the route answers 404. Approved 15 Dec 2026; the value is created by hand and never committed. |
+
 ### Calendar (`/meetings/calendar`)
 
 One calendar for a person across the three apps (design: `docs/calendar-design.md`). The Hub owns meetings: each L10's

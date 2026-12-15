@@ -559,7 +559,9 @@ describe("the service key stays in one place", () => {
     walk(root);
     // 30 Nov 2026: AI Training's sync receiver is the second, reviewed reader; it calls one database function only
     // (src/lib/ai-training/sync-receive.test.ts pins that).
-    expect(readers.sort()).toEqual(["lib/ai-training/sync-store.server.ts", "lib/partner/service.server.ts"]);
+    // 15 Dec 2026: the nightly BCS upload's store is the third, reviewed reader; it calls public.bcs_figures_import_machine
+    // only (src/app/api/reporting/bcs-intake/route.test.ts pins that).
+    expect(readers.sort()).toEqual(["lib/ai-training/sync-store.server.ts", "lib/bcs/intake-store.server.ts", "lib/partner/service.server.ts"]);
   });
 
   it("the key reaches Storage only to sign one meeting's l10-files paths: it never lists, deletes, uploads or downloads", () => {

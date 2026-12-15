@@ -2,7 +2,8 @@ import ExcelJS from "exceljs";
 
 /**
  * Builds a SYNTHETIC workbook in the BCS Daily Summary / Consolidated layout (header text and positions as in the real reports,
- * invented numbers), for tests. `extraStore` adds a store that is not one of the seven.
+ * invented numbers), for tests. `extraStore` adds a store that is not one of the seven. `prefix` names the summary sheets as the
+ * nightly BCS_Finished_Report does ("DailySummary Daily", "DailySummary PTD", ...).
  */
 const STORES = ["NE Bellevue", "NE Kearney", "MO Lees Summit", "SD Sioux Falls", "NE Omaha Dodge", "NE Grand Island", "SD Dawley farms"];
 const NUMBERS: Record<string, string> = { "NE Bellevue": "0067", "NE Kearney": "0066", "MO Lees Summit": "0219", "SD Sioux Falls": "0225", "NE Omaha Dodge": "0264", "NE Grand Island": "0236", "SD Dawley farms": "0309", "NE Elsewhere": "0999" };
@@ -47,14 +48,15 @@ function summary(wb: ExcelJS.Workbook, name: string, kind: "day" | "ptd" | "ytd"
   });
 }
 
-export async function bcsTestWorkbook(opts: { extraStore?: boolean; dailyData?: boolean; summaries?: boolean } = {}): Promise<Uint8Array> {
+export async function bcsTestWorkbook(opts: { extraStore?: boolean; dailyData?: boolean; summaries?: boolean; prefix?: string } = {}): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook();
   wb.addWorksheet("Overview").getCell("A1").value = "BCS report pack (synthetic)";
   const stores = opts.extraStore ? [...STORES, "NE Elsewhere"] : STORES;
   if (opts.summaries !== false) {
-    summary(wb, "Daily", "day", stores);
-    summary(wb, "PTD", "ptd", stores);
-    summary(wb, "YTD", "ytd", stores);
+    const pre = opts.prefix ?? "";
+    summary(wb, `${pre}Daily`, "day", stores);
+    summary(wb, `${pre}PTD`, "ptd", stores);
+    summary(wb, `${pre}YTD`, "ytd", stores);
     // A KPI sheet whose name also ends in "Daily": not the Daily Summary layout, so it is not read.
     wb.addWorksheet("DailyKPI BCS KPI Daily").getCell("B1").value = "Daily Report 12/12/2026";
   }

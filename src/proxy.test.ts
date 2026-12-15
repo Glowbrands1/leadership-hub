@@ -73,7 +73,8 @@ describe("proxy matcher: the reporting webhook exemption", () => {
     const open = found.filter((url) => !gated(url));
     // /api/ai-training/sync added 30 Nov 2026 (AI Training published from Ask Sunny / Ask Bubbles; it checks its shared key first).
     // /api/ai-training/notify added 7 Dec 2026 (work submitted in Ask Sunny / Ask Bubbles rings the bell; it checks the review key first).
-    expect(open.sort()).toEqual(["/api/ai-training/notify", "/api/ai-training/sync", "/api/partner/l10", "/api/reporting/inbound-email"]);
+    // /api/reporting/bcs-intake added 15 Dec 2026 (the nightly BCS report build uploads its workbook; it checks BCS_INTAKE_SECRET first).
+    expect(open.sort()).toEqual(["/api/ai-training/notify", "/api/ai-training/sync", "/api/partner/l10", "/api/reporting/bcs-intake", "/api/reporting/inbound-email"]);
   });
 });
 
@@ -117,5 +118,18 @@ describe("proxy matcher: the AI Training notify exemption", () => {
 describe("proxy and the change-password page", () => {
   it("gates /account/password like any page", () => {
     expect(gated("/account/password")).toBe(true);
+  });
+});
+
+describe("proxy matcher: the BCS intake exemption", () => {
+  it("exempts exactly /api/reporting/bcs-intake (the report server has no Hub session; the route checks its key first)", () => {
+    expect(gated("/api/reporting/bcs-intake")).toBe(false);
+  });
+
+  it.each([
+    "/api/reporting/bcs-intake/", "/api/reporting/bcs-intake/x", "/api/reporting/bcs-intakex", "/api/reporting/bcs-intak", "/api/reporting/bcs-intake.json",
+    "/api/reporting/x/bcs-intake", "/api/bcs-intake", "/reporting/bcs-intake", "/api/reporting/BCS-INTAKE", "/%61pi/reporting/bcs-intake", "/financials",
+  ])("still gates %s", (url) => {
+    expect(gated(url)).toBe(true);
   });
 });
