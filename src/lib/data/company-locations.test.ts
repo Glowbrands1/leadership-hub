@@ -28,7 +28,7 @@ describe("the real location list", () => {
     expect(bcs.some((l) => l.salonCode)).toBe(false);
   });
   it("carries only names, numbers, company and state: no people, districts or figures", () => {
-    const allowed = new Set(["id", "name", "company", "state", "storeNumber", "wovenNumber", "salonCode"]);
+    const allowed = new Set(["id", "name", "company", "state", "storeNumber", "wovenNumber", "salonCode", "leaseBookKey"]);
     for (const l of COMPANY_LOCATIONS) for (const k of Object.keys(l)) expect(allowed.has(k)).toBe(true);
   });
   it("has the four states, South Dakota included", () => {
@@ -53,5 +53,14 @@ describe("salonLink", () => {
   it("opens the real Salon Details page on the HVAC or floorplan tab", () => {
     expect(salonLink("KS-LAW", "hvac")).toBe("/salon/details?salon=KS-LAW&tab=hvac");
     expect(salonLink("NE-L27", "plan")).toBe("/salon/details?salon=NE-L27&tab=plan");
+  });
+});
+
+describe("Buff City Soap lease book keys", () => {
+  it("points every Buff City Soap store at a store in the BCS Lease Book", async () => {
+    const { LEASE_BOOK } = await import("./lease-book");
+    const bcs = COMPANY_LOCATIONS.filter((l) => l.company === "buff-city-soap");
+    for (const l of bcs) expect(LEASE_BOOK.stores[l.leaseBookKey!], l.name).toBeDefined();
+    expect(new Set(bcs.map((l) => l.leaseBookKey)).size).toBe(LEASE_BOOK.order.length);
   });
 });

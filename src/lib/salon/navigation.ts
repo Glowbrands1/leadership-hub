@@ -25,6 +25,13 @@ export function movedLeaseHref(salon: string | null | undefined, tab: string | n
   return stcLeaseHref(salon && salon !== PORTFOLIO && tab !== "portleases" ? salon : null, MOVED_TABS[tab]);
 }
 
+export const BCS_LEASE_PATH = "/leases/bcs";
+
+/** The BCS Lease Book, optionally opened on one store's file (its key in the lease book, e.g. "dodge"). */
+export function bcsLeaseHref(store?: string | null): string {
+  return store ? `${BCS_LEASE_PATH}?${new URLSearchParams({ store }).toString()}` : BCS_LEASE_PATH;
+}
+
 /** The STC Lease Book, optionally opened on one salon's lease ("lease") or its documents ("docs"). */
 export function stcLeaseHref(salon?: string | null, view?: "lease" | "docs" | null): string {
   if (!salon) return STC_LEASE_PATH;
