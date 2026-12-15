@@ -5,7 +5,10 @@ import { solvedTitle, type Attendee, type MeetingDoc, type RecapInput, type Reca
 /**
  * Auto-saved recaps: a meeting that was started but never ended still gets a recap.
  *
- * The database does this on a schedule (l10.auto_save_unended_meetings, migration
+ * Switched off since the Hub's 20270104120000 (Pau, 15 Dec 2026: "no it shouldn auto end"): its schedule was removed, so a
+ * meeting stays open until someone presses End. The rule below is kept for the recaps it saved before, and to switch it on again.
+ *
+ * The database did this on a schedule (l10.auto_save_unended_meetings, migration
  * 20261125120000_l10_auto_save_recaps.sql); this module is the same rule in TypeScript, used by the
  * synthetic fixture mode and by the unit tests, so both sides can be checked against one description:
  *
@@ -90,14 +93,15 @@ export const wasAutoSaved = (doc: Record<string, unknown>) => (doc as { timer?: 
 export type MergeOutcome = { kind: "created" } | { kind: "replaced"; index: number } | { kind: "exists" };
 
 /**
- * One recap per (meeting, session). A recap that exists already wins, unless it was auto-saved and this is a
- * person ending the meeting: then the person's recap replaces it (same row, no longer marked auto-saved).
- * An auto-save never replaces anything.
+ * One recap per (meeting, session). A person ending the meeting replaces the recap already saved for that session
+ * (same row, no longer marked auto-saved): the latest End wins, so End -> Resume -> End keeps one recap with everything
+ * in it (the Hub's 20270104120000; before it only an auto-saved recap was replaced). A deleted recap is never replaced,
+ * and an auto-save never replaces anything.
  */
-export function mergeEnd(recaps: Pick<RecapRow, "meeting_key" | "session_id" | "auto_saved">[], key: string, sessionId: string, auto: boolean): MergeOutcome {
+export function mergeEnd(recaps: Pick<RecapRow, "meeting_key" | "session_id" | "auto_saved" | "deleted_at">[], key: string, sessionId: string, auto: boolean): MergeOutcome {
   const index = recaps.findIndex((r) => r.meeting_key === key && r.session_id === sessionId);
   if (index < 0) return { kind: "created" };
-  if (!auto && recaps[index].auto_saved) return { kind: "replaced", index };
+  if (!auto && !recaps[index].deleted_at) return { kind: "replaced", index };
   return { kind: "exists" };
 }
 

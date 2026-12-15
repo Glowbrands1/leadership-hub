@@ -145,11 +145,18 @@ do $$ declare a jsonb; b jsonb; begin
   a := public.l10_end_meeting('leadership', 'S1', 'cascade text', 9.5, 3600,
     '[{"name":"A","rating":9},{"name":"B","rating":10}]', '[{"text":"open"}]', '["solved one"]');
   if (a->>'created')::boolean is not true then raise exception 'first end creates the recap: %', a; end if;
-  b := public.l10_end_meeting('leadership', 'S1', 'changed', 1, 1, '[]', '[]', '[]');
-  if (b->>'created')::boolean is not false or b->>'id' <> a->>'id' then raise exception 'second end is a no-op that returns the same recap: % %', a, b; end if;
-  if (select count(*) from l10.meeting_recaps where meeting_key = 'leadership' and session_id = 'S1') <> 1 then raise exception 'one recap per session'; end if;
-  if (select cascade from l10.meeting_recaps where session_id = 'S1') <> 'cascade text' then raise exception 'the second call must not overwrite'; end if;
   if (select attendee_count from l10.meeting_recaps where session_id = 'S1') <> 2 then raise exception 'attendee_count comes from the attendees list'; end if;
+  b := public.l10_end_meeting('leadership', 'S1', 'changed', 1, 1, '[]', '[]', '[]');
+  if (select count(*) from l10.meeting_recaps where meeting_key = 'leadership' and session_id = 'S1') <> 1 then raise exception 'one recap per session'; end if;
+  -- Changed on purpose by 20270104120000 (Pau, 15 Dec 2026): a meeting that was ended can be resumed and ended again,
+  -- so with that migration a second End replaces the recap (same row). Before it, a second End was a no-op.
+  if exists (select 1 from pg_proc where proname = '_end_meeting_as' and prosrc like '%the latest End%') then
+    if (b->>'created')::boolean is not true or (b->>'replaced')::boolean is not true or b->>'id' <> a->>'id' then raise exception 'second end replaces the same recap: % %', a, b; end if;
+    if (select cascade from l10.meeting_recaps where session_id = 'S1') <> 'changed' then raise exception 'the second End is the recap kept'; end if;
+  else
+    if (b->>'created')::boolean is not false or b->>'id' <> a->>'id' then raise exception 'second end is a no-op that returns the same recap: % %', a, b; end if;
+    if (select cascade from l10.meeting_recaps where session_id = 'S1') <> 'cascade text' then raise exception 'the second call must not overwrite'; end if;
+  end if;
 end $$;
 -- listing: newest first, limited, and only the meetings the person may open.
 do $$ begin

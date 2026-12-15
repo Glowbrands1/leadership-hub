@@ -91,11 +91,15 @@ describe("autoRecapDecision", () => {
 });
 
 describe("one recap per meeting session", () => {
-  const rows = (auto: boolean) => [{ meeting_key: "leadership", session_id: SESSION, auto_saved: auto }];
+  const rows = (auto: boolean, deleted_at: string | null = null) => [{ meeting_key: "leadership", session_id: SESSION, auto_saved: auto, deleted_at }];
   it("merge rules", () => {
     expect(mergeEnd([], "leadership", SESSION, true)).toEqual({ kind: "created" });
     expect(mergeEnd(rows(false), "leadership", SESSION, true)).toEqual({ kind: "exists" }); // ended on purpose: auto-save changes nothing
-    expect(mergeEnd(rows(false), "leadership", SESSION, false)).toEqual({ kind: "exists" }); // two people pressing End
+    // Changed on purpose by 20270104120000 (Pau, 15 Dec 2026): End -> Resume -> End, the latest End replaces the recap.
+    // It was { kind: "exists" } (a second End changed nothing).
+    expect(mergeEnd(rows(false), "leadership", SESSION, false)).toEqual({ kind: "replaced", index: 0 });
+    expect(mergeEnd(rows(false, "2026-12-01T00:00:00Z"), "leadership", SESSION, false)).toEqual({ kind: "exists" }); // a deleted recap stays deleted
+    expect(mergeEnd(rows(true, "2026-12-01T00:00:00Z"), "leadership", SESSION, false)).toEqual({ kind: "exists" });
     expect(mergeEnd(rows(true), "leadership", SESSION, false)).toEqual({ kind: "replaced", index: 0 }); // End after an auto-save
     expect(mergeEnd(rows(true), "leadership", SESSION, true)).toEqual({ kind: "exists" });
     expect(mergeEnd(rows(false), "stc-dm", SESSION, false)).toEqual({ kind: "created" }); // another meeting
@@ -122,8 +126,8 @@ describe("one recap per meeting session", () => {
     expect(fixtureEnd(s, "leadership", manual())).toEqual({ ok: true, created: true, replaced: true });
     expect(s.recaps).toHaveLength(1);
     expect(s.recaps[0]).toMatchObject({ cascade: "Typed at the end", rating_avg: 10, auto_saved: false, held_at: SESSION });
-    // Pressing End again: still one recap.
-    expect(fixtureEnd(s, "leadership", manual())).toEqual({ ok: true, created: false });
+    // Pressing End again: still one recap. Changed on purpose by 20270104120000: the later End replaces it (was created: false).
+    expect(fixtureEnd(s, "leadership", manual())).toEqual({ ok: true, created: true, replaced: true });
     expect(s.recaps).toHaveLength(1);
   });
 

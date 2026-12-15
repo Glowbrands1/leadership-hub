@@ -3,7 +3,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { FULL_NAMES, MEMBERS, isMeetingKey, orderMeetings } from "./config";
-import { fixtureAutoSave, fixtureDeleteRecap, fixtureEnd, fixtureStore, FIXTURE_MEETINGS } from "./fixture";
+import { fixtureDeleteRecap, fixtureEnd, fixtureStore, FIXTURE_MEETINGS } from "./fixture";
 import type { LoadedMeeting, MeetingInfo, RecapInput, RecapRow } from "./types";
 
 /**
@@ -35,8 +35,7 @@ export async function listMyMeetings(): Promise<{ ok: true; meetings: MeetingInf
 /** Nothing saved yet comes back as version 0 with an empty document. */
 export async function loadMeeting(key: string): Promise<{ ok: true; loaded: LoadedMeeting } | Unavailable> {
   if (fixtureMode()) {
-    // Fixture mode stands in for the database's scheduled auto-save by running it on every read.
-    fixtureAutoSave(fixtureStore(), Date.now());
+    // No auto-save here either: the database's schedule was removed in 20270104120000 ("no it shouldn auto end").
     return { ok: true, loaded: fixtureStore().meetings.get(key) ?? { version: 0, updatedAt: null, doc: {} } };
   }
   const config = supabaseConfig(process.env);
@@ -121,7 +120,6 @@ export async function listRecaps(key: string | null): Promise<{ ok: true; recaps
   if (fixtureMode()) {
     const mine = await listMyMeetings();
     const allowed = new Set(mine.ok ? mine.meetings.map((m) => m.key) : []);
-    fixtureAutoSave(fixtureStore(), Date.now());
     return { ok: true, recaps: fixtureStore().recaps.filter((r) => !r.deleted_at && allowed.has(r.meeting_key) && (!key || r.meeting_key === key)) };
   }
   const config = supabaseConfig(process.env);

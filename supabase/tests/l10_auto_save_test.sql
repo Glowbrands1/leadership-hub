@@ -96,7 +96,10 @@ begin
   res := public.l10_end_meeting('leadership', '2026-11-02T14:00:00.000Z', 'Typed at the end', 10, 5400, '[{"name":"Pat Example","rating":10}]', '[]', '[]');
   if res->>'created' <> 'true' or res->>'replaced' <> 'true' then raise exception 'replace result wrong: %', res; end if;
   res := public.l10_end_meeting('leadership', '2026-11-02T14:00:00.000Z', 'Again', 9, 5400, '[]', '[]', '[]');
-  if res->>'created' <> 'false' then raise exception 'second End should not create: %', res; end if;
+  -- Changed on purpose by 20270104120000: with it a second End replaces the recap too (still one row); before, a no-op.
+  if exists (select 1 from pg_proc where proname = '_end_meeting_as' and prosrc like '%the latest End%') then
+    if res->>'created' <> 'true' or res->>'replaced' <> 'true' then raise exception 'second End should replace: %', res; end if;
+  elsif res->>'created' <> 'false' then raise exception 'second End should not create: %', res; end if;
 end $$;
 reset role;
 do $$
@@ -104,7 +107,8 @@ declare rc l10.meeting_recaps;
 begin
   if (select count(*) from l10.meeting_recaps where meeting_key = 'leadership') <> 1 then raise exception 'two recaps for one session'; end if;
   select * into rc from l10.meeting_recaps where meeting_key = 'leadership';
-  if rc.auto_saved or rc.cascade <> 'Typed at the end' or rc.rating_avg <> 10 or rc.created_by <> '00000000-0000-0000-0000-0000000000c1' then raise exception 'not replaced: %', row_to_json(rc); end if;
+  if rc.auto_saved or rc.cascade <> (case when exists (select 1 from pg_proc where proname = '_end_meeting_as' and prosrc like '%the latest End%') then 'Again' else 'Typed at the end' end)
+     or rc.rating_avg <> (case when exists (select 1 from pg_proc where proname = '_end_meeting_as' and prosrc like '%the latest End%') then 9 else 10 end) or rc.created_by <> '00000000-0000-0000-0000-0000000000c1' then raise exception 'not replaced: %', row_to_json(rc); end if;
   if rc.held_at <> '2026-11-02 14:00Z' then raise exception 'replace should keep held_at'; end if;
   if (select count(*) from app.notifications where kind = 'recap_saved') <> 2 then raise exception 'replace sent another note'; end if;
 end $$;
