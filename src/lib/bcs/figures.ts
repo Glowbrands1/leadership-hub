@@ -189,3 +189,41 @@ export function bcsSalesView(facts: BcsFact[], window: BcsWindow, store: string 
   const first = rows[0];
   return { cards, lines, selected: pick.length, periodStart: first?.period_start ?? null, periodEnd: first?.period_end ?? null };
 }
+
+/* ── Home: month to date per store ─────────────────────────────────────── */
+
+export interface BcsMtdRow {
+  as_of: string;
+  month_start: string;
+  store_number: string;
+  metric_code: string;
+  value: number;
+  days: number;
+}
+export interface BcsHomeMtd {
+  /** The newest day added up (ISO); the month runs from its 1st. */
+  asOf: string;
+  monthStart: string;
+  /** In-store net sales per BCS store number, only for stores with every day of the month so far on file. */
+  sales: Record<string, number>;
+  synthetic: boolean;
+}
+
+/**
+ * Month-to-date in-store net sales per store (each store's days added up from the 1st, by loadBcsMonthToDate).
+ * A store with a day missing is left out (shown as a dash), never estimated. Null when no store is complete.
+ */
+export function bcsHomeMtd(rows: BcsMtdRow[], synthetic = false): BcsHomeMtd | null {
+  const sales: Record<string, number> = {};
+  let asOf: string | null = null;
+  let monthStart: string | null = null;
+  for (const r of rows) {
+    if (r.metric_code !== "net_sales_instore" || !BCS_STORES.some((s) => s.number === r.store_number)) continue;
+    const expected = Number(r.as_of.slice(8, 10));
+    if (r.days !== expected || !Number.isFinite(Number(r.value))) continue;
+    sales[r.store_number] = Number(r.value);
+    asOf = r.as_of;
+    monthStart = r.month_start;
+  }
+  return asOf && monthStart ? { asOf, monthStart, sales, synthetic } : null;
+}

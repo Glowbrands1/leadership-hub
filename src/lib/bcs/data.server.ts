@@ -5,7 +5,8 @@ import { viewerMayReadFigures } from "@/lib/figures/data.server";
 import { reportingFixtureMode } from "@/lib/reporting/show";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { BCS_FIXTURE_DATES, bcsFixtureFacts } from "./fixture";
-import type { BcsFact, BcsWindow } from "./metrics";
+import { BCS_STORES, type BcsFact, type BcsWindow } from "./metrics";
+import { bcsHomeMtd, type BcsHomeMtd, type BcsMtdRow } from "./figures";
 import { prepareBcsFile } from "./prepare";
 
 /**
@@ -57,6 +58,48 @@ export async function loadBcsFigures(date: string | null = null): Promise<BcsLoa
     return { ok: true, dates, asOf, facts, synthetic: false };
   } catch {
     return { ok: false };
+  }
+}
+
+/**
+ * Home's Buff City Soap month-to-date sales (reporting viewers and hub admins only; the database checks again). BCS reports have no
+ * calendar month window, but every store's day is imported, so this reads each day from the 1st through the newest day on file
+ * (bcs_figures_read, which picks the summary row before the daily_data row) and adds them up per store. Null when not allowed or none.
+ */
+export async function loadBcsMonthToDate(): Promise<BcsHomeMtd | null> {
+  try {
+    if (!(await viewerMayReadFigures())) return null;
+    if (reportingFixtureMode(process.env)) {
+      const asOf = BCS_FIXTURE_DATES[0];
+      const rows: BcsMtdRow[] = BCS_STORES.map((st, i) => ({ as_of: asOf, month_start: `${asOf.slice(0, 8)}01`, store_number: st.number, metric_code: "net_sales_instore", value: (1_000 + i * 150) * Number(asOf.slice(8)), days: Number(asOf.slice(8)) }));
+      return bcsHomeMtd(rows, true);
+    }
+    const config = supabaseConfig(process.env);
+    if (!config) return null;
+    const supabase = await createRequestClient(config);
+    const list = await supabase.rpc("bcs_figures_dates");
+    if (list.error || !Array.isArray(list.data)) return null;
+    const dayDates = (list.data as { as_of: string; windows: string[] | null }[]).filter((d) => ISO.test(d.as_of) && (d.windows ?? []).includes("day")).map((d) => d.as_of);
+    const asOf = dayDates.sort().at(-1);
+    if (!asOf) return null;
+    const monthStart = `${asOf.slice(0, 8)}01`;
+    const days = dayDates.filter((d) => d >= monthStart && d <= asOf);
+    const reads = await Promise.all(days.map((d) => supabase.rpc("bcs_figures_read", { p_as_of: d })));
+    const totals = new Map<string, { value: number; days: number }>();
+    for (const read of reads) {
+      if (read.error || !Array.isArray(read.data)) return null;
+      for (const r of read.data as Record<string, unknown>[]) {
+        if (r.window !== "day" || r.metric_code !== "net_sales_instore") continue;
+        const v = num(r.current_value);
+        if (v === null) continue;
+        const t = totals.get(r.store_number as string) ?? { value: 0, days: 0 };
+        totals.set(r.store_number as string, { value: t.value + v, days: t.days + 1 });
+      }
+    }
+    const rows: BcsMtdRow[] = [...totals].map(([store, t]) => ({ as_of: asOf, month_start: monthStart, store_number: store, metric_code: "net_sales_instore", value: t.value, days: t.days }));
+    return bcsHomeMtd(rows);
+  } catch {
+    return null;
   }
 }
 

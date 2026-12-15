@@ -13,6 +13,7 @@ import { COMPANY_OPTIONS, companyName, filterLocations, salonLink, STATE_OPTIONS
 import { agendaFor } from "@/lib/meetings/config";
 import { bcsLeaseHref, stcLeaseHref } from "@/lib/salon/navigation";
 import { formatLongDate } from "@/lib/format";
+import type { BcsHomeMtd } from "@/lib/bcs/figures";
 import { STALE_AFTER_DAYS, daysOld, formatValue, type HomeReporting } from "@/lib/reporting/view-model";
 
 const NO_DATA = "—";
@@ -69,7 +70,7 @@ export function useNextL10(initial: string | null, refreshMs = 60_000): string |
   return iso;
 }
 
-export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10Initial = null, figures = null, leases = {}, bcsLeases = {} }: { reporting?: HomeReporting | null; todayIso?: string | null; /** The next Leadership L10's date (YYYY-MM-DD), worked out from today in Central time. */ nextL10?: string | null; figures?: HomeFigures | null; leases?: Record<string, string>; bcsLeases?: Record<string, string> }) {
+export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10Initial = null, figures = null, leases = {}, bcsLeases = {}, bcsMtd = null }: { reporting?: HomeReporting | null; todayIso?: string | null; /** The next Leadership L10's date (YYYY-MM-DD), worked out from today in Central time. */ nextL10?: string | null; figures?: HomeFigures | null; leases?: Record<string, string>; bcsLeases?: Record<string, string>; /** Buff City Soap month-to-date in-store net sales per store (reporting viewers only). */ bcsMtd?: BcsHomeMtd | null }) {
   const [state, setState] = useState<StateFilter>("ALL");
   const [company, setCompany] = useState<CompanyFilter>("ALL");
 
@@ -78,6 +79,11 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
   // Real month-to-date Sales Totals figures: only for the locations the report placed. A sum is never shown as a company total.
   const age = reporting && todayIso ? daysOld(reporting.asOf, todayIso) : null;
   const nextL10 = useNextL10(nextL10Initial);
+  // The month-to-date columns appear when either company has figures: Sun Tan City from Sales Totals, Buff City Soap from its daily figures.
+  const showMtd = !!reporting || !!bcsMtd;
+  const mtdSales = (loc: (typeof locations)[number]): number | null =>
+    loc.bcsStoreNumber ? (bcsMtd?.sales[loc.bcsStoreNumber] ?? null) : (reporting?.byLocation[loc.id]?.revenue ?? null);
+  const mtdTans = (loc: (typeof locations)[number]): number | null => (loc.bcsStoreNumber ? null : (reporting?.byLocation[loc.id]?.tans ?? null));
 
 
   return (
@@ -93,7 +99,7 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
       {reporting && (
         <p className={cx(cardClass, "m-0 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm")} data-testid="reporting-asof">
           <span>
-            <strong>The month-to-date columns are real figures from the Sales Totals report, as of {formatLongDate(reporting.asOf)}.</strong>{" "}
+            <strong>Sun Tan City month-to-date figures are real figures from the Sales Totals report, as of {formatLongDate(reporting.asOf)}.</strong>{" "}
             <span data-testid="reporting-grand-total-note">
               MTD sales is the report&apos;s Grand Total. Grand Total is the money taken at the salon&apos;s register. It does not include members&apos; monthly EFT
               dues, so it is not total revenue.
@@ -101,6 +107,18 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
           </span>
           {age !== null && age > STALE_AFTER_DAYS.sales && <span className="font-semibold text-warn-ink" data-testid="reporting-stale">May be out of date: {age} days old</span>}
           {reporting.synthetic && <span className="font-semibold" data-testid="reporting-synthetic">Synthetic example data: not real figures.</span>}
+        </p>
+      )}
+
+      {bcsMtd && (
+        <p className={cx(cardClass, "m-0 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm")} data-testid="bcs-mtd-asof">
+          <span>
+            <strong>
+              Buff City Soap MTD sales are in-store net sales from the BCS daily figures, {formatLongDate(bcsMtd.monthStart)} through {formatLongDate(bcsMtd.asOf)}.
+            </strong>{" "}
+            Each store&apos;s days are added up; a store with a day missing shows a dash. Soap stores have no tans.
+          </span>
+          {bcsMtd.synthetic && <span className="font-semibold" data-testid="bcs-mtd-synthetic">Synthetic example data: not real figures.</span>}
         </p>
       )}
 
@@ -112,7 +130,7 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
         </div>
         <div className="overflow-x-auto">
           {/* On a phone each location is a stacked card (globals.css .stack-on-phone): nothing cut off, no sideways scroll. */}
-          <table className={cx(tableClass, "stack-on-phone", reporting ? "min-w-[980px]" : "min-w-[760px]")} aria-label="Locations">
+          <table className={cx(tableClass, "stack-on-phone", showMtd ? "min-w-[980px]" : "min-w-[760px]")} aria-label="Locations">
             <thead className={tableHeadClass}>
               <tr>
                 <th scope="col">LOCATION</th>
@@ -121,12 +139,12 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
                 <th scope="col">HVAC</th>
                 <th scope="col">FLOORPLAN</th>
                 <th scope="col">LEASES</th>
-                {reporting && (
+                {showMtd && (
                   <th scope="col" className={numClass}>
                     MTD SALES
                   </th>
                 )}
-                {reporting && (
+                {showMtd && (
                   <th scope="col" className={numClass}>
                     MTD TANS
                   </th>
@@ -184,21 +202,21 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
                       </span>
                     )}
                   </td>
-                  {reporting && (
-                    <td data-label="MTD sales" className={cx(numClass, PHONE_LEFT)} aria-label={reporting.byLocation[loc.id] ? undefined : "No data"}>
-                      {reporting.byLocation[loc.id]?.revenue != null ? formatValue(reporting.byLocation[loc.id].revenue, "currency").replace(/\.\d\d$/, "") : NO_DATA}
+                  {showMtd && (
+                    <td data-label="MTD sales" className={cx(numClass, PHONE_LEFT)} aria-label={mtdSales(loc) != null ? undefined : "No data"}>
+                      {mtdSales(loc) != null ? formatValue(mtdSales(loc), "currency").replace(/\.\d\d$/, "") : NO_DATA}
                     </td>
                   )}
-                  {reporting && (
-                    <td data-label="MTD tans" className={cx(numClass, PHONE_LEFT)} aria-label={reporting.byLocation[loc.id] ? undefined : "No data"}>
-                      {reporting.byLocation[loc.id]?.tans != null ? formatValue(reporting.byLocation[loc.id].tans, "count") : NO_DATA}
+                  {showMtd && (
+                    <td data-label="MTD tans" className={cx(numClass, PHONE_LEFT)} aria-label={mtdTans(loc) != null ? undefined : "No data"}>
+                      {mtdTans(loc) != null ? formatValue(mtdTans(loc), "count") : NO_DATA}
                     </td>
                   )}
                 </tr>
               ))}
               {locations.length === 0 && (
                 <tr>
-                  <td colSpan={reporting ? 8 : 6}>
+                  <td colSpan={showMtd ? 8 : 6}>
                     <EmptyState>No locations match these filters.</EmptyState>
                   </td>
                 </tr>
