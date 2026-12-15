@@ -187,3 +187,30 @@ describe("/api/ai-training/submitters: who submitted in the Hub, for the Assignm
     expect((await receiveSubmittersRequest(req({ since: "2026-09-30" }), { key: KEY, load: () => Promise.reject(new Error("down")) })).status).toBe(500);
   });
 });
+
+/*
+ * Pau, 15 Dec 2026, on the Assignments grid: "add it" (to the Hub). The Hub's grid reads who submitted in Ask Sunny and
+ * Ask Bubbles through their review bridges ("submitters"): names, statuses and times only.
+ */
+describe("who submitted in Ask Sunny and Ask Bubbles, for the Hub's Assignments grid", () => {
+  const REVIEWER = { email: "reviewer@example.test", name: "Robin Reviewer" };
+  const ENV = { AI_TRAINING_REVIEW_KEY: "k".repeat(30), AI_TRAINING_SUNNY_URL: "https://sunny.example.test", AI_TRAINING_BUBBLES_URL: "https://bubbles.example.test" };
+
+  it("reads both apps, and names one that could not be read", async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    const f: FetchLike = async (url, init) => {
+      calls.push({ url, body: JSON.parse(String(init.body)) });
+      if (url.includes("bubbles")) return { ok: false, status: 400, json: async () => ({ error: "unknown action" }) };
+      return { ok: true, status: 200, json: async () => ({ submitters: [{ userName: "Dana Whitlock", status: "approved", createdAt: "2026-12-04T15:00:00Z" }, { userName: "", status: "approved", createdAt: "x" }] }) };
+    };
+    const { listRemoteSubmitters } = await import("./remote");
+    const result = await listRemoteSubmitters(remoteConfig(ENV), REVIEWER, "2026-09-30", f);
+    expect(result).toEqual({ rows: [{ userName: "Dana Whitlock", status: "approved", createdAt: "2026-12-04T15:00:00Z", app: "Ask Sunny" }], unreachable: ["Ask Bubbles"] });
+    expect(calls[0]).toMatchObject({ url: "https://sunny.example.test/api/ai-training/review-bridge", body: { action: "submitters", since: "2026-09-30" } });
+  });
+
+  it("reads nothing when the apps are not connected", async () => {
+    const { listRemoteSubmitters } = await import("./remote");
+    expect(await listRemoteSubmitters(null, REVIEWER, "2026-09-30")).toEqual({ rows: [], unreachable: [] });
+  });
+});

@@ -1,3 +1,4 @@
+-- Applied to the Hub's project (infkgacaecdsaidutens) on 15 Dec 2026, with the owner's yes ("yeah g o").
 -- AI TRAINING: who submitted, for the Assignments trackers in Ask Sunny and Ask Bubbles (Pau, 15 Dec 2026: "make sure
 -- this syncs to those who actually submitted ... and if approved make sure it also syncs here ... in all apps ... bubble
 -- suny and leadership").

@@ -6,12 +6,14 @@ import { useMemo, useState } from "react";
 import { ButtonLink, Card, EmptyState, PageHeader, PillTabs, cx, inputClass } from "@/components/ui";
 import { groupTrackLessons, trackCounts } from "@/lib/ai-training/catalog";
 import { splitSections } from "@/lib/ai-training/markdown";
+import type { AssignmentTracker } from "@/lib/ai-training/assignments";
 import type { TrainingCatalog, TrainingPage, TrainingSubmission } from "@/lib/ai-training/types";
+import { AssignmentTrackerPanel } from "./AssignmentTracker";
 import { ModuleTitle } from "./ModuleTitle";
 import { SubmissionList } from "./SubmissionList";
 import { TrainingMarkdown } from "./TrainingMarkdown";
 
-const TABS = ["training", "policy", "best-practices", "submissions"] as const;
+const TABS = ["training", "policy", "best-practices", "submissions", "assignments"] as const;
 type Tab = (typeof TABS)[number];
 
 export interface TrainingHomeData {
@@ -22,16 +24,29 @@ export interface TrainingHomeData {
   mine: TrainingSubmission[];
 }
 
+/** The Assignments tab (AI Training editors only, else absent): the tracker, or why it could not be read. */
+export type TrainingAssignments = { tracker: AssignmentTracker; today: string } | { problem: string };
+
 /**
  * AI TRAINING's landing page, as in Ask Sunny and Ask Bubbles: the announcement, then Training (track cards, search
  * and the lessons by module), AI Policy, Best Practices and My submissions. The tab, track and search live in the URL.
  */
-export function TrainingHome({ canEdit, data, pendingReviews = 0 }: { canEdit: boolean; data: TrainingHomeData; pendingReviews?: number }) {
+export function TrainingHome({
+  canEdit,
+  data,
+  pendingReviews = 0,
+  assignments = null,
+}: {
+  canEdit: boolean;
+  data: TrainingHomeData;
+  pendingReviews?: number;
+  assignments?: TrainingAssignments | null;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const asked = params.get("tab") ?? "";
-  const tab: Tab = (TABS as readonly string[]).includes(asked) ? (asked as Tab) : "training";
+  const tab: Tab = (TABS as readonly string[]).includes(asked) && (asked !== "assignments" || assignments) ? (asked as Tab) : "training";
 
   function setParam(key: string, value: string | null) {
     const next = new URLSearchParams(params.toString());
@@ -46,6 +61,8 @@ export function TrainingHome({ canEdit, data, pendingReviews = 0 }: { canEdit: b
     { id: "policy" as const, label: "AI Policy" },
     { id: "best-practices" as const, label: "Best Practices" },
     { id: "submissions" as const, label: `My submissions${data.mine.length ? ` (${data.mine.length})` : ""}` },
+    // Pau, 15 Dec 2026 ("add it"): the AI assignment tracker Ask Sunny and Ask Bubbles have, for AI Training editors.
+    ...(assignments ? [{ id: "assignments" as const, label: "Assignments" }] : []),
   ];
 
   return (
@@ -82,6 +99,12 @@ export function TrainingHome({ canEdit, data, pendingReviews = 0 }: { canEdit: b
           <ContentPage page={data.policy} empty="The AI Access & Use Policy has not been added yet." />
         ) : tab === "best-practices" ? (
           <BestPractices page={data.bestPractices} />
+        ) : tab === "assignments" && assignments ? (
+          "problem" in assignments ? (
+            <EmptyState>{assignments.problem}</EmptyState>
+          ) : (
+            <AssignmentTrackerPanel tracker={assignments.tracker} today={assignments.today} />
+          )
         ) : data.mine.length ? (
           <SubmissionList submissions={data.mine} showLesson />
         ) : (

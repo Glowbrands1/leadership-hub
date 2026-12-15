@@ -31,7 +31,11 @@ vi.mock("../actions", () => ({
   addTrackAction: vi.fn(),
   savePageAction: vi.fn(),
   reviewSubmissionAction: (...a: unknown[]) => review(...a),
+  setAssignmentMarkAction: (...a: unknown[]) => mark(...a),
+  addAssignmentPeopleAction: vi.fn(),
+  removeAssignmentPersonAction: vi.fn(),
 }));
+const mark = vi.fn((...a: unknown[]) => Promise.resolve({ ok: true, args: a.length }));
 const review = vi.fn((...a: unknown[]) => Promise.resolve({ ok: true, args: a.length }));
 
 import type { TrainingCatalog, TrainingSubmission } from "@/lib/ai-training/types";
@@ -235,5 +239,40 @@ describe("Manage AI Training", () => {
     await userEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(review).toHaveBeenCalledWith({ id: sunny.id, status: "approved", feedback: "", source: "sunny" });
     open.mockRestore();
+  });
+});
+
+/*
+ * Pau, 15 Dec 2026, on the Assignments grid in Ask Sunny / Ask Bubbles: "add it" (to the Hub), and "make sure this syncs
+ * to those who actually submitted ... and if approved make sure it also syncs here". Invented people.
+ */
+describe("AI Training -> Assignments in the Hub", () => {
+  beforeEach(() => {
+    search = new URLSearchParams("tab=assignments");
+    mark.mockClear();
+  });
+  const tracker = {
+    people: [
+      { id: "11111111-1111-4111-8111-111111111111", name: "Wren", group: "STC", startDate: null, sortOrder: null },
+      { id: "22222222-2222-4222-8222-222222222222", name: "Oskar Penhallow", group: "STC", startDate: null, sortOrder: null },
+    ],
+    marks: [],
+    submissions: [{ name: "Oskar Penhallow", day: "2026-12-04", status: "approved" as const, app: "Ask Sunny" }],
+    unreachable: ["Ask Bubbles"],
+  };
+
+  it("the tab is there only when the page sends the tracker (AI Training editors)", () => {
+    render(<TrainingHome canEdit={false} data={DATA} />);
+    expect(screen.queryByRole("tab", { name: "Assignments" })).toBeNull();
+  });
+
+  it("approved work reads Done without a click; an app that could not be read is named", async () => {
+    render(<TrainingHome canEdit data={DATA} assignments={{ tracker, today: "2026-12-15" }} />);
+    expect(screen.getByRole("tab", { name: "Assignments", selected: true })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Oskar Penhallow, Dec 2026, 1st to 15th: Done (submission approved)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Wren, Dec 2026, 1st to 15th: Due" })).toBeTruthy();
+    expect(screen.getByText(/Could not read submissions from Ask Bubbles/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Mark Wren done for Dec 1–15, 2026" }));
+    await waitFor(() => expect(mark).toHaveBeenCalledWith({ personId: "11111111-1111-4111-8111-111111111111", month: "2026-12", half: 0, state: "done" }));
   });
 });

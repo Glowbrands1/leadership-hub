@@ -3,16 +3,19 @@
 import { refresh } from "next/cache";
 import { slugify } from "@/lib/ai-training/catalog";
 import {
+  addAssignmentPeople,
   addTrack,
   deleteLesson,
   deleteModule,
   editSubmission,
   loadLessonById,
   moveLesson,
+  removeAssignmentPerson,
   reviewSubmission,
   saveLesson,
   saveModule,
   savePage,
+  setAssignmentMark,
   submitResponse,
   trainingFilesContext,
   type Write,
@@ -284,5 +287,43 @@ export async function reviewSubmissionAction(input: { id: string; status: Submis
       return reviewRemote({ app: input.source, id: id(input.id, "submission"), status: input.status, feedback: textField(input.feedback, "Feedback", 10_000, false) });
     }
     return reviewSubmission({ id: id(input.id, "submission"), status: input.status, feedback: textField(input.feedback, "Feedback", 10_000, false) });
+  });
+}
+
+/* ── Assignments (the twice-monthly AI assignment tracker; Pau, 15 Dec 2026) ─────────────────────────────────────── */
+
+const MONTH = /^20[0-9]{2}-(0[1-9]|1[0-2])$/;
+const DAY = /^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
+
+export async function addAssignmentPeopleAction(input: { names: string; group: string; startDate: string }): Promise<ActionResult<number>> {
+  return attempt(async () => {
+    const names = String(input?.names ?? "")
+      .split("\n")
+      .map((s) => s.replace(/\s+/g, " ").trim())
+      .filter(Boolean);
+    if (!names.length) throw new Invalid("Type at least one name.");
+    if (names.length > 200) throw new Invalid("Add at most 200 names at once.");
+    if (names.some((n) => n.length > 200)) throw new Invalid("A name is too long (200 characters at most).");
+    const group = String(input?.group ?? "").trim();
+    if (group.length > 100) throw new Invalid("The group is too long (100 characters at most).");
+    const startDate = String(input?.startDate ?? "").trim();
+    if (startDate && !DAY.test(startDate)) throw new Invalid("The start date is not a date.");
+    return addAssignmentPeople({ names, group: group || null, startDate: startDate || null });
+  });
+}
+
+export async function removeAssignmentPersonAction(input: { personId: string }): Promise<ActionResult> {
+  return attempt(async () => removeAssignmentPerson(id(input?.personId, "person")));
+}
+
+/** Sets one half's mark: "done", "extended" (More time), or null to clear it. */
+export async function setAssignmentMarkAction(input: { personId: string; month: string; half: number; state: "done" | "extended" | null }): Promise<ActionResult> {
+  return attempt(async () => {
+    const month = String(input?.month ?? "");
+    if (!MONTH.test(month)) throw new Invalid("Unknown month.");
+    if (input?.half !== 0 && input?.half !== 1) throw new Invalid("Unknown half of the month.");
+    const state = input?.state ?? null;
+    if (state !== null && state !== "done" && state !== "extended") throw new Invalid("Unknown mark.");
+    return setAssignmentMark({ personId: id(input?.personId, "person"), month, half: input.half, state });
   });
 }

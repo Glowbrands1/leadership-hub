@@ -165,6 +165,49 @@ export async function listRemoteSubmissions(
   return { submissions, problems };
 }
 
+/** One row of who sent AI Training work, as an app's review bridge tells it ("submitters"): never the work or an email. */
+export interface RemoteSubmitter {
+  userName: string;
+  status: SubmissionStatus;
+  createdAt: string;
+  /** "Ask Sunny" / "Ask Bubbles". */
+  app: string;
+}
+
+/** Reads one "submitters" answer; null when it cannot be read. */
+export function readSubmitters(data: unknown, app: string): RemoteSubmitter[] | null {
+  const rows = (data as Raw | null)?.submitters;
+  if (!Array.isArray(rows)) return null;
+  return rows.slice(0, 2000).flatMap((raw) => {
+    const r = (raw ?? {}) as Raw;
+    const userName = str(r.userName).trim().slice(0, 200);
+    const createdAt = str(r.createdAt);
+    if (!userName || Number.isNaN(Date.parse(createdAt))) return [];
+    const status = STATUSES.includes(r.status as SubmissionStatus) ? (r.status as SubmissionStatus) : "pending";
+    return [{ userName, status, createdAt, app }];
+  });
+}
+
+/**
+ * Who sent AI Training work in Ask Sunny and Ask Bubbles since a day, for the Hub's Assignments grid (Pau, 15 Dec 2026:
+ * "add it"); each app that could not be read is named in `unreachable`.
+ */
+export async function listRemoteSubmitters(
+  config: RemoteConfig | null,
+  reviewer: Reviewer,
+  since: string,
+  fetchImpl: FetchLike = fetch as unknown as FetchLike,
+): Promise<{ rows: RemoteSubmitter[]; unreachable: string[] }> {
+  if (!config) return { rows: [], unreachable: [] };
+  const replies = await Promise.all(
+    config.apps.map(async ({ app }) => ({ app, reply: await call(config, app, { action: "submitters", since }, reviewer, (d) => readSubmitters(d, REMOTE_APP_NAME[app]), fetchImpl) })),
+  );
+  return {
+    rows: replies.flatMap(({ reply }) => (reply.ok ? reply.value : [])),
+    unreachable: replies.filter(({ reply }) => !reply.ok).map(({ app }) => REMOTE_APP_NAME[app]),
+  };
+}
+
 /** Saves a review in the app the submission was made in, under the Hub reviewer's name. */
 export async function reviewRemoteSubmission(
   config: RemoteConfig | null,

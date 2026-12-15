@@ -460,3 +460,93 @@ export async function trainingFilesContext(): Promise<
   // Who may open which file is the bucket's decision (the author, or a reviewer); canSeeAll only matters in fixture mode.
   return { ok: true, ctx: { client }, canSeeAll: false };
 }
+
+/* ── Assignments (the twice-monthly AI assignment tracker; Pau, 15 Dec 2026) ─────────────────────────────────────── */
+
+/** The roster, the marks and who submitted in the Hub, as the database returns them (editors only; migration 20270105120000). */
+export interface LoadedAssignments {
+  people: { id: string; name: string; group: string | null; startDate: string | null; sortOrder: number | null }[];
+  marks: { personId: string; month: string; half: 0 | 1; state: "done" | "extended" }[];
+  submitters: { userName: string; status: SubmissionStatus; createdAt: string }[];
+}
+
+export const toAssignments = (d: unknown): LoadedAssignments => {
+  const r = (d ?? {}) as Raw;
+  return {
+    people: arr(r.people).map((p) => ({
+      id: str(p.id),
+      name: str(p.name),
+      group: strOrNull(p.group_name),
+      startDate: strOrNull(p.start_date),
+      sortOrder: typeof p.sort_order === "number" ? p.sort_order : null,
+    })),
+    marks: arr(r.marks)
+      .filter((m) => m.state === "done" || m.state === "extended")
+      .map((m) => ({ personId: str(m.person_id), month: str(m.month), half: m.half === 1 ? 1 : 0, state: m.state as "done" | "extended" })),
+    submitters: arr(r.submitters)
+      .filter((s) => str(s.userName) && str(s.createdAt))
+      .map((s) => ({
+        userName: str(s.userName),
+        status: (["approved", "changes_requested"].includes(str(s.status)) ? s.status : "pending") as SubmissionStatus,
+        createdAt: str(s.createdAt),
+      })),
+  };
+};
+
+/** Fixture mode: an in-memory roster (synthetic, never production). */
+type FixtureAssignments = LoadedAssignments;
+const fixtureAssignmentsKey = Symbol.for("hub.ai-training.assignments.fixture");
+function fixtureAssignments(): FixtureAssignments {
+  const g = globalThis as unknown as Record<symbol, FixtureAssignments | undefined>;
+  g[fixtureAssignmentsKey] ??= { people: [], marks: [], submitters: [] };
+  return g[fixtureAssignmentsKey]!;
+}
+
+export async function loadAssignments(since: string): Promise<Load<LoadedAssignments>> {
+  if (fixtureMode()) {
+    if (!(await fixtureEditor())) return { ok: false, reason: "forbidden" };
+    const f = fixtureAssignments();
+    const submitters = fixture().submissions.map((s) => ({ userName: s.userName, status: s.status, createdAt: s.createdAt }));
+    return { ok: true, value: { people: [...f.people], marks: [...f.marks], submitters } };
+  }
+  return read("ai_training_assignments", { p_since: since }, toAssignments);
+}
+
+export async function addAssignmentPeople(input: { names: string[]; group: string | null; startDate: string | null }): Promise<Write<number>> {
+  if (fixtureMode()) {
+    if (!(await fixtureEditor())) return forbidden;
+    const f = fixtureAssignments();
+    const have = new Set(f.people.map((p) => p.name.trim().toLowerCase()));
+    let added = 0;
+    for (const name of input.names) {
+      if (have.has(name.toLowerCase())) continue;
+      have.add(name.toLowerCase());
+      f.people.push({ id: crypto.randomUUID(), name, group: input.group, startDate: input.startDate, sortOrder: null });
+      added++;
+    }
+    return added ? { ok: true, value: added } : { ok: false, message: "Those names are already on the roster." };
+  }
+  return write("ai_training_assignment_add", { p_names: input.names, p_group: input.group, p_start: input.startDate }, "roster", (d) => (typeof d === "number" ? d : 0));
+}
+
+export async function removeAssignmentPerson(id: string): Promise<Write> {
+  if (fixtureMode()) {
+    if (!(await fixtureEditor())) return forbidden;
+    const f = fixtureAssignments();
+    f.people = f.people.filter((p) => p.id !== id);
+    f.marks = f.marks.filter((m) => m.personId !== id);
+    return { ok: true, value: undefined };
+  }
+  return write("ai_training_assignment_remove", { p_id: id }, "roster", () => undefined);
+}
+
+export async function setAssignmentMark(input: { personId: string; month: string; half: 0 | 1; state: "done" | "extended" | null }): Promise<Write> {
+  if (fixtureMode()) {
+    if (!(await fixtureEditor())) return forbidden;
+    const f = fixtureAssignments();
+    f.marks = f.marks.filter((m) => !(m.personId === input.personId && m.month === input.month && m.half === input.half));
+    if (input.state) f.marks.push({ personId: input.personId, month: input.month, half: input.half, state: input.state });
+    return { ok: true, value: undefined };
+  }
+  return write("ai_training_assignment_mark", { p_person: input.personId, p_month: input.month, p_half: input.half, p_state: input.state }, "mark", () => undefined);
+}
