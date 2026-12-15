@@ -64,17 +64,16 @@ describe("Home", () => {
     expect(screen.queryByText("Sample figures")).toBeNull();
   });
 
-  it("routes assistant questions to Sunny or Bubbles", async () => {
+  it("routes assistant questions to Sunny or Bubbles (used by the Leadership Assistant's offline answers)", () => {
     expect(routeQuestion("Which stores are low on lavender soap?")).toBe("Bubbles");
     expect(routeQuestion("Where is the L10 report?")).toBe("Sunny");
     expect(routeQuestion("anything", "Bubbles")).toBe("Bubbles");
+  });
 
-    const user = userEvent.setup();
+  it("has no Ask Sunny · Ask Bubbles panel", () => {
     render(<HomeView />);
-    await user.type(screen.getByLabelText("Message"), "Pull last week's ops report{Enter}");
-    const convo = screen.getByRole("list", { name: "Conversation" });
-    expect(within(convo).getByText("Pull last week's ops report")).toBeInTheDocument();
-    expect(within(convo).getByText(/Sunny isn't connected to this preview yet/)).toBeInTheDocument();
+    expect(screen.queryByText("Ask Sunny · Ask Bubbles")).toBeNull();
+    expect(screen.queryByLabelText("Message")).toBeNull();
   });
 });
 

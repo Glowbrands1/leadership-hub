@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { AssistantPanel } from "./AssistantPanel";
 import { Card, CardTitle, ChipSelect, EmptyState, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
 import { RevenueCards, type BcsCards, type LoadDateFn } from "@/components/RevenueCards";
 import type { RevenueCard } from "@/lib/figures/comp";
@@ -177,7 +176,6 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
             ))}
           </ol>
         </Card>
-        <AssistantPanel />
       </div>
     </>
   );
