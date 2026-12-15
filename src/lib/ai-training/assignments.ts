@@ -219,6 +219,29 @@ export function trackerMarks(tracker: AssignmentTracker): Map<string, BoxState> 
   return map;
 }
 
+/** The group a person added to the roster from their own submission is put in. */
+export const NEW_SUBMITTER_GROUP = "New submitters";
+
+/**
+ * People who submitted AI Training work, in any app, and are not on the roster yet: each once, under the name they
+ * submitted with, starting from the half of their first submission (so nothing before it reads Missing). The tracker
+ * adds them to the roster when it loads (Pau, 15 Dec 2026: "if new person submits, add them there").
+ */
+export function newSubmitters(tracker: AssignmentTracker): { name: string; startDate: string }[] {
+  const start = `${TRACKER_START_MONTH}-01`;
+  const added: AssignmentPerson[] = [];
+  const out: { name: string; startDate: string }[] = [];
+  for (const s of [...(tracker.submissions ?? [])].sort((a, b) => a.day.localeCompare(b.day))) {
+    const name = s.name.trim().replace(/\s+/g, " ");
+    if (s.day < start || !normName(name) || matchPerson(tracker.people, name) || matchPerson(added, name)) continue;
+    const { month, half } = halfOf(s.day);
+    const startDate = monthInfo(monthIndex(month)).halves[half].start;
+    added.push({ id: `new-${added.length}`, name, group: NEW_SUBMITTER_GROUP, startDate, sortOrder: null });
+    out.push({ name, startDate });
+  }
+  return out;
+}
+
 /** Submissions that matched nobody on the roster (one line per name and app), so an editor can fix a name. */
 export function unmatchedSubmitters(tracker: AssignmentTracker): { name: string; app: string }[] {
   const start = `${TRACKER_START_MONTH}-01`;

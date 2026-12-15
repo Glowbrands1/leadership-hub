@@ -1,8 +1,8 @@
 import "server-only";
 
 import { centralDate } from "@/lib/meetings/when";
-import { TRACKER_START_MONTH, type AssignmentSubmission, type AssignmentTracker } from "./assignments";
-import { loadAssignments, type Load } from "./data.server";
+import { NEW_SUBMITTER_GROUP, TRACKER_START_MONTH, newSubmitters, type AssignmentSubmission, type AssignmentTracker } from "./assignments";
+import { addAssignmentPeople, loadAssignments, type Load } from "./data.server";
 import { loadRemoteSubmitters } from "./remote.server";
 
 /**
@@ -31,15 +31,24 @@ export async function loadAssignmentTracker(): Promise<Load<AssignmentTracker>> 
   const own = await loadAssignments(SUBMITTERS_SINCE);
   if (!own.ok) return own;
   const remote = await loadRemoteSubmitters(SUBMITTERS_SINCE);
-  return {
-    ok: true,
-    value: {
-      people: own.value.people,
-      marks: own.value.marks,
-      submissions: [...own.value.submitters.map((r) => toSubmission(r, HUB)), ...remote.rows.map((r) => toSubmission(r, r.app))].filter((s) => s.day),
-      unreachable: remote.unreachable,
-    },
+  const tracker: AssignmentTracker = {
+    people: own.value.people,
+    marks: own.value.marks,
+    submissions: [...own.value.submitters.map((r) => toSubmission(r, HUB)), ...remote.rows.map((r) => toSubmission(r, r.app))].filter((s) => s.day),
+    unreachable: remote.unreachable,
   };
+  // Pau, 15 Dec 2026: "if new person submits, add them there". Someone who submitted in any app and is not on the
+  // roster joins it, under "New submitters", from the half of their first submission (as Ask Sunny and Ask Bubbles do).
+  const newcomers = newSubmitters(tracker);
+  if (!newcomers.length) return { ok: true, value: tracker };
+  const byStart = new Map<string, string[]>();
+  for (const n of newcomers) byStart.set(n.startDate, [...(byStart.get(n.startDate) ?? []), n.name]);
+  for (const [startDate, names] of byStart) {
+    const added = await addAssignmentPeople({ names, group: NEW_SUBMITTER_GROUP, startDate });
+    if (!added.ok) console.error("[ai-training] assignments: could not add new submitters to the roster:", added.message);
+  }
+  const again = await loadAssignments(SUBMITTERS_SINCE);
+  return { ok: true, value: again.ok ? { ...tracker, people: again.value.people, marks: again.value.marks } : tracker };
 }
 
 /** Today in the company's time zone (YYYY-MM-DD). */

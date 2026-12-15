@@ -5,6 +5,8 @@ import {
   currentHalfSummary,
   markKey,
   matchPerson,
+  NEW_SUBMITTER_GROUP,
+  newSubmitters,
   nextMarkState,
   personTotals,
   statusOf,
@@ -139,5 +141,36 @@ describe("matching a submitter to the roster", () => {
     expect(matchPerson([person("a", "Wren"), person("b", "Wren")], "Wren")).toBeNull();
     expect(matchPerson(PEOPLE, "Oskar Smith")).toBeNull();
     expect(matchPerson(PEOPLE, "")).toBeNull();
+  });
+});
+
+/* Pau, 15 Dec 2026: "make sure you add those people synchronise in all 3 apps ... the ones who submitted" / "if new person submits, add them there". */
+describe("if new person submits, add them there", () => {
+  it("everyone who submitted and is not on the roster, once each, from the half of their first submission", () => {
+    const tracker: AssignmentTracker = {
+      people: PEOPLE,
+      marks: [],
+      submissions: [
+        sent("Juno Castellan", "2026-12-09", "approved", "Leadership Hub"),
+        sent("Juno Castellan", "2026-12-11", "approved", "Leadership Hub"),
+        sent("Pell Ostrander", "2026-11-30", "pending", "Leadership Hub"),
+        sent("Pell R. Ostrander", "2026-12-13", "pending", "Ask Bubbles"),
+        sent("Oskar Penhallow", "2026-12-03", "pending"),
+        sent("Early Bird", "2026-09-20", "approved"),
+      ],
+    };
+    expect(newSubmitters(tracker)).toEqual([
+      { name: "Pell Ostrander", startDate: "2026-11-16" },
+      { name: "Juno Castellan", startDate: "2026-12-01" },
+    ]);
+  });
+
+  it("once added, nothing before their start reads Missing and their work fills in", () => {
+    const juno = person("n", "Juno Castellan", { group: NEW_SUBMITTER_GROUP, startDate: "2026-12-01" });
+    const tracker: AssignmentTracker = { people: [juno], marks: [], submissions: [sent("Juno Castellan", "2026-12-09", "approved")] };
+    const marks = trackerMarks(tracker);
+    expect(statusOf(juno, "2026-11", 1, marks, TODAY)).toBe("not_started");
+    expect(statusOf(juno, "2026-12", 0, marks, TODAY)).toBe("done");
+    expect(newSubmitters(tracker)).toEqual([]);
   });
 });
