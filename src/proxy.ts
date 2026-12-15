@@ -62,8 +62,9 @@ export const config = {
   // (src/lib/reporting/inbound). Exactly /api/partner/l10 is the partner API: a partner app's server calls it with
   // no Hub session and the route checks its HMAC signature first (src/lib/partner). Exactly /api/ai-training/sync takes AI Training changes published from Ask Sunny and Ask Bubbles: a
   // server call with no session that checks its shared key first (src/lib/ai-training/sync-receive.ts). Exactly /api/ai-training/notify takes "work was
-  // submitted" from those apps, checking the shared review key first (src/lib/ai-training/remote.ts). Exactly /api/reporting/bcs-intake takes the
+  // submitted" from those apps, checking the shared review key first (src/lib/ai-training/remote.ts). Exactly
+  // /api/ai-training/submitters tells those apps' Assignments trackers who submitted here, after the same key. Exactly /api/reporting/bcs-intake takes the
   // nightly BCS report build's workbook: a server call with no session that checks BCS_INTAKE_SECRET first (src/lib/bcs/intake.ts). All are end-anchored with `$`:
   // no sub-path or look-alike is exempt.
-  matcher: ["/((?!_next/static|_next/image|icon.svg|favicon.ico|api/salon_parse$|api/reporting/inbound-email$|api/partner/l10$|api/ai-training/sync$|api/ai-training/notify$|api/reporting/bcs-intake$).*)"],
+  matcher: ["/((?!_next/static|_next/image|icon.svg|favicon.ico|api/salon_parse$|api/reporting/inbound-email$|api/partner/l10$|api/ai-training/sync$|api/ai-training/notify$|api/ai-training/submitters$|api/reporting/bcs-intake$).*)"],
 };

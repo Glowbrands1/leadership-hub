@@ -251,3 +251,56 @@ export function noteApp(itemId: string | undefined): RemoteApp | null {
   const prefix = (itemId ?? "").split(":")[0];
   return isRemoteApp(prefix) && (itemId ?? "").includes(":") ? prefix : null;
 }
+
+/* ── Who submitted, for the Assignments trackers in Ask Sunny / Ask Bubbles ─────────────────────────────────────── */
+
+/**
+ * Pau, 15 Dec 2026, on AI Training -> Assignments: "make sure this syncs to those who actually submitted ... and if
+ * approved make sure it also syncs here ... in all apps ... bubble suny and leadership". Ask Sunny and Ask Bubbles keep
+ * the tracker; work sent in the Hub must count there too. They POST /api/ai-training/submitters with the shared review
+ * key and { since: "YYYY-MM-DD" } and get { submitters: [{ userName, status, createdAt }] }: never the work, an email or
+ * a user id.
+ */
+export interface SubmittersDeps {
+  /** reviewKey(env), and whether the Hub can reach its database; null answers 404. */
+  key: string | null;
+  /** public.ai_training_submitters, as the service role. */
+  load: (since: string) => Promise<unknown[]>;
+}
+
+export type SubmittersResult =
+  | { status: 200; body: { app: string; submitters: { userName: string; status: SubmissionStatus; createdAt: string }[] } }
+  | { status: 400 | 401 | 404 | 413 | 500; body: { error: string } };
+
+const SINCE = /^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
+const SUBMISSION_STATUSES: readonly SubmissionStatus[] = ["pending", "approved", "changes_requested"];
+
+export async function receiveSubmittersRequest(req: { headers: Headers; text(): Promise<string> }, deps: SubmittersDeps): Promise<SubmittersResult> {
+  const no = (status: 400 | 401 | 404 | 413 | 500, error: string): SubmittersResult => ({ status, body: { error } });
+  if (!deps.key) return no(404, "not found");
+  if (!keyMatches(req.headers, deps.key)) return no(401, "the review key was not accepted");
+  const text = await req.text();
+  if (Buffer.byteLength(text, "utf8") > MAX_NOTIFY_BYTES) return no(413, "the request is too large");
+  let since = "";
+  try {
+    since = str((JSON.parse(text) as Raw | null)?.since);
+  } catch {
+    return no(400, "the request could not be read");
+  }
+  if (!SINCE.test(since)) return no(400, "since must be a day (YYYY-MM-DD)");
+  try {
+    const rows = await deps.load(since);
+    const submitters = rows.flatMap((raw) => {
+      const r = (raw ?? {}) as Raw;
+      const userName = str(r.userName).trim();
+      const createdAt = str(r.createdAt);
+      if (!userName || !createdAt) return [];
+      const status = SUBMISSION_STATUSES.includes(r.status as SubmissionStatus) ? (r.status as SubmissionStatus) : "pending";
+      return [{ userName, status, createdAt }];
+    });
+    return { status: 200, body: { app: "Leadership Hub", submitters } };
+  } catch (error) {
+    console.error("[ai-training] who submitted could not be read for Ask Sunny / Ask Bubbles:", error);
+    return no(500, "who submitted could not be read just now");
+  }
+}

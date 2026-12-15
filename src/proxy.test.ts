@@ -74,7 +74,8 @@ describe("proxy matcher: the reporting webhook exemption", () => {
     // /api/ai-training/sync added 30 Nov 2026 (AI Training published from Ask Sunny / Ask Bubbles; it checks its shared key first).
     // /api/ai-training/notify added 7 Dec 2026 (work submitted in Ask Sunny / Ask Bubbles rings the bell; it checks the review key first).
     // /api/reporting/bcs-intake added 15 Dec 2026 (the nightly BCS report build uploads its workbook; it checks BCS_INTAKE_SECRET first).
-    expect(open.sort()).toEqual(["/api/ai-training/notify", "/api/ai-training/sync", "/api/partner/l10", "/api/reporting/bcs-intake", "/api/reporting/inbound-email"]);
+    // /api/ai-training/submitters added 15 Dec 2026 (Ask Sunny / Ask Bubbles' Assignments trackers read who submitted here; it checks the review key first).
+    expect(open.sort()).toEqual(["/api/ai-training/notify", "/api/ai-training/submitters", "/api/ai-training/sync", "/api/partner/l10", "/api/reporting/bcs-intake", "/api/reporting/inbound-email"]);
   });
 });
 
@@ -108,6 +109,12 @@ describe("proxy matcher: the AI Training sync exemption", () => {
 describe("proxy matcher: the AI Training notify exemption", () => {
   it("exempts exactly /api/ai-training/notify (Ask Sunny's or Ask Bubbles' server has no Hub session; the route checks its key first)", () => {
     expect(gated("/api/ai-training/notify")).toBe(false);
+  });
+
+  it("exempts exactly /api/ai-training/submitters (the trackers in Ask Sunny / Ask Bubbles call it with no Hub session; the route checks its key first)", () => {
+    expect(gated("/api/ai-training/submitters")).toBe(false);
+    expect(gated("/api/ai-training/submitters/x")).toBe(true);
+    expect(gated("/api/ai-training/submittersx")).toBe(true);
   });
 
   it.each(["/api/ai-training/notify/", "/api/ai-training/notify/x", "/api/ai-training/notifyx", "/ai-training/notify", "/api/ai-training/NOTIFY"])("still gates %s", (url) => {
