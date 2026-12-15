@@ -1,3 +1,5 @@
+-- Applied to the Hub's project (infkgacaecdsaidutens) on 15 Dec 2026, with the owner's yes. The roster was then filled once
+-- from Ask Sunny's and Ask Bubbles' trackers (people and their Done marks; the owner's yes), as data, not by this file.
 -- AI TRAINING -> ASSIGNMENTS in the Hub (Pau, 15 Dec 2026, on the Assignments grid in Ask Sunny / Ask Bubbles: "add
 -- it"). The twice-monthly AI assignment tracker those apps have, the Hub's own copy: a roster, and per person and half
 -- of a month (the 1st to 15th, the 16th to month end) an editor's mark, Done or More time. The page lays everyone's
