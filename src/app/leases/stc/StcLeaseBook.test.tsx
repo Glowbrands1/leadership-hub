@@ -53,6 +53,24 @@ describe("STC Lease Book", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("Overview: lists the Buff City Soap leases from the BCS Lease Book, each opening that store's file there", async () => {
+    const { LEASE_BOOK } = await import("@/lib/data/lease-book");
+    const user = userEvent.setup();
+    render(<StcLeaseBook data={makeFixture()} today={TODAY} sample={false} canEdit={false} isAdmin={false} filesEnabled={false} names={{}} bcsBook={LEASE_BOOK} />);
+    const table = within(panel()).getByRole("table", { name: "BCS leases" });
+    expect(within(table).getAllByRole("row")).toHaveLength(1 + LEASE_BOOK.order.length);
+    const sioux = within(table).getByRole("row", { name: /Sioux Falls \(Empire\)/ });
+    expect(sioux).toHaveTextContent("Jan 31, 2032");
+    expect(within(sioux).getByRole("link")).toHaveAttribute("href", "/leases/bcs?store=empire");
+    await user.click(within(table).getByRole("row", { name: /Omaha Dodge/ }));
+    expect(nav.push).toHaveBeenCalledWith("/leases/bcs?store=dodge");
+  });
+
+  it("shows no BCS section without the BCS Lease Book", () => {
+    setup();
+    expect(screen.queryByRole("table", { name: "BCS leases" })).toBeNull();
+  });
+
   it("warns when a running lease's notice date has passed", () => {
     const d = makeFixture();
     d.LEASES["KS-TST"].noticeDeadline = "2026-09-01";
