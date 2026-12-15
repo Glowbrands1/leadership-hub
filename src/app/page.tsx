@@ -4,7 +4,7 @@ import { HomeView } from "./_home/HomeView";
 import { loadCompDateAction } from "@/app/financials/actions";
 import { chainRevenue, monthChoices, STC_SALON_CODES } from "@/lib/figures/comp";
 import { loadFigures, loadLeaseDates } from "@/lib/figures/data.server";
-import { loadBcsFigures } from "@/lib/bcs/data.server";
+import { loadBcsFigures, loadBcsMonthToDate } from "@/lib/bcs/data.server";
 import { bcsRevenueCard } from "@/lib/bcs/figures";
 import { loadBcsAction } from "@/app/financials/bcs-actions";
 import { businessDate } from "@/lib/meetings/dueStatus";
@@ -27,7 +27,7 @@ export default function HomePage() {
 
 async function HomeWithReporting() {
   await connection();
-  const [reporting, figures, leases, bcs, leaseBook] = await Promise.all([loadHomeReporting(), loadFigures({ sheets: ["ytd", "rolling"], descriptors: false }), loadLeaseDates(), loadBcsFigures(), loadLeaseBook()]);
+  const [reporting, figures, leases, bcs, leaseBook, bcsMtd] = await Promise.all([loadHomeReporting(), loadFigures({ sheets: ["ytd", "rolling"], descriptors: false }), loadLeaseDates(), loadBcsFigures(), loadLeaseBook(), loadBcsMonthToDate()]);
   // Buff City Soap lease end dates by BCS Lease Book key: the same book (and the same access) the BCS Lease Book page reads.
   const bcsLeases = Object.fromEntries(Object.entries(leaseBook.book.stores).map(([key, s]) => [key, s.exp]));
   // The year-to-date revenue cards exist only for people who may read reporting; for everyone else Home simply has no cards.
@@ -37,7 +37,7 @@ async function HomeWithReporting() {
       : { stc: figures.state === "ready" ? chainRevenue(figures.ytd?.rows ?? [], STC_SALON_CODES) : ({ state: "unavailable", reason: "The figures could not be loaded just now." } as const), synthetic: figures.state === "ready" && figures.synthetic, mtd: figures.state === "ready" ? chainRevenue(figures.rolling?.rows ?? [], STC_SALON_CODES, "mtd") : undefined, months: figures.state === "ready" ? monthChoices(figures.dates) : [], loadDate: loadCompDateAction, bcs: bcs.ok ? { ytd: bcsRevenueCard(bcs.facts, "ytd"), ptd: bcsRevenueCard(bcs.facts, "ptd"), dates: bcs.dates, load: loadBcsAction, synthetic: bcs.synthetic } : undefined };
   return (
     <Suspense>
-      <HomeView reporting={reporting} todayIso={businessDate()} nextL10={nextL10(centralToday(), centralMinutes())} figures={cards} leases={leases} bcsLeases={bcsLeases} />
+      <HomeView reporting={reporting} todayIso={businessDate()} nextL10={nextL10(centralToday(), centralMinutes())} figures={cards} leases={leases} bcsLeases={bcsLeases} bcsMtd={bcsMtd} />
     </Suspense>
   );
 }

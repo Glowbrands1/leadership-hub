@@ -72,3 +72,17 @@ describe("BCS sales view", () => {
     expect(bcsSalesView(facts, "day", "0067").lines).toHaveLength(1);
   });
 });
+
+describe("bcsHomeMtd", () => {
+  const row = (store: string, value: number, days: number, metric = "net_sales_instore") => ({ as_of: "2026-12-14", month_start: "2026-12-01", store_number: store, metric_code: metric, value, days });
+  it("keeps only stores with every day of the month so far, in-store net sales only", async () => {
+    const { bcsHomeMtd } = await import("./figures");
+    const r = bcsHomeMtd([row("0066", 500, 14), row("0067", 400, 13), row("0066", 20, 14, "transactions_instore"), row("9999", 1, 14)]);
+    expect(r).toEqual({ asOf: "2026-12-14", monthStart: "2026-12-01", sales: { "0066": 500 }, synthetic: false });
+  });
+  it("is null when no store is complete", async () => {
+    const { bcsHomeMtd } = await import("./figures");
+    expect(bcsHomeMtd([row("0066", 500, 3)])).toBeNull();
+    expect(bcsHomeMtd([])).toBeNull();
+  });
+});

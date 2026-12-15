@@ -28,7 +28,7 @@ describe("the real location list", () => {
     expect(bcs.some((l) => l.salonCode)).toBe(false);
   });
   it("carries only names, numbers, company and state: no people, districts or figures", () => {
-    const allowed = new Set(["id", "name", "company", "state", "storeNumber", "wovenNumber", "salonCode", "leaseBookKey"]);
+    const allowed = new Set(["id", "name", "company", "state", "storeNumber", "wovenNumber", "salonCode", "leaseBookKey", "bcsStoreNumber"]);
     for (const l of COMPANY_LOCATIONS) for (const k of Object.keys(l)) expect(allowed.has(k)).toBe(true);
   });
   it("has the four states, South Dakota included", () => {
@@ -62,5 +62,16 @@ describe("Buff City Soap lease book keys", () => {
     const bcs = COMPANY_LOCATIONS.filter((l) => l.company === "buff-city-soap");
     for (const l of bcs) expect(LEASE_BOOK.stores[l.leaseBookKey!], l.name).toBeDefined();
     expect(new Set(bcs.map((l) => l.leaseBookKey)).size).toBe(LEASE_BOOK.order.length);
+  });
+});
+
+describe("Buff City Soap sales store numbers", () => {
+  it("matches each Buff City Soap store to its sales-report store by name", async () => {
+    const { BCS_STORES } = await import("@/lib/bcs/metrics");
+    const bcs = COMPANY_LOCATIONS.filter((l) => l.company === "buff-city-soap");
+    expect(Object.fromEntries(bcs.map((l) => [l.name, l.bcsStoreNumber]))).toEqual({
+      "Grand Island": "0236", "Lee's Summit": "0219", "Omaha Dodge": "0264", "Sioux Falls": "0225", Kearney: "0066", Bellevue: "0067", "Dawley Farms": "0309",
+    });
+    for (const l of bcs) expect(BCS_STORES.find((s) => s.number === l.bcsStoreNumber)!.name, l.name).toContain(l.name);
   });
 });

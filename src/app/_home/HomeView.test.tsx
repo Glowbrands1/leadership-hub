@@ -102,6 +102,27 @@ describe("Home with real Sales Totals figures", () => {
     expect(within(kearneyBcs).getAllByLabelText("No data").length).toBeGreaterThanOrEqual(4);
   });
 
+  it("fills Buff City Soap MTD sales from the BCS daily figures, a dash for tans and for stores with a day missing", () => {
+    const bcsMtd = { asOf: "2026-12-14", monthStart: "2026-12-01", sales: { "0066": 21_345.67, "0225": 30_000 }, synthetic: false };
+    render(<HomeView reporting={reporting} bcsMtd={bcsMtd} todayIso="2026-12-15" />);
+    expect(screen.getByTestId("bcs-mtd-asof")).toHaveTextContent("Dec 1, 2026 through Dec 14, 2026");
+    const rows = within(screen.getByRole("table", { name: "Locations" })).getAllByRole("row").slice(1);
+    const kearney = rows.find((r) => within(r).queryByText("Woven 66"))!;
+    expect(within(kearney).getByText("$21,345")).toBeInTheDocument();
+    expect(within(kearney).getAllByLabelText("No data")).toHaveLength(3); // HVAC, Floorplan, tans
+    const sioux = rows.find((r) => within(r).queryByText("Woven 264"))!;
+    expect(within(sioux).getByText("$30,000")).toBeInTheDocument(); // Sioux Falls is store 0225 in the sales reports
+    const bellevue = rows.find((r) => within(r).queryByText("Woven 67"))!;
+    expect(within(bellevue).getAllByLabelText("No data")).toHaveLength(4); // no complete month: sales dash too
+  });
+
+  it("shows the month-to-date columns with only Buff City Soap figures", () => {
+    render(<HomeView bcsMtd={{ asOf: "2026-12-14", monthStart: "2026-12-01", sales: { "0066": 100 }, synthetic: true }} />);
+    expect(screen.getByRole("columnheader", { name: "MTD SALES" })).toBeInTheDocument();
+    expect(screen.queryByTestId("reporting-asof")).toBeNull();
+    expect(screen.getByTestId("bcs-mtd-synthetic")).toBeInTheDocument();
+  });
+
   it("flags figures older than a few days", () => {
     render(<HomeView reporting={reporting} todayIso="2026-11-09" />);
     expect(screen.getByTestId("reporting-stale")).toHaveTextContent("8 days old");
