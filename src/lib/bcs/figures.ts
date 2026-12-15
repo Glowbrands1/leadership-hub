@@ -227,3 +227,28 @@ export function bcsHomeMtd(rows: BcsMtdRow[], synthetic = false): BcsHomeMtd | n
   }
   return asOf && monthStart ? { asOf, monthStart, sales, synthetic } : null;
 }
+
+/* ── Home: period to date per store ────────────────────────────────────── */
+
+export interface BcsHomePtd {
+  periodStart: string | null;
+  periodEnd: string;
+  /** Per BCS store number: in-store net sales, the same period in 2025 (null: pending), and in-store transactions. */
+  byStore: Record<string, { sales: number | null; prior: number | null; transactions: number | null }>;
+  synthetic: boolean;
+}
+
+/** The fiscal period-to-date figures per store, from the newest BCS import. Null when the import has no period figures. */
+export function bcsHomePtd(facts: BcsFact[], synthetic = false): BcsHomePtd | null {
+  const ptd = facts.filter((f) => f.window === "ptd" && BCS_STORES.some((s) => s.number === f.store_number));
+  if (ptd.length === 0) return null;
+  const byStore: BcsHomePtd["byStore"] = {};
+  for (const f of ptd) {
+    const e = (byStore[f.store_number] ??= { sales: null, prior: null, transactions: null });
+    if (f.metric_code === "net_sales_instore") {
+      e.sales = f.current_value;
+      e.prior = f.prior_value;
+    } else if (f.metric_code === "transactions_instore") e.transactions = f.current_value;
+  }
+  return { periodStart: ptd[0].period_start, periodEnd: ptd[0].period_end, byStore, synthetic };
+}

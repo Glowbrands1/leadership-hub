@@ -56,12 +56,15 @@ test.describe("Reporting tab (fixture)", () => {
     await expect(page.getByTestId("bcs-ytd-revenue")).toContainText("All 7 stores");
     await expect(page.getByTestId("bcs-ytd-change")).toContainText("2025 comparison pending");
     for (const id of ["kpi-ebitda", "kpi-cogs", "kpi-labor", "kpi-revenue-real"]) await expect(page.getByTestId(id)).toHaveCount(0);
-    const table = page.getByRole("table", { name: "Locations" });
+    const table = page.getByRole("table", { name: "Sun Tan City locations" });
     await expect(table.getByRole("columnheader", { name: "MTD SALES" })).toBeVisible();
     await expect(table.getByRole("columnheader", { name: "LEASES" })).toBeVisible();
     await expect(table.getByRole("columnheader", { name: "COGS" })).toHaveCount(0);
     await expect(page.getByTestId("lease-stc-0468").getByTestId("lease-flag")).toContainText("Expired");
-    await expect(table.getByRole("row")).toHaveCount(23);
+    await expect(table.getByRole("row")).toHaveCount(16);
+    const bcsTable = page.getByRole("table", { name: "Buff City Soap locations" });
+    await expect(bcsTable.getByRole("columnheader", { name: "PTD SALES" })).toBeVisible();
+    await expect(bcsTable.getByRole("row")).toHaveCount(8);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
     await page.screenshot({ path: `test-results/reporting-home-${info.project.name}.png`, fullPage: true });

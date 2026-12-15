@@ -86,3 +86,17 @@ describe("bcsHomeMtd", () => {
     expect(bcsHomeMtd([])).toBeNull();
   });
 });
+
+describe("bcsHomePtd", () => {
+  it("reads each store's period sales, 2025 and transactions from the newest import", async () => {
+    const { bcsHomePtd } = await import("./figures");
+    const r = bcsHomePtd(bcsFixtureFacts("2026-12-12"))!;
+    expect(r.periodStart).toBe("2026-11-23");
+    expect(r.periodEnd).toBe("2026-12-12");
+    expect(Object.keys(r.byStore)).toHaveLength(7);
+    expect(r.byStore["0066"].sales).toBe(20_000);
+    expect(r.byStore["0309"].prior).toBeNull(); // pending in the fixture
+    expect(r.byStore["0066"].transactions).toBeGreaterThan(0);
+    expect(bcsHomePtd([])).toBeNull();
+  });
+});

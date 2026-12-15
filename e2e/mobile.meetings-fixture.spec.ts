@@ -52,14 +52,14 @@ test.describe("phone (390x844)", () => {
   test("the bar stays at the top while scrolling; the Locations table is stacked cards, nothing cut off", async ({ page }, testInfo) => {
     await page.goto("/");
     await page.screenshot({ path: testInfo.outputPath("phone-home.png") });
-    const table = page.getByRole("table", { name: "Locations" });
+    const table = page.getByRole("table", { name: "Sun Tan City locations" });
     const first = table.getByRole("row").nth(1);
     const box = (await first.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
     // Each card labels its fields (the column name, drawn from data-label).
-    const label = await first.locator('td[data-label="Company"]').evaluate((td) => getComputedStyle(td, "::before").content);
-    expect(label).toBe('"Company"');
+    const label = await first.locator('td[data-label="State"]').evaluate((td) => getComputedStyle(td, "::before").content);
+    expect(label).toBe('"State"');
     // Every field, numbers included, starts at its column's left edge (the owner's report, 16 Nov 2026: right-aligned
     // MTD sales / tans did not line up with the other fields).
     const aligns = await first.locator("td").evaluateAll((tds) => tds.map((td) => getComputedStyle(td).textAlign));

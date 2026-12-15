@@ -7,22 +7,24 @@ import { HomeView } from "./HomeView";
 
 describe("Home", () => {
   // CHANGED with the real location list: these two tests used the sample locations (Omaha West, Overland Park ...).
-  it("lists all 22 real locations and filters by company and by state, with South Dakota added", async () => {
+  it("lists all 22 real locations split by company, and filters by company and by state, with South Dakota added", async () => {
     const user = userEvent.setup();
     render(<HomeView />);
-    const table = screen.getByRole("table", { name: "Locations" });
-    const rows = () => within(table).getAllByRole("row").slice(1);
-    expect(rows()).toHaveLength(22);
-    expect(within(table).queryByText("Omaha West")).toBeNull(); // the sample locations are gone
+    const section = screen.getByRole("region", { name: "Locations" });
+    const rows = () => screen.queryAllByRole("table").flatMap((t) => within(t).getAllByRole("row").slice(1));
+    expect(within(screen.getByRole("table", { name: "Sun Tan City locations" })).getAllByRole("row").slice(1)).toHaveLength(15);
+    expect(within(screen.getByRole("table", { name: "Buff City Soap locations" })).getAllByRole("row").slice(1)).toHaveLength(7);
+    expect(within(section).queryByText("Omaha West")).toBeNull(); // the sample locations are gone
 
     await user.selectOptions(screen.getByLabelText("Company"), "buff-city-soap");
     expect(rows()).toHaveLength(7);
+    expect(screen.queryByRole("table", { name: "Sun Tan City locations" })).toBeNull();
     await user.selectOptions(screen.getByLabelText("Company"), "ALL");
 
     await user.selectOptions(screen.getByLabelText("Region"), "SD");
     expect(rows().map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Sioux FallsWoven 264", "Dawley Farms"]);
     await user.selectOptions(screen.getByLabelText("Company"), "sun-tan-city");
-    expect(within(table).getByText("No locations match these filters.")).toBeInTheDocument();
+    expect(within(section).getByText("No locations match these filters.")).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText("Company"), "ALL");
     await user.selectOptions(screen.getByLabelText("Region"), "MO");
@@ -30,16 +32,17 @@ describe("Home", () => {
     expect(screen.getByLabelText("Region")).toHaveTextContent("South Dakota");
   });
 
-  it("each row carries its company and state; the same town appears once per company", () => {
+  it("each row carries its state under its own company's table; the same town appears once per company", () => {
     render(<HomeView />);
-    const grand = screen.getAllByRole("row", { name: /Grand Island/ });
-    expect(grand).toHaveLength(2);
-    expect(grand.map((r) => within(r).getAllByRole("cell").slice(1, 3).map((c) => c.textContent))).toEqual([["Sun Tan City", "NE"], ["Buff City Soap", "NE"]]);
+    for (const name of ["Sun Tan City locations", "Buff City Soap locations"]) {
+      const grand = within(screen.getByRole("table", { name })).getByRole("row", { name: /Grand Island/ });
+      expect(within(grand).getAllByRole("cell")[1].textContent).toBe("NE");
+    }
   });
 
   // CHANGED with the Home/Financials build: the COGS and L10 ITEMS columns, the sample key-number cards, the Period chip and the real-MTD
   // Revenue/Tans cards are gone; Home now has the two year-to-date revenue cards and a Leases column.
-  it("links Sun Tan City salons to their HVAC and floorplan pages and their lease in the STC Lease Book; Buff City Soap rows link to their lease in the BCS Lease Book and show a dash for HVAC and Floorplan", () => {
+  it("links Sun Tan City salons to their HVAC and floorplan pages and their lease in the STC Lease Book; Buff City Soap rows link to their lease in the BCS Lease Book", () => {
     render(<HomeView />);
     const lawrence = screen.getByRole("row", { name: /Lawrence/ });
     expect(within(lawrence).getByRole("link", { name: "HVAC records for Lawrence" })).toHaveAttribute("href", "/salon/details?salon=KS-LAW&tab=hvac");
@@ -48,13 +51,14 @@ describe("Home", () => {
     const sioux = screen.getByRole("row", { name: /Sioux Falls/ });
     expect(within(sioux).getAllByRole("link")).toHaveLength(1);
     expect(within(sioux).getByRole("link", { name: "Lease for Sioux Falls" })).toHaveAttribute("href", "/leases/bcs?store=empire");
-    expect(within(sioux).getAllByLabelText("No data")).toHaveLength(2); // HVAC, Floorplan
+    expect(within(sioux).queryAllByLabelText("No data")).toHaveLength(0); // no HVAC or Floorplan columns for soap stores
   });
 
   it("has no COGS or L10 ITEMS column, no sample key numbers and no Period chip", () => {
     render(<HomeView />);
-    const table = screen.getByRole("table", { name: "Locations" });
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["LOCATION", "COMPANY", "STATE", "HVAC", "FLOORPLAN", "LEASES"]);
+    const heads = (name: string) => within(screen.getByRole("table", { name })).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(heads("Sun Tan City locations")).toEqual(["LOCATION", "STATE", "HVAC", "FLOORPLAN", "LEASES"]);
+    expect(heads("Buff City Soap locations")).toEqual(["LOCATION", "STATE", "LEASES"]);
     for (const id of ["kpi-revenue", "kpi-ebitda", "kpi-cogs", "kpi-labor"]) expect(screen.queryByTestId(id)).toBeNull();
     expect(screen.queryByLabelText("Period")).toBeNull();
     expect(screen.queryByText("Sample figures")).toBeNull();
@@ -91,36 +95,47 @@ describe("Home with real Sales Totals figures", () => {
     expect(screen.getByTestId("reporting-asof")).toHaveTextContent("as of Nov 1, 2026");
     expect(screen.getByTestId("reporting-synthetic")).toBeInTheDocument();
     expect(screen.queryByTestId("reporting-stale")).toBeNull();
-    const table = screen.getByRole("table", { name: "Locations" });
+    const table = screen.getByRole("table", { name: "Sun Tan City locations" });
     expect(within(table).getByRole("columnheader", { name: "MTD SALES" })).toBeInTheDocument();
     const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(22);
+    expect(rows).toHaveLength(15);
     const lawrence = rows.find((r) => within(r).queryByText("Lawrence"))!;
     expect(within(lawrence).getByText("$52,700")).toBeInTheDocument();
     expect(within(lawrence).getByText("1,420")).toBeInTheDocument();
-    const kearneyBcs = rows.find((r) => within(r).queryByText("Woven 66"))!;
-    expect(within(kearneyBcs).getAllByLabelText("No data").length).toBeGreaterThanOrEqual(4);
+    // Sun Tan City's month figures never spill into the Buff City Soap table.
+    expect(within(screen.getByRole("table", { name: "Buff City Soap locations" })).queryByRole("columnheader", { name: "MTD SALES" })).toBeNull();
   });
 
-  it("fills Buff City Soap MTD sales from the BCS daily figures, a dash for tans and for stores with a day missing", () => {
+  it("Buff City Soap has its own period columns: PTD sales, vs 2025, PTD transactions, and MTD sales", () => {
+    const bcsPtd = {
+      periodStart: "2026-11-23", periodEnd: "2026-12-14", synthetic: false,
+      byStore: { "0066": { sales: 30_000, prior: 25_000, transactions: 600 }, "0309": { sales: 10_000, prior: null, transactions: 210 } },
+    };
     const bcsMtd = { asOf: "2026-12-14", monthStart: "2026-12-01", sales: { "0066": 21_345.67, "0225": 30_000 }, synthetic: false };
-    render(<HomeView reporting={reporting} bcsMtd={bcsMtd} todayIso="2026-12-15" />);
-    expect(screen.getByTestId("bcs-mtd-asof")).toHaveTextContent("Dec 1, 2026 through Dec 14, 2026");
-    const rows = within(screen.getByRole("table", { name: "Locations" })).getAllByRole("row").slice(1);
-    const kearney = rows.find((r) => within(r).queryByText("Woven 66"))!;
-    expect(within(kearney).getByText("$21,345")).toBeInTheDocument();
-    expect(within(kearney).getAllByLabelText("No data")).toHaveLength(3); // HVAC, Floorplan, tans
-    const sioux = rows.find((r) => within(r).queryByText("Woven 264"))!;
-    expect(within(sioux).getByText("$30,000")).toBeInTheDocument(); // Sioux Falls is store 0225 in the sales reports
-    const bellevue = rows.find((r) => within(r).queryByText("Woven 67"))!;
-    expect(within(bellevue).getAllByLabelText("No data")).toHaveLength(4); // no complete month: sales dash too
+    render(<HomeView reporting={reporting} bcsPtd={bcsPtd} bcsMtd={bcsMtd} todayIso="2026-12-15" />);
+    const table = screen.getByRole("table", { name: "Buff City Soap locations" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["LOCATION", "STATE", "LEASES", "PTD SALES", "VS 2025", "PTD TRANS", "MTD SALES"]);
+    expect(screen.getByTestId("bcs-mtd-asof")).toHaveTextContent("Period to date: Nov 23, 2026 – Dec 14, 2026");
+    expect(screen.getByTestId("bcs-mtd-asof")).toHaveTextContent("MTD: Dec 1, 2026 – Dec 14, 2026");
+    const kearney = within(table).getByRole("row", { name: /Kearney/ });
+    expect(kearney).toHaveTextContent("$30,000");
+    expect(kearney).toHaveTextContent("+20.0%");
+    expect(kearney).toHaveTextContent("600");
+    expect(kearney).toHaveTextContent("$21,345");
+    const dawley = within(table).getByRole("row", { name: /Dawley/ });
+    expect(within(dawley).getAllByLabelText("No data")).toHaveLength(2); // 2025 pending, no complete month
+    const sioux = within(table).getByRole("row", { name: /Sioux Falls/ });
+    expect(sioux).toHaveTextContent("$30,000"); // Sioux Falls is store 0225 in the sales reports (MTD)
+    // The Sun Tan City table keeps its month columns.
+    expect(within(screen.getByRole("table", { name: "Sun Tan City locations" })).getAllByRole("columnheader").map((h) => h.textContent).slice(-2)).toEqual(["MTD SALES", "MTD TANS"]);
   });
 
-  it("shows the month-to-date columns with only Buff City Soap figures", () => {
+  it("shows Buff City Soap figures without the Sun Tan City report", () => {
     render(<HomeView bcsMtd={{ asOf: "2026-12-14", monthStart: "2026-12-01", sales: { "0066": 100 }, synthetic: true }} />);
-    expect(screen.getByRole("columnheader", { name: "MTD SALES" })).toBeInTheDocument();
+    expect(within(screen.getByRole("table", { name: "Buff City Soap locations" })).getByRole("columnheader", { name: "MTD SALES" })).toBeInTheDocument();
+    expect(within(screen.getByRole("table", { name: "Sun Tan City locations" })).queryByRole("columnheader", { name: "MTD SALES" })).toBeNull();
     expect(screen.queryByTestId("reporting-asof")).toBeNull();
-    expect(screen.getByTestId("bcs-mtd-synthetic")).toBeInTheDocument();
+    expect(screen.getByTestId("bcs-mtd-asof")).toHaveTextContent("Synthetic example data");
   });
 
   it("flags figures older than a few days", () => {
