@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AssistantPanel } from "./AssistantPanel";
 import { Card, CardTitle, ChipSelect, EmptyState, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
 import { RevenueCards, type BcsCards, type LoadDateFn } from "@/components/RevenueCards";
@@ -9,11 +9,12 @@ import type { RevenueCard } from "@/lib/figures/comp";
 import { leaseFlag } from "@/lib/figures/lease";
 import { MEETING_DAY, MEETING_TIME, weekdayName } from "@/lib/clock";
 import { centralMinutes, centralToday, nextL10 as nextL10From } from "@/lib/next-l10";
-import { COMPANY_OPTIONS, companyName, filterLocations, salonLink, STATE_OPTIONS, type CompanyFilter, type StateFilter } from "@/lib/data/company-locations";
+import { COMPANY_OPTIONS, filterLocations, salonLink, STATE_OPTIONS, type CompanyFilter, type StateFilter } from "@/lib/data/company-locations";
 import { agendaFor } from "@/lib/meetings/config";
 import { bcsLeaseHref, stcLeaseHref } from "@/lib/salon/navigation";
 import { formatLongDate } from "@/lib/format";
-import type { BcsHomeMtd } from "@/lib/bcs/figures";
+import type { BcsHomeMtd, BcsHomePtd } from "@/lib/bcs/figures";
+import type { CompanyLocation } from "@/lib/data/company-locations";
 import { STALE_AFTER_DAYS, daysOld, formatValue, type HomeReporting } from "@/lib/reporting/view-model";
 
 const NO_DATA = "—";
@@ -70,7 +71,7 @@ export function useNextL10(initial: string | null, refreshMs = 60_000): string |
   return iso;
 }
 
-export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10Initial = null, figures = null, leases = {}, bcsLeases = {}, bcsMtd = null }: { reporting?: HomeReporting | null; todayIso?: string | null; /** The next Leadership L10's date (YYYY-MM-DD), worked out from today in Central time. */ nextL10?: string | null; figures?: HomeFigures | null; leases?: Record<string, string>; bcsLeases?: Record<string, string>; /** Buff City Soap month-to-date in-store net sales per store (reporting viewers only). */ bcsMtd?: BcsHomeMtd | null }) {
+export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10Initial = null, figures = null, leases = {}, bcsLeases = {}, bcsMtd = null, bcsPtd = null }: { reporting?: HomeReporting | null; todayIso?: string | null; /** The next Leadership L10's date (YYYY-MM-DD), worked out from today in Central time. */ nextL10?: string | null; figures?: HomeFigures | null; leases?: Record<string, string>; bcsLeases?: Record<string, string>; /** Buff City Soap month-to-date in-store net sales per store (reporting viewers only). */ bcsMtd?: BcsHomeMtd | null; /** Buff City Soap fiscal period-to-date figures per store (reporting viewers only). */ bcsPtd?: BcsHomePtd | null }) {
   const [state, setState] = useState<StateFilter>("ALL");
   const [company, setCompany] = useState<CompanyFilter>("ALL");
 
@@ -79,12 +80,9 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
   // Real month-to-date Sales Totals figures: only for the locations the report placed. A sum is never shown as a company total.
   const age = reporting && todayIso ? daysOld(reporting.asOf, todayIso) : null;
   const nextL10 = useNextL10(nextL10Initial);
-  // The month-to-date columns appear when either company has figures: Sun Tan City from Sales Totals, Buff City Soap from its daily figures.
-  const showMtd = !!reporting || !!bcsMtd;
-  const mtdSales = (loc: (typeof locations)[number]): number | null =>
-    loc.bcsStoreNumber ? (bcsMtd?.sales[loc.bcsStoreNumber] ?? null) : (reporting?.byLocation[loc.id]?.revenue ?? null);
-  const mtdTans = (loc: (typeof locations)[number]): number | null => (loc.bcsStoreNumber ? null : (reporting?.byLocation[loc.id]?.tans ?? null));
-
+  // Split view: Sun Tan City reports by calendar month (Sales Totals), Buff City Soap by fiscal period (BCS Daily Summary).
+  const stcLocations = locations.filter((l) => l.company === "sun-tan-city");
+  const bcsLocations = locations.filter((l) => l.company === "buff-city-soap");
 
   return (
     <>
@@ -110,120 +108,53 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
         </p>
       )}
 
-      {bcsMtd && (
-        <p className={cx(cardClass, "m-0 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm")} data-testid="bcs-mtd-asof">
-          <span>
-            <strong>
-              Buff City Soap MTD sales are in-store net sales from the BCS daily figures, {formatLongDate(bcsMtd.monthStart)} through {formatLongDate(bcsMtd.asOf)}.
-            </strong>{" "}
-            Each store&apos;s days are added up; a store with a day missing shows a dash. Soap stores have no tans.
-          </span>
-          {bcsMtd.synthetic && <span className="font-semibold" data-testid="bcs-mtd-synthetic">Synthetic example data: not real figures.</span>}
-        </p>
-      )}
-
       {figures && <RevenueCards stc={figures.stc} mtd={figures.mtd} months={figures.months} loadDate={figures.loadDate} synthetic={figures.synthetic} bcs={figures.bcs} />}
 
       <section aria-label="Locations" className={cx(cardClass, "overflow-hidden")}>
         <div className="px-5 py-4">
           <CardTitle>Locations</CardTitle>
         </div>
-        <div className="overflow-x-auto">
-          {/* On a phone each location is a stacked card (globals.css .stack-on-phone): nothing cut off, no sideways scroll. */}
-          <table className={cx(tableClass, "stack-on-phone", showMtd ? "min-w-[980px]" : "min-w-[760px]")} aria-label="Locations">
-            <thead className={tableHeadClass}>
-              <tr>
-                <th scope="col">LOCATION</th>
-                <th scope="col">COMPANY</th>
-                <th scope="col">STATE</th>
-                <th scope="col">HVAC</th>
-                <th scope="col">FLOORPLAN</th>
-                <th scope="col">LEASES</th>
-                {showMtd && (
-                  <th scope="col" className={numClass}>
-                    MTD SALES
-                  </th>
-                )}
-                {showMtd && (
-                  <th scope="col" className={numClass}>
-                    MTD TANS
-                  </th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {locations.map((loc) => (
-                <tr key={loc.id}>
-                  <td className="font-semibold">
-                    {loc.name}
-                    {(loc.storeNumber || loc.wovenNumber) && (
-                      <span className="ml-2 font-mono text-xs font-normal text-muted tabular-nums">
-                        {loc.storeNumber ? `#${loc.storeNumber}` : `Woven ${loc.wovenNumber}`}
-                      </span>
-                    )}
-                  </td>
-                  <td data-label="Company">{companyName(loc.company)}</td>
-                  <td data-label="State">{loc.state}</td>
-                  <td data-label="HVAC">
-                    {loc.salonCode ? (
-                      <Link
-                        href={salonLink(loc.salonCode, "hvac")}
-                        className="font-semibold text-bronze-deep hover:underline"
-                        title="View HVAC records"
-                        aria-label={`HVAC records for ${loc.name}`}
-                      >
-                        View
-                      </Link>
-                    ) : (
-                      <span aria-label="No data" className="text-muted">
-                        {NO_DATA}
-                      </span>
-                    )}
-                  </td>
-                  <td data-label="Floorplan">
-                    {loc.salonCode ? (
-                      <Link href={salonLink(loc.salonCode, "plan")} className="font-semibold text-bronze-deep hover:underline" aria-label={`Floorplan for ${loc.name}`}>
-                        View
-                      </Link>
-                    ) : (
-                      <span aria-label="No data" className="text-muted">
-                        {NO_DATA}
-                      </span>
-                    )}
-                  </td>
-                  <td data-label="Leases" data-testid={`lease-${loc.id}`}>
-                    {loc.salonCode ? (
-                      <LeaseCell href={stcLeaseHref(loc.salonCode)} name={loc.name} expires={leases[loc.salonCode]} todayIso={todayIso} />
-                    ) : loc.leaseBookKey ? (
-                      <LeaseCell href={bcsLeaseHref(loc.leaseBookKey)} name={loc.name} expires={bcsLeases[loc.leaseBookKey]} todayIso={todayIso} />
-                    ) : (
-                      <span aria-label="No data" className="text-muted">
-                        {NO_DATA}
-                      </span>
-                    )}
-                  </td>
-                  {showMtd && (
-                    <td data-label="MTD sales" className={cx(numClass, PHONE_LEFT)} aria-label={mtdSales(loc) != null ? undefined : "No data"}>
-                      {mtdSales(loc) != null ? formatValue(mtdSales(loc), "currency").replace(/\.\d\d$/, "") : NO_DATA}
-                    </td>
-                  )}
-                  {showMtd && (
-                    <td data-label="MTD tans" className={cx(numClass, PHONE_LEFT)} aria-label={mtdTans(loc) != null ? undefined : "No data"}>
-                      {mtdTans(loc) != null ? formatValue(mtdTans(loc), "count") : NO_DATA}
-                    </td>
-                  )}
-                </tr>
-              ))}
-              {locations.length === 0 && (
-                <tr>
-                  <td colSpan={showMtd ? 8 : 6}>
-                    <EmptyState>No locations match these filters.</EmptyState>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        {stcLocations.length > 0 && (
+          <CompanyTable
+            title="Sun Tan City"
+            note={reporting ? `Month to date as of ${formatLongDate(reporting.asOf)} (Sales Totals).` : null}
+            rows={stcLocations}
+            withSalonLinks
+            lease={(loc) => (loc.salonCode ? <LeaseCell href={stcLeaseHref(loc.salonCode)} name={loc.name} expires={leases[loc.salonCode]} todayIso={todayIso} /> : null)}
+            figures={
+              reporting
+                ? [
+                    { head: "MTD SALES", label: "MTD sales", value: (l) => reporting.byLocation[l.id]?.revenue ?? null, unit: "currency" },
+                    { head: "MTD TANS", label: "MTD tans", value: (l) => reporting.byLocation[l.id]?.tans ?? null, unit: "count" },
+                  ]
+                : []
+            }
+          />
+        )}
+        {bcsLocations.length > 0 && (
+          <CompanyTable
+            title="Buff City Soap"
+            testId="bcs-mtd-asof"
+            note={bcsNote(bcsPtd, bcsMtd)}
+            rows={bcsLocations}
+            lease={(loc) => (loc.leaseBookKey ? <LeaseCell href={bcsLeaseHref(loc.leaseBookKey)} name={loc.name} expires={bcsLeases[loc.leaseBookKey]} todayIso={todayIso} /> : null)}
+            figures={[
+              ...(bcsPtd
+                ? ([
+                    { head: "PTD SALES", label: "PTD sales", value: (l) => ptdOf(bcsPtd, l)?.sales ?? null, unit: "currency" },
+                    { head: "VS 2025", label: "PTD vs 2025", value: (l) => vs2025(ptdOf(bcsPtd, l)), unit: "percent" },
+                    { head: "PTD TRANS", label: "PTD transactions", value: (l) => ptdOf(bcsPtd, l)?.transactions ?? null, unit: "count" },
+                  ] satisfies FigureColumn[])
+                : []),
+              ...(bcsMtd ? ([{ head: "MTD SALES", label: "MTD sales", value: (l) => (l.bcsStoreNumber ? (bcsMtd.sales[l.bcsStoreNumber] ?? null) : null), unit: "currency" }] satisfies FigureColumn[]) : []),
+            ]}
+          />
+        )}
+        {locations.length === 0 && (
+          <div className="px-5 pb-5">
+            <EmptyState>No locations match these filters.</EmptyState>
+          </div>
+        )}
       </section>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-3">
@@ -249,6 +180,125 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
         <AssistantPanel />
       </div>
     </>
+  );
+}
+
+interface FigureColumn {
+  head: string;
+  /** The field name on a phone (stacked cards). */
+  label: string;
+  value: (loc: CompanyLocation) => number | null;
+  unit: "currency" | "count" | "percent";
+}
+
+const ptdOf = (ptd: BcsHomePtd, loc: CompanyLocation) => (loc.bcsStoreNumber ? ptd.byStore[loc.bcsStoreNumber] : undefined);
+/** Change against the same period in 2025, only when both years are there (a missing 2025 stays a dash, never zero). */
+const vs2025 = (e: { sales: number | null; prior: number | null } | undefined) => (e && e.sales != null && e.prior != null && e.prior !== 0 ? (e.sales - e.prior) / e.prior : null);
+
+function bcsNote(ptd: BcsHomePtd | null, mtd: BcsHomeMtd | null): string | null {
+  const parts: string[] = [];
+  if (ptd) parts.push(`Period to date: ${ptd.periodStart ? `${formatLongDate(ptd.periodStart)} – ` : "through "}${formatLongDate(ptd.periodEnd)} (BCS fiscal period).`);
+  if (mtd) parts.push(`MTD: ${formatLongDate(mtd.monthStart)} – ${formatLongDate(mtd.asOf)}, each store's days added up.`);
+  if (ptd || mtd) parts.push("In-store net sales. Soap stores have no tans.");
+  if (ptd?.synthetic || mtd?.synthetic) parts.push("Synthetic example data: not real figures.");
+  return parts.length ? parts.join(" ") : null;
+}
+
+function showFigure(v: number | null, unit: FigureColumn["unit"]): string {
+  if (v == null) return NO_DATA;
+  if (unit === "percent") return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(1)}%`;
+  return unit === "currency" ? formatValue(v, "currency").replace(/\.\d\d$/, "") : formatValue(v, "count");
+}
+
+/** One company's locations: its own columns and its own figures (Sun Tan City by month, Buff City Soap by fiscal period). */
+function CompanyTable({ title, note, testId, rows, withSalonLinks = false, lease, figures }: { title: string; note: string | null; testId?: string; rows: CompanyLocation[]; withSalonLinks?: boolean; lease: (loc: CompanyLocation) => ReactNode; figures: FigureColumn[] }) {
+  return (
+    <div className="border-t border-line/60">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-3">
+        <h3 className="m-0 text-base font-semibold">{title}</h3>
+        {note && (
+          <p className="m-0 text-xs text-muted" data-testid={testId}>
+            {note}
+          </p>
+        )}
+      </div>
+      <div className="overflow-x-auto">
+        {/* On a phone each location is a stacked card (globals.css .stack-on-phone): nothing cut off, no sideways scroll. */}
+        <table className={cx(tableClass, "stack-on-phone", figures.length ? "min-w-[860px]" : "min-w-[640px]")} aria-label={`${title} locations`}>
+          <thead className={tableHeadClass}>
+            <tr>
+              <th scope="col">LOCATION</th>
+              <th scope="col">STATE</th>
+              {withSalonLinks && <th scope="col">HVAC</th>}
+              {withSalonLinks && <th scope="col">FLOORPLAN</th>}
+              <th scope="col">LEASES</th>
+              {figures.map((f) => (
+                <th key={f.head} scope="col" className={numClass}>
+                  {f.head}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((loc) => {
+              const leaseCell = lease(loc);
+              return (
+                <tr key={loc.id}>
+                  <td className="font-semibold">
+                    {loc.name}
+                    {(loc.storeNumber || loc.wovenNumber) && (
+                      <span className="ml-2 font-mono text-xs font-normal text-muted tabular-nums">{loc.storeNumber ? `#${loc.storeNumber}` : `Woven ${loc.wovenNumber}`}</span>
+                    )}
+                  </td>
+                  <td data-label="State">{loc.state}</td>
+                  {withSalonLinks && (
+                    <td data-label="HVAC">
+                      {loc.salonCode ? (
+                        <Link href={salonLink(loc.salonCode, "hvac")} className="font-semibold text-bronze-deep hover:underline" title="View HVAC records" aria-label={`HVAC records for ${loc.name}`}>
+                          View
+                        </Link>
+                      ) : (
+                        <span aria-label="No data" className="text-muted">
+                          {NO_DATA}
+                        </span>
+                      )}
+                    </td>
+                  )}
+                  {withSalonLinks && (
+                    <td data-label="Floorplan">
+                      {loc.salonCode ? (
+                        <Link href={salonLink(loc.salonCode, "plan")} className="font-semibold text-bronze-deep hover:underline" aria-label={`Floorplan for ${loc.name}`}>
+                          View
+                        </Link>
+                      ) : (
+                        <span aria-label="No data" className="text-muted">
+                          {NO_DATA}
+                        </span>
+                      )}
+                    </td>
+                  )}
+                  <td data-label="Leases" data-testid={`lease-${loc.id}`}>
+                    {leaseCell ?? (
+                      <span aria-label="No data" className="text-muted">
+                        {NO_DATA}
+                      </span>
+                    )}
+                  </td>
+                  {figures.map((f) => {
+                    const v = f.value(loc);
+                    return (
+                      <td key={f.head} data-label={f.label} className={cx(numClass, PHONE_LEFT, f.unit === "percent" && v != null && (v < 0 ? "text-[#8f2a1d]" : "text-[#1f6b3a]"))} aria-label={v != null ? undefined : "No data"}>
+                        {showFigure(v, f.unit)}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 

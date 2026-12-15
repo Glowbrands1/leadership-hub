@@ -5,7 +5,7 @@ import { loadCompDateAction } from "@/app/financials/actions";
 import { chainRevenue, monthChoices, STC_SALON_CODES } from "@/lib/figures/comp";
 import { loadFigures, loadLeaseDates } from "@/lib/figures/data.server";
 import { loadBcsFigures, loadBcsMonthToDate } from "@/lib/bcs/data.server";
-import { bcsRevenueCard } from "@/lib/bcs/figures";
+import { bcsHomePtd, bcsRevenueCard } from "@/lib/bcs/figures";
 import { loadBcsAction } from "@/app/financials/bcs-actions";
 import { businessDate } from "@/lib/meetings/dueStatus";
 import { centralMinutes, centralToday, nextL10 } from "@/lib/next-l10";
@@ -37,7 +37,7 @@ async function HomeWithReporting() {
       : { stc: figures.state === "ready" ? chainRevenue(figures.ytd?.rows ?? [], STC_SALON_CODES) : ({ state: "unavailable", reason: "The figures could not be loaded just now." } as const), synthetic: figures.state === "ready" && figures.synthetic, mtd: figures.state === "ready" ? chainRevenue(figures.rolling?.rows ?? [], STC_SALON_CODES, "mtd") : undefined, months: figures.state === "ready" ? monthChoices(figures.dates) : [], loadDate: loadCompDateAction, bcs: bcs.ok ? { ytd: bcsRevenueCard(bcs.facts, "ytd"), ptd: bcsRevenueCard(bcs.facts, "ptd"), dates: bcs.dates, load: loadBcsAction, synthetic: bcs.synthetic } : undefined };
   return (
     <Suspense>
-      <HomeView reporting={reporting} todayIso={businessDate()} nextL10={nextL10(centralToday(), centralMinutes())} figures={cards} leases={leases} bcsLeases={bcsLeases} bcsMtd={bcsMtd} />
+      <HomeView reporting={reporting} todayIso={businessDate()} nextL10={nextL10(centralToday(), centralMinutes())} figures={cards} leases={leases} bcsLeases={bcsLeases} bcsMtd={bcsMtd} bcsPtd={bcs.ok ? bcsHomePtd(bcs.facts, bcs.synthetic) : null} />
     </Suspense>
   );
 }

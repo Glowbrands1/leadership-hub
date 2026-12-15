@@ -78,7 +78,7 @@ test("financials shows a plain message without reporting access", async ({ page 
 test("home has no revenue cards without reporting access, and a Leases column", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("revenue-cards")).toHaveCount(0);
-  const table = page.getByRole("table", { name: "Locations" });
+  const table = page.getByRole("table", { name: "Sun Tan City locations" });
   await expect(table.getByRole("columnheader", { name: "LEASES" })).toBeVisible();
   await expect(table.getByRole("columnheader", { name: "COGS" })).toHaveCount(0);
   await expect(table.getByRole("link", { name: "Lease for Lawrence" })).toHaveAttribute("href", "/salon/details?salon=KS-LAW&tab=lease");
