@@ -3,16 +3,18 @@
 --
 -- 1. l10.attendee_removals: names taken off a meeting's list. l10.meeting_members stays equal to config.ts MEMBERS (a later
 --    migration may insert the whole list again), so a removal is its own row and l10.user_is_listed leaves it out: opening
---    the meeting, its notes and its calendar team all follow. The person's own role for that one meeting is taken away too.
---    Adding them back deletes the row; being listed opens the meeting again. A hub admin still opens every meeting.
+--    the meeting, its notes and its calendar team all follow. The person's own role for that one meeting is taken away too,
+--    and kept in l10.attendee_removed_roles. Adding them back deletes the removal and puts back exactly those roles: being
+--    listed opens the meeting in the database, but the Hub's sign-in rules (src/lib/hub-auth.ts) let a salon_viewer into
+--    the Maintenance L10 by the role meeting_maintenance. A hub admin still opens every meeting.
 --    Who may: a hub admin for anyone; anyone for themselves. Only a hub admin adds someone back.
 -- 2. l10.meeting_archive: an archived meeting opens for nobody (app.has_role_for, admins included) and is on no calendar.
 --    Nothing is deleted: its page, history and recaps are there again when a hub admin restores it. Hub admins only.
 -- Nobody is removed and nothing is archived by this migration.
 --
--- Rollback: put back l10.user_is_listed and app.has_role_for (20261219120000), public.l10_my_calendar (20261212120000) and
+-- Rollback: first add everyone back (l10.attendee_removed_roles holds their roles). Then put back l10.user_is_listed and app.has_role_for (20261219120000), public.l10_my_calendar (20261212120000) and
 -- l10._partner_calendar_keys (20261216120000), then drop the new public functions, l10.is_archived, l10._user_is_named and
--- the two tables.
+-- the three tables.
 
 create table l10.attendee_removals (
   meeting_key text        not null references l10.meetings (key) on delete cascade,
@@ -21,15 +23,29 @@ create table l10.attendee_removals (
   removed_by  uuid        references auth.users (id) on delete set null,
   primary key (meeting_key, name)
 );
+-- The meeting role each removed person held, as it was, so adding them back restores the same row. Only accounts that had it.
+create table l10.attendee_removed_roles (
+  meeting_key text        not null,
+  name        text        not null,
+  user_id     uuid        not null references auth.users (id) on delete cascade,
+  role        text        not null references app.roles (role) on delete cascade,
+  granted_at  timestamptz not null,
+  granted_by  uuid        references auth.users (id) on delete set null,
+  expires_at  timestamptz,
+  note        text,
+  primary key (meeting_key, name, user_id, role),
+  foreign key (meeting_key, name) references l10.attendee_removals (meeting_key, name) on delete cascade
+);
 create table l10.meeting_archive (
   meeting_key text        primary key references l10.meetings (key) on delete cascade,
   archived_at timestamptz not null default now(),
   archived_by uuid        references auth.users (id) on delete set null
 );
 alter table l10.attendee_removals enable row level security;
+alter table l10.attendee_removed_roles enable row level security;
 alter table l10.meeting_archive enable row level security;
-revoke all on l10.attendee_removals, l10.meeting_archive from public, anon, authenticated;
-grant all on l10.attendee_removals, l10.meeting_archive to service_role;
+revoke all on l10.attendee_removals, l10.attendee_removed_roles, l10.meeting_archive from public, anon, authenticated;
+grant all on l10.attendee_removals, l10.attendee_removed_roles, l10.meeting_archive to service_role;
 
 create function l10.is_archived(p_key text)
 returns boolean language sql stable security definer set search_path = ''
@@ -149,12 +165,17 @@ begin
      or not (is_admin or (p_removed and l10._user_is_named(me, p_name))) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
+  -- One change at a time per meeting, so two people leaving at once cannot empty it.
+  perform 1 from l10.meetings where key = p_meeting_key for update;
   if not p_removed then
+    -- The same roles as before, then forget the removal (its saved roles go with it). One granted since is left as it is.
+    insert into app.user_roles (user_id, role, granted_at, granted_by, expires_at, note)
+    select rr.user_id, rr.role, rr.granted_at, rr.granted_by, rr.expires_at, rr.note
+      from l10.attendee_removed_roles rr where rr.meeting_key = p_meeting_key and rr.name = p_name
+    on conflict (user_id, role) do nothing;
     delete from l10.attendee_removals where meeting_key = p_meeting_key and name = p_name;
     return;
   end if;
-  -- One change at a time per meeting, so two people leaving at once cannot empty it.
-  perform 1 from l10.meetings where key = p_meeting_key for update;
   if not exists (
     select 1 from l10.meeting_members mm
     where mm.meeting_key = p_meeting_key and mm.name <> p_name
@@ -163,7 +184,14 @@ begin
   end if;
   insert into l10.attendee_removals (meeting_key, name, removed_by) values (p_meeting_key, p_name, me)
   on conflict (meeting_key, name) do nothing;
-  delete from app.user_roles ur where ur.role = l10.role_for(p_meeting_key) and l10._user_is_named(ur.user_id, p_name);
+  with gone as (
+    delete from app.user_roles ur
+     where ur.role = l10.role_for(p_meeting_key) and l10._user_is_named(ur.user_id, p_name)
+    returning ur.*)
+  insert into l10.attendee_removed_roles (meeting_key, name, user_id, role, granted_at, granted_by, expires_at, note)
+  select p_meeting_key, p_name, g.user_id, g.role, g.granted_at, g.granted_by, g.expires_at, g.note from gone g
+  on conflict (meeting_key, name, user_id, role) do update
+    set granted_at = excluded.granted_at, granted_by = excluded.granted_by, expires_at = excluded.expires_at, note = excluded.note;
 end;
 $$;
 

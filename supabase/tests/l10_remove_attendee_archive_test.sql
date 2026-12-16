@@ -80,5 +80,49 @@ do $$ begin
   if not exists (select 1 from public.l10_my_meetings() where key = 'crunch') or (select public.l10_my_calendar('2026-12-01', '2026-12-31'))::text not like '%"crunch"%' then raise exception 'not restored'; end if;
 end $$;
 reset role;
+
+-- 4. Remove, then add back, a Group B account (salon_viewer + meeting_maintenance): exactly the roles it had, every column.
+--    The Hub's sign-in rules open /meetings/maintenance by that role (src/lib/meetings/remove-add-back.test.ts).
+insert into auth.users (id, email, email_confirmed_at) values
+  ('00000000-0000-0000-0000-0000000000b4', 'ra-groupb@example.test', now()),
+  ('00000000-0000-0000-0000-0000000000b5', 'ra-norole@example.test', now());
+insert into app.person_names (user_id, name) values
+  ('00000000-0000-0000-0000-0000000000b4', 'Gil Groupb'), ('00000000-0000-0000-0000-0000000000b5', 'Nia Norole');
+insert into l10.meeting_members (meeting_key, name) values ('maintenance', 'Gil Groupb'), ('maintenance', 'Nia Norole');
+insert into app.user_roles (user_id, role, granted_at, granted_by, expires_at, note) values
+  ('00000000-0000-0000-0000-0000000000b4', 'salon_viewer', '2026-01-02', null, null, 'salon'),
+  ('00000000-0000-0000-0000-0000000000b4', 'meeting_maintenance', '2026-01-03', '00000000-0000-0000-0000-0000000000b1', '2099-01-01', 'group b'),
+  ('00000000-0000-0000-0000-0000000000b5', 'salon_viewer', '2026-01-02', null, null, null);
+create temp table roles_before as select * from app.user_roles;
+create function pg_temp.roles_changed() returns boolean language sql as $$
+  select exists ((select * from app.user_roles except select * from roles_before) union all (select * from roles_before except select * from app.user_roles)) $$;
+
+do $$
+declare
+  gil uuid := '00000000-0000-0000-0000-0000000000b4';
+  adm text := '00000000-0000-0000-0000-0000000000b1';
+begin
+  for i in 1..2 loop  -- twice: a second remove and add back works the same
+    perform pg_temp.as_user(adm);
+    perform public.l10_set_attendee_removed('maintenance', 'Gil Groupb', true);
+    perform public.l10_set_attendee_removed('maintenance', 'Gil Groupb', true);  -- pressed twice: the saved role is kept
+    if (select string_agg(role, ',' order by role) from app.user_roles where user_id = gil) <> 'salon_viewer' then raise exception 'removed: wrong roles'; end if;
+    if app.has_role_for(gil, 'meeting_maintenance') then raise exception 'removed but still opens Maintenance'; end if;
+    perform public.l10_set_attendee_removed('maintenance', 'Gil Groupb', false);
+    if pg_temp.roles_changed() then raise exception 'add back: not exactly the roles from before'; end if;
+    if not app.has_role_for(gil, 'meeting_maintenance') then raise exception 'added back but cannot open Maintenance'; end if;
+  end loop;
+  -- They take themselves off, and an admin adds them back: the same.
+  perform pg_temp.as_user(gil::text);
+  perform public.l10_set_attendee_removed('maintenance', 'Gil Groupb', true);
+  perform pg_temp.as_user(adm);
+  perform public.l10_set_attendee_removed('maintenance', 'Gil Groupb', false);
+  if pg_temp.roles_changed() then raise exception 'self-removal, add back: not the same roles'; end if;
+  -- Someone who never had the role is not given one.
+  perform public.l10_set_attendee_removed('maintenance', 'Nia Norole', true);
+  perform public.l10_set_attendee_removed('maintenance', 'Nia Norole', false);
+  if pg_temp.roles_changed() then raise exception 'a role was given to someone who had none'; end if;
+  if exists (select 1 from l10.attendee_removed_roles) then raise exception 'saved roles left behind'; end if;
+end $$;
 \o
 select 'l10 remove attendee / archive meeting tests passed';
