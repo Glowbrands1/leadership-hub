@@ -29,16 +29,14 @@ describe("Leadership L10 agenda", () => {
     expect(a.reduce((t, s) => t + s.minutes, 0)).toBe(90);
     expect(MEETING_CATALOG.leadership.cadence).toBe("Mondays · 90 min");
   });
-  it("leaves the Maintenance agenda as it was (all seven, IDS 60, 90 minutes in all)", () => {
-    // Was checked on stc-dm until 13 Nov 2026, on bcs-dm until 15 Nov 2026 and on bcs-gm until 17 Nov 2026; those now run
-    // their own agendas (below).
-    for (const key of ["maintenance"]) {
-      const a = agendaFor(key);
-      expect(a.map((s) => s.key)).toEqual(["business-best", "scorecard", "rocks", "headlines", "todos", "ids", "conclude"]);
-      expect(a[0].title).toBe("Segue · Business Best");
-      expect(a.find((s) => s.key === "ids")?.minutes).toBe(60);
-      expect(a.reduce((t, s) => t + s.minutes, 0)).toBe(90);
-    }
+  // Changed on purpose 16 Dec 2026 (Pau): the header said 60 min while the agenda added up to 90; IDS is now 30.
+  it("runs the Maintenance agenda in the 60 minutes its cadence says (all seven, IDS 30)", () => {
+    const a = agendaFor("maintenance");
+    expect(a.map((s) => `${s.key} ${s.minutes}`)).toEqual(["business-best 5", "scorecard 5", "rocks 5", "headlines 5", "todos 5", "ids 30", "conclude 5"]);
+    expect(a[0].title).toBe("Segue · Business Best");
+    const total = a.reduce((t, s) => t + s.minutes, 0);
+    expect(total).toBe(60);
+    expect(MEETING_CATALOG.maintenance.cadence).toBe(`Wednesdays · ${total} min`);
   });
 });
 
