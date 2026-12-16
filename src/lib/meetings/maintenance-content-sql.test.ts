@@ -19,8 +19,22 @@ describe("20270106120000_l10_maintenance_real_content", () => {
     expect(body).toMatch(/on conflict \(meeting_key, name\) do nothing/);
   });
 
-  it("loads the real to-dos and solved issues, and empties the scorecard, rocks and headlines", () => {
-    for (const k of ["scorecard", "rocks", "headlines", "attendees"]) expect(body).toContain(`'${k}', '[]'::jsonb`);
+  it("loads the real scorecard, to-dos and solved issues, and empties the rocks and headlines", () => {
+    for (const k of ["rocks", "headlines", "attendees"]) expect(body).toContain(`'${k}', '[]'::jsonb`);
+    // The six Bloom Growth measurables, one value per week ending, every week 01/11/2026 to 12/13/2026.
+    const rows = [...body.matchAll(/'(\{"id": "mnt-[^']*(?:''[^']*)*)'::jsonb/g)].map((m) => JSON.parse(m[1].replace(/''/g, "'")));
+    expect(rows.map((r) => r.metric)).toEqual(["STC Woven Tickets (Days Open)", "BCS Tickets - Woven", "STC Maint. Exp (invoices MTD)", "Cory's Vehicle Inventory", "Jon's Vehicle Inventory", "Matt's Vehicle Inventory"]);
+    const endings = JSON.parse(/'weekEndings', '(\[[^']*\])'::jsonb/.exec(body)![1]) as string[];
+    expect([endings.length, endings[0], endings.at(-1)]).toEqual([49, "01/11/2026", "12/13/2026"]);
+    expect(body).toContain("'weekCount', 49,");
+    for (const r of rows) {
+      expect(r.weeks).toHaveLength(49);
+      expect(r.higherIsBetter).toBe(false);
+    }
+    expect(rows.map((r) => r.weeks.filter((w: number | null) => w !== null).length)).toEqual([16, 16, 47, 16, 14, 1]);
+    expect(rows[2]).toMatchObject({ goal: "≤ $10,000", goalValue: 10000, format: "currency" });
+    expect(rows[2].weeks[0]).toBe(2899.29);
+    expect(rows[0].weeks.at(-3)).toBe(16.47);
     expect(body.match(/'id', 'mnt-todo-\d'/g)).toHaveLength(3);
     expect(body.match(/'id', 'mnt-issue-\d'.*'resolved', true/g)).toHaveLength(7);
     expect(body).toContain("Maintenance Hiring', 'notes', '', 'owner', 'Marissa Lempka'");

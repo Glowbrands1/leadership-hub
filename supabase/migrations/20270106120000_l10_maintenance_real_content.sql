@@ -9,13 +9,18 @@
 --
 -- 1. l10.meeting_state, maintenance only: the version shown now is kept in l10.meeting_state_history (as every save
 --    does), then the page is replaced with its last real meeting (Bloom Growth, 12/02/2026):
---      scorecard, rocks, headlines   empty (the meeting has none; nothing is invented)
+--      scorecard                      its six Bloom Growth measurables with every weekly value from the export
+--                                     (Maintenance_Meeting_L10_Metrics_Weekly_2025-10-01_to_2026-12-27): weeks ending
+--                                     01/11/2026 (the first with a value) to 12/13/2026, oldest first, as weekEndings;
+--                                     a week without a value is null. All goals are "at most". Owners as in Bloom, but
+--                                     Jon written as on this page ("Jon Baumgarner"; Bloom has "Jon Baumgartner").
+--      rocks, headlines               empty (the meeting has none; nothing is invented)
 --      todos                          its three open to-dos, owned by Cory Frasier
 --      issues                         "Recently solved": its five issues solved 12/02/2026 (Cory Frasier), and the two
 --                                     solved 11/18/2026 (Lockout/Tagout Supplies, Cory Frasier; Maintenance Hiring,
 --                                     Marissa Lempka). Bloom's reminder-email "overdue to-dos" were its own samples: not added.
 --      attendees                      cleared (the page lists the meeting's members; Lovable's three sample rows go)
---    Everything else in the document (weekEndings, weekCount, cascade, vto, seats) is kept as it is.
+--    Everything else in the document (cascade, vto, seats) is kept as it is.
 --    It refuses, changing nothing, unless the page is still the untouched Lovable import (version 2, never saved by
 --    a person), so a meeting someone has run since is never overwritten.
 -- 2. l10.meeting_members, maintenance only: Cory Frasier, Jon Baumgarner, Caden Bowen, Curt Bowen, Marissa Lempka and
@@ -50,7 +55,15 @@ begin
                 || jsonb_build_object(
                      '_source', jsonb_build_object('from', 'bloom-growth', 'meeting_key', 'maintenance', 'meeting_date', '2026-12-02'),
                      'attendees', '[]'::jsonb,
-                     'scorecard', '[]'::jsonb,
+                     'weekEndings', '["01/11/2026", "01/18/2026", "01/25/2026", "02/01/2026", "02/08/2026", "02/15/2026", "02/22/2026", "03/01/2026", "03/08/2026", "03/15/2026", "03/22/2026", "03/29/2026", "04/05/2026", "04/12/2026", "04/19/2026", "04/26/2026", "05/03/2026", "05/10/2026", "05/17/2026", "05/24/2026", "05/31/2026", "06/07/2026", "06/14/2026", "06/21/2026", "06/28/2026", "07/05/2026", "07/12/2026", "07/19/2026", "07/26/2026", "08/02/2026", "08/09/2026", "08/16/2026", "08/23/2026", "08/30/2026", "09/06/2026", "09/13/2026", "09/20/2026", "09/27/2026", "10/04/2026", "10/11/2026", "10/18/2026", "10/25/2026", "11/01/2026", "11/08/2026", "11/15/2026", "11/22/2026", "11/29/2026", "12/06/2026", "12/13/2026"]'::jsonb,
+                     'weekCount', 49,
+                     'scorecard', jsonb_build_array(
+                       '{"id": "mnt-stc-woven-tickets", "metric": "STC Woven Tickets (Days Open)", "owner": "Cory Frasier", "goal": "≤ 14", "goalValue": 14.0, "higherIsBetter": false, "format": "number", "weeks": [null, null, null, null, null, 6.28, null, 7.97, null, 5.43, null, 7.47, null, 3.09, null, 8.79, null, null, null, 13.61, null, null, null, null, null, 10.53, null, 13.26, 13.8, null, 10.08, null, null, null, 12.64, null, null, null, 14.65, null, null, null, 15.14, null, 11.88, null, 16.47, null, null]}'::jsonb,
+                       '{"id": "mnt-bcs-woven-tickets", "metric": "BCS Tickets - Woven", "owner": "Cory Frasier", "goal": "≤ 14", "goalValue": 14.0, "higherIsBetter": false, "format": "number", "weeks": [null, null, null, null, null, 18.37, null, 31.23, null, 11.69, null, 10.15, null, 5.14, null, 4.47, null, null, null, 9.77, null, null, null, null, null, 9.76, null, 9.33, 6.32, null, 11.3, null, null, null, 7.21, null, null, null, 13.84, null, null, null, 5.08, null, 6.0, null, 11.6, null, null]}'::jsonb,
+                       '{"id": "mnt-stc-maint-exp", "metric": "STC Maint. Exp (invoices MTD)", "owner": "Cory Frasier", "goal": "≤ $10,000", "goalValue": 10000.0, "higherIsBetter": false, "format": "currency", "weeks": [2899.29, 6816.23, 7691.15, 9042.26, 11830.0, 5122.35, 6224.51, 9522.35, 2737.24, 6010.8, 8100.71, 8412.57, 1239.06, 2437.12, 7135.3, 8333.04, 11267.94, 1977.71, 3068.02, 6252.18, 7446.21, 521.7, 3805.75, 6792.07, 8751.38, 1484.19, 5190.77, 8042.74, 11629.02, 1577.38, 3394.0, 6518.86, 8393.36, 11933.8, 2843.1, 5741.56, 9128.84, 11659.18, 1667.0, 5025.35, 9282.29, 13084.45, 14304.79, 1365.31, 6834.29, 14433.56, 16913.13, null, null]}'::jsonb,
+                       '{"id": "mnt-cory-vehicle-inv", "metric": "Cory''s Vehicle Inventory", "owner": "Cory Frasier", "goal": "≤ $1,500", "goalValue": 1500.0, "higherIsBetter": false, "format": "currency", "weeks": [null, null, null, null, null, 1398.83, null, 1321.43, null, 1351.98, null, 1351.98, null, 1294.38, null, 746.81, null, null, null, 1273.68, null, null, null, null, null, 1389.48, null, 1460.68, 1203.97, null, 1165.42, null, null, null, 1132.82, null, null, null, 1271.34, null, null, null, 1357.74, null, 1646.84, null, 1452.83, null, null]}'::jsonb,
+                       '{"id": "mnt-jon-vehicle-inv", "metric": "Jon''s Vehicle Inventory", "owner": "Jon Baumgarner", "goal": "≤ $5,500", "goalValue": 5500.0, "higherIsBetter": false, "format": "currency", "weeks": [null, null, null, null, null, 4055.0, null, null, null, 4794.78, null, 4775.48, null, 4862.28, null, 4974.73, null, null, null, 4055.0, null, null, null, null, null, 4791.79, null, null, 4768.49, null, 4903.71, null, null, null, 5155.41, null, null, null, 5155.41, null, null, null, 5021.43, null, 5155.41, null, 5066.11, null, null]}'::jsonb,
+                       '{"id": "mnt-matt-vehicle-inv", "metric": "Matt''s Vehicle Inventory", "owner": "Cory Frasier", "goal": "≤ $1,500", "goalValue": 1500.0, "higherIsBetter": false, "format": "currency", "weeks": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 631.29, null, null]}'::jsonb),
                      'rocks', '[]'::jsonb,
                      'headlines', '[]'::jsonb,
                      'todos', jsonb_build_array(
