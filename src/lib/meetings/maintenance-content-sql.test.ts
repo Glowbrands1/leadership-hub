@@ -37,6 +37,7 @@ describe("20270106120000_l10_maintenance_real_content", () => {
     expect(rows[0].weeks.at(-3)).toBe(16.47);
     expect(body.match(/'id', 'mnt-todo-\d'/g)).toHaveLength(3);
     expect(body.match(/'id', 'mnt-issue-\d'.*'resolved', true/g)).toHaveLength(7);
+    expect(body.match(/'id', 'mnt-open-\d'.*'resolved', false/g)).toHaveLength(5);
     expect(body).toContain("Maintenance Hiring', 'notes', '', 'owner', 'Marissa Lempka'");
   });
 
