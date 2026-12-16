@@ -594,14 +594,38 @@ describe("MeetingView", () => {
     // "Reopen this meeting" is now "Close" (it did the same: the message only), 15 Dec 2026; see the auto-saved tests below.
     // Changed on purpose 15 Dec 2026 (Pau: "should be can pause resume, or close or end and save"): a meeting someone
     // ended has the same four choices as an auto-saved one.
-    it("the meeting over card replaces the meeting for everyone, with resume, end and save, close or a clean start", async () => {
+    // Changed on purpose: the card used to replace the agenda, scorecard, rocks and IDS until someone pressed Close.
+    // Madeline, 16 Dec 2026 (Leadership L10): "if i click end and save, it refreshes to this same notification. we need to
+    // be able to update scorecard, rocks, IDS etc during meeting meet times". The card now sits above the meeting page.
+    it("the meeting over card sits above the meeting for everyone, with resume, end and save, close or a clean start", async () => {
       const save = vi.fn().mockResolvedValue(ok(4));
       const user = setup(save, withTimer(running({ ended: true, running: false, startedAt: null })));
       expect(screen.getByRole("region", { name: "Meeting over" })).toBeInTheDocument();
-      expect(screen.queryByRole("region", { name: "Agenda" })).not.toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Agenda" })).toBeInTheDocument();
       expect(within(screen.getByRole("region", { name: "Meeting over" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Resume this meeting", "End meeting & save recap", "Close", "Start a new meeting"]);
       await user.click(screen.getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("region", { name: "Meeting over" })).not.toBeInTheDocument();
       expect(screen.getByRole("region", { name: "Agenda" })).toBeInTheDocument();
+    });
+
+    it("Madeline, 16 Dec 2026: after End meeting & save recap, the scorecard, rocks and IDS can still be updated without starting a new meeting", async () => {
+      // "if i click "start new meeting", it literally starts the new meeting which i dont want. if i click end and save, it
+      // refreshes to this same notification. we need to be able to update scorecard, rocks, IDS etc during meeting meet times"
+      const save = vi.fn().mockResolvedValue(ok(4));
+      const end = vi.fn().mockResolvedValue({ ok: true });
+      const user = setup(save, withTimer(running({ ended: true, running: false, startedAt: null, accum: 30 * 60_000, leader: "u2", leaderLabel: "someone" })), "leadership", end);
+      await user.click(screen.getByRole("button", { name: "End meeting & save recap" }));
+      await waitFor(() => expect(end).toHaveBeenCalledTimes(1));
+      expect(screen.getByRole("heading", { name: "This meeting was ended and its recap saved" })).toBeInTheDocument();
+      const agenda = within(screen.getByRole("region", { name: "Agenda" }));
+      await user.click(agenda.getByRole("button", { name: /Scorecard/ }));
+      expect(screen.getByRole("heading", { name: "Scorecard" })).toBeInTheDocument();
+      await user.click(agenda.getByRole("button", { name: /Rock/ }));
+      expect(screen.getAllByRole("heading", { name: /Rock/ }).length).toBeGreaterThan(0);
+      await user.click(agenda.getByRole("button", { name: /IDS/ }));
+      expect(screen.getByRole("heading", { name: "IDS · Issues" })).toBeInTheDocument();
+      // Nothing started a new meeting: same session, still ended, recap kept.
+      await waitFor(() => expect(lastDoc(save).timer).toMatchObject({ ended: true, sessionId: "S-live" }));
     });
 
     // A DM L10 attendee (via Ask Sunny), 14 Dec 2026: "it was stuck in an auto-end meeting message, the only options are to

@@ -453,7 +453,7 @@ export function MeetingView({
         )}
       </Modal>
 
-      {timer.ended ? (
+      {timer.ended && (
         <Card aria-label="Meeting over" className="flex flex-col gap-3">
           <h2 className="m-0 text-xl font-bold">{wasAutoSaved(doc) ? AUTO_SAVED_LABEL : "This meeting was ended and its recap saved"}</h2>
           {wasAutoSaved(doc) && (
@@ -472,7 +472,7 @@ export function MeetingView({
            * message only: clock off, recap kept, to-dos, issues, rocks and scorecard untouched).
            */}
           <p data-testid="meeting-over-choices" className="m-0 text-sm text-muted">
-            {`Resume to carry on this meeting where it stopped, End meeting & save recap to save the recap again with what is on the page now, or Close to go back to the meeting page. Your to-dos, issues, rocks and scorecard are kept whichever you choose. Start a new meeting for clean ratings and ${segueName(key)}.`}
+            {`Resume to carry on this meeting where it stopped, End meeting & save recap to save the recap again with what is on the page now, or Close to hide this message. The scorecard, rocks, IDS and to-dos below can be updated at any time, and are kept whichever you choose. Start a new meeting for clean ratings and ${segueName(key)}.`}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -491,7 +491,12 @@ export function MeetingView({
             </Link>
           </div>
         </Card>
-      ) : (
+      )}
+      {/*
+       * The meeting page stays under the "meeting over" card. Madeline, 16 Dec 2026 (Leadership L10): "if i click end and
+       * save, it refreshes to this same notification. we need to be able to update scorecard, rocks, IDS etc during
+       * meeting meet times" — the card used to replace the agenda, scorecard, rocks and IDS until someone pressed Close.
+       */}
         <div className="flex flex-wrap items-start gap-4">
           <Card aria-label="Agenda" className={cx("flex flex-col gap-1 print:hidden", agendaHidden ? "flex-[0_0_auto]" : "flex-[0_1_280px] max-[700px]:flex-auto")}>
             <div className="mb-2 flex items-center justify-between gap-2">
@@ -631,7 +636,6 @@ export function MeetingView({
             </fieldset>
           )}
         </div>
-      )}
 
       {/* Room at the bottom so the floating Add to IDS button never covers the last rows. */}
       {!bloom && <div aria-hidden className="h-20" />}
