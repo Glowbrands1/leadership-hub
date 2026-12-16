@@ -35,9 +35,12 @@ describe("20270106120000_l10_maintenance_real_content", () => {
     expect(rows[2]).toMatchObject({ goal: "≤ $10,000", goalValue: 10000, format: "currency" });
     expect(rows[2].weeks[0]).toBe(2899.29);
     expect(rows[0].weeks.at(-3)).toBe(16.47);
-    expect(body.match(/'id', 'mnt-todo-\d'/g)).toHaveLength(3);
+    expect(body.match(/'id', 'mnt-todo-\d'/g)).toHaveLength(4);
     expect(body.match(/'id', 'mnt-issue-\d'.*'resolved', true/g)).toHaveLength(7);
-    expect(body.match(/'id', 'mnt-open-\d'.*'resolved', false/g)).toHaveLength(5);
+    // Every open issue, in Bloom Growth's "Oldest" order; its "MP" is Madeline Patterson.
+    const open = [...body.matchAll(/'id', '(mnt-open-\d)', 'title', '([^']+)', 'notes', '', 'owner', ('[^']+'|owner), 'resolved', false/g)];
+    expect(open.map((m) => m[1])).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((n) => `mnt-open-${n}`));
+    expect(open.filter((m) => m[3] === "'Madeline Patterson'").map((m) => m[2])).toEqual(["Privacy Screen cleaning process", "Hydros overheating", "poly arms/cords"]);
     expect(body).toContain("Maintenance Hiring', 'notes', '', 'owner', 'Marissa Lempka'");
   });
 

@@ -15,11 +15,13 @@
 --                                     a week without a value is null. All goals are "at most". Owners as in Bloom, but
 --                                     Jon written as on this page ("Jon Baumgarner"; Bloom has "Jon Baumgartner").
 --      rocks, headlines               empty (the meeting has none; nothing is invented)
---      todos                          its three open to-dos, owned by Cory Frasier, with the due dates Bloom Growth shows
+--      todos                          its four open to-dos, owned by Cory Frasier, with the due dates Bloom Growth shows
 --                                     now (the cameras 12/31/2026; the 12/02 summary email had 12/30)
 --      issues                         open (Short term), as Bloom Growth lists them now, oldest first: Bed Move/Equipment
---                                     Install Progress and KC PMs (Marissa Lempka); Wornall Middle Thermostat, Ryco Tan
---                                     Supply - St. Louis and Yellow Frog → St. Joseph Wall Patch Update?? (Cory Frasier).
+--                                     Install Progress and KC PMs (Marissa Lempka); Privacy Screen cleaning process (Madeline
+--                                     Patterson, Bloom's "MP"); Wornall Middle Thermostat, Ryco Tan Supply - St. Louis and
+--                                     Yellow Frog → St. Joseph Wall Patch Update?? (Cory Frasier); Hydros overheating and
+--                                     poly arms/cords (Madeline Patterson).
 --                                     "Recently solved": its five issues solved 12/02/2026 (Cory Frasier), and the two
 --                                     solved 11/18/2026 (Lockout/Tagout Supplies, Cory Frasier; Maintenance Hiring,
 --                                     Marissa Lempka). Bloom's reminder-email "overdue to-dos" were its own samples: not added.
@@ -73,13 +75,17 @@ begin
                      'todos', jsonb_build_array(
                        jsonb_build_object('id', 'mnt-todo-1', 'text', 'Replace Camera @ 27th Street (S. Hallway looking west)', 'owner', owner, 'due', '12/31/2026', 'dueDate', '2026-12-31', 'done', false),
                        jsonb_build_object('id', 'mnt-todo-2', 'text', 'Replace Lobby Camera at STC-Kearney (Older Camera-Interference)', 'owner', owner, 'due', '12/31/2026', 'dueDate', '2026-12-31', 'done', false),
-                       jsonb_build_object('id', 'mnt-todo-3', 'text', 'Remove Corner Seats & Repair/Paint Walls in Rooms 18-20 @ Omaha-Center', 'owner', owner, 'due', '01/31/2027', 'dueDate', '2027-01-31', 'done', false)),
+                       jsonb_build_object('id', 'mnt-todo-3', 'text', 'Remove Corner Seats & Repair/Paint Walls in Rooms 18-20 @ Omaha-Center', 'owner', owner, 'due', '01/31/2027', 'dueDate', '2027-01-31', 'done', false),
+                       jsonb_build_object('id', 'mnt-todo-4', 'text', 'Washer Dryer Combo @ Overland Park', 'owner', owner, 'due', '12/09/2026', 'dueDate', '2026-12-09', 'done', false)),
                      'issues', jsonb_build_array(
                        jsonb_build_object('id', 'mnt-open-1', 'title', 'Bed Move/Equipment Install Progress', 'notes', '', 'owner', 'Marissa Lempka', 'resolved', false),
                        jsonb_build_object('id', 'mnt-open-2', 'title', 'KC PMs', 'notes', '', 'owner', 'Marissa Lempka', 'resolved', false),
+                       jsonb_build_object('id', 'mnt-open-3', 'title', 'Privacy Screen cleaning process', 'notes', '', 'owner', 'Madeline Patterson', 'resolved', false),
                        jsonb_build_object('id', 'mnt-open-4', 'title', 'Wornall Middle Thermostat', 'notes', '', 'owner', owner, 'resolved', false),
                        jsonb_build_object('id', 'mnt-open-5', 'title', 'Ryco Tan Supply - St. Louis', 'notes', '', 'owner', owner, 'resolved', false),
                        jsonb_build_object('id', 'mnt-open-6', 'title', 'Yellow Frog → St. Joseph Wall Patch Update??', 'notes', '', 'owner', owner, 'resolved', false),
+                       jsonb_build_object('id', 'mnt-open-7', 'title', 'Hydros overheating', 'notes', '', 'owner', 'Madeline Patterson', 'resolved', false),
+                       jsonb_build_object('id', 'mnt-open-8', 'title', 'poly arms/cords', 'notes', '', 'owner', 'Madeline Patterson', 'resolved', false),
                        jsonb_build_object('id', 'mnt-issue-1', 'title', 'All salons must have locking covers on their thermostats', 'notes', '', 'owner', owner, 'resolved', true, 'resolvedAt', solved_at, 'resolvedSession', null),
                        jsonb_build_object('id', 'mnt-issue-2', 'title', 'Shawnee Poly Red Light Use/Training by staff (arm & head needing replaced multiple times)', 'notes', '', 'owner', owner, 'resolved', true, 'resolvedAt', solved_at, 'resolvedSession', null),
                        jsonb_build_object('id', 'mnt-issue-3', 'title', 'Upcoming Bed Moves/Shuffles/Installs for the rest of the month', 'notes', '', 'owner', owner, 'resolved', true, 'resolvedAt', solved_at, 'resolvedSession', null),
