@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Modal } from "@/components/ui";
 import type { ChangeOutcome } from "@/lib/meetings/data.server";
+import { ONLY_ACCESS_MESSAGE } from "@/lib/meetings/removals";
 import { setAttendeeRemovedAction, setMeetingArchivedAction } from "./actions";
 
 const FAILED = "That did not go through. Nothing was changed: try again.";
@@ -21,6 +22,7 @@ export function MeetingTools({
   removed,
   me,
   isAdmin,
+  onlyAccess,
   setRemoved = setAttendeeRemovedAction,
   setArchived = setMeetingArchivedAction,
 }: {
@@ -32,6 +34,8 @@ export function MeetingTools({
   /** The signed-in person's full name, or "" when they are not on the list. */
   me: string;
   isAdmin: boolean;
+  /** Attendees whose only active role is this meeting: off it, they lose the whole Hub. */
+  onlyAccess: string[];
   setRemoved?: (key: string, name: string, removed: boolean) => Promise<ChangeOutcome>;
   setArchived?: (key: string, archived: boolean) => Promise<ChangeOutcome>;
 }) {
@@ -64,6 +68,9 @@ export function MeetingTools({
     setError("");
   };
   const name = asking && asking !== "archive" ? asking.remove : "";
+  const loseHub = name !== "" && onlyAccess.includes(name);
+  // Nobody but an admin may remove such a person, themselves included; the database refuses it too.
+  const blocked = loseHub && !isAdmin;
 
   return (
     <div className="mt-1 flex flex-wrap items-start gap-2 print:hidden">
@@ -110,8 +117,9 @@ export function MeetingTools({
         footer={
           <>
             <Button onClick={cancel} disabled={busy}>
-              Cancel
+              {blocked ? "OK" : "Cancel"}
             </Button>
+            {!blocked && (
             <Button
               variant="primary"
               disabled={busy}
@@ -119,16 +127,24 @@ export function MeetingTools({
             >
               {busy ? "Saving…" : asking === "archive" ? "Archive meeting" : "Remove"}
             </Button>
+            )}
           </>
         }
       >
         <p className="m-0 text-sm">
           {asking === "archive"
             ? "It leaves everyone's meetings list and calendar. Nothing is deleted: an admin can restore it, with its history, from the Meetings page."
+            : blocked
+            ? ONLY_ACCESS_MESSAGE
             : isMe(name) && isAdmin
               ? "You come off the attendee list. As a Hub admin you can still open this meeting, and add yourself back."
               : `${isMe(name) ? "You" : name} will no longer be on this meeting. Hub admins can still open it. Past recaps, rocks and to-dos are kept, and a Hub admin can add ${isMe(name) ? "you" : "them"} back.`}
         </p>
+        {loseHub && isAdmin && (
+          <p className="m-0 text-sm font-semibold text-[#8a1c1c]">
+            {`This meeting is ${name}'s only access. They will lose access to the whole Hub, including AI Training, until a Hub admin adds them back.`}
+          </p>
+        )}
         {error && (
           <p role="alert" className="m-0 text-sm font-semibold text-[#8a1c1c]">
             {error}

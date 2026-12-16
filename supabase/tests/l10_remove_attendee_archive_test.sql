@@ -124,5 +124,51 @@ begin
   if pg_temp.roles_changed() then raise exception 'a role was given to someone who had none'; end if;
   if exists (select 1 from l10.attendee_removed_roles) then raise exception 'saved roles left behind'; end if;
 end $$;
+
+-- 5. Someone whose only active role is this meeting cannot take themselves off (they would lose the whole Hub). An expired
+--    role does not count as another. With a second active role they can. A hub admin can remove them either way.
+insert into auth.users (id, email, email_confirmed_at) values
+  ('00000000-0000-0000-0000-0000000000b6', 'ra-only@example.test', now()),
+  ('00000000-0000-0000-0000-0000000000b7', 'ra-two@example.test', now());
+insert into app.person_names (user_id, name) values
+  ('00000000-0000-0000-0000-0000000000b6', 'Ona Onlyrole'), ('00000000-0000-0000-0000-0000000000b7', 'Tia Tworoles');
+insert into l10.meeting_members (meeting_key, name) values ('bcs-gm', 'Ona Onlyrole'), ('bcs-gm', 'Tia Tworoles');
+insert into app.user_roles (user_id, role, expires_at) values
+  ('00000000-0000-0000-0000-0000000000b6', 'meeting_bcs_gm', null),
+  ('00000000-0000-0000-0000-0000000000b6', 'salon_viewer', now() - interval '1 day'),
+  ('00000000-0000-0000-0000-0000000000b7', 'meeting_bcs_gm', null),
+  ('00000000-0000-0000-0000-0000000000b7', 'meeting_bcs_dm', null);
+truncate roles_before;
+insert into roles_before select * from app.user_roles;
+grant select on roles_before to authenticated;
+
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b6');
+select pg_temp.refused($q$select public.l10_set_attendee_removed('bcs-gm', 'Ona Onlyrole', true)$q$, 'L1001');
+do $$ begin
+  if (select array_agg(n) from public.l10_attendees_only_access('bcs-gm') n) is distinct from array['Ona Onlyrole'] then raise exception 'only access: themselves'; end if;
+  if not exists (select 1 from public.l10_my_meetings() where key = 'bcs-gm') then raise exception 'refused but lost the meeting'; end if;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b7');
+do $$ begin
+  if exists (select 1 from public.l10_attendees_only_access('bcs-gm')) then raise exception 'told about someone else''s access'; end if;
+end $$;
+select public.l10_set_attendee_removed('bcs-gm', 'Tia Tworoles', true);
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+select public.l10_set_attendee_removed('bcs-gm', 'Tia Tworoles', false);
+do $$ begin
+  if (select array_agg(n) from public.l10_attendees_only_access('bcs-gm') n) is distinct from array['Ona Onlyrole'] then raise exception 'only access: for an admin'; end if;
+end $$;
+select public.l10_set_attendee_removed('bcs-gm', 'Ona Onlyrole', true);
+reset role;
+do $$ begin
+  if exists (select 1 from app.user_roles where user_id = '00000000-0000-0000-0000-0000000000b6' and (expires_at is null or expires_at > now())) then raise exception 'the admin could not remove them'; end if;
+end $$;
+set role authenticated;
+select public.l10_set_attendee_removed('bcs-gm', 'Ona Onlyrole', false);
+reset role;
+do $$ begin
+  if pg_temp.roles_changed() then raise exception 'not the same roles after the admin added them back'; end if;
+end $$;
 \o
 select 'l10 remove attendee / archive meeting tests passed';

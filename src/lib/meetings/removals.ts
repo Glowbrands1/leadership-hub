@@ -4,6 +4,9 @@
  */
 export type Removals = Record<string, string[]>;
 
+/** Shown to someone whose only active role is this meeting (the database refuses it too, code L1001). Pau's words. */
+export const ONLY_ACCESS_MESSAGE = "You can't remove yourself from this meeting because it's your only access to the Hub. Ask a Hub admin.";
+
 /** The database's rows; malformed ones are dropped. */
 export function removalsFrom(rows: unknown): Removals {
   const out: Removals = {};

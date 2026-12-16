@@ -7,13 +7,14 @@
 --    and kept in l10.attendee_removed_roles. Adding them back deletes the removal and puts back exactly those roles: being
 --    listed opens the meeting in the database, but the Hub's sign-in rules (src/lib/hub-auth.ts) let a salon_viewer into
 --    the Maintenance L10 by the role meeting_maintenance. A hub admin still opens every meeting.
---    Who may: a hub admin for anyone; anyone for themselves. Only a hub admin adds someone back.
+--    Who may: a hub admin for anyone; anyone for themselves, unless this meeting's role is their only active role, because
+--    without it they lose the whole Hub (Pau, 17 Dec 2026). Only a hub admin adds someone back.
 -- 2. l10.meeting_archive: an archived meeting opens for nobody (app.has_role_for, admins included) and is on no calendar.
 --    Nothing is deleted: its page, history and recaps are there again when a hub admin restores it. Hub admins only.
 -- Nobody is removed and nothing is archived by this migration.
 --
 -- Rollback: first add everyone back (l10.attendee_removed_roles holds their roles). Then put back l10.user_is_listed and app.has_role_for (20261219120000), public.l10_my_calendar (20261212120000) and
--- l10._partner_calendar_keys (20261216120000), then drop the new public functions, l10.is_archived, l10._user_is_named and
+-- l10._partner_calendar_keys (20261216120000), then drop the new public functions, l10.is_archived, l10._is_only_access, l10._user_is_named and
 -- the three tables.
 
 create table l10.attendee_removals (
@@ -61,6 +62,19 @@ as $$
     or exists (select 1 from app.person_names pn where pn.user_id = p_user and pn.name_key = lower(btrim(p_name))))
 $$;
 revoke all on function l10._user_is_named(uuid, text) from public, anon, authenticated, service_role;
+
+-- True when an account with this name has this meeting's role and no other active role: without it, no Hub at all.
+create function l10._is_only_access(p_key text, p_name text)
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from app.user_roles ur
+    where ur.role = l10.role_for(p_key) and (ur.expires_at is null or ur.expires_at > now())
+      and l10._user_is_named(ur.user_id, p_name)
+      and not exists (select 1 from app.user_roles o
+                       where o.user_id = ur.user_id and o.role <> ur.role and (o.expires_at is null or o.expires_at > now())))
+$$;
+revoke all on function l10._is_only_access(text, text) from public, anon, authenticated, service_role;
 
 create or replace function l10.user_is_listed(p_user uuid, p_key text)
 returns boolean language plpgsql stable security definer set search_path = ''
@@ -165,6 +179,9 @@ begin
      or not (is_admin or (p_removed and l10._user_is_named(me, p_name))) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
+  if p_removed and not is_admin and l10._is_only_access(p_meeting_key, p_name) then
+    raise exception 'this meeting is their only access to the Hub' using errcode = 'L1001';
+  end if;
   -- One change at a time per meeting, so two people leaving at once cannot empty it.
   perform 1 from l10.meetings where key = p_meeting_key for update;
   if not p_removed then
@@ -195,6 +212,20 @@ begin
 end;
 $$;
 
+-- Attendees whose only active role is this meeting, for the page's messages: every one for a hub admin, only themselves for
+-- anyone else.
+create function public.l10_attendees_only_access(p_meeting_key text)
+returns setof text
+language sql stable security definer set search_path = ''
+as $$
+  select mm.name from l10.meeting_members mm
+  where mm.meeting_key = p_meeting_key
+    and app.has_role_for((select auth.uid()), l10.role_for(p_meeting_key))
+    and (app.has_role_for((select auth.uid()), 'hub_admin') or l10._user_is_named((select auth.uid()), mm.name))
+    and l10._is_only_access(p_meeting_key, mm.name)
+  order by 1
+$$;
+
 -- Archived meetings, for hub admins only (nobody else is told one exists).
 create function public.l10_archived_meetings()
 returns table (key text, name text, archived_at timestamptz)
@@ -221,9 +252,9 @@ begin
 end;
 $$;
 
-revoke all on function public.l10_attendee_removals(), public.l10_set_attendee_removed(text, text, boolean),
+revoke all on function public.l10_attendee_removals(), public.l10_set_attendee_removed(text, text, boolean), public.l10_attendees_only_access(text),
   public.l10_archived_meetings(), public.l10_set_meeting_archived(text, boolean),
   public.l10_partner_attendee_removals(text, text) from public, anon, authenticated;
-grant execute on function public.l10_attendee_removals(), public.l10_set_attendee_removed(text, text, boolean),
+grant execute on function public.l10_attendee_removals(), public.l10_set_attendee_removed(text, text, boolean), public.l10_attendees_only_access(text),
   public.l10_archived_meetings(), public.l10_set_meeting_archived(text, boolean) to authenticated;
 grant execute on function public.l10_partner_attendee_removals(text, text) to service_role;

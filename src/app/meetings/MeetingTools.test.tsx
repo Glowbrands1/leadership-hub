@@ -16,7 +16,7 @@ const ok = () => vi.fn().mockResolvedValue({ ok: true });
 function setup(over: Partial<React.ComponentProps<typeof MeetingTools>> = {}) {
   const setRemoved = ok();
   const setArchived = ok();
-  render(<MeetingTools meetingKey="hr" meetingName="Test L10" attendees={["Ada One", "Bea Two"]} removed={["Cy Three"]} me="Ada One" isAdmin setRemoved={setRemoved} setArchived={setArchived} {...over} />);
+  render(<MeetingTools meetingKey="hr" meetingName="Test L10" attendees={["Ada One", "Bea Two"]} removed={["Cy Three"]} me="Ada One" isAdmin onlyAccess={[]} setRemoved={setRemoved} setArchived={setArchived} {...over} />);
   return { user: userEvent.setup(), setRemoved, setArchived };
 }
 
@@ -44,6 +44,31 @@ describe("MeetingTools", () => {
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/meetings"));
   });
 
+  // Pau, 17 Dec 2026: someone whose only active role is this meeting would lose the whole Hub.
+  it("someone whose only access is this meeting cannot take themselves off, and is told why", async () => {
+    const { user, setRemoved } = setup({ isAdmin: false, onlyAccess: ["Ada One"] });
+    await user.click(screen.getByRole("button", { name: "Attendees" }));
+    await user.click(screen.getByRole("button", { name: "Remove Ada One" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("You can't remove yourself from this meeting because it's your only access to the Hub. Ask a Hub admin.")).toBeInTheDocument();
+    expect(dialog.queryByRole("button", { name: "Remove" })).toBeNull();
+    await user.click(dialog.getByRole("button", { name: "OK" }));
+    expect(setRemoved).not.toHaveBeenCalled();
+  });
+
+  it("an admin is warned that person loses the whole Hub, can still remove them, and sees no warning for anyone else", async () => {
+    const { user, setRemoved } = setup({ onlyAccess: ["Bea Two"] });
+    const warning = /lose access to the whole Hub, including AI Training, until a Hub admin adds them back/;
+    await user.click(screen.getByRole("button", { name: "Attendees" }));
+    await user.click(screen.getByRole("button", { name: "Remove Ada One" }));
+    expect(screen.queryByText(warning)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Remove Bea Two" }));
+    expect(screen.getByText(warning)).toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(setRemoved).toHaveBeenCalledWith("hr", "Bea Two", true));
+  });
+
   it("archives only after confirming, and says so when it is refused", async () => {
     const setArchived = vi.fn().mockResolvedValue({ ok: false, message: "Only a Hub admin can archive or restore a meeting." });
     const { user } = setup({ setArchived });
@@ -58,7 +83,7 @@ describe("MeetingTools", () => {
     const { user } = setup({ attendees: ["Ada One"], removed: [] });
     await user.click(screen.getByRole("button", { name: "Attendees" }));
     expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull();
-    const { container } = render(<MeetingTools meetingKey="hr" meetingName="T" attendees={["Bea Two"]} removed={[]} me="" isAdmin={false} />);
+    const { container } = render(<MeetingTools meetingKey="hr" meetingName="T" attendees={["Bea Two"]} removed={[]} me="" isAdmin={false} onlyAccess={[]} />);
     expect(container).toBeEmptyDOMElement();
   });
 

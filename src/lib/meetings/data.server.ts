@@ -3,7 +3,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { FULL_NAMES, MEMBERS, isMeetingKey, orderMeetings } from "./config";
-import { removalsFrom, type Removals } from "./removals";
+import { ONLY_ACCESS_MESSAGE, removalsFrom, type Removals } from "./removals";
 import { fixtureDeleteRecap, fixtureEnd, fixtureStore, FIXTURE_MEETINGS } from "./fixture";
 import type { LoadedMeeting, MeetingInfo, RecapInput, RecapRow } from "./types";
 
@@ -162,6 +162,20 @@ export async function loadRemovals(): Promise<Removals | null> {
   }
 }
 
+/** Attendees whose only active role is this meeting (a hub admin sees all, anyone else only themselves); null when unreadable. */
+export async function loadOnlyAccess(key: string): Promise<string[] | null> {
+  if (fixtureMode()) return [];
+  const config = supabaseConfig(process.env);
+  if (!config) return null;
+  try {
+    const supabase = await createRequestClient(config);
+    const { data, error } = await supabase.rpc("l10_attendees_only_access", { p_meeting_key: key });
+    return error || !Array.isArray(data) ? null : data.filter((n): n is string => typeof n === "string");
+  } catch {
+    return null;
+  }
+}
+
 /** Archived meetings (the database lists them to hub admins only). */
 export async function listArchivedMeetings(): Promise<{ key: string; name: string }[]> {
   if (fixtureMode()) return [];
@@ -185,6 +199,7 @@ async function change(fn: string, args: Record<string, unknown>, refused: string
   const supabase = await createRequestClient(config);
   const { error } = await supabase.rpc(fn, args);
   if (!error) return { ok: true };
+  if (error.code === "L1001") return { ok: false, message: ONLY_ACCESS_MESSAGE };
   if (error.code === "42501") return { ok: false, message: refused };
   if (error.code === "22023") return { ok: false, message: "That change is not possible: a meeting needs at least one person." };
   return { ok: false, message: "That did not go through. Nothing was changed: try again." };
