@@ -35,9 +35,9 @@ export function displayName(first: string): string {
  * rating state taken from the saved document by name. (Lovable seeded the same three
  * people into every meeting.)
  */
-export function effectiveAttendees(key: MeetingKey, saved: Attendee[]): Attendee[] {
+export function effectiveAttendees(key: MeetingKey, saved: Attendee[], removed: readonly string[] = []): Attendee[] {
   const byName = new Map(saved.map((a) => [a.name, a]));
-  return MEMBERS[key].map((first) => {
+  return MEMBERS[key].filter((first) => !removed.includes(displayName(first))).map((first) => {
     const name = displayName(first);
     const was = byName.get(name);
     const role = was?.role || KNOWN_ROLES[name] || "";

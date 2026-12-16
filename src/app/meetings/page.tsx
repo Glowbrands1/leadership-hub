@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { MeetingList as MeetingRows } from "./_components/MeetingList";
-import { listMyMeetings } from "@/lib/meetings/data.server";
+import { ArchivedMeetings } from "./_components/ArchivedMeetings";
+import { listArchivedMeetings, listMyMeetings, loadRemovals } from "@/lib/meetings/data.server";
 import { passwordNeverChanged, viewerIsManagerOnly } from "@/lib/access.server";
 import { canViewOrgChart } from "@/lib/meetings/orgAccess.server";
 
@@ -28,7 +29,7 @@ export default function MeetingsPage() {
 /** Who the person is only exists at request time, so this is never prerendered. */
 async function MeetingList() {
   await connection();
-  const [result, orgChart, managerOnly] = await Promise.all([listMyMeetings(), canViewOrgChart(), viewerIsManagerOnly()]);
+  const [result, orgChart, managerOnly, removals, archived] = await Promise.all([listMyMeetings(), canViewOrgChart(), viewerIsManagerOnly(), loadRemovals(), listArchivedMeetings()]);
   // Business Plan is the Leadership meeting's own plan (and /business-plan is not open to meetings-only people).
   const businessPlan = result.ok && !managerOnly && result.meetings.some((m) => m.key === "leadership");
   // The tracker is for the Leadership meeting's members (the database also lets hub admins in); it lives under
@@ -59,8 +60,9 @@ async function MeetingList() {
           <p className="m-0 text-sm">You are not on any meeting yet. Ask a Leadership Hub admin to add you.</p>
         </Card>
       ) : (
-        <MeetingRows meetings={result.meetings} />
+        <MeetingRows meetings={result.meetings} removals={removals ?? undefined} />
       )}
+      <ArchivedMeetings meetings={archived} />
       {result.ok && (businessPlan || orgChart || tracker) && (
         <section aria-label="Reference" className="flex flex-col gap-3">
           <h2 className="m-0 text-sm font-bold tracking-[0.06em] text-muted">REFERENCE</h2>

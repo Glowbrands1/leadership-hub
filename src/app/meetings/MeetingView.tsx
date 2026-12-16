@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, ButtonLink, Card, Modal, cx } from "@/components/ui";
 import { scheduleLabel, type MeetingDetails } from "@/lib/calendar/schedules";
 import { ScheduleEditor } from "./ScheduleEditor";
+import { withoutRemoved } from "@/lib/meetings/removals";
 import { agendaFor, bloomStyle, cadenceLabel, hasReference, MEETING_LEADER, MEMBERS, scorecardByLocation, sectionHintsFor, segueName, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
 import { buildRecap, displayName, effectiveAttendees, keepHiddenAttendees, markRecapped, newItemId, PENDING_SESSION, raterName, ratingAttendees } from "@/lib/meetings/doc";
 import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, plannedSeconds, isReferenceView, readTimer, resumedTimer, startMeeting, type View } from "@/lib/meetings/timer";
@@ -59,7 +60,13 @@ export function MeetingView({
   canEditSchedule = false,
   sendTargets = [],
   sendIssue,
+  removed = [],
+  tools = null,
 }: {
+  /** Full names taken off this meeting: not shown on it. */
+  removed?: string[];
+  /** Attendees and Archive (MeetingTools), under the title. */
+  tools?: ReactNode;
   /** The person's other meetings, for "Send to meeting" on IDS. */
   sendTargets?: SendTarget[];
   /** Copies an IDS issue of this meeting onto another meeting (sendIssueAction). Not used on an old version. */
@@ -112,10 +119,10 @@ export function MeetingView({
 
   const [sectionElapsed, setSectionElapsed] = useState<Partial<Record<AgendaKey, number>>>({});
   const [extras, setExtras] = useState<Partial<Record<AgendaKey, number>>>({});
-  const people = (MEMBERS[key] ?? []).map(displayName);
+  const people = withoutRemoved((MEMBERS[key] ?? []).map(displayName), removed);
   // The agenda panel can be tucked away; the choice is remembered in this browser for this person.
   const [agendaHidden, setAgendaHidden] = useStoredFlag(`l10-agenda-hidden:${viewer.id}`);
-  const attendees = effectiveAttendees(key, doc.attendees);
+  const attendees = effectiveAttendees(key, doc.attendees, removed);
 
   /* ── The shared clock ─────────────────────────────────────────────── */
   // An old version never shows a live meeting: no clock, no leader, no "meeting over" card.
@@ -131,7 +138,7 @@ export function MeetingView({
    * that list, so every attendee adds issues as themselves (Madeline, 3 Dec 2026: "i cannot add IDS topics to the STC DM
    * L10 ... ensure all meeting attendee's can add to IDS"; the STC DM L10 shows its three DMs only).
    */
-  const issueOwners = [...new Set([...people, ...(MEETING_LEADER[key] ? [displayName(MEETING_LEADER[key])] : []), ...(myName ? [myName] : [])])];
+  const issueOwners = [...new Set([...people, ...(MEETING_LEADER[key] ? withoutRemoved([displayName(MEETING_LEADER[key])], removed) : []), ...(myName ? [myName] : [])])];
   const meRating = raterName(attendees, meListed, viewer.name ?? "");
   const raters = ratingAttendees(attendees, doc.attendees ?? [], meRating);
   const live = timer.started && !timer.ended;
@@ -169,7 +176,7 @@ export function MeetingView({
   const go = (i: number) => selectView(agenda[Math.max(0, Math.min(agenda.length - 1, i))].key);
 
   const start = () => {
-    edit((d) => startMeeting(d, serverNow(), viewer, attendees));
+    edit((d) => startMeeting(d, serverNow(), viewer, attendees, agenda[0].key));
     setNow(serverNow());
     setViewLocal(agenda[0].key);
     elapsedBySection.current = {};
@@ -301,9 +308,10 @@ export function MeetingView({
           <p className="m-0 text-sm text-muted">
             {dateLabel ? `${dateLabel} · ` : ""}
             {info.team} · {schedule && schedule.weekday !== null ? scheduleLabel(schedule) : cadenceLabel(info.key, info.cadence)}
-            {!live && MEETING_LEADER[key] ? ` · Usually led by ${displayName(MEETING_LEADER[key])}` : ""}
+            {!live && MEETING_LEADER[key] && !removed.includes(displayName(MEETING_LEADER[key])) ? ` · Usually led by ${displayName(MEETING_LEADER[key])}` : ""}
           </p>
           {schedule && !readOnly ? <ScheduleEditor schedule={schedule} canEdit={canEditSchedule} /> : null}
+          {!readOnly && tools}
         </div>
         {readOnly ? (
           <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -608,7 +616,7 @@ export function MeetingView({
                 // Only the row pressed changes (read from the latest document, so two people rating at once both keep theirs).
                 onRate={(id, rating) =>
                   edit((d) => {
-                    const rows = ratingAttendees(effectiveAttendees(key, d.attendees ?? []), d.attendees ?? [], meRating);
+                    const rows = ratingAttendees(effectiveAttendees(key, d.attendees ?? [], removed), d.attendees ?? [], meRating);
                     const row = rows.find((a) => a.id === id);
                     return row ? { ...d, attendees: keepHiddenAttendees(d.attendees ?? [], rows.map((a) => (a.id === id ? { ...a, rating } : a))) } : d;
                   })

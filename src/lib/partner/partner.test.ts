@@ -638,7 +638,14 @@ describe("partner meeting-schedules op (docs/calendar-design.md §5d)", () => {
     const [m] = r.body.meetings as Record<string, unknown>[];
     expect(m).toMatchObject({ key: "stc-dm", weekday: 1, startTime: null, minutes: 90, href: "/meetings/stc-dm" });
     expect(Array.isArray(m.attendees) && (m.attendees as string[]).length).toBeGreaterThan(0);
-    expect(db.calls).toEqual([["l10_partner_meeting_schedules", { p_partner: "ask-sunny", p_email: "pat@example.test" }]]);
+    // The second read (17 Dec 2026): who has been taken off a meeting, as the same person.
+    const who = { p_partner: "ask-sunny", p_email: "pat@example.test" };
+    expect(db.calls).toEqual([["l10_partner_meeting_schedules", who], ["l10_partner_attendee_removals", who]]);
+  });
+  it("someone taken off a meeting is not among its attendees", async () => {
+    const db = fakeDb({ l10_partner_meeting_schedules: () => ({ data: [ROW], error: null }), l10_partner_attendee_removals: () => ({ data: [{ meeting_key: "stc-dm", name: "Shelley Harrison" }], error: null }) });
+    const r = await handlePartnerOp({ op: "meeting-schedules", ...base }, deps(db.rpc));
+    expect(JSON.stringify(r.body)).not.toContain("Shelley Harrison");
   });
   it("a database refusal is a plain 404, and nothing beyond the schedule rows is returned", async () => {
     expect((await handlePartnerOp({ op: "meeting-schedules", ...base }, deps(fakeDb({}).rpc))).status).toBe(404);

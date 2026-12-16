@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { cx, inputClass } from "@/components/ui";
 import { MEMBERS, cadenceLabel, isMeetingKey, pickerEntries } from "@/lib/meetings/config";
 import { displayName } from "@/lib/meetings/doc";
+import { withoutRemoved, type Removals } from "@/lib/meetings/removals";
 import type { MeetingInfo } from "@/lib/meetings/types";
 
 /** How many attendee avatars a row shows before "+N". */
@@ -28,8 +29,8 @@ const initials = (name: string) =>
     .toUpperCase();
 
 /** A meeting's attendees as full names: its member list (public, the same names the cards showed before). */
-function attendeesOf(key: string): string[] {
-  return isMeetingKey(key) ? MEMBERS[key].map(displayName) : [];
+function attendeesOf(key: string, removed?: string[]): string[] {
+  return isMeetingKey(key) ? withoutRemoved(MEMBERS[key].map(displayName), removed) : [];
 }
 
 interface Row {
@@ -48,8 +49,11 @@ export function MeetingList({
   meetings,
   variant = "page",
   query: outerQuery,
+  removals,
 }: {
   meetings: MeetingInfo[];
+  /** People taken off a meeting: not among its attendees. */
+  removals?: Removals;
   /**
    * "flyout": the sidebar pop-up's compact list (the owner's feedback, 15 Nov 2026): no card of its own (the pop-up is
    * the card), tighter padding and rows, and the search box lives in the pop-up's header (pass `query`).
@@ -64,11 +68,11 @@ export function MeetingList({
   const [tab, setTab] = useState<"mine" | "others">("mine");
   const [az, setAz] = useState(false);
   const ids = useId();
-  const rows: Row[] = useMemo(() => pickerEntries(meetings).map(({ info, locked }) => ({ info, locked, attendees: attendeesOf(info.key) })), [meetings]);
+  const rows: Row[] = useMemo(() => pickerEntries(meetings).map(({ info, locked }) => ({ info, locked, attendees: attendeesOf(info.key, removals?.[info.key]) })), [meetings, removals]);
   if (rows.length === 0) return null;
 
   const q = query.trim().toLowerCase();
-  const matches = (r: Row) => !q || r.info.name.toLowerCase().includes(q) || r.attendees.some((a) => a.toLowerCase().includes(q)) || (isMeetingKey(r.info.key) && MEMBERS[r.info.key].some((a) => a.toLowerCase().includes(q)));
+  const matches = (r: Row) => !q || r.info.name.toLowerCase().includes(q) || r.attendees.some((a) => a.toLowerCase().includes(q)) || (isMeetingKey(r.info.key) && MEMBERS[r.info.key].some((a) => r.attendees.includes(displayName(a)) && a.toLowerCase().includes(q)));
   const sorted = (list: Row[]) => (az ? [...list].sort((a, b) => a.info.name.localeCompare(b.info.name)) : list);
   const mine = sorted(rows.filter((r) => !r.locked && matches(r)));
   const others = sorted(rows.filter((r) => r.locked && matches(r)));

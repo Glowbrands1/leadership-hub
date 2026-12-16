@@ -27,6 +27,7 @@ export const PARTNER_FUNCTIONS = [
   "l10_partner_history_get",
   "l10_partner_history_range",
   "l10_partner_meeting_people",
+  "l10_partner_attendee_removals",
   "l10_partner_notifications_list",
   "l10_partner_notifications_unread_count",
   "l10_partner_notifications_mark_read",
