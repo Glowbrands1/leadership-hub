@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { Button, cx, inputClass } from "@/components/ui";
 import { inWeek, initials, metricUnderLocation, ownerColor, scorecardGroups, weekBounds, weekRange, type LocationMode } from "@/lib/meetings/bloom";
-import { addWeek, cellTone, formatValue, isNaCell, newestFirst, newItemId, parseCell, setCell, shortDate, type CellTone } from "@/lib/meetings/doc";
+import { addWeek, cellTone, formatValue, isNaCell, newestFirst, newItemId, parseCell, setCell, weekDate, type CellTone } from "@/lib/meetings/doc";
 import type { MeetingDoc, MetricFormat, ScorecardRow } from "@/lib/meetings/types";
 
 const TONE: Record<CellTone, string> = {
@@ -192,7 +192,7 @@ export function Scorecard({
                 <th className="px-3 py-2.5 text-left">Goal</th>
                 {order.map((i) => (
                   <th key={i} className="px-2 py-2.5 text-right font-mono">
-                    {shortDate(doc.weekEndings[i])}
+                    {weekDate(doc.weekEndings[i])}
                   </th>
                 ))}
               </tr>
@@ -218,7 +218,7 @@ export function Scorecard({
                   <td className="px-3 py-2 font-mono whitespace-nowrap text-muted">{r.goal}</td>
                   {order.map((i) => (
                     <td key={i} className="px-1 py-1">
-                      <Cell row={r} week={i} label={shortDate(doc.weekEndings[i]) || `week ${i + 1}`} onCommit={(v, na) => edit((d) => setCell(d, r.id, i, v, na))} />
+                      <Cell row={r} week={i} label={weekDate(doc.weekEndings[i]) || `week ${i + 1}`} onCommit={(v, na) => edit((d) => setCell(d, r.id, i, v, na))} />
                     </td>
                   ))}
                 </tr>

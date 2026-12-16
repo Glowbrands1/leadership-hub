@@ -332,6 +332,7 @@ export function Rocks({
           </Button>
         </div>
       )}
+      {sections.length === 0 && <p className="m-0 rounded-[10px] border border-dashed border-line p-4 text-sm text-muted">No rocks yet. Add one above.</p>}
       {shownSections.map(([who, list]) => (
         <section key={who} aria-label={who === "Company" ? "Company Rocks" : `${who}'s Rocks`} className="overflow-hidden rounded-[10px] border border-line bg-white shadow-card">
           <div className="flex items-center gap-2 border-b border-line bg-cream px-3 py-2">
@@ -345,30 +346,26 @@ export function Rocks({
               {list.length} rock{list.length === 1 ? "" : "s"}
             </span>
           </div>
-          {list.length === 0 ? (
-            <div className="px-3 py-3 text-sm text-muted">{who === "Company" ? "No company rocks yet. Add one above with owner “Company”." : `No rocks for ${who} yet. Add one above, or duplicate a company rock here.`}</div>
-          ) : (
-            list.map((r) => (
-              <RockRow
-                key={r.id}
-                rock={r}
-                today={today}
-                open={r.id === openId}
-                onOpen={() => setOpenId(r.id)}
-                onChange={(next) => onChange(rocks.map((x) => (x.id === r.id ? next : x)))}
-                bloom={bloom}
-                expanded={expandAll || expandedIds.has(r.id)}
-                onToggleMilestones={() => {
-                  // With every rock expanded, hiding one turns the others into individual choices.
-                  const next = new Set(expandAll ? rocks.map((x) => x.id) : expandedIds);
-                  if (next.has(r.id)) next.delete(r.id);
-                  else next.add(r.id);
-                  setExpandAll(false);
-                  setExpandedIds(next);
-                }}
-              />
-            ))
-          )}
+          {list.map((r) => (
+            <RockRow
+              key={r.id}
+              rock={r}
+              today={today}
+              open={r.id === openId}
+              onOpen={() => setOpenId(r.id)}
+              onChange={(next) => onChange(rocks.map((x) => (x.id === r.id ? next : x)))}
+              bloom={bloom}
+              expanded={expandAll || expandedIds.has(r.id)}
+              onToggleMilestones={() => {
+                // With every rock expanded, hiding one turns the others into individual choices.
+                const next = new Set(expandAll ? rocks.map((x) => x.id) : expandedIds);
+                if (next.has(r.id)) next.delete(r.id);
+                else next.add(r.id);
+                setExpandAll(false);
+                setExpandedIds(next);
+              }}
+            />
+          ))}
         </section>
       ))}
       {archivedCount > 0 && (

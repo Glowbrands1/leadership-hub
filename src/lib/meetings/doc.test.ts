@@ -4,7 +4,7 @@ import { mergeThreeWay } from "./merge";
 import {
   buildRecap, markRecapped, formatDuration, formatHeld,
   addWeek, canVote, cellTone, hasGoal, isMiss, duplicateRock, groupRanks, myRank, previousOrder, tallyVotes, toggleVote, usesPreviousOrder, effectiveAttendees, formatValue, newestFirst, nextWeekEnding, parseCell, parseMention,
-  readDoc, keepHiddenAttendees, rockSections, searchIssues, setCell, shortDate, sortIssues, sortTodos, toggleSolved, issueTerm, recentlySolved,
+  readDoc, keepHiddenAttendees, rockSections, searchIssues, setCell, shortDate, sortIssues, sortTodos, toggleSolved, weekDate, issueTerm, recentlySolved,
 } from "./doc";
 import type { Issue, Rock, ScorecardRow } from "./types";
 
@@ -84,7 +84,7 @@ describe("people taken off a meeting's display list (STC DM L10, 13 Nov 2026)", 
   it("rocks owned by someone no longer listed still show, under their name (nothing is hidden or lost)", () => {
     const rocks = [{ id: "r1", title: "Open the new salon", owner: "DJ Wade", status: "on-track", milestones: [] }] as Rock[];
     const sections = rockSections(rocks, ["Sarah Cotton", "Shelley Harrison", "Robin Example"], false);
-    expect(sections.map(([who, list]) => [who, list.length])).toEqual([["Company", 0], ["Sarah Cotton", 0], ["Shelley Harrison", 0], ["Robin Example", 0], ["DJ Wade", 1]]);
+    expect(sections.map(([who, list]) => [who, list.length])).toEqual([["DJ Wade", 1]]);
   });
   it("the other meetings' lists are unchanged", () => {
     expect(effectiveAttendees("leadership", []).map((a) => a.name)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"]);
@@ -123,6 +123,8 @@ describe("scorecard", () => {
     expect(formatValue(30400, "currency")).toBe("$30,400");
     expect(formatValue(null, "percent")).toBe("—");
     expect(shortDate("04/26/2026")).toBe("4/26");
+    expect(weekDate("04/26/2026")).toBe("4/26/2026");
+    expect(weekDate(undefined)).toBe("");
   });
   it("colours: negative red, far below red, close below black, met green, bidirectional never a miss", () => {
     expect(cellTone(row(), -1)).toBe("negative");
@@ -309,7 +311,7 @@ describe("rocks", () => {
   const rock = (id: string, owner: string, over: Partial<Rock> = {}): Rock => ({ id, title: id, owner, status: "on-track", milestones: [], ...over });
   it("groups by owner with Company first and hides archived by default", () => {
     const rocks = [rock("a", "Pat"), rock("b", "Company"), rock("c", "Pat", { archived: true })];
-    expect(rockSections(rocks, ["Pat", "Sam"], false).map(([o, l]) => [o, l.length])).toEqual([["Company", 1], ["Pat", 1], ["Sam", 0]]);
+    expect(rockSections(rocks, ["Pat", "Sam"], false).map(([o, l]) => [o, l.length])).toEqual([["Company", 1], ["Pat", 1]]);
     expect(rockSections(rocks, ["Pat"], true).find(([o]) => o === "Pat")?.[1]).toHaveLength(2);
   });
   it("duplicates with fresh ids and unticked milestones", () => {

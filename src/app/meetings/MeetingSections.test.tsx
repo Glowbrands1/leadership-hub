@@ -111,11 +111,16 @@ describe("rock sections", () => {
 });
 
 describe("headlines and to-dos", () => {
-  it("adds and removes headlines in the right column", async () => {
+  it("People Headlines: one list, each with an owner picked from the bar", async () => {
     const { user, open, lastDoc } = setup();
     await open(/Headlines/);
-    await user.type(screen.getByLabelText("New employee headline"), "A new hire{Enter}");
-    await waitFor(async () => expect((await lastDoc()).headlines.at(-1)).toMatchObject({ kind: "employee", text: "A new hire" }));
+    expect(screen.queryByRole("heading", { name: "Customer" })).toBeNull();
+    await user.selectOptions(screen.getByLabelText("New headline owner"), "Marissa Lempka");
+    await user.type(screen.getByLabelText("New headline"), "A new hire{Enter}");
+    await waitFor(async () => expect((await lastDoc()).headlines.at(-1)).toMatchObject({ author: "Marissa Lempka", text: "A new hire" }));
+    const list = within(screen.getByRole("region", { name: "People Headlines" }));
+    // Owner A–Z by default, as in Bloom: Marissa before Pat, though hers was added last.
+    expect(list.getAllByRole("listitem").map((l) => l.textContent)).toEqual([expect.stringContaining("A new hire"), expect.stringContaining("Existing customer headline")]);
     await user.click(screen.getByRole("button", { name: "Remove headline Existing customer headline" }));
     await waitFor(async () => expect((await lastDoc()).headlines.map((h: { text: string }) => h.text)).toEqual(["A new hire"]));
   });
