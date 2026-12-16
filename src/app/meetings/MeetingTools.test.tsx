@@ -1,0 +1,78 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { attendeesOf } from "@/lib/calendar/schedules";
+import { removalsFrom } from "@/lib/meetings/removals";
+import { rosterFor } from "@/lib/partner/ops";
+import { ArchivedMeetings } from "./_components/ArchivedMeetings";
+import { MeetingTools } from "./MeetingTools";
+
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("./actions", () => ({ setAttendeeRemovedAction: vi.fn(), setMeetingArchivedAction: vi.fn() }));
+beforeEach(() => vi.clearAllMocks());
+
+const ok = () => vi.fn().mockResolvedValue({ ok: true });
+function setup(over: Partial<React.ComponentProps<typeof MeetingTools>> = {}) {
+  const setRemoved = ok();
+  const setArchived = ok();
+  render(<MeetingTools meetingKey="hr" meetingName="Test L10" attendees={["Ada One", "Bea Two"]} removed={["Cy Three"]} me="Ada One" isAdmin setRemoved={setRemoved} setArchived={setArchived} {...over} />);
+  return { user: userEvent.setup(), setRemoved, setArchived };
+}
+
+describe("MeetingTools", () => {
+  it("an admin removes someone after confirming, and adds someone back", async () => {
+    const { user, setRemoved } = setup();
+    await user.click(screen.getByRole("button", { name: "Attendees" }));
+    await user.click(screen.getByRole("button", { name: "Remove Bea Two" }));
+    expect(setRemoved).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(setRemoved).toHaveBeenCalledWith("hr", "Bea Two", true));
+    await user.click(screen.getByRole("button", { name: "Add Cy Three back" }));
+    await waitFor(() => expect(setRemoved).toHaveBeenCalledWith("hr", "Cy Three", false));
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("an admin who takes themselves off stays on the page; anyone else goes back to Meetings", async () => {
+    const { user } = setup({ isAdmin: false });
+    await user.click(screen.getByRole("button", { name: "Attendees" }));
+    expect(screen.queryByRole("button", { name: "Remove Bea Two" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Archive meeting" })).toBeNull();
+    expect(screen.queryByText(/Cy Three/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Remove Ada One" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/meetings"));
+  });
+
+  it("archives only after confirming, and says so when it is refused", async () => {
+    const setArchived = vi.fn().mockResolvedValue({ ok: false, message: "Only a Hub admin can archive or restore a meeting." });
+    const { user } = setup({ setArchived });
+    await user.click(screen.getByRole("button", { name: "Archive meeting" }));
+    expect(setArchived).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Archive meeting" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Only a Hub admin");
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("the last person has no Remove, and someone not on the list sees nothing", async () => {
+    const { user } = setup({ attendees: ["Ada One"], removed: [] });
+    await user.click(screen.getByRole("button", { name: "Attendees" }));
+    expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull();
+    const { container } = render(<MeetingTools meetingKey="hr" meetingName="T" attendees={["Bea Two"]} removed={[]} me="" isAdmin={false} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("archived meetings are listed with Restore", async () => {
+    const setArchived = ok();
+    render(<ArchivedMeetings meetings={[{ key: "crunch", name: "Crunch L10" }]} setArchived={setArchived} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Restore Crunch L10" }));
+    expect(setArchived).toHaveBeenCalledWith("crunch", false);
+  });
+});
+
+it("the calendar and the Ask apps leave out someone who was taken off", () => {
+  const removed = removalsFrom([{ meeting_key: "bcs-dm", name: "DJ Wade" }, { meeting_key: 1 }])["bcs-dm"];
+  expect(attendeesOf("bcs-dm").attendees).toContain("DJ Wade");
+  expect(attendeesOf("bcs-dm", removed).attendees).not.toContain("DJ Wade");
+  expect(rosterFor("bcs-dm", removed)!.members.map((m) => m.name)).not.toContain("DJ Wade");
+});

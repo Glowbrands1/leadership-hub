@@ -1,7 +1,8 @@
 "use server";
 
 import { isMeetingKey } from "@/lib/meetings/config";
-import { deleteRecap, endMeeting, getViewer, listMyMeetings, loadMeeting, saveMeeting, viewerIsHubAdmin, type DeleteOutcome, type EndOutcome, type SaveOutcome } from "@/lib/meetings/data.server";
+import { deleteRecap, endMeeting, getViewer, listMyMeetings, loadMeeting, saveMeeting, viewerIsHubAdmin, type DeleteOutcome, type EndOutcome, type SaveOutcome, loadRemovals, setAttendeeRemoved, setMeetingArchived, type ChangeOutcome } from "@/lib/meetings/data.server";
+import type { Removals } from "@/lib/meetings/removals";
 import { sendIssue, type SendOutcome } from "@/lib/meetings/send-issue";
 
 /** Every save and refresh also says what time the server thinks it is, so screens can correct for a wrong laptop clock. */
@@ -62,9 +63,21 @@ export async function deleteRecapAction(id: string): Promise<DeleteOutcome> {
 }
 
 /** The meetings the signed-in person can open, for the sidebar's Meetings pop-up (the database decides, as on /meetings). */
-export async function myMeetingsAction(): Promise<{ ok: true; meetings: MeetingInfo[] } | { ok: false }> {
-  const mine = await listMyMeetings();
-  return mine.ok ? { ok: true, meetings: mine.meetings } : { ok: false };
+export async function myMeetingsAction(): Promise<{ ok: true; meetings: MeetingInfo[]; removals?: Removals } | { ok: false }> {
+  const [mine, removals] = await Promise.all([listMyMeetings(), loadRemovals()]);
+  return mine.ok ? { ok: true, meetings: mine.meetings, removals: removals ?? {} } : { ok: false };
+}
+
+/** Takes a person off a meeting, or puts them back (the database checks who may). */
+export async function setAttendeeRemovedAction(key: string, name: string, removed: boolean): Promise<ChangeOutcome> {
+  if (typeof key !== "string" || !isMeetingKey(key) || typeof name !== "string" || !name || name.length > 80 || typeof removed !== "boolean") return { ok: false, message: "Unknown person or meeting." };
+  return setAttendeeRemoved(key, name, removed);
+}
+
+/** Archives or restores a meeting (hub admins only, checked in the database). */
+export async function setMeetingArchivedAction(key: string, archived: boolean): Promise<ChangeOutcome> {
+  if (typeof key !== "string" || !isMeetingKey(key) || typeof archived !== "boolean") return { ok: false, message: "Unknown meeting." };
+  return setMeetingArchived(key, archived);
 }
 
 /**

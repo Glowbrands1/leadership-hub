@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import { createPortal } from "react-dom";
 import { MeetingList } from "@/app/meetings/_components/MeetingList";
 import { cx, inputClass } from "@/components/ui";
+import type { Removals } from "@/lib/meetings/removals";
 import type { MeetingInfo } from "@/lib/meetings/types";
 
-export type MeetingsLoader = () => Promise<{ ok: true; meetings: MeetingInfo[] } | { ok: false }>;
+export type MeetingsLoader = () => Promise<{ ok: true; meetings: MeetingInfo[]; removals?: Removals } | { ok: false }>;
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -23,13 +24,13 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * so the navigation stays readable.
  */
 export function MeetingsFlyout({ left, top = 12, load, onClose }: { /** The sidebar's right edge, in px (desktop). */ left: number; /** Where the panel starts, in px from the top (desktop): level with the Meetings item. */ top?: number; load: MeetingsLoader; onClose: () => void }) {
-  const [state, setState] = useState<{ kind: "loading" } | { kind: "ready"; meetings: MeetingInfo[] } | { kind: "failed" }>({ kind: "loading" });
+  const [state, setState] = useState<{ kind: "loading" } | { kind: "ready"; meetings: MeetingInfo[]; removals?: Removals } | { kind: "failed" }>({ kind: "loading" });
   const [query, setQuery] = useState("");
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
     load()
-      .then((r) => live && setState(r.ok ? { kind: "ready", meetings: r.meetings } : { kind: "failed" }))
+      .then((r) => live && setState(r.ok ? { kind: "ready", meetings: r.meetings, removals: r.removals } : { kind: "failed" }))
       .catch(() => live && setState({ kind: "failed" }));
     return () => {
       live = false;
@@ -99,7 +100,7 @@ export function MeetingsFlyout({ left, top = 12, load, onClose }: { /** The side
           ) : state.meetings.length === 0 ? (
             <p className="m-0 px-4 py-3 text-sm">You are not on any meeting yet. Ask a Leadership Hub admin to add you.</p>
           ) : (
-            <MeetingList meetings={state.meetings} variant="flyout" query={query} />
+            <MeetingList meetings={state.meetings} removals={state.removals} variant="flyout" query={query} />
           )}
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { withoutRemoved, type Removals } from "../meetings/removals";
 import { FULL_NAMES, MEETING_LEADER, MEMBERS, isMeetingKey, orderMeetings } from "../meetings/config";
 
 /**
@@ -50,15 +51,16 @@ export interface MeetingDetails {
 const fullName = (first: string) => FULL_NAMES[first] ?? first;
 
 /** The Hub's display list for a meeting: the leader first, then everyone else in the page's order. */
-export function attendeesOf(key: string): { leader: string | null; attendees: string[] } {
+export function attendeesOf(key: string, removed: readonly string[] = []): { leader: string | null; attendees: string[] } {
   if (!isMeetingKey(key)) return { leader: null, attendees: [] };
-  const leader = MEETING_LEADER[key] ? fullName(MEETING_LEADER[key]) : null;
-  const rest = MEMBERS[key].map(fullName).filter((n) => n !== leader);
+  const leads = MEETING_LEADER[key] ? fullName(MEETING_LEADER[key]) : null;
+  const leader = leads && !removed.includes(leads) ? leads : null;
+  const rest = withoutRemoved(MEMBERS[key].map(fullName), removed).filter((n) => n !== leader);
   return { leader, attendees: leader ? [leader, ...rest] : rest };
 }
 
 /** Rows from the database, in the meetings page's order; malformed rows are dropped, never shown half-read. */
-export function meetingDetails(rows: unknown): MeetingDetails[] {
+export function meetingDetails(rows: unknown, removals: Removals = {}): MeetingDetails[] {
   if (!Array.isArray(rows)) return [];
   const parsed = rows.flatMap((raw) => {
     const r = ROW.safeParse(raw);
@@ -73,7 +75,7 @@ export function meetingDetails(rows: unknown): MeetingDetails[] {
         weekday: weekday ?? null,
         startTime: start_time ?? null,
         minutes: minutes ?? null,
-        ...attendeesOf(key),
+        ...attendeesOf(key, removals[key]),
         href: `/meetings/${key}`,
         ...(opens_in_app === false ? { opensInApp: false } : {}),
         everyWeeks,

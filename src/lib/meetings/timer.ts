@@ -55,9 +55,10 @@ export const endedTimer = (t: Timer, now: number): Timer => ({ ...pausedTimer(t,
  * Starting a meeting: a clean slate for ratings and Business Best, to-dos roll over (done ones drop off, open ones
  * carry forward) and the starter leads. An overdue to-do stays on the To-Do list: it is no longer turned into an
  * "Overdue to-do: …" issue on the IDS list (the owner, 30 Nov 2026: "currently overdue TO-DO's end up on IDS, can you
- * turn that off?"), in every meeting.
+ * turn that off?"), in every meeting. `first` is the meeting's own first section, so everyone's screen goes there (HR and
+ * Crunch have no Segue).
  */
-export function startMeeting(doc: MeetingDoc, now: number, viewer: { id: string; label: string }, attendees: Attendee[]): MeetingDoc {
+export function startMeeting(doc: MeetingDoc, now: number, viewer: { id: string; label: string }, attendees: Attendee[], first: View = agendaFor("x")[0].key): MeetingDoc {
   const carried: Todo[] = doc.todos.filter((t) => !t.done).map((t) => ({ ...t, carryCount: (t.carryCount ?? 0) + 1 }));
   const todos = carried;
   const issues: Issue[] = doc.issues.map((i) => (i.resolvedSession === "pending" ? { ...i, resolvedSession: "prior" } : i));
@@ -70,7 +71,7 @@ export function startMeeting(doc: MeetingDoc, now: number, viewer: { id: string;
     issues: issues.map((i) => (i.rankSession === PENDING_SESSION ? { ...i, rankSession: sessionId } : i)),
     // A clean slate for the people shown; rows of people the page no longer shows are kept as they were.
     attendees: keepHiddenAttendees(doc.attendees ?? [], attendees.map((a) => ({ ...a, shared: false, rating: null }))),
-    timer: { ...emptyTimer(), started: true, running: true, startedAt: now, sessionId, leader: viewer.id, leaderLabel: viewer.label, leaderView: agendaFor("x")[0].key },
+    timer: { ...emptyTimer(), started: true, running: true, startedAt: now, sessionId, leader: viewer.id, leaderLabel: viewer.label, leaderView: first },
   };
 }
 

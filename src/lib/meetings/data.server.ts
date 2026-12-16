@@ -3,6 +3,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { FULL_NAMES, MEMBERS, isMeetingKey, orderMeetings } from "./config";
+import { removalsFrom, type Removals } from "./removals";
 import { fixtureDeleteRecap, fixtureEnd, fixtureStore, FIXTURE_MEETINGS } from "./fixture";
 import type { LoadedMeeting, MeetingInfo, RecapInput, RecapRow } from "./types";
 
@@ -146,6 +147,56 @@ export async function viewerIsHubAdmin(): Promise<boolean> {
   const { data, error } = await supabase.rpc("hub_my_roles");
   return !error && Array.isArray(data) && data.includes("hub_admin");
 }
+
+/** Who has been taken off the meetings this person may open; null when it cannot be read (the full lists then show). */
+export async function loadRemovals(): Promise<Removals | null> {
+  if (fixtureMode()) return {};
+  const config = supabaseConfig(process.env);
+  if (!config) return null;
+  try {
+    const supabase = await createRequestClient(config);
+    const { data, error } = await supabase.rpc("l10_attendee_removals");
+    return error ? null : removalsFrom(data);
+  } catch {
+    return null;
+  }
+}
+
+/** Archived meetings (the database lists them to hub admins only). */
+export async function listArchivedMeetings(): Promise<{ key: string; name: string }[]> {
+  if (fixtureMode()) return [];
+  const config = supabaseConfig(process.env);
+  if (!config) return [];
+  try {
+    const supabase = await createRequestClient(config);
+    const { data, error } = await supabase.rpc("l10_archived_meetings");
+    return error || !Array.isArray(data) ? [] : data.map((m: { key: string; name: string }) => ({ key: m.key, name: m.name }));
+  } catch {
+    return [];
+  }
+}
+
+export type ChangeOutcome = { ok: true } | { ok: false; message: string };
+
+async function change(fn: string, args: Record<string, unknown>, refused: string): Promise<ChangeOutcome> {
+  if (fixtureMode()) return { ok: false, message: "Not available with sample data." };
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false, message: "The meetings database is not connected." };
+  const supabase = await createRequestClient(config);
+  const { error } = await supabase.rpc(fn, args);
+  if (!error) return { ok: true };
+  if (error.code === "42501") return { ok: false, message: refused };
+  if (error.code === "22023") return { ok: false, message: "That change is not possible: a meeting needs at least one person." };
+  return { ok: false, message: "That did not go through. Nothing was changed: try again." };
+}
+
+/** Takes a person off a meeting, or puts them back. The database decides who may (admins; anyone for themselves). */
+export const setAttendeeRemoved = (key: string, name: string, removed: boolean) =>
+  change("l10_set_attendee_removed", { p_meeting_key: key, p_name: name, p_removed: removed }, "Only a Hub admin can change who is on this meeting.");
+
+/** Archives a meeting (it opens for nobody, nothing is deleted) or restores it. Hub admins only. */
+export const setMeetingArchived = (key: string, archived: boolean) =>
+  change("l10_set_meeting_archived", { p_meeting_key: key, p_archived: archived }, "Only a Hub admin can archive or restore a meeting.");
 
 export type DeleteOutcome = { ok: true; already: boolean } | { ok: false; kind: "forbidden" | "invalid" | "unavailable"; message: string };
 
