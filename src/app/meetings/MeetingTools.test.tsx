@@ -33,27 +33,31 @@ describe("MeetingTools", () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
-  it("an admin who takes themselves off stays on the page; anyone else goes back to Meetings", async () => {
-    const { user } = setup({ isAdmin: false });
+  // Pau, 17 Dec 2026: "the remove button should only be visible for admin".
+  it("an attendee who is not a Hub admin sees the names only: no Remove, not even on themselves, no Add back, no Archive", async () => {
+    const { user } = setup({ isAdmin: false, onlyAccess: ["Ada One"] });
     await user.click(screen.getByRole("button", { name: "Attendees" }));
-    expect(screen.queryByRole("button", { name: "Remove Bea Two" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Archive meeting" })).toBeNull();
-    expect(screen.queryByText(/Cy Three/)).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Remove Ada One" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/meetings"));
+    expect(within(screen.getByRole("list", { name: "Attendees" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Ada One (you)", "Bea Two"]);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
-  // Pau, 17 Dec 2026: someone whose only active role is this meeting would lose the whole Hub.
-  it("someone whose only access is this meeting cannot take themselves off, and is told why", async () => {
-    const { user, setRemoved } = setup({ isAdmin: false, onlyAccess: ["Ada One"] });
+  it("an admin can take themselves off and stays on the page", async () => {
+    const { user, setRemoved } = setup();
     await user.click(screen.getByRole("button", { name: "Attendees" }));
     await user.click(screen.getByRole("button", { name: "Remove Ada One" }));
-    const dialog = within(screen.getByRole("dialog"));
-    expect(dialog.getByText("You can't remove yourself from this meeting because it's your only access to the Hub. Ask a Hub admin.")).toBeInTheDocument();
-    expect(dialog.queryByRole("button", { name: "Remove" })).toBeNull();
-    await user.click(dialog.getByRole("button", { name: "OK" }));
-    expect(setRemoved).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(setRemoved).toHaveBeenCalledWith("hr", "Ada One", true));
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("the list is a dropdown: a click elsewhere or Esc closes it", async () => {
+    const { user } = setup();
+    for (const close of [() => user.click(document.body), () => user.keyboard("{Escape}")]) {
+      await user.click(screen.getByRole("button", { name: "Attendees" }));
+      expect(screen.getByRole("list", { name: "Attendees" })).toBeInTheDocument();
+      await close();
+      expect(screen.queryByRole("list", { name: "Attendees" })).toBeNull();
+    }
   });
 
   it("an admin is warned that person loses the whole Hub, can still remove them, and sees no warning for anyone else", async () => {

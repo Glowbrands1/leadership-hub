@@ -68,9 +68,10 @@ export async function myMeetingsAction(): Promise<{ ok: true; meetings: MeetingI
   return mine.ok ? { ok: true, meetings: mine.meetings, removals: removals ?? {} } : { ok: false };
 }
 
-/** Takes a person off a meeting, or puts them back (the database checks who may). */
+/** Takes a person off a meeting, or puts them back. Hub admins only, like the buttons; the database checks again. */
 export async function setAttendeeRemovedAction(key: string, name: string, removed: boolean): Promise<ChangeOutcome> {
   if (typeof key !== "string" || !isMeetingKey(key) || typeof name !== "string" || !name || name.length > 80 || typeof removed !== "boolean") return { ok: false, message: "Unknown person or meeting." };
+  if (!(await viewerIsHubAdmin())) return { ok: false, message: "Only a Hub admin can change who is on this meeting." };
   return setAttendeeRemoved(key, name, removed);
 }
 
