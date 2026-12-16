@@ -121,11 +121,19 @@ describe("IDS numbering: the Leadership L10", () => {
     expect(circles()[0]).toBe("1");
   });
 
-  it("other meetings: Maintenance keeps per-person ranking; the DM, GM and SD L10s number their issues too", () => {
-    const { unmount } = render(<Harness meetingKey="maintenance" />);
+  it("other meetings: HR keeps per-person ranking; the DM, GM and SD L10s number their issues too", () => {
+    const { unmount } = render(<Harness meetingKey="hr" />);
     expect(screen.getByRole("region", { name: "Everyone's top three" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Rank by you/ }).length).toBeGreaterThan(0);
     expect(screen.queryByTestId("priority-number")).toBeNull();
+    unmount();
+  });
+
+  it("the Maintenance L10 numbers its issues like Leadership: no everyone's top three box, no Rank buttons (Marissa, 17 Dec 2026)", () => {
+    const { unmount } = render(<Harness meetingKey="maintenance" />);
+    expect(screen.queryByRole("region", { name: "Everyone's top three" })).toBeNull();
+    expect(screen.queryAllByRole("button", { name: /^Rank by you/ })).toHaveLength(0);
+    expect(screen.getAllByTestId("priority-number").length).toBeGreaterThan(0);
     unmount();
   });
 });

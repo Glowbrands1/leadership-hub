@@ -295,11 +295,13 @@ describe("business plan tab (editable)", () => {
 
 describe("issue rank control", () => {
   const issues3 = { issues: ["Alpha", "Bravo", "Charlie", "Delta"].map((t, n) => ({ id: `q${n}`, title: `${t} issue`, notes: "", resolved: false })) };
+  // Changed on purpose 17 Dec 2026: Maintenance now numbers its issues like Leadership; HR still ranks per person.
+  const rankInfo: MeetingInfo = { ...info, key: "hr" };
   const tableRow = (name: string) => within(screen.getAllByTestId("priority-row").find((r) => within(r).queryByRole("rowheader", { name: new RegExp(`^${name}`) }))!);
 
   it("one press gives your number, the table shows it under you, and a second press clears it (no 1 -> 2 -> 3 cycling)", async () => {
-    const { user, open } = setup();
-    await open(/IDS · Issues/);
+    const { user, open } = setup({}, rankInfo);
+    await open(/· Issues/);
     expect(screen.queryByRole("region", { name: "Ranking overview" })).toBeNull();
     const mine = (n: string) => screen.getByRole("button", { name: `Rank by you: ${n}: Existing issue` });
     expect(mine("none")).toHaveTextContent("Rank");
@@ -320,8 +322,8 @@ describe("issue rank control", () => {
   });
 
   it("your 1, 2, 3 move those issues to the top of the list in that order, and the table lists them in your order", async () => {
-    const { user, open } = setup(issues3);
-    await open(/IDS · Issues/);
+    const { user, open } = setup(issues3, rankInfo);
+    await open(/· Issues/);
     for (const t of ["Delta", "Bravo", "Charlie"]) await user.click(screen.getByRole("button", { name: `Rank by you: none: ${t} issue` }));
     const rows = within(screen.getByRole("list", { name: "Open issues" })).getAllByRole("listitem");
     expect(rows.map((li) => li.querySelector("button[aria-expanded]")!.textContent)).toEqual(["Priority 1 Delta issue", "Priority 2 Bravo issue", "Priority 3 Charlie issue", "Alpha issue"]);
@@ -335,19 +337,19 @@ describe("issue rank control", () => {
   });
 
   it("the table has a row for every attendee; anyone who has not ranked says so", async () => {
-    // This meeting's attendees are its members (the tests use the Maintenance L10 since 14 Nov 2026, when the DM-type
-    // L10s stopped ranking IDS). Changed on purpose 16 Dec 2026 (Pau): the Maintenance L10's own six attendees.
-    const { open } = setup({ issues: [{ id: "x1", title: "Picked issue", notes: "", resolved: false, votes: { "u-curt": { rank: 2, name: "Curt" } } }] });
-    await open(/IDS · Issues/);
-    expect(screen.getAllByTestId("priority-row").map((r) => within(r).getByRole("rowheader").firstChild!.textContent)).toEqual(["Cory Frasier", "Jon Baumgartner", "Caden Bowen", "Curt Bowen", "Marissa Lempka", "Matt Skaggs"]);
-    expect(screen.getAllByTestId("priority-row")).toHaveLength(6);
-    expect(tableRow("Curt Bowen").getAllByRole("cell").map((c) => c.textContent)).toEqual(["—", "Picked issue", "—"]);
+    // This meeting's attendees are its members. Changed on purpose 17 Dec 2026: the tests use the HR L10, the Maintenance
+    // L10 having moved to numbering like Leadership.
+    const { open } = setup({ issues: [{ id: "x1", title: "Picked issue", notes: "", resolved: false, votes: { "u-colene": { rank: 2, name: "Colene Schildt" } } }] }, rankInfo);
+    await open(/· Issues/);
+    expect(screen.getAllByTestId("priority-row").map((r) => within(r).getByRole("rowheader").firstChild!.textContent)).toEqual(["Marissa Lempka", "Colene Schildt", "Paulyne Camacho"]);
+    expect(screen.getAllByTestId("priority-row")).toHaveLength(3);
+    expect(tableRow("Colene Schildt").getAllByRole("cell").map((c) => c.textContent)).toEqual(["—", "Picked issue", "—"]);
     expect(tableRow("Marissa Lempka").getByRole("rowheader")).toHaveTextContent("Not ranked yet");
   });
 
   it("opens the discussion notes right under the selected issue, and closes them on a second click", async () => {
-    const { user, open } = setup(issues3);
-    await open(/IDS · Issues/);
+    const { user, open } = setup(issues3, rankInfo);
+    await open(/· Issues/);
     const rowOf = (t: string) => screen.getByRole("button", { name: t }).closest("li")!;
     await user.click(screen.getByRole("button", { name: "Bravo issue" }));
     expect(screen.getByRole("button", { name: "Bravo issue" })).toHaveAttribute("aria-expanded", "true");
@@ -362,15 +364,15 @@ describe("issue rank control", () => {
   });
 
   it("keeps the old shared ranks at the top until someone ranks", async () => {
-    const { open } = setup({ issues: [{ id: "x2", title: "Unranked", notes: "", resolved: false }, { id: "x1", title: "Old first", notes: "", resolved: false, rank: 1 }] });
-    await open(/IDS · Issues/);
+    const { open } = setup({ issues: [{ id: "x2", title: "Unranked", notes: "", resolved: false }, { id: "x1", title: "Old first", notes: "", resolved: false, rank: 1 }] }, rankInfo);
+    await open(/· Issues/);
     expect(within(screen.getByRole("list", { name: "Open issues" })).getAllByRole("listitem")[0]).toHaveTextContent("Priority 1 Old first");
     expect(screen.getByTestId("rank-previous")).toHaveTextContent("Until someone ranks, the top of the list keeps the order from before per-person ranking.");
   });
 
   it("Solve and Delete on the row are unchanged", async () => {
-    const { user, open } = setup();
-    await open(/IDS · Issues/);
+    const { user, open } = setup({}, rankInfo);
+    await open(/· Issues/);
     expect(screen.getByRole("button", { name: "Solve Existing issue" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete Existing issue" }));
     expect(screen.getByText("Delete this issue?")).toBeInTheDocument();

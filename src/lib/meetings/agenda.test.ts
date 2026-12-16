@@ -12,13 +12,15 @@ describe("IDS ranking", () => {
       expect(sectionHintsFor(key).ids).not.toMatch(/rank/i);
     }
     // Changed on purpose (15 Nov 2026): the Leadership L10 moved from per-person ranking to facilitator numbering on the
-    // list (the owner's request); the Maintenance L10 keeps per-person ranking.
-    expect(idsRanking("maintenance")).toBe(true);
-    expect(sectionHintsFor("maintenance").ids).toBe(SECTION_HINTS.ids);
-    expect(idsRanking("leadership")).toBe(false);
-    expect(idsNumbering("leadership")).toBe(true);
-    expect(sectionHintsFor("leadership").ids).toBe(IDS_HINT_NUMBERING);
-    for (const key of ["stc-dm", "bcs-dm", "bcs-gm", "maintenance"]) expect(idsNumbering(key)).toBe(false);
+    // list (the owner's request). Changed on purpose 17 Dec 2026 (Marissa): the Maintenance L10 numbers like Leadership.
+    for (const key of ["leadership", "maintenance"]) {
+      expect(idsRanking(key)).toBe(false);
+      expect(idsNumbering(key)).toBe(true);
+      expect(sectionHintsFor(key).ids).toBe(IDS_HINT_NUMBERING);
+    }
+    for (const key of ["stc-dm", "bcs-dm", "bcs-gm"]) expect(idsNumbering(key)).toBe(false);
+    // No meeting is left on per-person ranking but those not listed anywhere (HR, Crunch keep the default).
+    expect(SECTION_HINTS.ids).toMatch(/rank/i);
   });
 });
 
@@ -61,9 +63,9 @@ describe("DM L10 agendas follow Bloom Growth (the owner's request, 15 Nov 2026)"
     expect(sectionHintsFor("stc-dm")["business-best"]).toBe("Round-robin: each person shares one AI best practice, then you check them off.");
     expect(sectionHintsFor("bcs-dm")["business-best"]).toBe("Round-robin: each person shares one AI use or tip, then you check them off.");
     for (const key of ["leadership", "bcs-gm", "maintenance"]) expect(segueName(key)).toBe("Business Best");
-    expect(sectionHintsFor("maintenance")).toBe(SECTION_HINTS);
-    // The Leadership L10 differs only in its IDS hint (facilitator numbering, 15 Nov 2026).
-    expect({ ...sectionHintsFor("leadership"), ids: "" }).toEqual({ ...SECTION_HINTS, ids: "" });
+    expect(sectionHintsFor("hr")).toBe(SECTION_HINTS);
+    // The Leadership and Maintenance L10s differ only in their IDS hint (facilitator numbering, 15 Nov and 17 Dec 2026).
+    for (const key of ["leadership", "maintenance"]) expect({ ...sectionHintsFor(key), ids: "" }).toEqual({ ...SECTION_HINTS, ids: "" });
     // The segue hint differs, and (no ranking on its IDS) the IDS hint.
     expect({ ...sectionHintsFor("stc-dm"), "business-best": "", ids: "" }).toEqual({ ...SECTION_HINTS, "business-best": "", ids: "" });
   });

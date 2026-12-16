@@ -114,9 +114,9 @@ describe("MeetingView, read-only: issue ranks saved before per-person ranking", 
       { id: "i3", title: "Unranked", notes: "", resolved: false },
     ];
     const user = userEvent.setup();
-    // The Maintenance L10, which keeps per-person ranking (the Leadership L10 numbers on the list since 15 Nov 2026).
-    render(<MeetingView info={{ ...info, key: "maintenance", name: "Maintenance L10" }} initial={{ version: 2, updatedAt: null, doc }} viewer={viewer} pollMs={0} today="2026-10-26" readOnly={{ version: 2, savedAtLabel: "x", historyHref: "/h" }} />);
-    await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /IDS · Issues/ }));
+    // The HR L10, which keeps per-person ranking (Leadership numbers on the list since 15 Nov 2026, Maintenance since 17 Dec).
+    render(<MeetingView info={{ ...info, key: "hr", name: "JBA HR L10" }} initial={{ version: 2, updatedAt: null, doc }} viewer={viewer} pollMs={0} today="2026-10-26" readOnly={{ version: 2, savedAtLabel: "x", historyHref: "/h" }} />);
+    await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /· Issues/ }));
     expect(screen.getByTestId("rank-previous")).toHaveTextContent("Until someone ranks, the top of the list keeps the order from before per-person ranking.");
     const open = within(screen.getByRole("list", { name: "Open issues" })).getAllByRole("listitem");
     expect(open.map((li) => li.querySelector("[data-testid=room-rank]")?.textContent ?? "")).toEqual(["Priority 1", "Priority 2", ""]);
