@@ -90,11 +90,11 @@ export function BusinessPlan({ meetingName, doc, edit, today }: { meetingName: s
         </Block>
 
         <Block title="3-Year Picture" subtitle="What the business looks like three years out.">
-          <ItemList label="3-year" items={vto.threeYear ?? []} placeholder="e.g. $75M annual revenue" onChange={(threeYear) => patch({ threeYear })} />
+          <ItemList label="3-year" items={vto.threeYear ?? []} placeholder="Add a 3-year item" onChange={(threeYear) => patch({ threeYear })} />
         </Block>
 
         <Block title="1-Year Plan" subtitle="Goals for this year.">
-          <ItemList label="1-year" items={vto.oneYear ?? []} placeholder="e.g. Grow revenue 20% YoY" onChange={(oneYear) => patch({ oneYear })} />
+          <ItemList label="1-year" items={vto.oneYear ?? []} placeholder="Add a 1-year goal" onChange={(oneYear) => patch({ oneYear })} />
         </Block>
       </div>
 
