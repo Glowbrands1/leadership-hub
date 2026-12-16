@@ -219,12 +219,12 @@ describe("MeetingView", () => {
     const save = vi.fn().mockResolvedValue(ok(4));
     const user = setup(save);
     await user.click(within(screen.getByRole("region", { name: "Agenda" })).getByRole("button", { name: /Scorecard/ }));
-    await user.click(screen.getByRole("button", { name: "Sample metric 10/25: —" }));
-    const input = screen.getByLabelText("Sample metric 10/25");
+    await user.click(screen.getByRole("button", { name: "Sample metric 10/25/2026: —" }));
+    const input = screen.getByLabelText("Sample metric 10/25/2026");
     await user.type(input, "7.5{Enter}");
-    expect(screen.getByRole("button", { name: "Sample metric 10/25: 7.5%" })).toHaveAttribute("data-tone", "good");
+    expect(screen.getByRole("button", { name: "Sample metric 10/25/2026: 7.5%" })).toHaveAttribute("data-tone", "good");
     await user.click(screen.getByRole("button", { name: "Add week" }));
-    expect(screen.getByRole("columnheader", { name: "11/1" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "11/1/2026" })).toBeInTheDocument();
   });
 
   describe("concluding", () => {

@@ -104,6 +104,12 @@ export function shortDate(mmddyyyy: string | undefined): string {
   return mm && dd ? `${Number(mm)}/${Number(dd)}` : mmddyyyy;
 }
 
+/** "04/26/2026" -> "4/26/2026": a scorecard can go back years, so its week headers say which one (Pau, 16 Dec 2026). */
+export function weekDate(mmddyyyy: string | undefined): string {
+  const yyyy = mmddyyyy?.split("/")[2];
+  return yyyy ? `${shortDate(mmddyyyy)}/${yyyy}` : shortDate(mmddyyyy);
+}
+
 export function formatValue(v: number | null | undefined, format: MetricFormat): string {
   if (v == null) return "—";
   if (format === "percent") return `${v.toFixed(Math.abs(v) < 10 ? 2 : 1).replace(/\.?0+$/, "")}%`;
@@ -428,7 +434,10 @@ export function searchIssues(issues: Issue[], query: string): Issue[] {
 export const ROCK_STATUS_LABEL: Record<RockStatus, string> = { "on-track": "On track", "off-track": "Off track", done: "Done" };
 export const ROCK_STATUS_ORDER: RockStatus[] = ["on-track", "off-track", "done"];
 
-/** Owners in Lovable's order: Company, then the meeting's people, then anyone else with a rock. */
+/**
+ * Owners in Lovable's order: Company, then the meeting's people, then anyone else with a rock. Only owners who have a
+ * rock to show are listed (Pau, 16 Dec 2026: "only shows those who has rocks , remove this if they dont have rocks").
+ */
 export function rockSections(rocks: Rock[], owners: string[], showArchived: boolean): [string, Rock[]][] {
   const order = ["Company", ...owners.filter((o) => o !== "Company")];
   const map = new Map<string, Rock[]>(order.map((o) => [o, []]));
@@ -437,7 +446,7 @@ export function rockSections(rocks: Rock[], owners: string[], showArchived: bool
     if (!map.has(r.owner)) map.set(r.owner, []);
     map.get(r.owner)!.push(r);
   }
-  return [...map].filter(([o, list]) => order.includes(o) || list.length > 0);
+  return [...map].filter(([, list]) => list.length > 0);
 }
 
 /** A copy for another owner: fresh ids, milestones unticked. */

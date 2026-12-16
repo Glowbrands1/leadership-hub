@@ -47,7 +47,8 @@ export interface Rock {
 
 export interface Headline {
   id: string;
-  kind: "customer" | "employee";
+  /** Which of Lovable's two columns it was in; a headline added since 16 Dec 2026 (one list, like Bloom Growth) has none. */
+  kind?: "customer" | "employee";
   text: string;
   author: string;
   [extra: string]: unknown;

@@ -595,7 +595,7 @@ export function MeetingView({
             {view === "business-best" && <BusinessBest attendees={attendees} onChange={(next) => edit((d) => ({ ...d, attendees: keepHiddenAttendees(d.attendees, next) }))} afterBanner={newIssueBar} />}
             {view === "scorecard" && <Scorecard doc={doc} edit={edit} people={people} bloom={bloom} today={today} part={bloom ? "controls" : "all"} byLocation={scorecardByLocation(key)} />}
             {view === "rocks" && <Rocks rocks={doc.rocks} onChange={(rocks) => edit((d) => ({ ...d, rocks }))} people={people} today={today} saveStatus={statusText(status)} bloom={bloom} />}
-            {view === "headlines" && <Headlines headlines={doc.headlines} onChange={(headlines) => edit((d) => ({ ...d, headlines }))} author={myName || (people[0] ?? "")} />}
+            {view === "headlines" && <Headlines headlines={doc.headlines} onChange={(headlines) => edit((d) => ({ ...d, headlines }))} author={myName || (people[0] ?? "")} people={people} />}
             {view === "todos" && <Todos todos={doc.todos} onChange={(todos) => edit((d) => ({ ...d, todos }))} people={people} today={today} bloom={bloom} />}
             {view === "ids" && <Ids doc={doc} edit={edit} session={timer.sessionId ?? PENDING_SESSION} meetingKey={info.key} voter={{ id: viewer.id, name: viewer.name || viewer.label }} attendees={attendees} addedBy={myName} headlines={agenda.some((a) => a.key === "headlines")} rocks={agenda.some((a) => a.key === "rocks")} bloom={bloom} people={issueOwners} sendTargets={readOnly ? [] : sendTargets} sendIssue={readOnly || !sendIssue ? undefined : (id, to) => sendIssue(info.key, id, to)} />}
             {view === "conclude" && !(bloom && !timer.started) && (

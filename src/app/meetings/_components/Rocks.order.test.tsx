@@ -29,8 +29,11 @@ describe("Rock Review: the add form comes first", () => {
     expect((title as HTMLInputElement).value).toBe("");
   });
 
-  it("an empty section points up to the form", () => {
-    render(<Rocks rocks={[]} onChange={() => {}} people={[]} today="2026-11-13" />);
-    expect(document.body.textContent).toContain("No company rocks yet. Add one above with owner “Company”.");
+  it("lists only owners who have rocks, and with none points up to the form", () => {
+    const { rerender } = render(<Rocks rocks={[rocks[1]]} onChange={() => {}} people={["Pat Example", "Sam Example"]} today="2026-11-13" />);
+    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Pat Example's Rocks"]);
+    rerender(<Rocks rocks={[]} onChange={() => {}} people={["Pat Example"]} today="2026-11-13" />);
+    expect(screen.queryAllByRole("region")).toEqual([]);
+    expect(document.body.textContent).toContain("No rocks yet. Add one above.");
   });
 });
