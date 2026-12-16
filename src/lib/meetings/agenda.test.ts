@@ -97,3 +97,17 @@ describe("the BCS GM L10 and the STC SD L10s", () => {
     for (const key of ["leadership", "stc-dm", "bcs-dm", "maintenance"]) expect(hasRocks(key)).toBe(true);
   });
 });
+
+describe("the JBA HR L10 and the Crunch L10 (Pau, 16 Dec 2026)", () => {
+  it("run their Bloom Growth agendas, whose minutes are the length their card says, without Reference", async () => {
+    const { MEMBERS, hasReference, hasRocks } = await import("./config");
+    expect(agendaFor("hr").map((s) => `${s.title} ${s.minutes}`)).toEqual(["Goals 3", "To-dos 3", "Issues 24", "Wrap-up 2"]);
+    expect(agendaFor("crunch").map((s) => `${s.title} ${s.minutes}`)).toEqual(["Scorecard 12", "People Headlines 2", "To-do List 5", "IDS 35", "Conclude 1"]);
+    for (const key of ["hr", "crunch"] as const) {
+      expect(MEETING_CATALOG[key].cadence).toBe(`Weekly · ${agendaFor(key).reduce((t, a) => t + a.minutes, 0)} min`);
+      expect(hasReference(key)).toBe(false);
+    }
+    expect([hasRocks("hr"), hasRocks("crunch")]).toEqual([true, false]);
+    expect(MEMBERS.hr).not.toContain("Maddie");
+  });
+});

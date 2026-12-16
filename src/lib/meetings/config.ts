@@ -6,7 +6,7 @@
  */
 import type { LocationMode } from "./bloom";
 
-export type MeetingKey = "leadership" | "stc-dm" | "bcs-dm" | "bcs-gm" | "maintenance" | StcSdKey;
+export type MeetingKey = "leadership" | "stc-dm" | "bcs-dm" | "bcs-gm" | "maintenance" | StcSdKey | "hr" | "crunch";
 
 /**
  * The three STC SD L10s, one meeting space per district (the owner, 17 Nov 2026: "Ask Sunny will need three separate
@@ -16,7 +16,7 @@ export type MeetingKey = "leadership" | "stc-dm" | "bcs-dm" | "bcs-gm" | "mainte
 export type StcSdKey = "stc-sd-one" | "stc-sd-two" | "stc-sd-three";
 export const STC_SD_KEYS: readonly StcSdKey[] = ["stc-sd-one", "stc-sd-two", "stc-sd-three"];
 
-export const MEETING_KEYS: readonly MeetingKey[] = ["leadership", "stc-dm", "bcs-dm", "bcs-gm", "maintenance", ...STC_SD_KEYS];
+export const MEETING_KEYS: readonly MeetingKey[] = ["leadership", "stc-dm", "bcs-dm", "bcs-gm", "maintenance", ...STC_SD_KEYS, "hr", "crunch"];
 
 export function isMeetingKey(value: string): value is MeetingKey {
   return (MEETING_KEYS as readonly string[]).includes(value);
@@ -41,6 +41,8 @@ export const MEETING_CATALOG: Record<MeetingKey, { name: string; team: string; c
   "stc-sd-one": { name: "NE Central SD L10", team: "STC Salon Directors · NE Central district", cadence: "Weekly · 60 min", description: "Manhattan, Lincoln O Street, Lincoln 27th, Lincoln Pine Lake, Grand Island and Kearney." },
   "stc-sd-two": { name: "Omaha NE SD L10", team: "STC Salon Directors · Omaha NE district", cadence: "Weekly · 60 min", description: "Omaha Maple, Omaha Center, Omaha Pacific, St. Joseph, Liberty and Wornall." },
   "stc-sd-three": { name: "Kansas City SD L10", team: "STC Salon Directors · Kansas City district", cadence: "Weekly · 60 min", description: "Lawrence, Overland Park and Shawnee." },
+  hr: { name: "JBA HR L10", team: "Human Resources", cadence: "Weekly · 32 min", description: "HR goals, to-dos and issues across the brands." },
+  crunch: { name: "Crunch L10", team: "Crunch · Deerfield", cadence: "Weekly · 55 min", description: "Crunch Deerfield scorecard, headlines, to-dos and issues." },
 };
 
 export interface PickerEntry {
@@ -66,6 +68,7 @@ export const FULL_NAMES: Record<string, string> = {
   Sarah: "Sarah Cotton",
   Colene: "Colene Schildt",
   Cory: "Cory Frasier",
+  Paulyne: "Paulyne Camacho",
   // The Maintenance L10's attendees (Pau, 16 Dec 2026, from its Bloom Growth meeting).
   Caden: "Caden Bowen",
   Jon: "Jon Baumgarner",
@@ -143,6 +146,10 @@ export const MEMBERS: Record<MeetingKey, string[]> = {
   "stc-sd-one": ["Kivryn", "Brandi", "Kateryna", "Taylor", "Machelle", "Kammala", "Allison"],
   "stc-sd-two": ["Sarah", "Savana", "Courtnee", "Erin", "Kristin", "Kailey", "Kylie", "Aundasey", "Carly", "Grace"],
   "stc-sd-three": ["Shelley", "Veronica", "Kaitlyn"],
+  // 16 Dec 2026 (Pau): the attendees of their Bloom Growth meetings (286597 and 32570). 17 Dec 2026 (Pau: "yes give DJ
+  // access"): plus DJ, who owns every Crunch metric.
+  hr: ["Marissa", "Colene", "Paulyne"],
+  crunch: ["Marissa", "DJ", "Paulyne"],
 };
 
 /** Who runs each meeting live. */
@@ -156,6 +163,8 @@ export const MEETING_LEADER: Record<MeetingKey, string> = {
   "stc-sd-one": "Maddie",
   "stc-sd-two": "Sarah",
   "stc-sd-three": "Shelley",
+  hr: "Marissa",
+  crunch: "Marissa",
 };
 
 export type AgendaKey = "business-best" | "scorecard" | "rocks" | "headlines" | "todos" | "ids" | "conclude";
@@ -184,7 +193,7 @@ export const AGENDA: AgendaSection[] = [
  * (supabase/migrations/20261203120000_l10_stc_dm_no_reference.sql). Leadership L10 members and hub admins keep the
  * company Business Plan and org chart through the Leadership L10, unchanged.
  */
-export const NO_REFERENCE: readonly string[] = ["stc-dm", "bcs-dm", "bcs-gm", ...STC_SD_KEYS];
+export const NO_REFERENCE: readonly string[] = ["stc-dm", "bcs-dm", "bcs-gm", ...STC_SD_KEYS, "hr", "crunch"];
 export const hasReference = (key: string): boolean => !NO_REFERENCE.includes(key);
 
 /**
@@ -218,6 +227,21 @@ const NO_ROCKS_AGENDA: AgendaSection[] = [
  * adds up to the length the header shows (Pau, 16 Dec 2026: the header said 60 min while the agenda added up to 90).
  */
 const MAINTENANCE_AGENDA: AgendaSection[] = AGENDA.map((a) => (a.key === "ids" ? { ...a, minutes: 30 } : a));
+
+/** The JBA HR L10 and the Crunch L10 run their Bloom Growth agendas (meetings 286597 and 32570, read 16 Dec 2026). */
+const HR_AGENDA: AgendaSection[] = [
+  { key: "rocks", title: "Goals", minutes: 3 },
+  { key: "todos", title: "To-dos", minutes: 3 },
+  { key: "ids", title: "Issues", minutes: 24 },
+  { key: "conclude", title: "Wrap-up", minutes: 2 },
+];
+const CRUNCH_AGENDA: AgendaSection[] = [
+  { key: "scorecard", title: "Scorecard", minutes: 12 },
+  { key: "headlines", title: "People Headlines", minutes: 2 },
+  { key: "todos", title: "To-do List", minutes: 5 },
+  { key: "ids", title: "IDS", minutes: 35 },
+  { key: "conclude", title: "Conclude", minutes: 1 },
+];
 
 /** The meetings without rocks: no Rock Review, no "Convert to Rock", no Goals page in the report. */
 export const hasRocks = (key: string): boolean => agendaFor(key).some((a) => a.key === "rocks");
@@ -264,6 +288,8 @@ export const bloomStyle = (key: string): boolean => key in BLOOM_AGENDAS;
  */
 export function agendaFor(key: string): AgendaSection[] {
   if (key === "maintenance") return MAINTENANCE_AGENDA;
+  if (key === "hr") return HR_AGENDA;
+  if (key === "crunch") return CRUNCH_AGENDA;
   if (key === "leadership") return AGENDA.filter((a) => a.key !== "headlines" && a.key !== "todos").map((a) => (a.key === "ids" ? { ...a, minutes: 70 } : a));
   return BLOOM_AGENDAS[key] ?? AGENDA;
 }
