@@ -330,12 +330,12 @@ describe("issue rank control", () => {
   });
 
   it("the table has a row for every attendee; anyone who has not ranked says so", async () => {
-    // This meeting's attendees are its members (the three leaders and the maintenance crew; the tests use the
-    // Maintenance L10 since 14 Nov 2026, when the DM-type L10s stopped ranking IDS).
+    // This meeting's attendees are its members (the tests use the Maintenance L10 since 14 Nov 2026, when the DM-type
+    // L10s stopped ranking IDS). Changed on purpose 16 Dec 2026 (Pau): the Maintenance L10's own six attendees.
     const { open } = setup({ issues: [{ id: "x1", title: "Picked issue", notes: "", resolved: false, votes: { "u-curt": { rank: 2, name: "Curt" } } }] });
     await open(/IDS · Issues/);
-    expect(screen.getAllByTestId("priority-row").map((r) => within(r).getByRole("rowheader").firstChild!.textContent).slice(0, 3)).toEqual(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"]);
-    expect(screen.getAllByTestId("priority-row")).toHaveLength(5);
+    expect(screen.getAllByTestId("priority-row").map((r) => within(r).getByRole("rowheader").firstChild!.textContent)).toEqual(["Cory Frasier", "Jon Baumgarner", "Caden Bowen", "Curt Bowen", "Marissa Lempka", "Matt Skaggs"]);
+    expect(screen.getAllByTestId("priority-row")).toHaveLength(6);
     expect(tableRow("Curt Bowen").getAllByRole("cell").map((c) => c.textContent)).toEqual(["—", "Picked issue", "—"]);
     expect(tableRow("Marissa Lempka").getByRole("rowheader")).toHaveTextContent("Not ranked yet");
   });

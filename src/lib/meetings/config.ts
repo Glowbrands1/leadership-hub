@@ -66,8 +66,10 @@ export const FULL_NAMES: Record<string, string> = {
   Sarah: "Sarah Cotton",
   Colene: "Colene Schildt",
   Cory: "Cory Frasier",
-  Caden: "Caden",
-  Jon: "Jon",
+  // The Maintenance L10's attendees (Pau, 16 Dec 2026, from its Bloom Growth meeting).
+  Caden: "Caden Bowen",
+  Jon: "Jon Baumgarner",
+  Matt: "Matt Skaggs",
   Crystal: "Crystal Robinson",
   Amber: "Amber Krueger",
   Shelley: "Shelley Harrison",
@@ -128,7 +130,8 @@ export const MEMBERS: Record<MeetingKey, string[]> = {
   // the AGM where a store has no GM, and the BCS leaders who attend the GM meeting in Bloom Growth (meeting 82548) and
   // own its open issues (Crystal, Amber), so each is in the ratings and the owner drop-downs.
   "bcs-gm": [...LEADERS, "Colene", "DJ", "Amber", "Crystal", "Andrea", "Isabelle", "Erika", "Jordan", "Aliza", "Ella", "Jessa"],
-  maintenance: [...LEADERS, "Jon", "Caden"],
+  // 16 Dec 2026 (Pau): the Maintenance L10's own attendees, as in its Bloom Growth meeting. Madeline does not attend it.
+  maintenance: ["Cory", "Jon", "Caden", "Curt", "Marissa", "Matt"],
   // Each district's DM hosts its SD L10 with the district's Salon Directors (Woven, 17 Nov 2026), by their primary salon:
   // one: Manhattan, Lincoln O Street (also Pine Lake), Lincoln 27th, Grand Island, Kearney; two: Omaha Pacific (also
   // Maple and Center), St. Joseph, Liberty, Wornall; three: Lawrence (also Overland Park; Shawnee has no SD in Woven).
@@ -210,6 +213,12 @@ const NO_ROCKS_AGENDA: AgendaSection[] = [
   { key: "conclude", title: "Conclude", minutes: 5 },
 ];
 
+/**
+ * The Maintenance L10 is 60 minutes (its cadence and its calendar length): the full agenda with IDS at 30, so the agenda
+ * adds up to the length the header shows (Pau, 16 Dec 2026: the header said 60 min while the agenda added up to 90).
+ */
+const MAINTENANCE_AGENDA: AgendaSection[] = AGENDA.map((a) => (a.key === "ids" ? { ...a, minutes: 30 } : a));
+
 /** The meetings without rocks: no Rock Review, no "Convert to Rock", no Goals page in the report. */
 export const hasRocks = (key: string): boolean => agendaFor(key).some((a) => a.key === "rocks");
 
@@ -250,10 +259,11 @@ export const bloomStyle = (key: string): boolean => key in BLOOM_AGENDAS;
 
 /**
  * The leadership meeting has no Headlines and no To-Do List; their 10 minutes go to IDS (70), so it is the 90 minutes
- * its cadence says ("Mondays · 90 min"). The DM L10s follow their Bloom Growth agendas (above). The others run the full
- * agenda.
+ * its cadence says ("Mondays · 90 min"). The Maintenance L10 runs the full agenda in its 60 minutes (IDS 30). The DM L10s
+ * follow their Bloom Growth agendas (above).
  */
 export function agendaFor(key: string): AgendaSection[] {
+  if (key === "maintenance") return MAINTENANCE_AGENDA;
   if (key === "leadership") return AGENDA.filter((a) => a.key !== "headlines" && a.key !== "todos").map((a) => (a.key === "ids" ? { ...a, minutes: 70 } : a));
   return BLOOM_AGENDAS[key] ?? AGENDA;
 }
