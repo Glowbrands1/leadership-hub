@@ -328,9 +328,11 @@ export const IDS_WITHOUT_RANKING: readonly string[] = ["stc-dm", "bcs-dm", "bcs-
 
 /**
  * The meetings where the facilitator numbers this meeting's 1, 2 and 3 on the list itself, instead of per-person ranking
- * (the owner's request, 15 Nov 2026): the Leadership L10. Its stored per-person votes stay in the data, unused.
+ * (the owner's request, 15 Nov 2026): the Leadership L10, and the Maintenance L10 (Marissa, 17 Dec 2026: "on IDS for
+ * the Maintenance L10 it has everyone's top 3 box, can you remove that so we can number them like we do on the
+ * leadership L10?"). Their stored per-person votes stay in the data, unused.
  */
-export const IDS_FACILITATOR_NUMBERING: readonly string[] = ["leadership"];
+export const IDS_FACILITATOR_NUMBERING: readonly string[] = ["leadership", "maintenance"];
 
 export function idsNumbering(key: string | undefined): boolean {
   return IDS_FACILITATOR_NUMBERING.includes(key ?? "");
