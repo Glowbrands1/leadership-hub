@@ -38,7 +38,7 @@ describe("attendees", () => {
       "Andrea Roe", "Isabelle Nelson", "Erika Smith", "Jordan Bolte", "Aliza Bourne", "Ella Johnson", "Jessa McTighe",
     ]);
     expect(effectiveAttendees("stc-sd-three", []).map((a) => a.name)).toEqual(["Shelley Harrison", "Veronica Farris", "Kaitlyn Mazzei"]);
-    expect(effectiveAttendees("maintenance", []).map((a) => a.name)).toEqual(["Cory Frasier", "Jon Baumgarner", "Caden Bowen", "Curt Bowen", "Marissa Lempka", "Matt Skaggs"]);
+    expect(effectiveAttendees("maintenance", []).map((a) => a.name)).toEqual(["Cory Frasier", "Jon Baumgartner", "Caden Bowen", "Curt Bowen", "Marissa Lempka", "Matt Skaggs"]);
     expect(effectiveAttendees("bcs-dm", [])).toHaveLength(7);
     // Changed on purpose 13 Nov 2026: the STC DM L10 shows its three DMs only, and has no Headlines (its leader asked).
     // Changed on purpose 7 Dec 2026 (Pau): NE Central's DM is no longer with the company.

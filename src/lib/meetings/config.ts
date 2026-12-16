@@ -71,7 +71,7 @@ export const FULL_NAMES: Record<string, string> = {
   Paulyne: "Paulyne Camacho",
   // The Maintenance L10's attendees (Pau, 16 Dec 2026, from its Bloom Growth meeting).
   Caden: "Caden Bowen",
-  Jon: "Jon Baumgarner",
+  Jon: "Jon Baumgartner",
   Matt: "Matt Skaggs",
   Crystal: "Crystal Robinson",
   Amber: "Amber Krueger",

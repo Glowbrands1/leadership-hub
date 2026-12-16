@@ -339,7 +339,7 @@ describe("issue rank control", () => {
     // L10s stopped ranking IDS). Changed on purpose 16 Dec 2026 (Pau): the Maintenance L10's own six attendees.
     const { open } = setup({ issues: [{ id: "x1", title: "Picked issue", notes: "", resolved: false, votes: { "u-curt": { rank: 2, name: "Curt" } } }] });
     await open(/IDS · Issues/);
-    expect(screen.getAllByTestId("priority-row").map((r) => within(r).getByRole("rowheader").firstChild!.textContent)).toEqual(["Cory Frasier", "Jon Baumgarner", "Caden Bowen", "Curt Bowen", "Marissa Lempka", "Matt Skaggs"]);
+    expect(screen.getAllByTestId("priority-row").map((r) => within(r).getByRole("rowheader").firstChild!.textContent)).toEqual(["Cory Frasier", "Jon Baumgartner", "Caden Bowen", "Curt Bowen", "Marissa Lempka", "Matt Skaggs"]);
     expect(screen.getAllByTestId("priority-row")).toHaveLength(6);
     expect(tableRow("Curt Bowen").getAllByRole("cell").map((c) => c.textContent)).toEqual(["—", "Picked issue", "—"]);
     expect(tableRow("Marissa Lempka").getByRole("rowheader")).toHaveTextContent("Not ranked yet");
