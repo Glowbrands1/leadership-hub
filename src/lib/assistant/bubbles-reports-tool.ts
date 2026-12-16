@@ -11,7 +11,7 @@ import type { ToolResult } from "./app-tools";
  * Buff City Soap's Reports > Store Performance lives in Ask Bubbles. This reads it live through Ask Bubbles' signed
  * `/api/partner/hub-reports` (`lib/partner/app-reports.server.ts`): exactly what Ask Bubbles' own chat gets from its
  * read_store_performance, for every store — sales, labor and production for any window, plus the BCS nightly run's
- * data status. Only Hub admins and reporting viewers may read it (the Financials rule); the loader checks that before
+ * data status. Only Hub admins may read it (the owner: "admin only for financials"); the loader checks that before
  * it signs anything. The loader is injected so this file stays free of server-only imports.
  */
 export interface BubblesReportsInput {

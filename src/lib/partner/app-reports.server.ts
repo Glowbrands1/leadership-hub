@@ -12,8 +12,8 @@ import { HUB_REVIEWS_CALLER, HUB_REVIEWS_HEADERS, HUB_REVIEWS_MIN_SECRET_LENGTH,
  * HUB_REVIEWS_SECRET_ASK_BUBBLES, so no new setting is needed. The body names `report: "store-performance"`, which Ask
  * Bubbles requires, so a reviews request can never be replayed as a reports request.
  *
- * Only a Hub admin or reporting viewer is let through (`mayRead`, the Financials rule): store figures are not for every
- * Hub user. Fails closed: without the secret the assistant is told the report is not connected. Never logs the request
+ * Only a Hub admin is let through (`mayRead`; the owner, 16 Dec 2026: "admin only for financials"): store figures are not
+ * for every Hub user. Fails closed: without the secret the assistant is told the report is not connected. Never logs the request
  * or the answer.
  */
 const TIMEOUT_MS = 20_000;
@@ -31,7 +31,7 @@ export async function loadBubblesStorePerformance(input: BubblesReportsInput, de
   } catch {
     allowed = false;
   }
-  if (!allowed) return { ok: false, reason: "This person's account does not have access to reporting (Hub admins and reporting viewers only). Do not guess the figures." };
+  if (!allowed) return { ok: false, reason: "This person's account does not have access to reporting (Hub admins only). Do not guess the figures." };
 
   const secret = process.env.HUB_REVIEWS_SECRET_ASK_BUBBLES?.trim();
   if (!secret || secret.length < HUB_REVIEWS_MIN_SECRET_LENGTH) return { ok: false, reason: `${LABEL} is not connected to the Hub yet.` };

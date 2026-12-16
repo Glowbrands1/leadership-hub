@@ -53,7 +53,7 @@ describe("the Hub assistant reads Ask Bubbles' Store Performance", () => {
     expect(h[HUB_REVIEWS_HEADERS.signature]).toBe(signHubReviewsRequest(SECRET, "leadership-hub", h[HUB_REVIEWS_HEADERS.timestamp]!, seen!.body));
   });
 
-  it("asks nothing of Ask Bubbles for someone who is not a Hub admin or reporting viewer", async () => {
+  it("asks nothing of Ask Bubbles for someone who is not a Hub admin (the owner: admin only for financials)", async () => {
     process.env.HUB_REVIEWS_SECRET_ASK_BUBBLES = SECRET;
     const fetchImpl = vi.fn() as unknown as typeof fetch;
     const res = await loadBubblesStorePerformance({}, { mayRead: async () => false, fetchImpl });
