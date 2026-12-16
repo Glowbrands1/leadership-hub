@@ -4,7 +4,7 @@
 --    Neither has a day set (they last met on 7 Apr and 14 Feb 2026), so neither shows on a calendar until someone who
 --    can open it sets one. From then on the calendar shows its name and time, as for every meeting.
 -- 2. Attendees, as in each Bloom Growth meeting: HR = Marissa Lempka, Colene Schildt, Paulyne Camacho; Crunch = Marissa
---    Lempka, Paulyne Camacho. Being listed opens the meeting (app.has_role_for). Hub admins open every meeting, HR too.
+--    Lempka, Paulyne Camacho, plus DJ Wade (Pau, 17 Dec 2026: "yes give DJ access"). Being listed opens the meeting (app.has_role_for). Hub admins open every meeting, HR too.
 -- 3. Neither has the Reference views: Bloom Growth holds no business plan for them (config.ts NO_REFERENCE).
 -- 4. Hub only: not on the Ask Sunny or Ask Bubbles lists (l10.partner_meetings, l10.partner_calendar_meetings).
 -- Their Bloom Growth content is not here, because this repository is public: it is loaded separately, after this runs.
@@ -87,6 +87,7 @@ select v.k, v.n from (values
   ('hr', 'Colene Schildt'),
   ('hr', 'Paulyne Camacho'),
   ('crunch', 'Marissa Lempka'),
+  ('crunch', 'DJ Wade'),
   ('crunch', 'Paulyne Camacho')
 ) as v(k, n)
 where exists (select 1 from l10.meetings m where m.key = v.k)

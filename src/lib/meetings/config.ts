@@ -146,9 +146,10 @@ export const MEMBERS: Record<MeetingKey, string[]> = {
   "stc-sd-one": ["Kivryn", "Brandi", "Kateryna", "Taylor", "Machelle", "Kammala", "Allison"],
   "stc-sd-two": ["Sarah", "Savana", "Courtnee", "Erin", "Kristin", "Kailey", "Kylie", "Aundasey", "Carly", "Grace"],
   "stc-sd-three": ["Shelley", "Veronica", "Kaitlyn"],
-  // 16 Dec 2026 (Pau): the attendees of their Bloom Growth meetings (286597 and 32570).
+  // 16 Dec 2026 (Pau): the attendees of their Bloom Growth meetings (286597 and 32570). 17 Dec 2026 (Pau: "yes give DJ
+  // access"): plus DJ, who owns every Crunch metric.
   hr: ["Marissa", "Colene", "Paulyne"],
-  crunch: ["Marissa", "Paulyne"],
+  crunch: ["Marissa", "DJ", "Paulyne"],
 };
 
 /** Who runs each meeting live. */

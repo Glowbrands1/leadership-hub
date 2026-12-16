@@ -28,7 +28,7 @@ begin
      or exists (select 1 from l10.partner_calendar_meetings where meeting_key in ('hr', 'crunch')) then raise exception 'on an Ask app'; end if;
   if exists (select 1 from l10.meetings where key in ('hr', 'crunch') and schedule_weekday is not null) then raise exception 'a day is set'; end if;
   if (select string_agg(meeting_key || ':' || name, ',' order by meeting_key, name) from l10.meeting_members where meeting_key in ('hr', 'crunch'))
-     is distinct from 'crunch:Marissa Lempka,crunch:Paulyne Camacho,hr:Colene Schildt,hr:Marissa Lempka,hr:Paulyne Camacho' then raise exception 'attendees'; end if;
+     is distinct from 'crunch:DJ Wade,crunch:Marissa Lempka,crunch:Paulyne Camacho,hr:Colene Schildt,hr:Marissa Lempka,hr:Paulyne Camacho' then raise exception 'attendees'; end if;
 end $$;
 \o
 select 'l10 hr / crunch meetings tests passed';
