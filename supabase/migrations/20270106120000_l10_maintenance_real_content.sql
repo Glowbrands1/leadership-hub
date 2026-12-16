@@ -15,7 +15,8 @@
 --                                     a week without a value is null. All goals are "at most". Owners as in Bloom, but
 --                                     Jon written as on this page ("Jon Baumgarner"; Bloom has "Jon Baumgartner").
 --      rocks, headlines               empty (the meeting has none; nothing is invented)
---      todos                          its three open to-dos, owned by Cory Frasier
+--      todos                          its three open to-dos, owned by Cory Frasier, with the due dates Bloom Growth shows
+--                                     now (the cameras 12/31/2026; the 12/02 summary email had 12/30)
 --      issues                         "Recently solved": its five issues solved 12/02/2026 (Cory Frasier), and the two
 --                                     solved 11/18/2026 (Lockout/Tagout Supplies, Cory Frasier; Maintenance Hiring,
 --                                     Marissa Lempka). Bloom's reminder-email "overdue to-dos" were its own samples: not added.
@@ -67,8 +68,8 @@ begin
                      'rocks', '[]'::jsonb,
                      'headlines', '[]'::jsonb,
                      'todos', jsonb_build_array(
-                       jsonb_build_object('id', 'mnt-todo-1', 'text', 'Replace Camera @ 27th Street (S. Hallway looking west)', 'owner', owner, 'due', '12/30/2026', 'dueDate', '2026-12-30', 'done', false),
-                       jsonb_build_object('id', 'mnt-todo-2', 'text', 'Replace Lobby Camera at STC-Kearney (Older Camera-Interference)', 'owner', owner, 'due', '12/30/2026', 'dueDate', '2026-12-30', 'done', false),
+                       jsonb_build_object('id', 'mnt-todo-1', 'text', 'Replace Camera @ 27th Street (S. Hallway looking west)', 'owner', owner, 'due', '12/31/2026', 'dueDate', '2026-12-31', 'done', false),
+                       jsonb_build_object('id', 'mnt-todo-2', 'text', 'Replace Lobby Camera at STC-Kearney (Older Camera-Interference)', 'owner', owner, 'due', '12/31/2026', 'dueDate', '2026-12-31', 'done', false),
                        jsonb_build_object('id', 'mnt-todo-3', 'text', 'Remove Corner Seats & Repair/Paint Walls in Rooms 18-20 @ Omaha-Center', 'owner', owner, 'due', '01/31/2027', 'dueDate', '2027-01-31', 'done', false)),
                      'issues', jsonb_build_array(
                        jsonb_build_object('id', 'mnt-issue-1', 'title', 'All salons must have locking covers on their thermostats', 'notes', '', 'owner', owner, 'resolved', true, 'resolvedAt', solved_at, 'resolvedSession', null),
