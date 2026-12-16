@@ -18,6 +18,9 @@ import { makeLeaseBookTool } from "@/lib/assistant/lease-book-tool";
 import { loadLeaseBook } from "@/lib/leases/book.server";
 import { makeGoogleReviewsTool } from "@/lib/assistant/google-reviews-tool";
 import { loadAppReviews } from "@/lib/partner/app-reviews.server";
+import { loadBubblesStorePerformance } from "@/lib/partner/app-reports.server";
+import { makeBubblesReportsTool } from "@/lib/assistant/bubbles-reports-tool";
+import { viewerMayReadFigures } from "@/lib/figures/data.server";
 import { loadReporting } from "@/lib/reporting/data.server";
 import { z } from "zod";
 import { hubAuthEnabled } from "@/lib/hub-auth";
@@ -200,6 +203,8 @@ export async function POST(req: Request) {
       getLeaseBook: makeLeaseBookTool(centralToday, async () => (await loadLeaseBook()).book),
       // Google reviews, live from Ask Sunny and Ask Bubbles through each app's signed read (every Hub user sees both brands).
       getGoogleReviews: makeGoogleReviewsTool(loadAppReviews),
+      // Buff City Soap's Store Performance, live from Ask Bubbles through its signed read (Hub admins and reporting viewers only).
+      getBubblesStorePerformance: makeBubblesReportsTool((input) => loadBubblesStorePerformance(input, { mayRead: viewerMayReadFigures })),
     },
     stopWhen: isStepCount(MAX_STEPS),
     maxOutputTokens: MAX_OUTPUT_TOKENS,
