@@ -24,7 +24,8 @@ afterEach(() => {
 describe("meeting header", () => {
   it("shows today's date and who usually leads before the meeting starts, then the live leader once it has", async () => {
     const user = setup({ dateLabel: "Sun, Nov 1" });
-    expect(screen.getByText(/Sun, Nov 1 · Test team · Mondays · 60 min · Usually led by Curt Bowen/)).toBeInTheDocument();
+    // Changed on purpose 17 Dec 2026 (Pau): the minutes are the Leadership agenda's total (90), whatever the cadence says.
+    expect(screen.getByText(/Sun, Nov 1 · Test team · Mondays · 90 min · Usually led by Curt Bowen/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start meeting" }));
     expect(screen.queryByText(/Usually led by/)).toBeNull();
     expect(screen.getByText("You're leading")).toBeInTheDocument();
