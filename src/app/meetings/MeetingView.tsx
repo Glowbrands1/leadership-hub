@@ -6,7 +6,7 @@ import { Button, ButtonLink, Card, Modal, cx } from "@/components/ui";
 import { scheduleLabel, type MeetingDetails } from "@/lib/calendar/schedules";
 import { ScheduleEditor } from "./ScheduleEditor";
 import { withoutRemoved } from "@/lib/meetings/removals";
-import { agendaFor, bloomStyle, cadenceLabel, hasReference, MEETING_LEADER, MEMBERS, scorecardByLocation, sectionHintsFor, segueName, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
+import { agendaFor, agendaMinutes, bloomStyle, cadenceLabel, hasReference, MEETING_LEADER, MEMBERS, scorecardByLocation, sectionHintsFor, segueName, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
 import { buildRecap, displayName, effectiveAttendees, keepHiddenAttendees, markRecapped, newItemId, PENDING_SESSION, raterName, ratingAttendees } from "@/lib/meetings/doc";
 import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, plannedSeconds, isReferenceView, readTimer, resumedTimer, startMeeting, type View } from "@/lib/meetings/timer";
 import type { LoadedMeeting, MeetingInfo, RecapRow } from "@/lib/meetings/types";
@@ -307,7 +307,7 @@ export function MeetingView({
           <h1 className="m-0 mt-0.5 text-[26px] font-bold">{info.name}</h1>
           <p className="m-0 text-sm text-muted">
             {dateLabel ? `${dateLabel} · ` : ""}
-            {info.team} · {schedule && schedule.weekday !== null ? scheduleLabel(schedule) : cadenceLabel(info.key, info.cadence)}
+            {info.team} · {schedule && schedule.weekday !== null ? scheduleLabel({ ...schedule, minutes: agendaMinutes(key) }) : cadenceLabel(info.key, info.cadence)}
             {!live && MEETING_LEADER[key] && !removed.includes(displayName(MEETING_LEADER[key])) ? ` · Usually led by ${displayName(MEETING_LEADER[key])}` : ""}
           </p>
           {schedule && !readOnly ? <ScheduleEditor schedule={schedule} canEdit={canEditSchedule} /> : null}

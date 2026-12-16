@@ -294,15 +294,18 @@ export function agendaFor(key: string): AgendaSection[] {
   return BLOOM_AGENDAS[key] ?? AGENDA;
 }
 
+/** A meeting's length: its agenda's total minutes. */
+export function agendaMinutes(key: string): number {
+  return agendaFor(key).reduce((t, a) => t + a.minutes, 0);
+}
+
 /**
- * The cadence line a meeting shows ("Tuesdays · 58 min"). For the DM L10s the minutes are their agenda's total, so the
- * words can never drift from the agenda again (QA, 15 Nov 2026); the others show their cadence as stored. Display
- * only: the database's cadence still sets when an unended meeting is auto-saved.
+ * The cadence line a meeting shows ("Tuesdays · 58 min"). The minutes are always the meeting's agenda total, so the words
+ * can never drift from the agenda (QA, 15 Nov 2026, for the DM L10s; Pau, 17 Dec 2026, for every meeting: the STC DM and
+ * BCS DM headers said 90 min while their agendas add up to 58 and 70). Display only: the calendar keeps its own length.
  */
 export function cadenceLabel(key: string, cadence: string): string {
-  const agenda = BLOOM_AGENDAS[key];
-  if (!agenda) return cadence;
-  const total = agenda.reduce((t, a) => t + a.minutes, 0);
+  const total = agendaMinutes(key);
   return /\d+\s*min/.test(cadence) ? cadence.replace(/\d+\s*min/, `${total} min`) : `${cadence} · ${total} min`;
 }
 
