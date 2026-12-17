@@ -79,6 +79,7 @@ export function toolLabel(toolName: string, args: unknown, done: boolean): strin
     const which = a.report === "comp" ? "Comp Report" : a.report === "sales" ? "Sales Totals" : "Reporting";
     return done ? `Looked at ${which}` : `Looking at ${which}…`;
   }
+  if (toolName === "getBubblesStorePerformance") return done ? "Looked at Ask Bubbles' Store Performance" : "Looking at Ask Bubbles' Store Performance…";
   if (toolName === "getGoogleReviews") return done ? "Looked at Google reviews" : "Looking at Google reviews…";
   if (toolName === "draftNote") return done ? "Drafted a note" : "Drafting a note…";
   if (REPORT[toolName]) return done ? `Looked at ${REPORT[toolName]}` : `Looking at ${REPORT[toolName]}…`;
