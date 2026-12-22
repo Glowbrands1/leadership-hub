@@ -16,13 +16,13 @@ export type MeetingKey = "leadership" | "stc-dm" | "bcs-dm" | "bcs-gm" | "mainte
 export type StcSdKey = "stc-sd-one" | "stc-sd-two" | "stc-sd-three";
 export const STC_SD_KEYS: readonly StcSdKey[] = ["stc-sd-one", "stc-sd-two", "stc-sd-three"];
 
-export const MEETING_KEYS: readonly MeetingKey[] = ["leadership", "stc-dm", "bcs-dm", "bcs-gm", "maintenance", ...STC_SD_KEYS, "hr", "crunch", "ai-simply-done"];
+export const MEETING_KEYS: readonly MeetingKey[] = ["leadership", "ai-simply-done", "stc-dm", "bcs-dm", "bcs-gm", "maintenance", ...STC_SD_KEYS, "hr", "crunch"];
 
 export function isMeetingKey(value: string): value is MeetingKey {
   return (MEETING_KEYS as readonly string[]).includes(value);
 }
 
-/** Lovable's order (Leadership, STC DM, BCS DM, BCS GM, Maintenance). The database lists meetings alphabetically; anything unknown goes last. */
+/** The meetings page order: AI Simply Done right below Leadership (Pau, 22 Dec 2026), then Lovable's (STC DM, BCS DM, BCS GM, Maintenance). The database lists meetings alphabetically; anything unknown goes last. */
 export function orderMeetings<T extends { key: string }>(meetings: T[]): T[] {
   const rank = (k: string) => {
     const i = (MEETING_KEYS as readonly string[]).indexOf(k);
