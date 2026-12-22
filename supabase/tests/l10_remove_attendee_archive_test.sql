@@ -67,7 +67,7 @@ begin
   perform public.l10_set_meeting_archived('crunch', true);
   if exists (select 1 from public.l10_my_meetings() where key = 'crunch') then raise exception 'archived but listed'; end if;
   if (select public.l10_my_calendar('2026-12-01', '2026-12-31'))::text like '%"crunch"%' then raise exception 'archived but on the calendar'; end if;
-  if (select count(*) from public.l10_my_meetings()) <> 9 then raise exception 'another meeting went too'; end if;
+  if (select count(*) from public.l10_my_meetings()) <> 10 then raise exception 'another meeting went too'; end if;
   if (select string_agg(key, ',') from public.l10_archived_meetings()) <> 'crunch' then raise exception 'archived list'; end if;
 end $$;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');

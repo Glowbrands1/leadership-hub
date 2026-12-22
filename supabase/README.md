@@ -31,6 +31,7 @@ Migrations for a dedicated Leadership Hub Supabase project. Ask Sunny and Ask Bu
 | `20270107120000_l10_hr_crunch_meetings.sql` | **Applied 17 Dec 2026.** The JBA HR L10 and the Crunch L10 (Pau, 16 Dec 2026): two meetings, their roles `meeting_hr` and `meeting_crunch`, their attendees, and no Reference views. Hub only. Their Bloom Growth content is loaded separately and is not in this public repository. Tests: `supabase/tests/l10_hr_crunch_meetings_test.sql` |
 | `20270108120000_l10_remove_attendee_archive_meeting.sql` | **Applied 17 Dec 2026.** Take a person off a meeting and add them back, and archive or restore a meeting (Pau, 17 Dec 2026). Removes and archives nothing itself. Tests: `supabase/tests/l10_remove_attendee_archive_test.sql` |
 | `20270109120000_l10_jon_baumgartner.sql` | **Applied 17 Dec 2026.** Corrects "Jon Baumgarner" to "Jon Baumgartner" on the Maintenance L10: the attendee row and the owner of "Jon's Vehicle Inventory" (Pau, 17 Dec 2026). Keeps the current version in history first. Tests: `src/lib/meetings/jon-name-sql.test.ts` |
+| `20270110120000_l10_ai_simply_done.sql` | **Applied 22 Dec 2026.** The AI Simply Done L10 (Marissa, 22 Dec 2026): the meeting, its role `meeting_ai_simply_done`, its attendees, and no Reference views. Hub only. Tests: `supabase/tests/l10_ai_simply_done_test.sql` |
 
 ## Access model
 

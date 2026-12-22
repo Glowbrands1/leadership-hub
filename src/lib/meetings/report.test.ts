@@ -125,6 +125,9 @@ describe("quarterly report sections", () => {
     // Changed on purpose: the STC DM L10 (13 Nov 2026) and the BCS DM L10 (15 Nov 2026, owner's decision) have no
     // Reference, so their reports have no Business Plan or org chart.
     for (const key of ["stc-dm", "bcs-dm"]) expect(reportSections(key).map((s) => s.title)).toEqual(["Goals", "Issues", "Metrics", "Meeting Recaps"]);
+    // 22 Dec 2026: no scorecard, no Metrics page.
+    expect(reportSections("ai-simply-done").map((s) => s.title)).toEqual(["Issues", "Meeting Recaps"]);
+    expect(reportSections("hr").map((s) => s.title)).toEqual(["Goals", "Issues", "Meeting Recaps"]);
     expect(NOT_TRACKED.every((t) => t.what.length > 10)).toBe(true);
     expect(contents("leadership").map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     expect(contents("maintenance").map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6]);
