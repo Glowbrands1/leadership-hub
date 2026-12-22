@@ -6,7 +6,7 @@
  */
 import type { LocationMode } from "./bloom";
 
-export type MeetingKey = "leadership" | "stc-dm" | "bcs-dm" | "bcs-gm" | "maintenance" | StcSdKey | "hr" | "crunch";
+export type MeetingKey = "leadership" | "stc-dm" | "bcs-dm" | "bcs-gm" | "maintenance" | StcSdKey | "hr" | "crunch" | "ai-simply-done";
 
 /**
  * The three STC SD L10s, one meeting space per district (the owner, 17 Nov 2026: "Ask Sunny will need three separate
@@ -16,7 +16,7 @@ export type MeetingKey = "leadership" | "stc-dm" | "bcs-dm" | "bcs-gm" | "mainte
 export type StcSdKey = "stc-sd-one" | "stc-sd-two" | "stc-sd-three";
 export const STC_SD_KEYS: readonly StcSdKey[] = ["stc-sd-one", "stc-sd-two", "stc-sd-three"];
 
-export const MEETING_KEYS: readonly MeetingKey[] = ["leadership", "stc-dm", "bcs-dm", "bcs-gm", "maintenance", ...STC_SD_KEYS, "hr", "crunch"];
+export const MEETING_KEYS: readonly MeetingKey[] = ["leadership", "stc-dm", "bcs-dm", "bcs-gm", "maintenance", ...STC_SD_KEYS, "hr", "crunch", "ai-simply-done"];
 
 export function isMeetingKey(value: string): value is MeetingKey {
   return (MEETING_KEYS as readonly string[]).includes(value);
@@ -43,6 +43,7 @@ export const MEETING_CATALOG: Record<MeetingKey, { name: string; team: string; c
   "stc-sd-three": { name: "Kansas City SD L10", team: "STC Salon Directors · Kansas City district", cadence: "Weekly · 60 min", description: "Lawrence, Overland Park and Shawnee." },
   hr: { name: "JBA HR L10", team: "Human Resources", cadence: "Weekly · 32 min", description: "HR goals, to-dos and issues across the brands." },
   crunch: { name: "Crunch L10", team: "Crunch · Deerfield", cadence: "Weekly · 55 min", description: "Crunch Deerfield scorecard, headlines, to-dos and issues." },
+  "ai-simply-done": { name: "AI Simply Done", team: "AI Simply Done", cadence: "Weekly · 60 min", description: "Business bests and issues for AI Simply Done." },
 };
 
 export interface PickerEntry {
@@ -150,6 +151,8 @@ export const MEMBERS: Record<MeetingKey, string[]> = {
   // access"): plus DJ, who owns every Crunch metric.
   hr: ["Marissa", "Colene", "Paulyne"],
   crunch: ["Marissa", "DJ", "Paulyne"],
+  // 22 Dec 2026 (Pau): only Marissa, Curt and Madeline.
+  "ai-simply-done": ["Marissa", "Curt", "Maddie"],
 };
 
 /** Who runs each meeting live. */
@@ -165,6 +168,7 @@ export const MEETING_LEADER: Record<MeetingKey, string> = {
   "stc-sd-three": "Shelley",
   hr: "Marissa",
   crunch: "Marissa",
+  "ai-simply-done": "Marissa",
 };
 
 export type AgendaKey = "business-best" | "scorecard" | "rocks" | "headlines" | "todos" | "ids" | "conclude";
@@ -193,7 +197,7 @@ export const AGENDA: AgendaSection[] = [
  * (supabase/migrations/20261203120000_l10_stc_dm_no_reference.sql). Leadership L10 members and hub admins keep the
  * company Business Plan and org chart through the Leadership L10, unchanged.
  */
-export const NO_REFERENCE: readonly string[] = ["stc-dm", "bcs-dm", "bcs-gm", ...STC_SD_KEYS, "hr", "crunch"];
+export const NO_REFERENCE: readonly string[] = ["stc-dm", "bcs-dm", "bcs-gm", ...STC_SD_KEYS, "hr", "crunch", "ai-simply-done"];
 export const hasReference = (key: string): boolean => !NO_REFERENCE.includes(key);
 
 /**
@@ -243,6 +247,16 @@ const CRUNCH_AGENDA: AgendaSection[] = [
   { key: "conclude", title: "Conclude", minutes: 1 },
 ];
 
+/**
+ * AI Simply Done (Marissa, 22 Dec 2026: "just need to have the business best and IDS sections, we do not need scorecards
+ * or rocks"). Conclude stays, as in every meeting: it is where the to-dos made in IDS, the recap and the ratings are.
+ */
+const AI_SIMPLY_DONE_AGENDA: AgendaSection[] = [
+  { key: "business-best", title: "Business Best", minutes: 5 },
+  { key: "ids", title: "IDS", minutes: 50 },
+  { key: "conclude", title: "Conclude", minutes: 5 },
+];
+
 /** The meetings without rocks: no Rock Review, no "Convert to Rock", no Goals page in the report. */
 export const hasRocks = (key: string): boolean => agendaFor(key).some((a) => a.key === "rocks");
 
@@ -290,6 +304,7 @@ export function agendaFor(key: string): AgendaSection[] {
   if (key === "maintenance") return MAINTENANCE_AGENDA;
   if (key === "hr") return HR_AGENDA;
   if (key === "crunch") return CRUNCH_AGENDA;
+  if (key === "ai-simply-done") return AI_SIMPLY_DONE_AGENDA;
   if (key === "leadership") return AGENDA.filter((a) => a.key !== "headlines" && a.key !== "todos").map((a) => (a.key === "ids" ? { ...a, minutes: 70 } : a));
   return BLOOM_AGENDAS[key] ?? AGENDA;
 }
@@ -330,9 +345,9 @@ export const IDS_WITHOUT_RANKING: readonly string[] = ["stc-dm", "bcs-dm", "bcs-
  * The meetings where the facilitator numbers this meeting's 1, 2 and 3 on the list itself, instead of per-person ranking
  * (the owner's request, 15 Nov 2026): the Leadership L10, and the Maintenance L10 (Marissa, 17 Dec 2026: "on IDS for
  * the Maintenance L10 it has everyone's top 3 box, can you remove that so we can number them like we do on the
- * leadership L10?"). Their stored per-person votes stay in the data, unused.
+ * leadership L10?"), and AI Simply Done, the same way. Their stored per-person votes stay in the data, unused.
  */
-export const IDS_FACILITATOR_NUMBERING: readonly string[] = ["leadership", "maintenance"];
+export const IDS_FACILITATOR_NUMBERING: readonly string[] = ["leadership", "maintenance", "ai-simply-done"];
 
 export function idsNumbering(key: string | undefined): boolean {
   return IDS_FACILITATOR_NUMBERING.includes(key ?? "");

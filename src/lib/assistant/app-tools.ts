@@ -399,7 +399,7 @@ export function makeAppTools(load: AppLoaders) {
   return {
     getMeeting: tool({
       description:
-        "Read a meeting's LIVE page in the hub (Leadership L10, STC DM, BCS DM, BCS GM, Maintenance, HR, Crunch): scorecard by week, rocks and milestones, open to-dos, open issues with votes, headlines, the business plan (vision, purpose, niche, 10/3/1-year targets, core values, marketing by brand) or the seats (accountability/org chart). Defaults to the Leadership meeting. For what happened at a meeting that already took place, use getMeetingRecaps.",
+        "Read a meeting's LIVE page in the hub (Leadership L10, STC DM, BCS DM, BCS GM, Maintenance, HR, Crunch, AI Simply Done): scorecard by week, rocks and milestones, open to-dos, open issues with votes, headlines, the business plan (vision, purpose, niche, 10/3/1-year targets, core values, marketing by brand) or the seats (accountability/org chart). Defaults to the Leadership meeting. For what happened at a meeting that already took place, use getMeetingRecaps.",
       inputSchema: z.object({
         meeting: z.string().max(60).optional().describe('Meeting key or name, e.g. "leadership", "stc-dm", "BCS DM". Omit for Leadership.'),
         part: z.enum(MEETING_PARTS).optional().describe("overview (default) | scorecard | rocks | todos | issues | headlines | plan | seats"),

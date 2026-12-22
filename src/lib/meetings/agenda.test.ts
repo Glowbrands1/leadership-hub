@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agendaFor, cadenceLabel, IDS_HINT_NO_RANKING, IDS_HINT_NUMBERING, idsNumbering, idsRanking, MEETING_CATALOG, SECTION_HINTS, sectionHintsFor, segueName } from "./config";
+import { agendaFor, cadenceLabel, hasReference, hasRocks, IDS_HINT_NO_RANKING, IDS_HINT_NUMBERING, idsNumbering, idsRanking, MEETING_CATALOG, SECTION_HINTS, sectionHintsFor, segueName } from "./config";
 
 describe("IDS ranking", () => {
   it("is off for the DM-type L10s (STC DM, BCS DM, BCS GM), with a hint that does not mention it; on for the others", () => {
@@ -111,5 +111,15 @@ describe("the JBA HR L10 and the Crunch L10 (Pau, 16 Dec 2026)", () => {
     }
     expect([hasRocks("hr"), hasRocks("crunch")]).toEqual([true, false]);
     expect(MEMBERS.hr).not.toContain("Maddie");
+  });
+});
+
+describe("AI Simply Done (Marissa, 22 Dec 2026)", () => {
+  it("is Business Best and IDS, then Conclude: no scorecard, rocks, headlines, to-do section or Reference", () => {
+    const key = "ai-simply-done";
+    expect(MEETING_CATALOG[key].name).toBe("AI Simply Done");
+    expect(agendaFor(key).map((s) => `${s.title} ${s.minutes}`)).toEqual(["Business Best 5", "IDS 50", "Conclude 5"]);
+    expect(cadenceLabel(key, MEETING_CATALOG[key].cadence)).toBe(MEETING_CATALOG[key].cadence);
+    expect([hasRocks(key), hasReference(key), idsNumbering(key), idsRanking(key)]).toEqual([false, false, true, false]);
   });
 });

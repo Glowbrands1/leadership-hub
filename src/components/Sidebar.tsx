@@ -74,7 +74,7 @@ export function activeHref(pathname: string): string | null {
   return under.sort((a, b) => b.href.length - a.href.length)[0]?.href ?? null;
 }
 
-export const isMeetingPage = (pathname: string) => /^\/meetings\/(leadership|stc-dm|bcs-dm|bcs-gm|maintenance|hr|crunch)\/?$/.test(pathname);
+export const isMeetingPage = (pathname: string) => /^\/meetings\/(leadership|stc-dm|bcs-dm|bcs-gm|maintenance|hr|crunch|ai-simply-done)\/?$/.test(pathname);
 
 export function Sidebar({
   footer,
