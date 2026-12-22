@@ -10,7 +10,7 @@ const cx = (...classes: (string | false | null | undefined)[]) => classes.filter
 import { PrintButton } from "../../_components/PrintButton";
 import { readDoc } from "@/lib/meetings/doc";
 import type { CellTone } from "@/lib/meetings/doc";
-import { FULL_NAMES, hasReference, hasRocks, isMeetingKey, MEETING_KEYS, MEMBERS, scorecardByLocation } from "@/lib/meetings/config";
+import { FULL_NAMES, hasReference, hasRocks, hasScorecard, isMeetingKey, MEETING_KEYS, MEMBERS, scorecardByLocation } from "@/lib/meetings/config";
 import { listMyMeetings, listRecaps, loadMeeting } from "@/lib/meetings/data.server";
 import { loadTracker } from "@/lib/tracker/data.server";
 import {
@@ -374,6 +374,8 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
         <p className="m-0 text-xs text-muted">Short-term and long-term issues are not split in the Hub yet; all open issues are listed by who added them.</p>
       </Sheet>
 
+      {/* A meeting without a scorecard has no Metrics page (config.ts hasScorecard). */}
+      {hasScorecard(key) && (
       <Sheet id="metrics" title="Metrics" subtitle={subtitle}>
         {metrics.owners.length ? (
           metrics.owners.map((o, i) => (
@@ -425,6 +427,7 @@ async function Report({ params }: { params: Promise<{ key: string }> }) {
           <Empty />
         )}
       </Sheet>
+      )}
 
       <Sheet id="recaps" title="Meeting Recaps" subtitle={subtitle}>
         {recapLines.length ? (

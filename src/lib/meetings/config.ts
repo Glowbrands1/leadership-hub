@@ -260,6 +260,9 @@ const AI_SIMPLY_DONE_AGENDA: AgendaSection[] = [
 /** The meetings without rocks: no Rock Review, no "Convert to Rock", no Goals page in the report. */
 export const hasRocks = (key: string): boolean => agendaFor(key).some((a) => a.key === "rocks");
 
+/** The meetings without a scorecard (AI Simply Done, HR): no Metrics page in the report. */
+export const hasScorecard = (key: string): boolean => agendaFor(key).some((a) => a.key === "scorecard");
+
 export function segueName(key: string): string {
   return key === "stc-dm" ? "AI Best Practice" : key === "bcs-dm" ? "AI Share" : "Business Best";
 }
