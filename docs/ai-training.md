@@ -57,6 +57,17 @@ Settings (all three apps): `AI_TRAINING_REVIEW_KEY`, one shared random value of 
 keys. On the Hub also `AI_TRAINING_SUNNY_URL` and `AI_TRAINING_BUBBLES_URL` (each app's https address). Without them
 everything above is off and the notify endpoint answers 404.
 
+**A track for named people only** (`20270111120000_ai_training_restricted_tracks`). Madeline, 23 Dec 2026, asked that only
+named people have the Claude training. A track with `restricted = true` is seen only by the people in
+`ai_training.track_viewers`; hub admins and editors who are not on that list do not see it either. To change who is on it:
+```sql
+insert into ai_training.track_viewers (track_id, user_id)
+select t.id, u.id from ai_training.tracks t, auth.users u
+where t.slug = 'claude' and lower(u.email) = lower('<their sign-in email>') on conflict do nothing;
+```
+Remove a person with a matching `delete`. Ask Sunny and Ask Bubbles keep their own list (`AI_TRAINING_CLAUDE_VIEWER_EMAILS`
+in Vercel): change all three.
+
 Status: steps 1 and 3 were done on 3 Dec 2026 (the migration applied to the Hub's project; the sync key set on all three
 apps).
 
