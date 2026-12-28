@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { holidayId, holidaysBetween, holidayTitle } from "./holidays";
 
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
-import { fixtureMode, listMyMeetings, loadRemovals } from "@/lib/meetings/data.server";
+import { fixtureMode, listMyMeetings, loadAdditions, loadRemovals } from "@/lib/meetings/data.server";
 import { fixtureMeetingRows, meetingEvents, meetingVisibility, scopeMeetingEvents } from "./meetings";
 import { REMINDER_INPUT, reminderEvents, type ReminderInput, type ReminderSaveResult } from "./reminders";
 import { mergeSources } from "./merge";
@@ -119,9 +119,9 @@ export async function loadMySchedules(): Promise<SchedulesOutcome> {
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false, reason: "not-configured" };
   const supabase = await createRequestClient(config);
-  const [{ data, error }, removals] = await Promise.all([supabase.rpc("l10_my_meeting_schedules"), loadRemovals()]);
+  const [{ data, error }, removals, additions] = await Promise.all([supabase.rpc("l10_my_meeting_schedules"), loadRemovals(), loadAdditions()]);
   if (error) return { ok: false, reason: "unavailable" };
-  return { ok: true, meetings: meetingDetails(data, removals ?? {}), canEdit: true };
+  return { ok: true, meetings: meetingDetails(data, removals ?? {}, additions), canEdit: true };
 }
 
 /** A meeting's attendee or a hub admin sets its weekly day, Central time and length (public.l10_set_meeting_schedule refuses anyone else). */

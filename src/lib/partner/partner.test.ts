@@ -561,7 +561,9 @@ describe("the service key stays in one place", () => {
     // (src/lib/ai-training/sync-receive.test.ts pins that).
     // 15 Dec 2026: the nightly BCS upload's store is the third, reviewed reader; it calls public.bcs_figures_import_machine
     // only (src/app/api/reporting/bcs-intake/route.test.ts pins that).
-    expect(readers.sort()).toEqual(["lib/ai-training/sync-store.server.ts", "lib/bcs/intake-store.server.ts", "lib/partner/service.server.ts"]);
+    // 28 Dec 2026: the People page's logins are the fourth, reviewed reader; it calls Supabase Auth's admin API only
+    // (src/lib/people/people.test.ts pins that).
+    expect(readers.sort()).toEqual(["lib/ai-training/sync-store.server.ts", "lib/bcs/intake-store.server.ts", "lib/partner/service.server.ts", "lib/people/auth-admin.server.ts"]);
   });
 
   it("the key reaches Storage only to sign one meeting's l10-files paths: it never lists, deletes, uploads or downloads", () => {
@@ -640,7 +642,8 @@ describe("partner meeting-schedules op (docs/calendar-design.md §5d)", () => {
     expect(Array.isArray(m.attendees) && (m.attendees as string[]).length).toBeGreaterThan(0);
     // The second read (17 Dec 2026): who has been taken off a meeting, as the same person.
     const who = { p_partner: "ask-sunny", p_email: "pat@example.test" };
-    expect(db.calls).toEqual([["l10_partner_meeting_schedules", who], ["l10_partner_attendee_removals", who]]);
+    // 28 Dec 2026: and who was added from the People page.
+    expect(db.calls).toEqual([["l10_partner_meeting_schedules", who], ["l10_partner_attendee_removals", who], ["l10_partner_attendee_additions", who]]);
   });
   it("someone taken off a meeting is not among its attendees", async () => {
     const db = fakeDb({ l10_partner_meeting_schedules: () => ({ data: [ROW], error: null }), l10_partner_attendee_removals: () => ({ data: [{ meeting_key: "stc-dm", name: "Shelley Harrison" }], error: null }) });

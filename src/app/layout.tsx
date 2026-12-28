@@ -6,11 +6,12 @@ import { Sidebar } from "@/components/Sidebar";
 import { NotificationBell } from "@/components/NotificationBell";
 import { ChangePasswordLink } from "@/components/ChangePasswordLink";
 import { SignOutForm } from "@/components/SignOutForm";
-import { viewerAccountId, viewerNavMode } from "@/lib/access.server";
+import { viewerAccountId, viewerIsAdmin, viewerNavMode } from "@/lib/access.server";
 import { hubAuthEnabled } from "@/lib/hub-auth";
 import { viewerMayReadReporting } from "@/lib/reporting/data.server";
 import { reportingShow } from "@/lib/reporting/show";
 import { fixtureMode } from "@/lib/meetings/data.server";
+import { peoplePageOn } from "@/lib/people/types";
 import { jetBrainsMono, publicSans } from "./fonts";
 import "./globals.css";
 
@@ -53,6 +54,7 @@ async function Navigation() {
   const mode = await viewerNavMode();
   // REPORTING_SHOW off (the default): the navigation is exactly as before. Limited people never see Reporting.
   const showReporting = mode === "full" && reporting && (await viewerMayReadReporting());
+  const showPeople = mode === "full" && peoplePageOn(process.env) && (await viewerIsAdmin());
   return (
     <Sidebar
       footer={footer}
@@ -60,6 +62,7 @@ async function Navigation() {
       passwordLink={account}
       bell={account ? <NotificationBell /> : undefined}
       showReporting={showReporting}
+      showPeople={showPeople}
     />
   );
 }

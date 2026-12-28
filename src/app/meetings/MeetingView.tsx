@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, ButtonLink, Card, Modal, cx } from "@/components/ui";
 import { scheduleLabel, type MeetingDetails } from "@/lib/calendar/schedules";
 import { ScheduleEditor } from "./ScheduleEditor";
-import { withoutRemoved } from "@/lib/meetings/removals";
+import { listedNames, withoutRemoved } from "@/lib/meetings/removals";
 import { agendaFor, agendaMinutes, bloomStyle, cadenceLabel, hasReference, MEETING_LEADER, MEMBERS, scorecardByLocation, sectionHintsFor, segueName, type AgendaKey, type MeetingKey } from "@/lib/meetings/config";
 import { buildRecap, displayName, effectiveAttendees, keepHiddenAttendees, markRecapped, newItemId, PENDING_SESSION, raterName, ratingAttendees } from "@/lib/meetings/doc";
 import { elapsedSeconds, emptyTimer, endedTimer, formatClock, pausedTimer, plannedSeconds, isReferenceView, readTimer, resumedTimer, startMeeting, type View } from "@/lib/meetings/timer";
@@ -61,10 +61,13 @@ export function MeetingView({
   sendTargets = [],
   sendIssue,
   removed = [],
+  added = [],
   tools = null,
 }: {
   /** Full names taken off this meeting: not shown on it. */
   removed?: string[];
+  /** People put on this meeting from the People page (full names). */
+  added?: string[];
   /** Attendees and Archive (MeetingTools), under the title. */
   tools?: ReactNode;
   /** The person's other meetings, for "Send to meeting" on IDS. */
@@ -119,10 +122,10 @@ export function MeetingView({
 
   const [sectionElapsed, setSectionElapsed] = useState<Partial<Record<AgendaKey, number>>>({});
   const [extras, setExtras] = useState<Partial<Record<AgendaKey, number>>>({});
-  const people = withoutRemoved((MEMBERS[key] ?? []).map(displayName), removed);
+  const people = listedNames((MEMBERS[key] ?? []).map(displayName), added, removed);
   // The agenda panel can be tucked away; the choice is remembered in this browser for this person.
   const [agendaHidden, setAgendaHidden] = useStoredFlag(`l10-agenda-hidden:${viewer.id}`);
-  const attendees = effectiveAttendees(key, doc.attendees, removed);
+  const attendees = effectiveAttendees(key, doc.attendees, removed, added);
 
   /* ── The shared clock ─────────────────────────────────────────────── */
   // An old version never shows a live meeting: no clock, no leader, no "meeting over" card.
@@ -616,7 +619,7 @@ export function MeetingView({
                 // Only the row pressed changes (read from the latest document, so two people rating at once both keep theirs).
                 onRate={(id, rating) =>
                   edit((d) => {
-                    const rows = ratingAttendees(effectiveAttendees(key, d.attendees ?? [], removed), d.attendees ?? [], meRating);
+                    const rows = ratingAttendees(effectiveAttendees(key, d.attendees ?? [], removed, added), d.attendees ?? [], meRating);
                     const row = rows.find((a) => a.id === id);
                     return row ? { ...d, attendees: keepHiddenAttendees(d.attendees ?? [], rows.map((a) => (a.id === id ? { ...a, rating } : a))) } : d;
                   })

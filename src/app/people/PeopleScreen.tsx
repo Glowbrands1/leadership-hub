@@ -1,0 +1,140 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Button, Card, cx, EmptyState, inputClass, PageHeader, tableClass, tableHeadClass } from "@/components/ui";
+import type { PeopleData } from "@/lib/people/data.server";
+import { APP_IDS, APP_NAMES, appSummary, hubAccessSummary, isOff, mergePeople, type AppId, type Person, type SaveInput, type SaveResult } from "@/lib/people/types";
+import { PersonEditor } from "./PersonEditor";
+
+type Show = "all" | "hub" | AppId | "off";
+const SHOW: { id: Show; label: string }[] = [
+  { id: "all", label: "Everyone" },
+  { id: "hub", label: "Leadership Hub" },
+  { id: "sunny", label: "Ask Sunny" },
+  { id: "bubbles", label: "Ask Bubbles" },
+  { id: "off", label: "Turned off" },
+];
+
+const inApp = (p: Person, app: "hub" | AppId) => (app === "hub" ? !!p.hub && !p.hub.disabled : !!p[app] && p[app]!.status !== "disabled");
+
+export function PeopleScreen({
+  data,
+  save,
+  resetPassword,
+}: {
+  data: PeopleData;
+  save: (input: SaveInput) => Promise<SaveResult>;
+  resetPassword: (userId: string) => Promise<SaveResult>;
+}) {
+  const people = useMemo(
+    () => mergePeople(data.hub.people, { sunny: data.apps.sunny.ok ? data.apps.sunny.directory.users : [], bubbles: data.apps.bubbles.ok ? data.apps.bubbles.directory.users : [] }),
+    [data],
+  );
+  const [query, setQuery] = useState("");
+  const [show, setShow] = useState<Show>("all");
+  const [editing, setEditing] = useState<Person | "new" | null>(null);
+
+  const q = query.trim().toLowerCase();
+  const rows = people.filter(
+    (p) =>
+      (show === "all" ? !isOff(p) : show === "off" ? isOff(p) : inApp(p, show)) &&
+      (!q || [p.name, p.email, ...(p.hub?.emails ?? []), p.sunny?.email ?? "", p.bubbles?.email ?? ""].some((v) => v.toLowerCase().includes(q))),
+  );
+
+  const appCell = (p: Person, app: AppId) => {
+    const res = data.apps[app];
+    if (!res.ok) return <span className="text-muted">Not available</span>;
+    const account = p[app];
+    if (!account) return <span className="text-muted">No access</span>;
+    if (account.status === "disabled") return <span className="text-muted">Turned off</span>;
+    return (
+      <>
+        {appSummary(account, res.directory)}
+        {account.status === "invited" && <span className="block text-xs text-muted">Invited, not signed in yet</span>}
+      </>
+    );
+  };
+
+  return (
+    <>
+      <PageHeader title="People">
+        <Button variant="primary" onClick={() => setEditing("new")}>
+          Add person
+        </Button>
+      </PageHeader>
+      {APP_IDS.map((app) => {
+        const res = data.apps[app];
+        return res.ok ? null : (
+          <p key={app} role="status" className="m-0 rounded-lg bg-sunny px-4 py-3 text-sm">
+            {res.message} Its users cannot be seen or changed here until then.
+          </p>
+        );
+      })}
+      <div className="flex flex-wrap gap-3">
+        <input type="search" aria-label="Search people" placeholder="Search by name or email" value={query} onChange={(e) => setQuery(e.target.value)} className={cx(inputClass, "w-80 max-w-full")} />
+        <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value as Show)} className={cx(inputClass, "w-auto")}>
+          {SHOW.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+        <span role="status" className="self-center text-sm text-muted">
+          {rows.length} {rows.length === 1 ? "person" : "people"}
+        </span>
+      </div>
+      {rows.length === 0 ? (
+        <EmptyState>Nobody matches.</EmptyState>
+      ) : (
+        <Card className="overflow-x-auto p-0">
+          <table className={cx(tableClass, "min-w-[860px]")}>
+            <thead className={tableHeadClass}>
+              <tr>
+                <th scope="col">Person</th>
+                <th scope="col">Leadership Hub</th>
+                <th scope="col">{APP_NAMES.sunny}</th>
+                <th scope="col">{APP_NAMES.bubbles}</th>
+                <th scope="col">
+                  <span className="sr-only">Edit</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p) => {
+                const meetings = p.hub ? data.hub.meetings.filter((m) => p.hub!.meetings[m.key] === "attends").map((m) => m.name) : [];
+                return (
+                  <tr key={p.key} className="align-top">
+                    <th scope="row">
+                      {p.name}
+                      <span className="block text-xs font-normal [overflow-wrap:anywhere] text-muted">{p.email}</span>
+                    </th>
+                    <td>
+                      {!p.hub ? (
+                        <span className="text-muted">No access</span>
+                      ) : p.hub.disabled ? (
+                        <span className="text-muted">Turned off</span>
+                      ) : (
+                        <>
+                          {hubAccessSummary(p.hub.held)}
+                          {meetings.length > 0 && <span className="block text-xs text-muted">{meetings.join(", ")}</span>}
+                        </>
+                      )}
+                    </td>
+                    <td>{appCell(p, "sunny")}</td>
+                    <td>{appCell(p, "bubbles")}</td>
+                    <td className="text-right!">
+                      <Button onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>
+                        Edit
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Card>
+      )}
+      {editing && <PersonEditor key={editing === "new" ? "new" : editing.key} person={editing === "new" ? null : editing} data={data} save={save} resetPassword={resetPassword} onClose={() => setEditing(null)} />}
+    </>
+  );
+}
