@@ -31,11 +31,13 @@ vi.mock("../actions", () => ({
   addTrackAction: vi.fn(),
   savePageAction: vi.fn(),
   reviewSubmissionAction: (...a: unknown[]) => review(...a),
+  setSubmissionPeriodAction: (...a: unknown[]) => setPeriod(...a),
   setAssignmentMarkAction: (...a: unknown[]) => mark(...a),
   addAssignmentPeopleAction: vi.fn(),
   removeAssignmentPersonAction: vi.fn(),
 }));
 const mark = vi.fn((...a: unknown[]) => Promise.resolve({ ok: true, args: a.length }));
+const setPeriod = vi.fn((...a: unknown[]) => Promise.resolve({ ok: true, args: a.length }));
 const review = vi.fn((...a: unknown[]) => Promise.resolve({ ok: true, args: a.length }));
 
 import type { TrainingCatalog, TrainingSubmission } from "@/lib/ai-training/types";
@@ -274,5 +276,59 @@ describe("AI Training -> Assignments in the Hub", () => {
     expect(screen.getByText(/Could not read submissions from Ask Bubbles/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Mark Wren done for Dec 1–15, 2026" }));
     await waitFor(() => expect(mark).toHaveBeenCalledWith({ personId: "11111111-1111-4111-8111-111111111111", month: "2026-12", half: 0, state: "done" }));
+  });
+});
+
+/*
+ * Pau, 28 Dec 2026: "its not syncing i think" / "should be done (late)". The invented names stand in for the people on
+ * the tracker that day.
+ */
+describe("late work, work waiting behind a Done, and a short review count", () => {
+  const FIRST = { month: "2026-12", half: 0 as const };
+  const SECOND = { month: "2026-12", half: 1 as const };
+  const periods = { options: [SECOND, FIRST], current: { "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f": SECOND } };
+  const sent: TrainingSubmission = { ...MINE[0], id: "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f", source: "bubbles", status: "pending", feedback: "" };
+
+  it("the reviewer chooses the period while approving", async () => {
+    review.mockClear();
+    render(<ManageScreen data={{ catalog: CATALOG, pages: [], submissions: [sent], periods }} initialTab="submissions" />);
+    await userEvent.selectOptions(screen.getByLabelText("Counts for"), "Dec 1–15, 2026");
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(review).toHaveBeenCalledWith({ id: sent.id, status: "approved", feedback: "", source: "bubbles", period: FIRST });
+  });
+
+  it("the period of work already approved can be changed", async () => {
+    render(<ManageScreen data={{ catalog: CATALOG, pages: [], submissions: [{ ...sent, status: "approved" }], periods }} initialTab="submissions" />);
+    await userEvent.click(screen.getByRole("tab", { name: "Approved" }));
+    expect(screen.queryByRole("button", { name: "Save period" })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText("Counts for"), "Dec 1–15, 2026");
+    await userEvent.click(screen.getByRole("button", { name: "Save period" }));
+    expect(setPeriod).toHaveBeenCalledWith({ id: sent.id, source: "bubbles", period: FIRST });
+  });
+
+  it("the grid reads Done (late), and Done with one more to review", () => {
+    search = new URLSearchParams("tab=assignments");
+    const person = (id: string, name: string) => ({ id, name, group: null, startDate: null, sortOrder: null });
+    const tracker = {
+      people: [person("p1", "Wren"), person("p2", "Oskar Penhallow")],
+      marks: [],
+      submissions: [
+        { name: "Wren", day: "2026-12-16", status: "approved" as const, app: "Leadership Hub", period: FIRST },
+        { name: "Oskar Penhallow", day: "2026-12-19", status: "approved" as const, app: "Ask Bubbles" },
+        { name: "Oskar Penhallow", day: "2026-12-27", status: "pending" as const, app: "Ask Bubbles" },
+      ],
+    };
+    render(<TrainingHome canEdit data={DATA} assignments={{ tracker, today: "2026-12-28" }} />);
+    expect(screen.getByRole("img", { name: "Wren, Dec 2026, 1st to 15th: Done (late) (submission approved)" }).textContent).toContain("Done (late)");
+    expect(screen.getByRole("img", { name: "Oskar Penhallow, Dec 2026, 16th to month end: Done (submission approved), 1 more to review" }).textContent).toContain("· 1 to review");
+  });
+
+  it("an app that refuses the account is named beside the review count, for editors only", () => {
+    const why = "You are not on Ask Bubbles's AI Training editor list, so its submissions cannot be shown or reviewed here.";
+    const { unmount } = render(<TrainingHome canEdit data={DATA} pendingReviews={1} reviewProblems={[why]} />);
+    expect(screen.getByRole("alert").textContent).toBe(`The number to review may be too low.${why}`);
+    unmount();
+    render(<TrainingHome canEdit={false} data={DATA} reviewProblems={[why]} />);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

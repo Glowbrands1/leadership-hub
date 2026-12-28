@@ -64,9 +64,10 @@ describe("a half's status", () => {
   });
 
   it("totals: done and missing since tracking began; More time is neither", () => {
+    // `late` was added on 28 Dec 2026 (sent after the half ended).
     // `submitted` was added on 15 Dec 2026 (work sent, not approved yet); nobody here has submitted anything.
-    expect(personTotals(ASH, marks, today)).toEqual({ done: 1, extended: 1, submitted: 0, missing: 1 });
-    expect(personTotals(BRAM, marks, today)).toEqual({ done: 0, extended: 0, submitted: 0, missing: 1 });
+    expect(personTotals(ASH, marks, today)).toEqual({ done: 1, extended: 1, submitted: 0, missing: 1, late: 0 });
+    expect(personTotals(BRAM, marks, today)).toEqual({ done: 0, extended: 0, submitted: 0, missing: 1, late: 0 });
   });
 
   it("a box cycles: Due → Done → More time → Due", () => {

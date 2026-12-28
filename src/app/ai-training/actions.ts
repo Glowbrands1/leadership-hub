@@ -1,6 +1,8 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { halvesThrough } from "@/lib/ai-training/assignments";
+import { hubToday } from "@/lib/ai-training/assignments.server";
 import { slugify } from "@/lib/ai-training/catalog";
 import {
   addAssignmentPeople,
@@ -16,6 +18,7 @@ import {
   saveModule,
   savePage,
   setAssignmentMark,
+  setSubmissionPeriod,
   submitResponse,
   trainingFilesContext,
   type Write,
@@ -278,16 +281,40 @@ export async function savePageAction(input: { key: string; title: string; bodyMd
   });
 }
 
-/** A review; `source` saves it in Ask Sunny / Ask Bubbles, where the submission was made (the person sees it there). */
-export async function reviewSubmissionAction(input: { id: string; status: SubmissionStatus; feedback: string; source?: RemoteApp }): Promise<ActionResult> {
+/**
+ * A review; `source` saves it in Ask Sunny / Ask Bubbles, where the submission was made (the person sees it there).
+ * `period` (approvals) is the half of the month the work is for, which the Hub keeps for every app's tracker.
+ */
+export async function reviewSubmissionAction(input: { id: string; status: SubmissionStatus; feedback: string; source?: RemoteApp; period?: { month: string; half: number } }): Promise<ActionResult> {
   return attempt(async () => {
     if (!["pending", "approved", "changes_requested"].includes(input?.status)) throw new Invalid("Unknown status.");
-    if (input.source !== undefined) {
-      if (!isRemoteApp(input.source)) throw new Invalid("Unknown app.");
-      return reviewRemote({ app: input.source, id: id(input.id, "submission"), status: input.status, feedback: textField(input.feedback, "Feedback", 10_000, false) });
-    }
-    return reviewSubmission({ id: id(input.id, "submission"), status: input.status, feedback: textField(input.feedback, "Feedback", 10_000, false) });
+    if (input.source !== undefined && !isRemoteApp(input.source)) throw new Invalid("Unknown app.");
+    const review = { id: id(input.id, "submission"), status: input.status, feedback: textField(input.feedback, "Feedback", 10_000, false) };
+    const period = input.period === undefined ? null : cleanPeriod(input.period);
+    const saved = await (input.source ? reviewRemote({ app: input.source, ...review }) : reviewSubmission(review));
+    if (!saved.ok || !period) return saved;
+    const kept = await setSubmissionPeriod({ app: input.source ?? "hub", id: review.id, ...period });
+    if (kept.ok) return kept;
+    // The review itself is saved: show it, and say what is left to do.
+    refresh();
+    return { ok: false, message: `The review was saved, but not the period it is for. ${kept.message} Open Approved to set it.` };
   });
+}
+
+/** Changes the period of work already reviewed; the review stays as it is. */
+export async function setSubmissionPeriodAction(input: { id: string; source?: RemoteApp; period: { month: string; half: number } }): Promise<ActionResult> {
+  return attempt(async () => {
+    if (input?.source !== undefined && !isRemoteApp(input.source)) throw new Invalid("Unknown app.");
+    return setSubmissionPeriod({ app: input.source ?? "hub", id: id(input?.id, "submission"), ...cleanPeriod(input?.period) });
+  });
+}
+
+function cleanPeriod(value: { month: string; half: number } | undefined): { month: string; half: 0 | 1 } {
+  const month = String(value?.month ?? "");
+  const half = value?.half;
+  // Only a period the tracker already has: from its first month through the half today is in.
+  if ((half !== 0 && half !== 1) || !halvesThrough(hubToday()).some((h) => h.month === month && h.half === half)) throw new Invalid("Unknown assignment period.");
+  return { month, half };
 }
 
 /* ── Assignments (the twice-monthly AI assignment tracker; Pau, 15 Dec 2026) ─────────────────────────────────────── */

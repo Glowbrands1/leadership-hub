@@ -173,6 +173,19 @@ describe("/api/ai-training/submitters: who submitted in the Hub, for the Assignm
     expect(load).toHaveBeenCalledWith("2026-09-30");
   });
 
+  // Pau, 28 Dec 2026: marks set in one app never reached the others. The Hub's roster goes to all of them.
+  it("sends the Hub's roster, and submission ids; leaves the roster out while the database has none", async () => {
+    const roster = { people: [], marks: [{ personId: "p", month: "2026-12", half: 0 as const, state: "done" as const }], periods: [] };
+    const id = "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
+    const load = async () => [{ id, userName: "Dana Whitlock", status: "approved", createdAt: "2026-12-04T15:00:00Z" }];
+    const result = await receiveSubmittersRequest(req({ since: "2026-09-30" }), { key: KEY, load, roster: async () => roster });
+    expect(result.body).toMatchObject({ roster, submitters: [{ id, userName: "Dana Whitlock" }] });
+    expect((await receiveSubmittersRequest(req({ since: "2026-09-30" }), { key: KEY, load, roster: async () => null })).body).not.toHaveProperty("roster");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    // A failed read is an error, never "no roster": the other apps would fall back to their own old marks.
+    expect((await receiveSubmittersRequest(req({ since: "2026-09-30" }), { key: KEY, load, roster: () => Promise.reject(new Error("down")) })).status).toBe(500);
+  });
+
   it("is not there without the key set, and refuses a wrong key or a bad day before touching the database", async () => {
     const load = vi.fn(async () => []);
     expect((await receiveSubmittersRequest(req({ since: "2026-09-30" }), { key: null, load })).status).toBe(404);

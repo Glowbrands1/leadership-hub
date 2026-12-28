@@ -467,7 +467,9 @@ export async function trainingFilesContext(): Promise<
 export interface LoadedAssignments {
   people: { id: string; name: string; group: string | null; startDate: string | null; sortOrder: number | null }[];
   marks: { personId: string; month: string; half: 0 | 1; state: "done" | "extended" }[];
-  submitters: { userName: string; status: SubmissionStatus; createdAt: string }[];
+  submitters: { id?: string; userName: string; status: SubmissionStatus; createdAt: string }[];
+  /** The period a reviewer chose for a submission, by its id (migration 20270112120000; none before it is applied). */
+  periods: { submissionId: string; month: string; half: 0 | 1 }[];
 }
 
 export const toAssignments = (d: unknown): LoadedAssignments => {
@@ -486,10 +488,14 @@ export const toAssignments = (d: unknown): LoadedAssignments => {
     submitters: arr(r.submitters)
       .filter((s) => str(s.userName) && str(s.createdAt))
       .map((s) => ({
+        ...(str(s.id) ? { id: str(s.id) } : {}),
         userName: str(s.userName),
         status: (["approved", "changes_requested"].includes(str(s.status)) ? s.status : "pending") as SubmissionStatus,
         createdAt: str(s.createdAt),
       })),
+    periods: arr(r.periods)
+      .filter((p) => str(p.submission_id) && str(p.month))
+      .map((p) => ({ submissionId: str(p.submission_id), month: str(p.month), half: p.half === 1 ? 1 : 0 })),
   };
 };
 
@@ -498,7 +504,7 @@ type FixtureAssignments = LoadedAssignments;
 const fixtureAssignmentsKey = Symbol.for("hub.ai-training.assignments.fixture");
 function fixtureAssignments(): FixtureAssignments {
   const g = globalThis as unknown as Record<symbol, FixtureAssignments | undefined>;
-  g[fixtureAssignmentsKey] ??= { people: [], marks: [], submitters: [] };
+  g[fixtureAssignmentsKey] ??= { people: [], marks: [], submitters: [], periods: [] };
   return g[fixtureAssignmentsKey]!;
 }
 
@@ -506,8 +512,8 @@ export async function loadAssignments(since: string): Promise<Load<LoadedAssignm
   if (fixtureMode()) {
     if (!(await fixtureEditor())) return { ok: false, reason: "forbidden" };
     const f = fixtureAssignments();
-    const submitters = fixture().submissions.map((s) => ({ userName: s.userName, status: s.status, createdAt: s.createdAt }));
-    return { ok: true, value: { people: [...f.people], marks: [...f.marks], submitters } };
+    const submitters = fixture().submissions.map((s) => ({ id: s.id, userName: s.userName, status: s.status, createdAt: s.createdAt }));
+    return { ok: true, value: { people: [...f.people], marks: [...f.marks], periods: [...f.periods], submitters } };
   }
   return read("ai_training_assignments", { p_since: since }, toAssignments);
 }
@@ -549,4 +555,15 @@ export async function setAssignmentMark(input: { personId: string; month: string
     return { ok: true, value: undefined };
   }
   return write("ai_training_assignment_mark", { p_person: input.personId, p_month: input.month, p_half: input.half, p_state: input.state }, "mark", () => undefined);
+}
+
+/** Which period a submission is for, wherever it was submitted; the tracker follows it instead of the day it was sent. */
+export async function setSubmissionPeriod(input: { app: "hub" | "sunny" | "bubbles"; id: string; month: string; half: 0 | 1 }): Promise<Write> {
+  if (fixtureMode()) {
+    if (!(await fixtureEditor())) return forbidden;
+    const f = fixtureAssignments();
+    f.periods = [...f.periods.filter((p) => p.submissionId !== input.id), { submissionId: input.id, month: input.month, half: input.half }];
+    return { ok: true, value: undefined };
+  }
+  return write("ai_training_assignment_period", { p_app: input.app, p_submission: input.id, p_month: input.month, p_half: input.half }, "period", () => undefined);
 }

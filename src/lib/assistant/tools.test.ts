@@ -534,6 +534,14 @@ describe("getAiTraining assignments (the Hub's AI assignment tracker)", () => {
     expect(text).toContain("Still due this half: Wren.");
   });
 
+  // Pau, 28 Dec 2026: "should be done (late)".
+  it("an editor: who sent work late reaches the model", async () => {
+    const late = { ...tracker, submissions: [{ name: "Wren", day: "2026-12-16", status: "approved" as const, app: "Leadership Hub", period: { month: "2026-12", half: 0 as const } }] };
+    const tools = makeAppTools(loaders({ loadAiAssignments: async () => ({ ok: true, tracker: late, today: "2026-12-28" }) }));
+    const r = await run(tools, "getAiTraining", { part: "assignments" });
+    expect(String(r.data.tracker)).toMatch(/- Wren \(STC\): 1 done, .*1 sent late\..*Dec 1–15, 2026: Done \(late\)/);
+  });
+
   it("anyone else is told it is for editors, with nothing from it", async () => {
     const tools = makeAppTools(loaders({ loadAiAssignments: async () => ({ ok: false, reason: "forbidden" }) }));
     const r = await run(tools, "getAiTraining", { part: "assignments" });

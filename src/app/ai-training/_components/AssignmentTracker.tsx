@@ -18,6 +18,7 @@ import {
   statusOf,
   trackerMarks,
   unmatchedSubmitters,
+  waitingReviews,
   type AssignmentMark,
   type AssignmentPerson,
   type AssignmentTracker,
@@ -37,8 +38,10 @@ const VISIBLE_MONTHS = 6;
 
 const PILL: Record<HalfStatus, string> = {
   done: "bg-ok text-[#111111] ring-ink/10",
+  done_late: "bg-ok text-[#111111] ring-bronze/60",
   extended: "bg-sunny text-bronze-deep ring-bronze/30",
   submitted: "bg-white/80 text-bronze-deep ring-bronze/50",
+  submitted_late: "bg-white/80 text-bronze-deep ring-bronze/50",
   due: "bg-warn text-warn-ink ring-ink/10",
   missing: "bg-bad text-[#111111] ring-ink/10",
   upcoming: "bg-transparent text-muted ring-line border border-dashed border-line",
@@ -58,6 +61,8 @@ const Tick = () => (
     <path d="M2.5 6.5l2.2 2.2 4.8-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
+
+const ToReview = ({ count }: { count: number }) => <span className="font-semibold">· {count} to review</span>;
 
 function useAction() {
   const router = useRouter();
@@ -214,9 +219,10 @@ function Grid({
   const [offset, setOffset] = useState(thisMonthStart);
   const months = Array.from({ length: VISIBLE_MONTHS }, (_, i) => monthInfo(offset + i));
   const marks = useMemo(() => trackerMarks(tracker), [tracker]);
+  const waiting = useMemo(() => waitingReviews(tracker), [tracker]);
   const unmatched = useMemo(() => unmatchedSubmitters(tracker), [tracker]);
   const people = sortPeople(tracker.people);
-  const columns = 3 + VISIBLE_MONTHS * 2;
+  const columns = 4 + VISIBLE_MONTHS * 2;
 
   return (
     <Card>
@@ -224,7 +230,7 @@ function Grid({
         <div>
           <CardTitle>Monthly grid</CardTitle>
           <p className="m-0 text-[13px] text-muted">
-            Submitted and approved work fills in by itself, from the Leadership Hub, Ask Sunny and Ask Bubbles. Select a box to change it: Due, Done, More time, then back.
+            Submitted and approved work fills in by itself, from the Leadership Hub, Ask Sunny and Ask Bubbles. Select a box to change it: Due, Done, More time, then back. To change the period a submission counts for, open it in Manage training.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -253,6 +259,7 @@ function Grid({
               <th scope="col" rowSpan={2} className="sticky left-0 z-10 min-w-[160px] bg-[#fbf7ef] px-3 py-2 text-left font-semibold">Name</th>
               <th scope="col" rowSpan={2} className="px-3 py-2 font-semibold">Done</th>
               <th scope="col" rowSpan={2} className="px-3 py-2 font-semibold">Missing</th>
+              <th scope="col" rowSpan={2} className="px-3 py-2 font-semibold">Late</th>
               {months.map((m) => (
                 <th key={m.key} scope="colgroup" colSpan={2} className={cx("border-l border-line/60 px-3 pt-2 font-semibold whitespace-nowrap text-ink", m.index === current && "bg-sunny/60")}>
                   {m.label}
@@ -290,33 +297,39 @@ function Grid({
                     <th scope="row" className="sticky left-0 z-10 border-t border-line/60 bg-[#fbf7ef] px-3 py-2 text-left text-[13px] font-semibold text-ink">{person.name}</th>
                     <td className="border-t border-line/60 px-3 py-2 font-semibold text-ink">{totals.done}</td>
                     <td className={cx("border-t border-line/60 px-3 py-2", totals.missing ? "font-semibold text-[#8a1c1c]" : "text-muted")}>{totals.missing}</td>
+                    <td className={cx("border-t border-line/60 px-3 py-2", totals.late ? "font-semibold text-ink" : "text-muted")}>{totals.late}</td>
                     {months.map((m) =>
                       ([0, 1] as const).map((half) => {
                         const status = statusOf(person, m.key, half, marks, today);
                         const range = half === 0 ? "1st to 15th" : "16th to month end";
                         const box = marks.get(markKey(person.id, m.key, half));
+                        const isDone = status === "done" || status === "done_late";
+                        const more = isDone ? (waiting.get(markKey(person.id, m.key, half)) ?? 0) : 0;
+                        const said = `${HALF_STATUS_LABEL[status]}${box === "approved" || box === "approved_late" ? " (submission approved)" : ""}${more ? `, ${more} more to review` : ""}`;
                         return (
                           <td key={`${m.key}-${half}`} className={cx("border-t border-line/60 px-1.5 py-1.5", half === 0 && "border-l", m.index === current && "bg-sunny/25")}>
                             {status === "not_started" ? (
                               <span className="text-muted" title="Before their start date">–</span>
-                            ) : box === "approved" ? (
-                              <span role="img" aria-label={`${person.name}, ${m.label}, ${range}: Done (submission approved)`} title="Their AI Training submission was approved" className="block">
-                                <Pill status="done" className="w-full">
+                            ) : box === "approved" || box === "approved_late" ? (
+                              <span role="img" aria-label={`${person.name}, ${m.label}, ${range}: ${said}`} title="Their AI Training submission was approved" className="block">
+                                <Pill status={status} className="w-full">
                                   <Tick />
-                                  Done
+                                  {HALF_STATUS_LABEL[status]}
+                                  {more ? <ToReview count={more} /> : null}
                                 </Pill>
                               </span>
                             ) : (
                               <button
                                 type="button"
                                 onClick={() => onMark(person, m.key, half, nextMarkState(box))}
-                                aria-label={`${person.name}, ${m.label}, ${range}: ${HALF_STATUS_LABEL[status]}`}
-                                title={status === "submitted" ? "Submitted, waiting for approval" : undefined}
+                                aria-label={`${person.name}, ${m.label}, ${range}: ${said}`}
+                                title={status === "submitted" || status === "submitted_late" ? "Submitted, waiting for approval" : undefined}
                                 className="block w-full rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
                               >
                                 <Pill status={status} className="w-full hover:brightness-95">
-                                  {status === "done" ? <Tick /> : null}
+                                  {isDone ? <Tick /> : null}
                                   {status === "upcoming" ? "–" : HALF_STATUS_LABEL[status]}
+                                  {more ? <ToReview count={more} /> : null}
                                 </Pill>
                               </button>
                             )}
@@ -334,6 +347,7 @@ function Grid({
 
       <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px] text-muted">
         <span className="flex items-center gap-1.5"><Pill status="done"><Tick />Done</Pill> submission approved, or marked complete</span>
+        <span className="flex items-center gap-1.5"><Pill status="done_late"><Tick />Done (late)</Pill> approved, sent after the half ended</span>
         <span className="flex items-center gap-1.5"><Pill status="submitted">Submitted</Pill> sent, waiting for approval</span>
         <span className="flex items-center gap-1.5"><Pill status="due">Due</Pill> this half, not done yet</span>
         <span className="flex items-center gap-1.5"><Pill status="extended">More time</Pill> asked for an extension</span>

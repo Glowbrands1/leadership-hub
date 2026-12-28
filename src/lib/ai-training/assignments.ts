@@ -18,7 +18,7 @@
 
 export type MarkState = "done" | "extended";
 export type Half = 0 | 1;
-export type HalfStatus = "done" | "extended" | "submitted" | "due" | "missing" | "upcoming" | "not_started";
+export type HalfStatus = "done" | "done_late" | "extended" | "submitted" | "submitted_late" | "due" | "missing" | "upcoming" | "not_started";
 
 export interface AssignmentPerson {
   readonly id: string;
@@ -50,6 +50,17 @@ export interface AssignmentSubmission {
   readonly status: "pending" | "approved" | "changes_requested";
   /** The app it was sent in, e.g. "Leadership Hub". */
   readonly app: string;
+  /** The submission's id in that app, when the app sends it. */
+  readonly id?: string;
+  /** The period the reviewer said it is for (Pau, 28 Dec 2026); absent = worked out from the day it was sent. */
+  readonly period?: AssignmentPeriod;
+}
+
+/** One assignment period: a half of a month. */
+export interface AssignmentPeriod {
+  /** YYYY-MM */
+  readonly month: string;
+  readonly half: Half;
 }
 
 export interface AssignmentTracker {
@@ -59,6 +70,8 @@ export interface AssignmentTracker {
   readonly submissions?: readonly AssignmentSubmission[];
   /** Apps whose submissions could not be read just now, so the grid can say so. */
   readonly unreachable?: readonly string[];
+  /** Set when the roster and marks are another app's, so they are read here and changed only there. */
+  readonly managedIn?: string;
 }
 
 /** The tracker's first month: the standalone tracker it replaces started in October 2026. */
@@ -66,8 +79,10 @@ export const TRACKER_START_MONTH = "2026-10";
 
 export const HALF_STATUS_LABEL: Record<HalfStatus, string> = {
   done: "Done",
+  done_late: "Done (late)",
   extended: "More time",
   submitted: "Submitted",
+  submitted_late: "Submitted (late)",
   due: "Due",
   missing: "Missing",
   upcoming: "Upcoming",
@@ -143,9 +158,9 @@ export function markKey(personId: string, month: string, half: Half): string {
 
 /**
  * What fills a box: an editor's mark ("done", "extended"), or a submission found for that person and half
- * ("approved" reads Done; "submitted" is sent and not approved yet).
+ * ("approved" reads Done; "submitted" is sent and not approved yet; "_late" when it was sent after the half ended).
  */
-export type BoxState = MarkState | "approved" | "submitted";
+export type BoxState = MarkState | "approved" | "approved_late" | "submitted" | "submitted_late";
 export type MarkMap = ReadonlyMap<string, BoxState>;
 
 /** The editors' marks alone (what a click on a box cycles). */
@@ -194,29 +209,89 @@ function previousHalf(month: string, half: Half): { month: string; half: Half } 
   return half === 1 ? { month, half: 0 } : { month: monthKey(monthIndex(month) - 1), half: 1 };
 }
 
+/** Work sent this many days or fewer after a missed half ended is taken to be for that half, until it is reviewed. */
+const LATE_DAYS = 3;
+
+interface Placed {
+  readonly submission: AssignmentSubmission;
+  readonly period: AssignmentPeriod;
+  readonly key: string;
+  /** Sent after the half ended, and no extension was given for it. */
+  readonly late: boolean;
+}
+
 /**
- * Every box: the editors' marks, with the submissions laid over them. A submission counts for the half it was sent
- * in, except that late work for a half given More time fills that half first. Approved reads Done over anything;
- * sent-but-not-approved reads Submitted over an empty box or More time, never over an editor's Done.
+ * Which half each submission counts for (Pau, 28 Dec 2026, on work sent on the 16th for the 1st to 15th: "should be
+ * done (late)"). In order:
+ *  1. the period the reviewer chose;
+ *  2. the half before, when it was given More time and nothing has filled it;
+ *  3. not approved yet and sent within LATE_DAYS of the half before ending, when the person missed that half (nothing
+ *     sent, no mark): that half, so it reads Submitted (late) until the reviewer decides;
+ *  4. the half it was sent in. Work approved with no period chosen stays here, as it always has.
  */
-export function trackerMarks(tracker: AssignmentTracker): Map<string, BoxState> {
-  const map = markMap(tracker.marks);
-  const filled = new Set<string>();
+function placeSubmissions(tracker: AssignmentTracker): Placed[] {
+  const marks = markMap(tracker.marks);
   const start = `${TRACKER_START_MONTH}-01`;
-  const sorted = [...(tracker.submissions ?? [])].filter((s) => s.day >= start).sort((a, b) => a.day.localeCompare(b.day));
-  for (const submission of sorted) {
-    const person = matchPerson(tracker.people, submission.name);
-    if (!person) continue;
+  const known = [...(tracker.submissions ?? [])]
+    .filter((s) => s.day >= start)
+    .sort((a, b) => a.day.localeCompare(b.day))
+    .flatMap((submission) => {
+      const person = matchPerson(tracker.people, submission.name);
+      return person ? [{ submission, person }] : [];
+    });
+  const filled = new Set<string>();
+  for (const { submission: s, person } of known) if (s.period) filled.add(markKey(person.id, s.period.month, s.period.half));
+  return known.map(({ submission, person }) => {
     const own = halfOf(submission.day);
     const before = previousHalf(own.month, own.half);
     const beforeKey = markKey(person.id, before.month, before.half);
-    const key = map.get(beforeKey) === "extended" && !filled.has(beforeKey) ? beforeKey : markKey(person.id, own.month, own.half);
+    const beforeEnd = halfRange(before).end;
+    // `own` starts the day after `before` ends, so its day of the month says how late the work is.
+    const justAfter = Number(submission.day.slice(8, 10)) - (own.half === 1 ? 15 : 0) <= LATE_DAYS;
+    const missed = justAfter && !marks.has(beforeKey) && beforeEnd >= start && !(person.startDate && beforeEnd < person.startDate);
+    const useBefore = !filled.has(beforeKey) && (marks.get(beforeKey) === "extended" || (submission.status !== "approved" && missed));
+    const period = submission.period ?? (useBefore ? before : own);
+    const key = markKey(person.id, period.month, period.half);
     filled.add(key);
+    return { submission, period, key, late: submission.day > halfRange(period).end && marks.get(key) !== "extended" };
+  });
+}
+
+function halfRange(period: AssignmentPeriod): { start: string; end: string } {
+  return monthInfo(monthIndex(period.month)).halves[period.half];
+}
+
+/**
+ * Every box: the editors' marks, with the submissions laid over them (`placeSubmissions`). Approved reads Done over
+ * anything, and late only where nothing on time (or an editor's Done) is there; sent-but-not-approved reads Submitted
+ * over an empty box or More time, never over a Done.
+ */
+export function trackerMarks(tracker: AssignmentTracker): Map<string, BoxState> {
+  const map = markMap(tracker.marks);
+  for (const { submission, key, late } of placeSubmissions(tracker)) {
     const current = map.get(key);
-    if (submission.status === "approved") map.set(key, "approved");
-    else if (!current || current === "extended") map.set(key, "submitted");
+    if (submission.status === "approved") {
+      if (!late) map.set(key, "approved");
+      else if (current !== "done" && current !== "approved") map.set(key, "approved_late");
+    } else if (!current || current === "extended" || current === "submitted_late") {
+      map.set(key, late ? "submitted_late" : "submitted");
+    }
   }
   return map;
+}
+
+/** How many submissions wait for review in each box (by `markKey`), so a Done box can still say there is one. */
+export function waitingReviews(tracker: AssignmentTracker): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const { submission, key } of placeSubmissions(tracker)) {
+    if (submission.status === "pending") out.set(key, (out.get(key) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** The period each submission counts for now, by its id: what the review screen offers first. */
+export function submissionPeriods(tracker: AssignmentTracker): Record<string, AssignmentPeriod> {
+  return Object.fromEntries(placeSubmissions(tracker).flatMap((p) => (p.submission.id ? [[p.submission.id, p.period]] : [])));
 }
 
 /** The group a person added to the roster from their own submission is put in. */
@@ -257,6 +332,7 @@ export function unmatchedSubmitters(tracker: AssignmentTracker): { name: string;
 export function statusOf(person: AssignmentPerson, month: string, half: Half, marks: MarkMap, today: string): HalfStatus {
   const mark = marks.get(markKey(person.id, month, half));
   if (mark === "approved") return "done";
+  if (mark === "approved_late") return "done_late";
   if (mark) return mark;
   const range = monthInfo(monthIndex(month)).halves[half];
   if (person.startDate && range.end < person.startDate) return "not_started";
@@ -267,9 +343,9 @@ export function statusOf(person: AssignmentPerson, month: string, half: Half, ma
 
 /** A grid box's click: not marked → Done → More time → not marked. A box with only a submission in it counts as not marked. */
 export function nextMarkState(current: BoxState | undefined): MarkState | null {
-  if (!current || current === "submitted" || current === "approved") return "done";
   if (current === "done") return "extended";
-  return null;
+  if (current === "extended") return null;
+  return "done";
 }
 
 /** Every half from the tracker's start (or the person's, if later) through the half `today` is in. */
@@ -290,6 +366,8 @@ export interface PersonTotals {
   readonly extended: number;
   readonly submitted: number;
   readonly missing: number;
+  /** Of the done and submitted, how many were sent after their half ended. */
+  readonly late: number;
 }
 
 export function personTotals(person: AssignmentPerson, marks: MarkMap, today: string): PersonTotals {
@@ -297,14 +375,16 @@ export function personTotals(person: AssignmentPerson, marks: MarkMap, today: st
   let extended = 0;
   let submitted = 0;
   let missing = 0;
+  let late = 0;
   for (const { month, half } of halvesThrough(today)) {
     const status = statusOf(person, month, half, marks, today);
-    if (status === "done") done++;
+    if (status === "done_late" || status === "submitted_late") late++;
+    if (status === "done" || status === "done_late") done++;
     else if (status === "extended") extended++;
-    else if (status === "submitted") submitted++;
+    else if (status === "submitted" || status === "submitted_late") submitted++;
     else if (status === "missing") missing++;
   }
-  return { done, extended, submitted, missing };
+  return { done, extended, submitted, missing, late };
 }
 
 /** Grouped people first by group (ungrouped first, then groups A–Z), then by their order, then by name. */
@@ -340,10 +420,10 @@ export function currentHalfSummary(tracker: AssignmentTracker, today: string): H
   const submitted: AssignmentPerson[] = [];
   for (const person of sortPeople(tracker.people)) {
     const status = statusOf(person, month, half, marks, today);
-    if (status === "done") done.push(person);
+    if (status === "done" || status === "done_late") done.push(person);
     else if (status === "due") due.push(person);
     else if (status === "extended") extended.push(person);
-    else if (status === "submitted") submitted.push(person);
+    else if (status === "submitted" || status === "submitted_late") submitted.push(person);
   }
   return { month, half, label: halfLabel(month, half), done, due, extended, submitted };
 }
@@ -360,6 +440,7 @@ const AI_HALVES_LISTED = 12;
 export function assignmentTrackerText(tracker: AssignmentTracker, today: string): string {
   const now = currentHalfSummary(tracker, today);
   const marks = trackerMarks(tracker);
+  const waiting = waitingReviews(tracker);
   const names = (list: readonly AssignmentPerson[]) => (list.length ? list.map((p) => p.name).join(", ") : "nobody");
   const counted = now.done.length + now.due.length + now.extended.length + now.submitted.length;
   const lines = [
@@ -377,7 +458,7 @@ export function assignmentTrackerText(tracker: AssignmentTracker, today: string)
     `Still due this half: ${names(now.due)}.`,
     `Asked for more time this half: ${names(now.extended)}.`,
     ...(now.submitted.length ? [`Submitted this half, waiting for approval: ${names(now.submitted)}.`] : []),
-    "Done = an editor marked it done or the person's AI Training submission was approved (in the Leadership Hub, Ask Sunny or Ask Bubbles); Submitted = sent, not approved yet.",
+    "Done = an editor marked it done or the person's AI Training submission was approved (in the Leadership Hub, Ask Sunny or Ask Bubbles); Submitted = sent, not approved yet; (late) = sent after that half ended.",
     ...(tracker.unreachable?.length ? [`Could not read submissions from ${tracker.unreachable.join(" or ")} just now, so their work may be missing here.`] : []),
     "",
     "Each person, since tracking began (Missing = the half ended and it was not marked done):",
@@ -389,9 +470,12 @@ export function assignmentTrackerText(tracker: AssignmentTracker, today: string)
     const each = halves
       .map(({ month, half }) => ({ month, half, status: statusOf(person, month, half, marks, today) }))
       .filter((h) => h.status !== "not_started")
-      .map((h) => `${halfLabel(h.month, h.half)}: ${HALF_STATUS_LABEL[h.status]}`);
+      .map((h) => {
+        const more = h.status === "done" || h.status === "done_late" ? (waiting.get(markKey(person.id, h.month, h.half)) ?? 0) : 0;
+        return `${halfLabel(h.month, h.half)}: ${HALF_STATUS_LABEL[h.status]}${more ? ` (${more} more to review)` : ""}`;
+      });
     lines.push(
-      `- ${person.name}${about ? ` (${about})` : ""}: ${totals.done} done, ${totals.missing} missing, ${totals.extended} with more time${totals.submitted ? `, ${totals.submitted} waiting for approval` : ""}.${each.length ? ` ${each.join("; ")}.` : ""}`,
+      `- ${person.name}${about ? ` (${about})` : ""}: ${totals.done} done, ${totals.missing} missing, ${totals.extended} with more time${totals.submitted ? `, ${totals.submitted} waiting for approval` : ""}${totals.late ? `, ${totals.late} sent late` : ""}.${each.length ? ` ${each.join("; ")}.` : ""}`,
     );
   }
   return lines.join("\n");

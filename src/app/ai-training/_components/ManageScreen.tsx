@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { Button, ButtonLink, Card, ChipSelect, EmptyState, Field, PageHeader, PillTabs, cx, inputClass } from "@/components/ui";
 import { groupTrackLessons } from "@/lib/ai-training/catalog";
+import { halfLabel, type AssignmentPeriod } from "@/lib/ai-training/assignments";
 import { SUBMISSION_STATUS_LABEL, TRAINING_PAGE_KEYS, TRAINING_PAGE_LABEL, type SubmissionStatus, type TrainingCatalog, type TrainingPage, type TrainingSubmission } from "@/lib/ai-training/types";
 import {
   addTrackAction,
   deleteLessonAction,
   moveLessonAction,
   reviewSubmissionAction,
+  setSubmissionPeriodAction,
   saveModuleAction,
   savePageAction,
   setLessonStatusAction,
@@ -26,6 +28,8 @@ export interface ManageData {
   submissions: TrainingSubmission[];
   /** An app (Ask Sunny / Ask Bubbles) whose submissions could not be read just now, in words. */
   remoteProblems?: string[];
+  /** Assignment periods to choose from, and the one each submission (by id) counts for now; absent = not offered. */
+  periods?: ReviewPeriods;
 }
 
 const APP_NAME = { sunny: "Ask Sunny", bubbles: "Ask Bubbles" } as const;
@@ -58,6 +62,8 @@ function ErrorLine({ error }: { error: string | null }) {
 }
 
 const smallButton = "min-h-9 px-3 text-[13px]";
+type ReviewPeriods = { options: AssignmentPeriod[]; current: Record<string, AssignmentPeriod> };
+
 type ManageTab = "lessons" | "pages" | "submissions";
 
 /**
@@ -90,7 +96,7 @@ export function ManageScreen({ data, initialTab }: { data: ManageData; initialTa
         idPrefix="manage"
       />
       <div role="tabpanel" id={`manage-panel-${tab}`} aria-labelledby={`manage-tab-${tab}`} className="flex flex-col gap-5">
-        {tab === "lessons" ? <LessonsTab catalog={data.catalog} /> : tab === "pages" ? <PagesTab pages={data.pages} /> : <SubmissionsTab submissions={data.submissions} problems={data.remoteProblems ?? []} />}
+        {tab === "lessons" ? <LessonsTab catalog={data.catalog} /> : tab === "pages" ? <PagesTab pages={data.pages} /> : <SubmissionsTab submissions={data.submissions} problems={data.remoteProblems ?? []} periods={data.periods} />}
       </div>
     </>
   );
@@ -380,7 +386,7 @@ export function MarkdownSplit({ value, onChange, label }: { value: string; onCha
 
 /* ── Submissions ────────────────────────────────────────────────────────── */
 
-function SubmissionsTab({ submissions, problems }: { submissions: TrainingSubmission[]; problems: string[] }) {
+function SubmissionsTab({ submissions, problems, periods }: { submissions: TrainingSubmission[]; problems: string[]; periods?: ReviewPeriods }) {
   const [filter, setFilter] = useState<SubmissionStatus | "all">("pending");
   const shown = submissions.filter((s) => filter === "all" || s.status === filter);
   return (
@@ -404,12 +410,19 @@ function SubmissionsTab({ submissions, problems }: { submissions: TrainingSubmis
         onChange={setFilter}
         label="Show submissions"
       />
-      {shown.length ? shown.map((s) => <ReviewCard key={`${s.source ?? "hub"}:${s.id}`} submission={s} />) : <EmptyState>Nothing here. No submissions match this filter.</EmptyState>}
+      {shown.length ? shown.map((s) => <ReviewCard key={`${s.source ?? "hub"}:${s.id}`} submission={s} periods={periods} />) : <EmptyState>Nothing here. No submissions match this filter.</EmptyState>}
     </>
   );
 }
 
-function ReviewCard({ submission }: { submission: TrainingSubmission }) {
+const periodValue = (p: AssignmentPeriod) => `${p.month}|${p.half}`;
+
+function ReviewCard({ submission, periods }: { submission: TrainingSubmission; periods?: ReviewPeriods }) {
+  // Work from someone the tracker cannot match has no current period, so no choice is offered for it.
+  const counted = periods?.current[submission.id];
+  const [chosen, setChosen] = useState<string | null>(null);
+  const value = chosen ?? (counted ? periodValue(counted) : "");
+  const period = counted ? periods?.options.find((p) => periodValue(p) === value) : undefined;
   const [feedback, setFeedback] = useState(submission.feedback);
   const { pending, error, run } = useRun();
   return (
@@ -456,9 +469,27 @@ function ReviewCard({ submission }: { submission: TrainingSubmission }) {
             placeholder="Optional for approval; say what to change when requesting changes."
           />
         </Field>
+        {counted && periods ? (
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label="Counts for">
+              <select className={inputClass} value={value} onChange={(e) => setChosen(e.target.value)}>
+                {periods.options.map((p) => (
+                  <option key={periodValue(p)} value={periodValue(p)}>
+                    {halfLabel(p.month, p.half)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {submission.status === "approved" && period && value !== periodValue(counted) ? (
+              <Button variant="outline" disabled={pending} onClick={() => run(() => setSubmissionPeriodAction({ id: submission.id, source: submission.source, period }))}>
+                Save period
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
         <ErrorLine error={error} />
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" disabled={pending} onClick={() => run(() => reviewSubmissionAction({ id: submission.id, status: "approved", feedback, source: submission.source }))}>
+          <Button variant="primary" disabled={pending} onClick={() => run(() => reviewSubmissionAction({ id: submission.id, status: "approved", feedback, source: submission.source, ...(period ? { period } : {}) }))}>
             Approve
           </Button>
           <Button disabled={pending || !feedback.trim()} onClick={() => run(() => reviewSubmissionAction({ id: submission.id, status: "changes_requested", feedback, source: submission.source }))}>

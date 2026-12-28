@@ -20,21 +20,25 @@ export const SUBMITTERS_SINCE = (() => {
 
 const HUB = "Leadership Hub";
 
-const toSubmission = (row: { userName: string; status: string; createdAt: string }, app: string): AssignmentSubmission => ({
+const toSubmission = (row: { id?: string; userName: string; status: string; createdAt: string }, app: string): AssignmentSubmission => ({
   name: row.userName,
   day: centralDate(row.createdAt),
   status: row.status === "approved" || row.status === "changes_requested" ? row.status : "pending",
   app,
+  ...(row.id ? { id: row.id } : {}),
 });
 
 export async function loadAssignmentTracker(): Promise<Load<AssignmentTracker>> {
   const own = await loadAssignments(SUBMITTERS_SINCE);
   if (!own.ok) return own;
   const remote = await loadRemoteSubmitters(SUBMITTERS_SINCE);
+  const periods = new Map(own.value.periods.map((p) => [p.submissionId, { month: p.month, half: p.half }]));
   const tracker: AssignmentTracker = {
     people: own.value.people,
     marks: own.value.marks,
-    submissions: [...own.value.submitters.map((r) => toSubmission(r, HUB)), ...remote.rows.map((r) => toSubmission(r, r.app))].filter((s) => s.day),
+    submissions: [...own.value.submitters.map((r) => toSubmission(r, HUB)), ...remote.rows.map((r) => toSubmission(r, r.app))]
+      .filter((s) => s.day)
+      .map((s) => (s.id && periods.has(s.id) ? { ...s, period: periods.get(s.id) } : s)),
     unreachable: remote.unreachable,
   };
   // Pau, 15 Dec 2026: "if new person submits, add them there". Someone who submitted in any app and is not on the
