@@ -94,6 +94,14 @@ describe("If they have a missed half, their next submission fills that one first
     expect(lateDay(box(DEC1), "submitted_late")).toBe("2026-12-17");
     expect(totals.late).toBe(1);
   });
+  it("approving the replacement leaves the work sent back where it was, and the next half still owed", () => {
+    const back = sent("2026-12-16", "changes_requested", { id: "s1" });
+    const waiting = read([back, sent("2026-12-17", "pending", { id: "s2" })]);
+    expect([waiting.at(DEC1), waiting.at(DEC2)]).toEqual(["submitted_late", "due"]);
+    // Approving saves the half the review screen offered.
+    const approved = read([back, sent("2026-12-17", "approved", { id: "s2", period: DEC1 })]);
+    expect([approved.at(DEC1), approved.at(DEC2)]).toEqual(["done_late", "due"]);
+  });
   it("two pieces sent on one day in different apps fill the missed half in the order they were sent", () => {
     const evening = sent("2026-12-16", "pending", { app: "Ask Sunny", sentAt: "2026-12-17T01:00:00+00:00" });
     const morning = sent("2026-12-16", "approved", { app: "Leadership Hub", sentAt: "2026-12-16T15:00:00Z" });

@@ -319,7 +319,8 @@ function lastDay(period: AssignmentPeriod, extension: Extension | null): string 
  *     about this work;
  *  3. the oldest period that ended before the work was sent with nothing in it (an unfilled extension counts);
  *  4. the period it was sent in.
- * Work sent back for changes leaves its period open, so the next piece fills it.
+ * Work sent back for changes leaves its period open, so the next piece fills it, and stays there itself when that piece
+ * is approved for the period: it never moves on to one that is still owed.
  */
 function placeSubmissions(tracker: AssignmentTracker): { personId: string; period: AssignmentPeriod; placed: PlacedSubmission }[] {
   const start = `${TRACKER_START_MONTH}-01`;
@@ -336,19 +337,24 @@ function placeSubmissions(tracker: AssignmentTracker): { personId: string; perio
     });
   const filled = new Set<string>();
   for (const k of known) if (k.chosen && k.submission.status !== "changes_requested") filled.add(boxKey(k.person.id, k.chosen));
+  const filledBefore = new Set<string>();
   return known.map(({ submission, person, chosen }) => {
+    const taken = submission.status === "changes_requested" ? filledBefore : filled;
     const cadence = cadenceOf(person);
     const own = periodAt(submission.day, cadence);
     const markedDone = (p: AssignmentPeriod) => marks.get(boxKey(person.id, p))?.state === "done";
     const missed = () =>
       periodsThrough(submission.day, cadence).find((p) => {
         const { end } = periodRange(p);
-        return end < submission.day && !(person.startDate && end < person.startDate) && !markedDone(p) && !filled.has(boxKey(person.id, p));
+        return end < submission.day && !(person.startDate && end < person.startDate) && !markedDone(p) && !taken.has(boxKey(person.id, p));
       });
     const ownKey = boxKey(person.id, own);
-    const period = chosen ?? (markedDone(own) && !filled.has(ownKey) ? own : (missed() ?? own));
+    const period = chosen ?? (markedDone(own) && !taken.has(ownKey) ? own : (missed() ?? own));
     const key = boxKey(person.id, period);
-    if (submission.status !== "changes_requested") filled.add(key);
+    if (submission.status !== "changes_requested") {
+      filled.add(key);
+      filledBefore.add(key);
+    }
     const mark = marks.get(key);
     const last = lastDay(period, mark ? extensionOf(mark) : null);
     return { personId: person.id, period, placed: { submission, late: last !== null && submission.day > last } };
