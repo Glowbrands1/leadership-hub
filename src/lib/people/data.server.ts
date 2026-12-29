@@ -3,14 +3,14 @@ import "server-only";
 import { fixtureMode } from "@/lib/meetings/data.server";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { loadAppUsers } from "./app-users.server";
-import { FIXTURE_APPS, FIXTURE_HUB } from "./fixture";
-import type { AppId, AppResult, HubPeople } from "./types";
+import { FIXTURE_APPS, FIXTURE_HUB, FIXTURE_SCORECARDS } from "./fixture";
+import type { AppId, AppResult, HubPeople, SdScorecard } from "./types";
 
 /**
  * Reads the People page as the signed-in person: the database's people_list answers hub admins only, and each app checks
  * the same person's own account there. Their emails come from that list (the database's), never from the browser.
  */
-export type PeopleData = { hub: HubPeople; apps: Record<AppId, AppResult> };
+export type PeopleData = { hub: HubPeople; apps: Record<AppId, AppResult>; /** null: could not be read, or their database update has not been run. */ scorecards: SdScorecard[] | null };
 export type PeopleOutcome = { ok: true; data: PeopleData } | { ok: false; reason: "forbidden" | "not-set-up" | "unavailable" };
 
 export async function loadHubPeople(): Promise<{ ok: true; hub: HubPeople } | { ok: false; reason: "forbidden" | "not-set-up" | "unavailable" }> {
@@ -29,11 +29,17 @@ export function actorEmails(hub: HubPeople): string[] {
   return me ? [me.email, ...me.emails] : [];
 }
 
+async function loadScorecards(): Promise<SdScorecard[] | null> {
+  const supabase = await createRequestClient(supabaseConfig(process.env)!);
+  const { data, error } = await supabase.rpc("people_sd_scorecards");
+  return error || !Array.isArray(data) ? null : (data as SdScorecard[]);
+}
+
 export async function loadPeople(): Promise<PeopleOutcome> {
   const res = await loadHubPeople();
   if (!res.ok) return res;
-  if (fixtureMode()) return { ok: true, data: { hub: res.hub, apps: FIXTURE_APPS } };
+  if (fixtureMode()) return { ok: true, data: { hub: res.hub, apps: FIXTURE_APPS, scorecards: FIXTURE_SCORECARDS } };
   const actor = actorEmails(res.hub);
-  const [sunny, bubbles] = await Promise.all([loadAppUsers("sunny", actor), loadAppUsers("bubbles", actor)]);
-  return { ok: true, data: { hub: res.hub, apps: { sunny, bubbles } } };
+  const [sunny, bubbles, scorecards] = await Promise.all([loadAppUsers("sunny", actor), loadAppUsers("bubbles", actor), loadScorecards()]);
+  return { ok: true, data: { hub: res.hub, apps: { sunny, bubbles }, scorecards } };
 }

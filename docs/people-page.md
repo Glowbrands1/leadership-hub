@@ -14,11 +14,28 @@ meetings, and choose which of the three sites each person uses.
 - New Hub logins get a temporary password, shown once. No email is sent. Ask Sunny and Ask Bubbles send their own invitation.
 - Every Hub change is in `app.people_changes`; the apps write their own audit log.
 
-**Not in it yet.** Changing which salons are in a district, dated changes, and overriding Woven. A person's sign-in email.
+**Districts** (the second view). Each app keeps its own: Ask Sunny's salons, Ask Bubbles' stores (none until one is made).
+
+- Move salons or stores, make a new district, or change who runs one. Every change has a **first day**, from the start of
+  this month up to a year ahead. A report for a period that ends on or after that day uses the new district; earlier ones
+  never change. A change can be cancelled until it starts; after that, make a new one.
+- Access follows: a District Manager who covers "all" sees the forms of the district they run, and no longer the ones they
+  handed over, even if Woven lists them. Someone given areas by hand keeps those; the page says so when it matters.
+- **SD L10 scorecards**: a salon's rows move only when an admin moves them here, with every past week. Do it between
+  meetings. The people move under their own L10 meetings.
+
+**Woven** is never written to. A role or area set on this page is kept: the nightly position sync leaves it alone until an
+admin ticks "Let Woven update their role and area again". A termination in Woven still turns the account off. A change made
+on an app's own Users screen follows Woven as before.
+
+**Not in it.** Renaming a district (make a new one and move the salons), and a person's sign-in email.
 
 ## Going live
 
-1. Run `supabase/migrations/20270115120000_people_page.sql` on the Hub database. It changes nobody's access.
+1. Run, in this order. None changes anyone's access, a district or a report:
+   - Hub: `20270115120000_people_page.sql`, then `20270116120000_people_sd_scorecards.sql`
+   - Ask Sunny: `20261229001000_reporting_district_changes.sql`
+   - Ask Bubbles: `20261229001000_district_changes.sql`
 2. Make two new random secrets (32 characters or more, not the bell's or the reviews'). In Vercel:
    - Hub: `HUB_USERS_SECRET_ASK_SUNNY`, `HUB_USERS_SECRET_ASK_BUBBLES`
    - Ask Sunny: `HUB_USERS_SECRET` = the first. Ask Bubbles: `HUB_USERS_SECRET` = the second.

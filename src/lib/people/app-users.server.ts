@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { DEFAULT_ASK_BUBBLES_URL, DEFAULT_ASK_SUNNY_URL, safeAppUrl } from "../app-links";
 import { HUB_USERS_CALLER, HUB_USERS_HEADERS, HUB_USERS_MIN_SECRET_LENGTH, signHubUsersRequest } from "./app-users-signature";
-import { APP_NAMES, type AppId, type AppResult } from "./types";
+import { APP_NAMES, type AppId, type AppResult, type DistrictChange } from "./types";
 
 /**
  * The Hub's side of the People page's calls to Ask Sunny and Ask Bubbles (see `app-users-signature.ts`): one signed POST
@@ -22,8 +22,17 @@ const APPS: Record<AppId, { secretEnv: string; url: () => string }> = {
 };
 
 const scope = z.object({ level: z.string(), primaryAreaId: z.string().nullable(), alsoCoversAreaIds: z.array(z.string()) });
-const user = z.object({ id: z.string(), email: z.string(), displayName: z.string(), role: z.string(), status: z.enum(["invited", "active", "disabled"]), scope });
+const user = z.object({ id: z.string(), email: z.string(), displayName: z.string(), role: z.string(), status: z.enum(["invited", "active", "disabled"]), scope, held: z.boolean().optional() });
 const option = z.object({ value: z.string(), label: z.string() });
+const board = z.object({
+  today: z.string(),
+  earliest: z.string(),
+  districts: z.array(z.object({ name: z.string(), manager: z.string().nullable(), locationIds: z.array(z.string()) })),
+  unassigned: z.array(z.string()),
+  changes: z.array(
+    z.object({ id: z.string(), kind: z.enum(["move", "manager"]), locationId: z.string().nullable(), from: z.string().nullable(), to: z.string(), manager: z.string().nullable(), effective: z.string(), by: z.string(), started: z.boolean() }),
+  ),
+});
 const directory = z.object({
   app: z.string(),
   actorId: z.string(),
@@ -31,12 +40,14 @@ const directory = z.object({
   levels: z.array(option),
   areas: z.array(z.object({ id: z.string(), name: z.string(), level: z.string() })),
   users: z.array(user),
+  districts: board.nullish(),
 });
 
 export type AppUsersAction =
   | { action: "list" }
   | { action: "invite"; user: { email: string; displayName: string; role: string; scope: z.infer<typeof scope> } }
-  | { action: "update"; id: string; changes: { displayName?: string; role?: string; status?: "active" | "disabled"; scope?: z.infer<typeof scope> } };
+  | { action: "update"; id: string; changes: { displayName?: string; role?: string; status?: "active" | "disabled"; scope?: z.infer<typeof scope> }; followWoven?: boolean }
+  | DistrictChange;
 
 async function call(app: AppId, actor: readonly string[], action: AppUsersAction, fetchImpl: typeof fetch): Promise<{ ok: true; json: unknown } | { ok: false; message: string }> {
   const { secretEnv, url } = APPS[app];
@@ -76,7 +87,10 @@ export async function loadAppUsers(app: AppId, actor: readonly string[], fetchIm
   return parsed.success ? { ok: true, directory: parsed.data } : { ok: false, message: `${APP_NAMES[app]}'s users could not be read.` };
 }
 
-export async function changeAppUser(app: AppId, actor: readonly string[], action: Exclude<AppUsersAction, { action: "list" }>, fetchImpl: typeof fetch = fetch): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function changeAppUser(app: AppId, actor: readonly string[], action: Exclude<AppUsersAction, { action: "list" }>, fetchImpl: typeof fetch = fetch): Promise<{ ok: true; notes: string[] } | { ok: false; message: string }> {
   const res = await call(app, actor, action, fetchImpl);
-  return res.ok ? { ok: true } : res;
+  if (!res.ok) return res;
+  // What the app says the admin should still look at, after a district change.
+  const notes = z.object({ notes: z.array(z.string().max(400)).max(20) }).safeParse(res.json);
+  return { ok: true, notes: notes.success ? notes.data.notes : [] };
 }

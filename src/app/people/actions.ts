@@ -5,7 +5,7 @@ import { fixtureMode } from "@/lib/meetings/data.server";
 import { changeAppUser } from "@/lib/people/app-users.server";
 import { createLogin, setSignInBlocked, setTemporaryPassword, undoCreateLogin } from "@/lib/people/auth-admin.server";
 import { actorEmails, loadHubPeople } from "@/lib/people/data.server";
-import { APP_IDS, APP_NAMES, peoplePageOn, type AppId, type AppSave, type HubPeople, type SaveInput, type SaveLine, type SaveResult } from "@/lib/people/types";
+import { APP_IDS, APP_NAMES, peoplePageOn, type AppId, type AppSave, type DistrictChange, type HubPeople, type SaveInput, type SaveLine, type SaveResult } from "@/lib/people/types";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 
 /**
@@ -21,6 +21,7 @@ const appSave = z.object({
   wasOff: z.boolean(),
   role: z.string().max(60),
   scope: z.object({ level: z.string().max(20), primaryAreaId: z.string().max(80).nullable(), alsoCoversAreaIds: z.array(z.string().max(80)).max(60) }),
+  followWoven: z.boolean().optional(),
 });
 const input = z.object({
   name: z.string().trim().min(1).max(80),
@@ -41,11 +42,16 @@ const DB_MESSAGES: Record<string, string> = {
   PE002: "Someone else in the Hub already has this name.",
   PE003: "You cannot take away your own admin access. Ask another Hub admin.",
   PE004: "A meeting needs at least one person on it.",
+  PE006: "Choose two different SD L10s.",
+  PE007: "Choose who owns the salon's rows.",
+  PE008: "That SD L10 has no page yet. Open it once, then move the rows.",
+  PE009: "That salon has no rows on this scorecard any more. Refresh the page.",
+  PE010: "That salon already has rows on the other scorecard. Remove those first.",
   PE005: "One of these email addresses is on another Hub account.",
 };
 const dbMessage = (code: string | undefined) => DB_MESSAGES[code ?? ""] ?? "The Hub could not save that. Nothing was changed there.";
 
-async function hubRpc(fn: "people_save" | "people_set_disabled" | "people_note_password", args: Record<string, unknown>): Promise<string | null> {
+async function hubRpc(fn: "people_save" | "people_set_disabled" | "people_note_password" | "people_move_sd_salon", args: Record<string, unknown>): Promise<string | null> {
   const supabase = await createRequestClient(supabaseConfig(process.env)!);
   const { error } = await supabase.rpc(fn, args);
   return error ? dbMessage(error.code) : null;
@@ -103,6 +109,7 @@ async function saveApp(app: AppId, person: SaveInput, save: AppSave, actor: stri
     id: save.id,
     // Turning someone off changes nothing else, so turning them back on finds what they had.
     // "active" only for someone who was off: an invited person who has not signed in yet stays invited.
+    ...(save.on && save.followWoven ? { followWoven: true } : {}),
     changes: save.on ? { displayName: person.name, role: save.role, scope: save.scope, ...(save.wasOff ? { status: "active" as const } : {}) } : { status: "disabled" },
   });
   return res.ok ? line(true, save.on ? "Saved." : "Turned off.") : line(false, res.message);
@@ -133,4 +140,32 @@ export async function resetHubPasswordAction(userId: string): Promise<SaveResult
   if (problem) return { lines: [{ app: HUB, ok: false, message: problem }] };
   const res = await setTemporaryPassword(userId);
   return res.ok ? { lines: [{ app: HUB, ok: true, message: "New temporary password set. Their old one no longer works." }], password: res.password } : { lines: [{ app: HUB, ok: false, message: res.message }] };
+}
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const districtChange = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("district_move"), locationIds: z.array(z.string().max(80)).min(1).max(60), district: z.string().trim().min(2).max(60), effective: day, managerId: id.nullable() }),
+  z.object({ action: z.literal("district_manager"), district: z.string().max(80), managerId: id.nullable(), effective: day }),
+  z.object({ action: z.literal("district_cancel"), id }),
+]);
+
+/** Changes one app's districts: a move, who runs one, or taking back a change that has not started. The app checks everything again. */
+export async function changeDistrictAction(app: AppId, raw: DistrictChange): Promise<SaveResult> {
+  if (fixtureMode()) return SAMPLE;
+  const parsed = districtChange.safeParse(raw);
+  if (!parsed.success || !APP_IDS.includes(app)) return { lines: [{ app: HUB, ok: false, message: "Check the district, the people and the first day, then save again. Nothing was changed." }] };
+  const all = await admin();
+  if (!all) return NOT_ALLOWED;
+  const res = await changeAppUser(app, actorEmails(all), parsed.data);
+  if (!res.ok) return { lines: [{ app, ok: false, message: res.message }] };
+  return { lines: [{ app, ok: true, message: [parsed.data.action === "district_cancel" ? "Cancelled." : "Saved.", ...res.notes].join(" ") }] };
+}
+
+/** Moves one salon's scorecard rows, with their history, from one SD L10 to another. */
+export async function moveScorecardAction(from: string, to: string, salon: string, owner: string): Promise<SaveResult> {
+  if (fixtureMode()) return SAMPLE;
+  if (![from, to, salon, owner].every((v) => typeof v === "string" && v.length <= 80)) return NOT_ALLOWED;
+  if (!(await admin())) return NOT_ALLOWED;
+  const problem = await hubRpc("people_move_sd_salon", { p_from: from, p_to: to, p_salon: salon, p_owner: owner });
+  return { lines: [{ app: HUB, ok: !problem, message: problem ?? "Moved, with its history." }] };
 }

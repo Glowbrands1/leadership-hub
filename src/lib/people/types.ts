@@ -45,6 +45,28 @@ export interface AppAccount {
   role: string;
   status: "invited" | "active" | "disabled";
   scope: AppScope;
+  /** Role and area were set on this page, so the nightly Woven sync leaves them alone. */
+  held?: boolean;
+}
+/** An app's districts today, and the saved changes to them. The app keeps them; the Hub keeps no copy. */
+export interface DistrictBoard {
+  today: string;
+  /** The earliest first day a change may have. */
+  earliest: string;
+  districts: { name: string; manager: string | null; locationIds: string[] }[];
+  /** Salons or stores in no district. */
+  unassigned: string[];
+  changes: { id: string; kind: "move" | "manager"; locationId: string | null; from: string | null; to: string; manager: string | null; effective: string; by: string; started: boolean }[];
+}
+export type DistrictChange =
+  | { action: "district_move"; locationIds: string[]; district: string; effective: string; managerId: string | null }
+  | { action: "district_manager"; district: string; managerId: string | null; effective: string }
+  | { action: "district_cancel"; id: string };
+/** An STC SD L10 and the salons that have rows on its scorecard. */
+export interface SdScorecard {
+  key: string;
+  name: string;
+  salons: string[];
 }
 /** What an app answers: its own role names and areas come with it, so the Hub keeps no copy. */
 export interface AppDirectory {
@@ -54,6 +76,8 @@ export interface AppDirectory {
   levels: { value: string; label: string }[];
   areas: { id: string; name: string; level: string }[];
   users: AppAccount[];
+  /** null: the app's database update for districts has not been run. */
+  districts?: DistrictBoard | null;
 }
 export type AppResult = { ok: true; directory: AppDirectory } | { ok: false; message: string };
 
@@ -174,6 +198,8 @@ export interface AppSave {
   wasOff: boolean;
   role: string;
   scope: AppScope;
+  /** Woven may update their role and area again. */
+  followWoven?: boolean;
 }
 /** One line per app: what happened there. Each app is saved on its own, so one can fail while the others are done. */
 export interface SaveLine {
@@ -186,3 +212,11 @@ export interface SaveResult {
   /** A new Hub login's temporary password: shown once, never stored or logged. */
   password?: string;
 }
+
+/** The first of the month after `today` (`YYYY-MM-DD`): when a district change usually starts. */
+export function nextMonth(today: string): string {
+  const [year, month] = today.split("-").map(Number);
+  return month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+}
+/** "2027-02-01" as "Feb 1, 2027". */
+export const dayLabel = (day: string): string => new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));

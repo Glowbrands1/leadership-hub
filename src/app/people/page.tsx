@@ -6,7 +6,7 @@ import { Card, PageHeader } from "@/components/ui";
 import { viewerIsAdmin } from "@/lib/access.server";
 import { loadPeople } from "@/lib/people/data.server";
 import { peoplePageOn } from "@/lib/people/types";
-import { resetHubPasswordAction, savePersonAction } from "./actions";
+import { changeDistrictAction, moveScorecardAction, resetHubPasswordAction, savePersonAction } from "./actions";
 import { PeopleScreen } from "./PeopleScreen";
 
 export const metadata: Metadata = { title: "People" };
@@ -35,5 +35,5 @@ async function People() {
       </>
     );
   }
-  return <PeopleScreen data={res.data} save={savePersonAction} resetPassword={resetHubPasswordAction} />;
+  return <PeopleScreen data={res.data} save={savePersonAction} resetPassword={resetHubPasswordAction} changeDistrict={changeDistrictAction} moveScorecard={moveScorecardAction} />;
 }

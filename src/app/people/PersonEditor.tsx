@@ -33,11 +33,14 @@ interface AppForm {
   on: boolean;
   role: string;
   scope: AppScope;
+  /** Woven may change their role and area again. */
+  followWoven: boolean;
 }
 const formOf = (account: AppAccount | null, directory: AppDirectory | null): AppForm => ({
   on: !!account && account.status !== "disabled",
   role: account?.role ?? directory?.roles[0]?.value ?? "",
   scope: account?.scope ?? { level: "", primaryAreaId: null, alsoCoversAreaIds: [] },
+  followWoven: false,
 });
 
 export function PersonEditor({
@@ -106,7 +109,7 @@ export function PersonEditor({
       if (!directories[app] || (!account && !form.on) || (same(form, was) && !(renamed && form.on))) continue;
       if (form.on && !form.scope.level) return setProblem(`Choose what they cover in ${APP_NAMES[app]}.`);
       if (form.on && form.scope.level !== "global" && !form.scope.primaryAreaId) return setProblem(`Choose their area in ${APP_NAMES[app]}.`);
-      const change: AppSave = { id: account?.id ?? null, on: form.on, wasOff: account?.status === "disabled", role: form.role, scope: form.scope };
+      const change: AppSave = { id: account?.id ?? null, on: form.on, wasOff: account?.status === "disabled", role: form.role, scope: form.scope, ...(form.followWoven ? { followWoven: true } : {}) };
       input[app] = change;
     }
     if (!input.hub && !input.sunny && !input.bubbles) return setProblem("Nothing has changed.");
@@ -287,6 +290,16 @@ export function PersonEditor({
         return (
           <AppSection key={app} title={APP_NAMES[app]} on={apps[app].on} setOn={(on) => setApp(app, { on })} disabled={self} note={account && account.email.toLowerCase() !== person!.email ? `Signs in as ${account.email}` : undefined}>
             <AppFields app={app} form={apps[app]} directory={directory} self={self} onChange={(next) => setApp(app, next)} />
+            {account?.held && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className={cx(check, "mt-0.5")} checked={apps[app].followWoven} onChange={(e) => setApp(app, { followWoven: e.target.checked })} />
+                <span>
+                  Let Woven update their role and area again
+                  <span className="block text-xs text-muted">They were set here, so the nightly Woven sync leaves them alone.</span>
+                </span>
+              </label>
+            )}
+            {account && !account.held && !same([apps[app].role, apps[app].scope], [account.role, account.scope]) && <p className="m-0 text-sm text-muted">Woven will not change this back.</p>}
             {!account && <p className="m-0 text-sm text-muted">They get an email from {APP_NAMES[app]} to set their own password.</p>}
           </AppSection>
         );
