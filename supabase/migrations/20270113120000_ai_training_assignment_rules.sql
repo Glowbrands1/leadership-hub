@@ -1,4 +1,4 @@
--- NOT APPLIED YET. Apply it before the code that uses it is deployed (the code before it keeps working either way).
+-- Applied to the Hub's project (infkgacaecdsaidutens) on 29 Dec 2026 (UTC), run by the owner, before the code that uses it was deployed.
 -- AI TRAINING -> ASSIGNMENTS (AI Training reviewer, 29 Dec 2026, on the monthly grid):
 --
 --  1. "Track extensions under More time: date requested, new due date and who approved it": three columns beside a mark.
