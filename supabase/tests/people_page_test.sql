@@ -1,11 +1,11 @@
--- The People page (20270113120000). SYNTHETIC accounts. Every check raises on failure.
+-- The People page (20270115120000). SYNTHETIC accounts. Every check raises on failure.
 \set ON_ERROR_STOP on
 \o /dev/null
 
 alter table auth.users add column if not exists raw_user_meta_data jsonb;
 alter table auth.users add column if not exists last_sign_in_at timestamptz;
 create table if not exists app.profiles (user_id uuid primary key references auth.users (id) on delete cascade, display_name text not null);
-\ir ../migrations/20270113120000_people_page.sql
+\ir ../migrations/20270115120000_people_page.sql
 
 insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) values
   ('00000000-0000-0000-0000-0000000000e1', 'boss@example.test', now(), '{"full_name": "Page Boss"}'),

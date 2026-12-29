@@ -18,7 +18,7 @@ meetings, and choose which of the three sites each person uses.
 
 ## Going live
 
-1. Run `supabase/migrations/20270113120000_people_page.sql` on the Hub database. It changes nobody's access.
+1. Run `supabase/migrations/20270115120000_people_page.sql` on the Hub database. It changes nobody's access.
 2. Make two new random secrets (32 characters or more, not the bell's or the reviews'). In Vercel:
    - Hub: `HUB_USERS_SECRET_ASK_SUNNY`, `HUB_USERS_SECRET_ASK_BUBBLES`
    - Ask Sunny: `HUB_USERS_SECRET` = the first. Ask Bubbles: `HUB_USERS_SECRET` = the second.

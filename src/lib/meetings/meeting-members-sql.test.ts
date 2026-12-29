@@ -29,7 +29,7 @@ describe("l10.meeting_members is MEMBERS (the owner, 27 Nov 2026: \"there are al
     expect([...latestSeed()].sort()).toEqual([...expected].sort());
   });
   it("no migration after the People page empties the list: people added from the page would be lost", () => {
-    const later = readdirSync(DIR).filter((f) => f.endsWith(".sql") && f > "20270113120000");
+    const later = readdirSync(DIR).filter((f) => f.endsWith(".sql") && f > "20270115120000");
     for (const f of later) {
       for (const [statement] of readFileSync(join(DIR, f), "utf8").matchAll(/delete from l10\.meeting_members[^;]*;/g)) expect(statement, f).toMatch(/\bnot (mm\.)?from_page\b/);
     }

@@ -1,4 +1,4 @@
--- The Lincoln salons join the Omaha NE SD L10 and St. Joseph leaves it (20270112120000). SYNTHETIC accounts and figures.
+-- The Lincoln salons join the Omaha NE SD L10 and St. Joseph leaves it (20270114120000). SYNTHETIC accounts and figures.
 -- Run after every L10 migration (supabase/tests/run_l10_partner_tests.sh). Every check raises on failure.
 \set ON_ERROR_STOP on
 \o /dev/null
@@ -25,9 +25,9 @@ insert into l10.meeting_state (meeting_key, version, data) values
      {"id": "k", "metric": "Lawrence · PPTA", "owner": "Shelley Harrison", "weeks": [9, 10]}]}')
 on conflict (meeting_key) do update set version = excluded.version, data = excluded.data;
 
-\ir ../migrations/20270112120000_l10_lincoln_st_joseph_districts.sql
+\ir ../migrations/20270114120000_l10_lincoln_st_joseph_districts.sql
 -- Running it once more changes nothing.
-\ir ../migrations/20270112120000_l10_lincoln_st_joseph_districts.sql
+\ir ../migrations/20270114120000_l10_lincoln_st_joseph_districts.sql
 
 do $$
 declare one jsonb; two jsonb; three jsonb;

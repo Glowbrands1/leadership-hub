@@ -18,7 +18,7 @@ export function removalsFrom(rows: unknown): Removals {
 }
 
 /**
- * Who has been put on which meeting from the People page (l10.meeting_members.from_page, 20270113120000), as full names:
+ * Who has been put on which meeting from the People page (l10.meeting_members.from_page, 20270115120000), as full names:
  * shown after the people in MEMBERS. Read and shaped exactly like the removals; someone added and then taken off is in both.
  */
 export type Additions = Record<string, string[]>;

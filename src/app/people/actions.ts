@@ -34,7 +34,7 @@ const HUB = "hub" as const;
 const NOT_ALLOWED: SaveResult = { lines: [{ app: HUB, ok: false, message: "Only Hub admins can manage people." }] };
 const SAMPLE: SaveResult = { lines: [{ app: HUB, ok: false, message: "This is sample data: nothing was saved." }] };
 
-/** The database's own refusals (20270113120000), in the page's words. */
+/** The database's own refusals (20270115120000), in the page's words. */
 const DB_MESSAGES: Record<string, string> = {
   "42501": "Only Hub admins can manage people.",
   PE001: "This account is turned off. Turn it on and save, then change it.",
