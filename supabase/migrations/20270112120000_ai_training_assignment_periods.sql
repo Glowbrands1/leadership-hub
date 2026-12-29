@@ -1,4 +1,4 @@
--- NOT APPLIED YET. Apply it before the code that uses it is deployed (the code before it keeps working either way).
+-- Applied to the Hub's project (infkgacaecdsaidutens) on 29 Dec 2026 (UTC), with the owner's yes, before the code that uses it was deployed.
 -- AI TRAINING -> ASSIGNMENTS (Pau, 28 Dec 2026): work sent on the 16th for the 1st to 15th read Missing for the period it
 -- was for; it "should be done (late)". And one roster for all three apps, kept here.
 --
