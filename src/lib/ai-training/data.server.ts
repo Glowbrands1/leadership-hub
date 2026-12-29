@@ -1,5 +1,17 @@
 import "server-only";
 
+import {
+  boxKey,
+  extensionText,
+  formatDay,
+  periodLabel,
+  type AssignmentChange,
+  type AssignmentMark,
+  type AssignmentPeriod,
+  type AssignmentPerson,
+  type Cadence,
+  type MarkState,
+} from "./assignments";
 import { cookies } from "next/headers";
 import { fixtureMode, type Unavailable } from "@/lib/meetings/data.server";
 import { fixtureFiles } from "@/lib/meetings/files.fixture";
@@ -465,11 +477,55 @@ export async function trainingFilesContext(): Promise<
 
 /** The roster, the marks and who submitted in the Hub, as the database returns them (editors only; migration 20270105120000). */
 export interface LoadedAssignments {
-  people: { id: string; name: string; group: string | null; startDate: string | null; sortOrder: number | null }[];
-  marks: { personId: string; month: string; half: 0 | 1; state: "done" | "extended" }[];
+  people: AssignmentPerson[];
+  marks: AssignmentMark[];
   submitters: { id?: string; userName: string; status: SubmissionStatus; createdAt: string }[];
-  /** The period a reviewer chose for a submission, by its id (migration 20270112120000; none before it is applied). */
-  periods: { submissionId: string; month: string; half: 0 | 1 }[];
+  /** The period a reviewer chose for a submission, by its id (migration 20270112120000). */
+  periods: { submissionId: string; period: AssignmentPeriod }[];
+  /** The latest changes, newest first (migration 20270113120000; none before it is applied). */
+  changes: AssignmentChange[];
+}
+
+/** A row's half of a month, or its week; null when it has neither. */
+const toPeriod = (r: Raw): AssignmentPeriod | null =>
+  str(r.week) ? { week: str(r.week) } : str(r.month) ? { month: str(r.month), half: r.half === 1 ? 1 : 0 } : null;
+
+const toMark = (m: Raw): AssignmentMark[] => {
+  const period = toPeriod(m);
+  if (!period || (m.state !== "done" && m.state !== "extended")) return [];
+  const extension = { requestedOn: strOrNull(m.requested_on), dueOn: strOrNull(m.due_on), approvedBy: strOrNull(m.approved_by) };
+  return [{ personId: str(m.person_id), period, state: m.state, ...(m.state === "extended" || extension.dueOn ? { extension } : {}) }];
+};
+
+const markWords = (mark?: Pick<AssignmentMark, "state" | "extension">): string =>
+  !mark ? "No mark" : mark.state === "done" ? "Done by hand" : `More time${mark.extension ? ` (${extensionText(mark.extension)})` : ""}`;
+
+const CADENCE_WORDS = { half: "twice a month", week: "weekly" };
+
+/** One row of the change history, in words. */
+function toChange(c: Raw): AssignmentChange {
+  const words = (value: unknown): string => {
+    const v = value && typeof value === "object" ? (value as Raw) : null;
+    if (c.what === "mark") return markWords(v ? toMark({ ...v, month: c.month, half: c.half, week: c.week })[0] : undefined);
+    if (c.what === "period") {
+      const period = v ? toPeriod(v) : null;
+      return period ? `counts for ${periodLabel(period)}` : "period worked out from the day it was sent";
+    }
+    if (!v) return "not on the roster";
+    const start = strOrNull(v.start_date);
+    return ["on the roster", CADENCE_WORDS[v.cadence === "week" ? "week" : "half"], strOrNull(v.group_name), start && `started ${formatDay(start)}`].filter(Boolean).join(", ");
+  };
+  return {
+    id: String(c.id ?? ""),
+    at: str(c.at),
+    by: strOrNull(c.by_name),
+    personId: strOrNull(c.person_id),
+    personName: strOrNull(c.person_name),
+    submissionId: strOrNull(c.submission_id),
+    period: c.what === "mark" ? toPeriod(c) : null,
+    before: words(c.before),
+    after: words(c.after),
+  };
 }
 
 export const toAssignments = (d: unknown): LoadedAssignments => {
@@ -481,10 +537,9 @@ export const toAssignments = (d: unknown): LoadedAssignments => {
       group: strOrNull(p.group_name),
       startDate: strOrNull(p.start_date),
       sortOrder: typeof p.sort_order === "number" ? p.sort_order : null,
+      cadence: p.cadence === "week" ? "week" : "half",
     })),
-    marks: arr(r.marks)
-      .filter((m) => m.state === "done" || m.state === "extended")
-      .map((m) => ({ personId: str(m.person_id), month: str(m.month), half: m.half === 1 ? 1 : 0, state: m.state as "done" | "extended" })),
+    marks: [...arr(r.marks), ...arr(r.week_marks)].flatMap(toMark),
     submitters: arr(r.submitters)
       .filter((s) => str(s.userName) && str(s.createdAt))
       .map((s) => ({
@@ -493,9 +548,11 @@ export const toAssignments = (d: unknown): LoadedAssignments => {
         status: (["approved", "changes_requested"].includes(str(s.status)) ? s.status : "pending") as SubmissionStatus,
         createdAt: str(s.createdAt),
       })),
-    periods: arr(r.periods)
-      .filter((p) => str(p.submission_id) && str(p.month))
-      .map((p) => ({ submissionId: str(p.submission_id), month: str(p.month), half: p.half === 1 ? 1 : 0 })),
+    periods: arr(r.periods).flatMap((p) => {
+      const period = toPeriod(p);
+      return period && str(p.submission_id) ? [{ submissionId: str(p.submission_id), period }] : [];
+    }),
+    changes: arr(r.changes).filter((c) => str(c.at)).map(toChange),
   };
 };
 
@@ -504,8 +561,13 @@ type FixtureAssignments = LoadedAssignments;
 const fixtureAssignmentsKey = Symbol.for("hub.ai-training.assignments.fixture");
 function fixtureAssignments(): FixtureAssignments {
   const g = globalThis as unknown as Record<symbol, FixtureAssignments | undefined>;
-  g[fixtureAssignmentsKey] ??= { people: [], marks: [], submitters: [], periods: [] };
+  g[fixtureAssignmentsKey] ??= { people: [], marks: [], submitters: [], periods: [], changes: [] };
   return g[fixtureAssignmentsKey]!;
+}
+/** The database's triggers write the history down; fixture mode does it here. */
+function fixtureChange(change: Pick<AssignmentChange, "before" | "after"> & Partial<AssignmentChange>): void {
+  const f = fixtureAssignments();
+  f.changes = [{ id: crypto.randomUUID(), at: new Date().toISOString(), by: "Example Editor", personId: null, personName: null, submissionId: null, period: null, ...change }, ...f.changes];
 }
 
 export async function loadAssignments(since: string): Promise<Load<LoadedAssignments>> {
@@ -513,7 +575,7 @@ export async function loadAssignments(since: string): Promise<Load<LoadedAssignm
     if (!(await fixtureEditor())) return { ok: false, reason: "forbidden" };
     const f = fixtureAssignments();
     const submitters = fixture().submissions.map((s) => ({ id: s.id, userName: s.userName, status: s.status, createdAt: s.createdAt }));
-    return { ok: true, value: { people: [...f.people], marks: [...f.marks], periods: [...f.periods], submitters } };
+    return { ok: true, value: { people: [...f.people], marks: [...f.marks], periods: [...f.periods], changes: [...f.changes], submitters } };
   }
   return read("ai_training_assignments", { p_since: since }, toAssignments);
 }
@@ -527,7 +589,7 @@ export async function addAssignmentPeople(input: { names: string[]; group: strin
     for (const name of input.names) {
       if (have.has(name.toLowerCase())) continue;
       have.add(name.toLowerCase());
-      f.people.push({ id: crypto.randomUUID(), name, group: input.group, startDate: input.startDate, sortOrder: null });
+      f.people.push({ id: crypto.randomUUID(), name, group: input.group, startDate: input.startDate, sortOrder: null, cadence: "half" });
       added++;
     }
     return added ? { ok: true, value: added } : { ok: false, message: "Those names are already on the roster." };
@@ -546,24 +608,64 @@ export async function removeAssignmentPerson(id: string): Promise<Write> {
   return write("ai_training_assignment_remove", { p_id: id }, "roster", () => undefined);
 }
 
-export async function setAssignmentMark(input: { personId: string; month: string; half: 0 | 1; state: "done" | "extended" | null }): Promise<Write> {
-  if (fixtureMode()) {
-    if (!(await fixtureEditor())) return forbidden;
-    const f = fixtureAssignments();
-    f.marks = f.marks.filter((m) => !(m.personId === input.personId && m.month === input.month && m.half === input.half));
-    if (input.state) f.marks.push({ personId: input.personId, month: input.month, half: input.half, state: input.state });
-    return { ok: true, value: undefined };
-  }
-  return write("ai_training_assignment_mark", { p_person: input.personId, p_month: input.month, p_half: input.half, p_state: input.state }, "mark", () => undefined);
+export interface MarkInput {
+  personId: string;
+  period: AssignmentPeriod;
+  /** "done" keeps an extension already recorded; null clears the mark. */
+  state: MarkState | null;
+  /** With "extended". A blank approver is the editor themself. */
+  extension?: { requestedOn: string; dueOn: string; approvedBy: string };
 }
 
-/** Which period a submission is for, wherever it was submitted; the tracker follows it instead of the day it was sent. */
-export async function setSubmissionPeriod(input: { app: "hub" | "sunny" | "bubbles"; id: string; month: string; half: 0 | 1 }): Promise<Write> {
+/** A period as the database functions take it. */
+const periodArgs = (period: AssignmentPeriod) =>
+  "week" in period ? { p_month: null, p_half: null, p_week: period.week } : { p_month: period.month, p_half: period.half, p_week: null };
+
+export async function setAssignmentMark(input: MarkInput): Promise<Write> {
   if (fixtureMode()) {
     if (!(await fixtureEditor())) return forbidden;
     const f = fixtureAssignments();
-    f.periods = [...f.periods.filter((p) => p.submissionId !== input.id), { submissionId: input.id, month: input.month, half: input.half }];
+    const key = boxKey(input.personId, input.period);
+    const old = f.marks.find((m) => boxKey(m.personId, m.period) === key);
+    const extension = input.state === "extended" && input.extension ? { ...input.extension, approvedBy: input.extension.approvedBy || "Example Editor" } : old?.extension;
+    f.marks = f.marks.filter((m) => m !== old);
+    if (input.state) f.marks.push({ personId: input.personId, period: input.period, state: input.state, ...(extension ? { extension } : {}) });
+    fixtureChange({ personId: input.personId, personName: f.people.find((p) => p.id === input.personId)?.name ?? null, period: input.period, before: markWords(old), after: markWords(input.state ? { state: input.state, extension } : undefined) });
     return { ok: true, value: undefined };
   }
-  return write("ai_training_assignment_period", { p_app: input.app, p_submission: input.id, p_month: input.month, p_half: input.half }, "period", () => undefined);
+  return write(
+    "ai_training_assignment_set",
+    {
+      p_person: input.personId,
+      ...periodArgs(input.period),
+      p_state: input.state,
+      p_requested: input.extension?.requestedOn ?? null,
+      p_due: input.extension?.dueOn ?? null,
+      p_approved_by: input.extension?.approvedBy ?? null,
+    },
+    "mark",
+    () => undefined,
+  );
+}
+
+/** How often someone has an assignment, and when they started. */
+export async function setAssignmentPerson(input: { id: string; cadence: Cadence; startDate: string | null }): Promise<Write> {
+  if (fixtureMode()) {
+    if (!(await fixtureEditor())) return forbidden;
+    const f = fixtureAssignments();
+    f.people = f.people.map((p) => (p.id === input.id ? { ...p, cadence: input.cadence, startDate: input.startDate } : p));
+    return { ok: true, value: undefined };
+  }
+  return write("ai_training_assignment_person", { p_id: input.id, p_cadence: input.cadence, p_start: input.startDate }, "roster", () => undefined);
+}
+
+/** Which period a submission is for, wherever it was submitted; the tracker follows it instead of working it out. */
+export async function setSubmissionPeriod(input: { app: "hub" | "sunny" | "bubbles"; id: string; period: AssignmentPeriod }): Promise<Write> {
+  if (fixtureMode()) {
+    if (!(await fixtureEditor())) return forbidden;
+    const f = fixtureAssignments();
+    f.periods = [...f.periods.filter((p) => p.submissionId !== input.id), { submissionId: input.id, period: input.period }];
+    return { ok: true, value: undefined };
+  }
+  return write("ai_training_assignment_period", { p_app: input.app, p_submission: input.id, ...periodArgs(input.period) }, "period", () => undefined);
 }

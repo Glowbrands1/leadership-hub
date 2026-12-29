@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { loadCatalog, loadPages, loadReviewList } from "@/lib/ai-training/data.server";
-import { halvesThrough, submissionPeriods } from "@/lib/ai-training/assignments";
+import { periodsThrough, submissionPeriods } from "@/lib/ai-training/assignments";
 import { hubToday, loadAssignmentTracker } from "@/lib/ai-training/assignments.server";
 import { loadRemoteReviewList } from "@/lib/ai-training/remote.server";
 import { ManageScreen } from "../_components/ManageScreen";
@@ -36,7 +36,7 @@ async function Manage({ searchParams }: { searchParams: Search }) {
         submissions: [...submissions.value, ...remote.submissions].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
         remoteProblems: remote.problems,
         // The period each piece of work counts for now, and the ones a reviewer can choose, newest first.
-        periods: tracker.ok ? { options: halvesThrough(hubToday()).reverse(), current: submissionPeriods(tracker.value) } : undefined,
+        periods: tracker.ok ? { options: [...periodsThrough(hubToday(), "half").reverse(), ...periodsThrough(hubToday(), "week").reverse()], current: submissionPeriods(tracker.value) } : undefined,
       }}
       initialTab={typeof tab === "string" ? tab : undefined}
     />

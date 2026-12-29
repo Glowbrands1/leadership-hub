@@ -513,8 +513,9 @@ describe("getAiTraining assignments (the Hub's AI assignment tracker)", () => {
   const tracker = {
     people: [
       { id: "p1", name: "Wren", group: "STC", startDate: null, sortOrder: null },
-      { id: "p2", name: "Oskar Penhallow", group: "STC", startDate: null, sortOrder: null },
-      { id: "p3", name: "Tilda Marsh", group: "Support staff", startDate: null, sortOrder: null },
+      // Started this month: a missed half would be filled first (Madeline, 29 Dec 2026).
+      { id: "p2", name: "Oskar Penhallow", group: "STC", startDate: "2026-12-01", sortOrder: null },
+      { id: "p3", name: "Tilda Marsh", group: "Support staff", startDate: "2026-12-01", sortOrder: null },
     ],
     marks: [],
     submissions: [
@@ -539,7 +540,7 @@ describe("getAiTraining assignments (the Hub's AI assignment tracker)", () => {
     const late = { ...tracker, submissions: [{ name: "Wren", day: "2026-12-16", status: "approved" as const, app: "Leadership Hub", period: { month: "2026-12", half: 0 as const } }] };
     const tools = makeAppTools(loaders({ loadAiAssignments: async () => ({ ok: true, tracker: late, today: "2026-12-28" }) }));
     const r = await run(tools, "getAiTraining", { part: "assignments" });
-    expect(String(r.data.tracker)).toMatch(/- Wren \(STC\): 1 done, .*1 sent late\..*Dec 1–15, 2026: Done \(late\)/);
+    expect(String(r.data.tracker)).toMatch(/- Wren \(STC\): 1 done, .*1 late, .*Dec 1–15, 2026: Done, late \(sent Dec 16, 2026\)/);
   });
 
   it("anyone else is told it is for editors, with nothing from it", async () => {

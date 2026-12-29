@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { Button, ButtonLink, Card, ChipSelect, EmptyState, Field, PageHeader, PillTabs, cx, inputClass } from "@/components/ui";
 import { groupTrackLessons } from "@/lib/ai-training/catalog";
-import { halfLabel, type AssignmentPeriod } from "@/lib/ai-training/assignments";
+import { periodKey, periodLabel, type AssignmentPeriod } from "@/lib/ai-training/assignments";
 import { SUBMISSION_STATUS_LABEL, TRAINING_PAGE_KEYS, TRAINING_PAGE_LABEL, type SubmissionStatus, type TrainingCatalog, type TrainingPage, type TrainingSubmission } from "@/lib/ai-training/types";
 import {
   addTrackAction,
@@ -415,14 +415,14 @@ function SubmissionsTab({ submissions, problems, periods }: { submissions: Train
   );
 }
 
-const periodValue = (p: AssignmentPeriod) => `${p.month}|${p.half}`;
-
 function ReviewCard({ submission, periods }: { submission: TrainingSubmission; periods?: ReviewPeriods }) {
   // Work from someone the tracker cannot match has no current period, so no choice is offered for it.
   const counted = periods?.current[submission.id];
+  // Weeks for a weekly person, halves of a month for everyone else.
+  const options = counted ? (periods?.options ?? []).filter((p) => "week" in p === "week" in counted) : [];
   const [chosen, setChosen] = useState<string | null>(null);
-  const value = chosen ?? (counted ? periodValue(counted) : "");
-  const period = counted ? periods?.options.find((p) => periodValue(p) === value) : undefined;
+  const value = chosen ?? (counted ? periodKey(counted) : "");
+  const period = options.find((p) => periodKey(p) === value);
   const [feedback, setFeedback] = useState(submission.feedback);
   const { pending, error, run } = useRun();
   return (
@@ -469,18 +469,18 @@ function ReviewCard({ submission, periods }: { submission: TrainingSubmission; p
             placeholder="Optional for approval; say what to change when requesting changes."
           />
         </Field>
-        {counted && periods ? (
+        {counted ? (
           <div className="flex flex-wrap items-end gap-2">
             <Field label="Counts for">
               <select className={inputClass} value={value} onChange={(e) => setChosen(e.target.value)}>
-                {periods.options.map((p) => (
-                  <option key={periodValue(p)} value={periodValue(p)}>
-                    {halfLabel(p.month, p.half)}
+                {options.map((p) => (
+                  <option key={periodKey(p)} value={periodKey(p)}>
+                    {periodLabel(p)}
                   </option>
                 ))}
               </select>
             </Field>
-            {submission.status === "approved" && period && value !== periodValue(counted) ? (
+            {submission.status === "approved" && period && value !== periodKey(counted) ? (
               <Button variant="outline" disabled={pending} onClick={() => run(() => setSubmissionPeriodAction({ id: submission.id, source: submission.source, period }))}>
                 Save period
               </Button>

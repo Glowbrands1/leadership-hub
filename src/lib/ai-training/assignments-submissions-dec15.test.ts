@@ -2,16 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   assignmentTrackerText,
-  currentHalfSummary,
-  markKey,
+  currentSummary,
   matchPerson,
   NEW_SUBMITTER_GROUP,
   newSubmitters,
-  nextMarkState,
   personTotals,
   statusOf,
-  trackerMarks,
+  trackerBoxes,
   unmatchedSubmitters,
+  type AssignmentMark,
   type AssignmentPerson,
   type AssignmentSubmission,
   type AssignmentTracker,
@@ -35,11 +34,18 @@ const JQ = person("j", "JQ");
 const PEOPLE = [WREN, OSKAR, TILDA, JQ];
 const sent = (name: string, day: string, status: AssignmentSubmission["status"], app = "Leadership Hub"): AssignmentSubmission => ({ name, day, status, app });
 const TODAY = "2026-12-15";
+/*
+ * AI Training reviewer, 29 Dec 2026: "If they have a missed half, their next submission fills that one first." So these people have
+ * their earlier halves done; before that rule, a submission always counted for the half it was sent in.
+ */
+const doneFor = (personId: string, halves: [string, 0 | 1][]): AssignmentMark[] => halves.map(([month, half]) => ({ personId, period: { month, half }, state: "done" }));
+const OCT: [string, 0 | 1][] = [["2026-10", 0], ["2026-10", 1]];
+const NOV: [string, 0 | 1][] = [["2026-11", 0], ["2026-11", 1]];
 
 describe(`${REPORT}: the grid follows the submissions in every app`, () => {
   const tracker: AssignmentTracker = {
     people: PEOPLE,
-    marks: [],
+    marks: [...doneFor("w", OCT), ...doneFor("o", [...OCT, NOV[0]]), ...doneFor("t", [...OCT, ...NOV]), ...doneFor("j", [...OCT, ...NOV])],
     submissions: [
       sent("Wren Halloway", "2026-11-04", "approved", "Ask Bubbles"),
       sent("Oskar Penhallow", "2026-11-20", "approved", "Leadership Hub"),
@@ -49,33 +55,33 @@ describe(`${REPORT}: the grid follows the submissions in every app`, () => {
       sent("Someone Else", "2026-12-11", "pending", "Ask Bubbles"),
     ],
   };
-  const marks = trackerMarks(tracker);
+  const marks = trackerBoxes(tracker);
 
   it("approved work reads Done, whichever app it was sent in", () => {
-    expect(statusOf(WREN, "2026-11", 0, marks, TODAY)).toBe("done");
-    expect(statusOf(OSKAR, "2026-11", 1, marks, TODAY)).toBe("done");
-    expect(statusOf(TILDA, "2026-12", 0, marks, TODAY)).toBe("done");
+    expect(statusOf(WREN, { month: "2026-11", half: 0 }, marks, TODAY)).toBe("done");
+    expect(statusOf(OSKAR, { month: "2026-11", half: 1 }, marks, TODAY)).toBe("done");
+    expect(statusOf(TILDA, { month: "2026-12", half: 0 }, marks, TODAY)).toBe("done");
   });
 
   it("work sent and not approved yet reads Submitted, not Due or Missing", () => {
-    expect(statusOf(OSKAR, "2026-12", 0, marks, TODAY)).toBe("submitted");
-    expect(statusOf(JQ, "2026-12", 0, marks, TODAY)).toBe("submitted");
+    expect(statusOf(OSKAR, { month: "2026-12", half: 0 }, marks, TODAY)).toBe("submitted");
+    expect(statusOf(JQ, { month: "2026-12", half: 0 }, marks, TODAY)).toBe("submitted");
   });
 
   it("a half with no submission still reads Missing or Due", () => {
-    expect(statusOf(WREN, "2026-11", 1, marks, TODAY)).toBe("missing");
-    expect(statusOf(WREN, "2026-12", 0, marks, TODAY)).toBe("due");
+    expect(statusOf(WREN, { month: "2026-11", half: 1 }, marks, TODAY)).toBe("missing");
+    expect(statusOf(WREN, { month: "2026-12", half: 0 }, marks, TODAY)).toBe("due");
   });
 
   it("this half's summary: done, submitted and still due", () => {
-    const now = currentHalfSummary(tracker, TODAY);
+    const now = currentSummary(tracker, TODAY, "half");
     expect(now.done.map((p) => p.name)).toEqual(["Tilda Marsh"]);
     expect(now.submitted.map((p) => p.name).sort()).toEqual(["JQ", "Oskar Penhallow"]);
     expect(now.due.map((p) => p.name)).toEqual(["Wren"]);
   });
 
   it("totals count approved work as done", () => {
-    expect(personTotals(OSKAR, marks, TODAY)).toMatchObject({ done: 1, submitted: 1 });
+    expect(personTotals(OSKAR, marks, TODAY)).toMatchObject({ done: 4, submitted: 1 });
   });
 
   it("someone not on the roster is listed so an editor can add them", () => {
@@ -93,36 +99,31 @@ describe(`${REPORT}: the grid follows the submissions in every app`, () => {
 describe("an editor's mark and a submission together", () => {
   it("approval reads Done over More time; a pending submission never undoes an editor's Done", () => {
     const tracker: AssignmentTracker = {
-      people: [WREN],
+      people: [{ ...WREN, startDate: "2026-11-01" }],
       marks: [
-        { personId: "w", month: "2026-11", half: 0, state: "extended" },
-        { personId: "w", month: "2026-11", half: 1, state: "done" },
+        { personId: "w", period: { month: "2026-11", half: 0 }, state: "extended" },
+        { personId: "w", period: { month: "2026-11", half: 1 }, state: "done" },
       ],
       submissions: [sent("Wren", "2026-11-10", "approved"), sent("Wren", "2026-11-25", "pending")],
     };
-    const marks = trackerMarks(tracker);
-    expect(statusOf(WREN, "2026-11", 0, marks, TODAY)).toBe("done");
-    expect(statusOf(WREN, "2026-11", 1, marks, TODAY)).toBe("done");
+    const marks = trackerBoxes(tracker);
+    expect(statusOf(WREN, { month: "2026-11", half: 0 }, marks, TODAY)).toBe("done");
+    expect(statusOf(WREN, { month: "2026-11", half: 1 }, marks, TODAY)).toBe("done");
   });
 
   it("late work for a half given More time fills that half, not the next one", () => {
     const tracker: AssignmentTracker = {
-      people: [WREN],
-      marks: [{ personId: "w", month: "2026-11", half: 1, state: "extended" }],
+      people: [{ ...WREN, startDate: "2026-11-16" }],
+      marks: [{ personId: "w", period: { month: "2026-11", half: 1 }, state: "extended" }],
       submissions: [sent("Wren", "2026-12-02", "approved"), sent("Wren", "2026-12-12", "pending")],
     };
-    const marks = trackerMarks(tracker);
-    expect(statusOf(WREN, "2026-11", 1, marks, TODAY)).toBe("done");
-    expect(statusOf(WREN, "2026-12", 0, marks, TODAY)).toBe("submitted");
-  });
-
-  it("a click on a box filled by a submission starts from Done", () => {
-    const marks = trackerMarks({ people: [WREN], marks: [], submissions: [sent("Wren", "2026-12-02", "pending")] });
-    expect(nextMarkState(marks.get(markKey("w", "2026-12", 0)))).toBe("done");
+    const marks = trackerBoxes(tracker);
+    expect(statusOf(WREN, { month: "2026-11", half: 1 }, marks, TODAY)).toBe("done");
+    expect(statusOf(WREN, { month: "2026-12", half: 0 }, marks, TODAY)).toBe("submitted");
   });
 
   it("work sent before the tracker began counts for nothing", () => {
-    const marks = trackerMarks({ people: [WREN], marks: [], submissions: [sent("Wren", "2026-09-20", "approved")] });
+    const marks = trackerBoxes({ people: [WREN], marks: [], submissions: [sent("Wren", "2026-09-20", "approved")] });
     expect(marks.size).toBe(0);
   });
 });
@@ -168,9 +169,9 @@ describe("if new person submits, add them there", () => {
   it("once added, nothing before their start reads Missing and their work fills in", () => {
     const juno = person("n", "Juno Castellan", { group: NEW_SUBMITTER_GROUP, startDate: "2026-12-01" });
     const tracker: AssignmentTracker = { people: [juno], marks: [], submissions: [sent("Juno Castellan", "2026-12-09", "approved")] };
-    const marks = trackerMarks(tracker);
-    expect(statusOf(juno, "2026-11", 1, marks, TODAY)).toBe("not_started");
-    expect(statusOf(juno, "2026-12", 0, marks, TODAY)).toBe("done");
+    const marks = trackerBoxes(tracker);
+    expect(statusOf(juno, { month: "2026-11", half: 1 }, marks, TODAY)).toBe("not_started");
+    expect(statusOf(juno, { month: "2026-12", half: 0 }, marks, TODAY)).toBe("done");
     expect(newSubmitters(tracker)).toEqual([]);
   });
 });

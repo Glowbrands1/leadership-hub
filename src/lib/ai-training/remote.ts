@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import type { AssignmentMark, AssignmentPeriod, AssignmentPerson } from "./assignments";
 import { toSubmissionFiles } from "./files";
 import type { SubmissionStatus, TrainingSubmission } from "./types";
 
@@ -320,9 +321,9 @@ export interface SubmittersDeps {
 
 /** The tracker's own rows as the other apps read them: names, dates and marks, never an email. */
 export interface HubRoster {
-  people: { id: string; name: string; group: string | null; startDate: string | null; sortOrder: number | null }[];
-  marks: { personId: string; month: string; half: 0 | 1; state: "done" | "extended" }[];
-  periods: { submissionId: string; month: string; half: 0 | 1 }[];
+  people: AssignmentPerson[];
+  marks: AssignmentMark[];
+  periods: { submissionId: string; period: AssignmentPeriod }[];
 }
 
 export type SubmittersResult =

@@ -32,7 +32,7 @@ export async function loadAssignmentTracker(): Promise<Load<AssignmentTracker>> 
   const own = await loadAssignments(SUBMITTERS_SINCE);
   if (!own.ok) return own;
   const remote = await loadRemoteSubmitters(SUBMITTERS_SINCE);
-  const periods = new Map(own.value.periods.map((p) => [p.submissionId, { month: p.month, half: p.half }]));
+  const periods = new Map(own.value.periods.map((p) => [p.submissionId, p.period]));
   const tracker: AssignmentTracker = {
     people: own.value.people,
     marks: own.value.marks,
@@ -40,6 +40,7 @@ export async function loadAssignmentTracker(): Promise<Load<AssignmentTracker>> 
       .filter((s) => s.day)
       .map((s) => (s.id && periods.has(s.id) ? { ...s, period: periods.get(s.id) } : s)),
     unreachable: remote.unreachable,
+    changes: own.value.changes,
   };
   // Pau, 15 Dec 2026: "if new person submits, add them there". Someone who submitted in any app and is not on the
   // roster joins it, under "New submitters", from the half of their first submission (as Ask Sunny and Ask Bubbles do).
@@ -52,7 +53,7 @@ export async function loadAssignmentTracker(): Promise<Load<AssignmentTracker>> 
     if (!added.ok) console.error("[ai-training] assignments: could not add new submitters to the roster:", added.message);
   }
   const again = await loadAssignments(SUBMITTERS_SINCE);
-  return { ok: true, value: again.ok ? { ...tracker, people: again.value.people, marks: again.value.marks } : tracker };
+  return { ok: true, value: again.ok ? { ...tracker, people: again.value.people, marks: again.value.marks, changes: again.value.changes } : tracker };
 }
 
 /** Today in the company's time zone (YYYY-MM-DD). */

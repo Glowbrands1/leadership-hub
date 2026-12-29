@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { halvesThrough } from "@/lib/ai-training/assignments";
+import { periodKey, periodRange, periodsThrough, type AssignmentPeriod, type Cadence } from "@/lib/ai-training/assignments";
 import { hubToday } from "@/lib/ai-training/assignments.server";
 import { slugify } from "@/lib/ai-training/catalog";
 import {
@@ -18,6 +18,7 @@ import {
   saveModule,
   savePage,
   setAssignmentMark,
+  setAssignmentPerson,
   setSubmissionPeriod,
   submitResponse,
   trainingFilesContext,
@@ -283,9 +284,9 @@ export async function savePageAction(input: { key: string; title: string; bodyMd
 
 /**
  * A review; `source` saves it in Ask Sunny / Ask Bubbles, where the submission was made (the person sees it there).
- * `period` (approvals) is the half of the month the work is for, which the Hub keeps for every app's tracker.
+ * `period` (approvals) is the half of the month, or the week, the work is for, which the Hub keeps for every app's tracker.
  */
-export async function reviewSubmissionAction(input: { id: string; status: SubmissionStatus; feedback: string; source?: RemoteApp; period?: { month: string; half: number } }): Promise<ActionResult> {
+export async function reviewSubmissionAction(input: { id: string; status: SubmissionStatus; feedback: string; source?: RemoteApp; period?: AssignmentPeriod }): Promise<ActionResult> {
   return attempt(async () => {
     if (!["pending", "approved", "changes_requested"].includes(input?.status)) throw new Invalid("Unknown status.");
     if (input.source !== undefined && !isRemoteApp(input.source)) throw new Invalid("Unknown app.");
@@ -293,7 +294,7 @@ export async function reviewSubmissionAction(input: { id: string; status: Submis
     const period = input.period === undefined ? null : cleanPeriod(input.period);
     const saved = await (input.source ? reviewRemote({ app: input.source, ...review }) : reviewSubmission(review));
     if (!saved.ok || !period) return saved;
-    const kept = await setSubmissionPeriod({ app: input.source ?? "hub", id: review.id, ...period });
+    const kept = await setSubmissionPeriod({ app: input.source ?? "hub", id: review.id, period });
     if (kept.ok) return kept;
     // The review itself is saved: show it, and say what is left to do.
     refresh();
@@ -302,24 +303,25 @@ export async function reviewSubmissionAction(input: { id: string; status: Submis
 }
 
 /** Changes the period of work already reviewed; the review stays as it is. */
-export async function setSubmissionPeriodAction(input: { id: string; source?: RemoteApp; period: { month: string; half: number } }): Promise<ActionResult> {
+export async function setSubmissionPeriodAction(input: { id: string; source?: RemoteApp; period: AssignmentPeriod }): Promise<ActionResult> {
   return attempt(async () => {
     if (input?.source !== undefined && !isRemoteApp(input.source)) throw new Invalid("Unknown app.");
-    return setSubmissionPeriod({ app: input.source ?? "hub", id: id(input?.id, "submission"), ...cleanPeriod(input?.period) });
+    return setSubmissionPeriod({ app: input.source ?? "hub", id: id(input?.id, "submission"), period: cleanPeriod(input?.period) });
   });
 }
 
-function cleanPeriod(value: { month: string; half: number } | undefined): { month: string; half: 0 | 1 } {
-  const month = String(value?.month ?? "");
-  const half = value?.half;
-  // Only a period the tracker already has: from its first month through the half today is in.
-  if ((half !== 0 && half !== 1) || !halvesThrough(hubToday()).some((h) => h.month === month && h.half === half)) throw new Invalid("Unknown assignment period.");
-  return { month, half };
+/** Only a period the tracker already has: from its start through the one today is in. */
+function cleanPeriod(value: unknown): AssignmentPeriod {
+  const v = (value ?? {}) as { month?: unknown; half?: unknown; week?: unknown };
+  const known = (["half", "week"] as const).flatMap((cadence) => periodsThrough(hubToday(), cadence));
+  const wanted = v.week !== undefined ? `week|${String(v.week)}` : `${String(v.month)}|${String(v.half)}`;
+  const period = known.find((p) => periodKey(p) === wanted);
+  if (!period) throw new Invalid("Unknown assignment period.");
+  return period;
 }
 
 /* ── Assignments (the twice-monthly AI assignment tracker; Pau, 15 Dec 2026) ─────────────────────────────────────── */
 
-const MONTH = /^20[0-9]{2}-(0[1-9]|1[0-2])$/;
 const DAY = /^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
 
 export async function addAssignmentPeopleAction(input: { names: string; group: string; startDate: string }): Promise<ActionResult<number>> {
@@ -343,14 +345,33 @@ export async function removeAssignmentPersonAction(input: { personId: string }):
   return attempt(async () => removeAssignmentPerson(id(input?.personId, "person")));
 }
 
-/** Sets one half's mark: "done", "extended" (More time), or null to clear it. */
-export async function setAssignmentMarkAction(input: { personId: string; month: string; half: number; state: "done" | "extended" | null }): Promise<ActionResult> {
+/** Twice a month or weekly, and the day they started. */
+export async function setAssignmentPersonAction(input: { personId: string; cadence: Cadence; startDate: string }): Promise<ActionResult> {
   return attempt(async () => {
-    const month = String(input?.month ?? "");
-    if (!MONTH.test(month)) throw new Invalid("Unknown month.");
-    if (input?.half !== 0 && input?.half !== 1) throw new Invalid("Unknown half of the month.");
+    if (input?.cadence !== "half" && input?.cadence !== "week") throw new Invalid("Choose twice a month or weekly.");
+    const startDate = String(input?.startDate ?? "").trim();
+    if (startDate && !DAY.test(startDate)) throw new Invalid("The start date is not a date.");
+    return setAssignmentPerson({ id: id(input?.personId, "person"), cadence: input.cadence, startDate: startDate || null });
+  });
+}
+
+/** Sets one period's mark: "done" (by hand), "extended" (More time, with its dates and approver), or null to clear it. */
+export async function setAssignmentMarkAction(input: {
+  personId: string;
+  period: AssignmentPeriod;
+  state: "done" | "extended" | null;
+  extension?: { requestedOn: string; dueOn: string; approvedBy: string };
+}): Promise<ActionResult> {
+  return attempt(async () => {
+    const personId = id(input?.personId, "person");
+    const period = cleanPeriod(input?.period);
     const state = input?.state ?? null;
     if (state !== null && state !== "done" && state !== "extended") throw new Invalid("Unknown mark.");
-    return setAssignmentMark({ personId: id(input?.personId, "person"), month, half: input.half, state });
+    if (state !== "extended") return setAssignmentMark({ personId, period, state });
+    const requestedOn = String(input.extension?.requestedOn ?? "").trim();
+    const dueOn = String(input.extension?.dueOn ?? "").trim();
+    if (!DAY.test(requestedOn)) throw new Invalid("Choose the day the extra time was requested.");
+    if (!DAY.test(dueOn) || dueOn <= periodRange(period).end) throw new Invalid("The new due date must be after the original one.");
+    return setAssignmentMark({ personId, period, state, extension: { requestedOn, dueOn, approvedBy: textField(input.extension?.approvedBy, "Approved by", 120, false) } });
   });
 }

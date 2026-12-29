@@ -175,7 +175,7 @@ describe("/api/ai-training/submitters: who submitted in the Hub, for the Assignm
 
   // Pau, 28 Dec 2026: marks set in one app never reached the others. The Hub's roster goes to all of them.
   it("sends the Hub's roster, and submission ids; leaves the roster out while the database has none", async () => {
-    const roster = { people: [], marks: [{ personId: "p", month: "2026-12", half: 0 as const, state: "done" as const }], periods: [] };
+    const roster = { people: [], marks: [{ personId: "p", period: { month: "2026-12", half: 0 as const }, state: "done" as const }], periods: [] };
     const id = "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
     const load = async () => [{ id, userName: "Dana Whitlock", status: "approved", createdAt: "2026-12-04T15:00:00Z" }];
     const result = await receiveSubmittersRequest(req({ since: "2026-09-30" }), { key: KEY, load, roster: async () => roster });
