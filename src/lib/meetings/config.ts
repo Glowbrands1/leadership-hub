@@ -145,7 +145,7 @@ export const MEMBERS: Record<MeetingKey, string[]> = {
   // 7 Dec 2026 (Madeline): Sydney Young is no longer on NE Central; her account loses the meeting's role
   // (20261230120000_l10_sd_access_dec7.sql). Sarah Cotton opens every SD L10 by role, and is listed on her own only.
   // January 2027 (Madeline, 28 Dec 2026): the Lincoln salons join Sarah's district, so Brandi, Kateryna and Taylor move to
-  // Omaha NE. St. Joseph leaves it with no DM; Madeline covers it and Kylie joins the Kansas City meeting.
+  // Omaha NE. St. Joseph goes to Madeline Patterson and Kylie joins the Kansas City meeting.
   "stc-sd-one": ["Kivryn", "Machelle", "Kammala", "Allison"],
   "stc-sd-two": ["Sarah", "Savana", "Courtnee", "Erin", "Kristin", "Kailey", "Aundasey", "Carly", "Grace", "Brandi", "Kateryna", "Taylor"],
   "stc-sd-three": ["Shelley", "Veronica", "Kaitlyn", "Kylie"],
