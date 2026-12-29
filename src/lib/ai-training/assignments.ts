@@ -77,6 +77,8 @@ export interface AssignmentSubmission {
   /** YYYY-MM-DD: the business day it was sent. */
   readonly day: string;
   readonly status: "pending" | "approved" | "changes_requested";
+  /** The moment it was sent (ISO), so two pieces sent on one day, in any apps, keep their order. */
+  readonly sentAt?: string;
   /** The app it was sent in, e.g. "Leadership Hub". */
   readonly app: string;
   /** The submission's id in that app, when the app sends it. */
@@ -324,7 +326,7 @@ function placeSubmissions(tracker: AssignmentTracker): { personId: string; perio
   const marks = new Map(tracker.marks.map((m) => [boxKey(m.personId, m.period), m]));
   const known = [...(tracker.submissions ?? [])]
     .filter((s) => s.day >= start)
-    .sort((a, b) => a.day.localeCompare(b.day))
+    .sort((a, b) => a.day.localeCompare(b.day) || (a.sentAt && b.sentAt ? Date.parse(a.sentAt) - Date.parse(b.sentAt) : 0))
     .flatMap((submission) => {
       const person = matchPerson(tracker.people, submission.name);
       if (!person) return [];
@@ -370,10 +372,19 @@ export function trackerBoxes(tracker: AssignmentTracker): Map<string, Box> {
 /** How many of a box's submissions wait for review. */
 export const toReview = (box: Box): number => box.submissions.filter((p) => p.submission.status === "pending").length;
 
+/** The work a box's status is about: approved, else waiting for review, else what was sent back for changes. */
+function deciding(box: Box): readonly PlacedSubmission[] {
+  for (const status of ["approved", "pending"] as const) {
+    const work = box.submissions.filter((p) => p.submission.status === status);
+    if (work.length) return work;
+  }
+  return box.submissions;
+}
+
 /** The day the work a late box is about was sent; null when the box is not late. */
 export function lateDay(box: Box, status: HalfStatus): string | null {
   if (status !== "done_late" && status !== "submitted_late") return null;
-  return box.submissions.find((p) => (p.submission.status === "approved") === (status === "done_late"))?.submission.day ?? null;
+  return deciding(box)[0]?.submission.day ?? null;
 }
 
 /** The period each submission counts for now, by its id: what the review screen offers first. */
@@ -422,10 +433,11 @@ export function unmatchedSubmitters(tracker: AssignmentTracker): { name: string;
  */
 export function statusOf(person: AssignmentPerson, period: AssignmentPeriod, boxes: Boxes, today: string): HalfStatus {
   const box = boxOf(boxes, person, period);
-  const approved = box.submissions.filter((p) => p.submission.status === "approved");
-  if (approved.length) return approved.some((p) => !p.late) ? "done" : "done_late";
+  const work = deciding(box);
+  const onTime = work.some((p) => !p.late);
+  if (work[0]?.submission.status === "approved") return onTime ? "done" : "done_late";
   if (box.markedDone) return "done";
-  if (box.submissions.length) return box.submissions.some((p) => !p.late) ? "submitted" : "submitted_late";
+  if (work.length) return onTime ? "submitted" : "submitted_late";
   const last = lastDay(period, box.extension);
   if (box.extension && (last === null || today <= last)) return "extended";
   const range = periodRange(period);

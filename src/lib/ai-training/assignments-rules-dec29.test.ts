@@ -88,6 +88,18 @@ describe("If they have a missed half, their next submission fills that one first
     expect(box(DEC1).submissions).toHaveLength(2);
     expect(at(DEC1)).toBe("done_late");
   });
+  it("a late replacement for work sent back is late while it waits, with its own day", () => {
+    const { box, at, totals } = read([sent("2026-12-10", "changes_requested"), sent("2026-12-17", "pending")]);
+    expect(at(DEC1)).toBe("submitted_late");
+    expect(lateDay(box(DEC1), "submitted_late")).toBe("2026-12-17");
+    expect(totals.late).toBe(1);
+  });
+  it("two pieces sent on one day in different apps fill the missed half in the order they were sent", () => {
+    const evening = sent("2026-12-16", "pending", { app: "Ask Sunny", sentAt: "2026-12-17T01:00:00+00:00" });
+    const morning = sent("2026-12-16", "approved", { app: "Leadership Hub", sentAt: "2026-12-16T15:00:00Z" });
+    const { at } = read([evening, morning]);
+    expect([at(DEC1), at(DEC2)]).toEqual(["done_late", "submitted"]);
+  });
   it("a half marked Done by hand keeps the work sent in it", () => {
     const { at } = read([sent("2026-12-04")], [...CAUGHT_UP.slice(0, 2), done(DEC1)]);
     expect([at(half("2026-11", 0)), at(half("2026-11", 1)), at(DEC1)]).toEqual(["missing", "missing", "done"]);

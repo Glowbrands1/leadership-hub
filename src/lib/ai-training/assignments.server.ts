@@ -23,6 +23,7 @@ const HUB = "Leadership Hub";
 const toSubmission = (row: { id?: string; userName: string; status: string; createdAt: string }, app: string): AssignmentSubmission => ({
   name: row.userName,
   day: centralDate(row.createdAt),
+  sentAt: row.createdAt,
   status: row.status === "approved" || row.status === "changes_requested" ? row.status : "pending",
   app,
   ...(row.id ? { id: row.id } : {}),
