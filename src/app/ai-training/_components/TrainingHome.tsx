@@ -35,11 +35,14 @@ export function TrainingHome({
   canEdit,
   data,
   pendingReviews = 0,
+  reviewProblems = [],
   assignments = null,
 }: {
   canEdit: boolean;
   data: TrainingHomeData;
   pendingReviews?: number;
+  /** Apps whose submissions the count leaves out, in words (Pau, 28 Dec 2026: the count read 1 when there were 3). */
+  reviewProblems?: string[];
   assignments?: TrainingAssignments | null;
 }) {
   const router = useRouter();
@@ -74,6 +77,16 @@ export function TrainingHome({
           </ButtonLink>
         ) : null}
       </PageHeader>
+      {canEdit && reviewProblems.length ? (
+        <div role="alert" className="rounded-xl bg-cream p-3 text-sm font-semibold text-bronze-deep">
+          <p className="m-0">The number to review may be too low.</p>
+          {reviewProblems.map((p) => (
+            <p key={p} className="m-0 mt-1 font-normal">
+              {p}
+            </p>
+          ))}
+        </div>
+      ) : null}
       <p className="m-0 -mt-2 max-w-3xl text-sm text-muted">
         Short lessons for putting AI to real use in your everyday work. Read a lesson, try it, then submit what you made.
       </p>

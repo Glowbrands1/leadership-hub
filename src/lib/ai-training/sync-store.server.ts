@@ -2,7 +2,8 @@ import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
 import type { ImportTable, ParsedImport } from "./import";
-import type { NotifyInput } from "./remote";
+import { toAssignments } from "./data.server";
+import type { HubRoster, NotifyInput } from "./remote";
 import type { StoreResult } from "./sync-receive";
 
 /**
@@ -13,7 +14,8 @@ import type { StoreResult } from "./sync-receive";
  * /api/ai-training/notify only, after the shared review key matched, public.ai_training_notify_remote (migration
  * 20261229120000): it rings AI Training reviewers' bells for work submitted in Ask Sunny / Ask Bubbles. And, by
  * /api/ai-training/submitters only, after the shared review key matched, public.ai_training_submitters (migration
- * 20270104120000): who submitted here, for those apps' Assignments trackers. Never a table,
+ * 20270104120000): who submitted here, for those apps' Assignments trackers, and
+ * public.ai_training_assignment_roster (migration 20270112120000): the roster, marks and periods they show. Never a table,
  * never another function, never Storage.
  */
 export const SYNC_FUNCTION = "ai_training_sync_receive";
@@ -25,6 +27,7 @@ export function syncStoreReady(env: Record<string, string | undefined> = process
 
 export const REMOTE_NOTIFY_FUNCTION = "ai_training_notify_remote";
 export const SUBMITTERS_FUNCTION = "ai_training_submitters";
+export const ROSTER_FUNCTION = "ai_training_assignment_roster";
 
 let client: ReturnType<typeof createClient> | null = null;
 let clientFor = "";
@@ -56,6 +59,20 @@ export async function loadSubmitters(since: string, env: Record<string, string |
   const { data, error } = await c.rpc(SUBMITTERS_FUNCTION, { p_since: since } as never);
   if (error) throw new Error(`who submitted could not be read (${error.code}: ${error.message})`);
   return Array.isArray(data) ? data : [];
+}
+
+/** The function is not in the database (migration 20270112120000 not applied yet), in PostgREST's and Postgres' words. */
+const NO_SUCH_FUNCTION = ["PGRST202", "42883"];
+
+/** The roster, marks and periods for the other apps' trackers; null before the migration (they then keep their own). */
+export async function loadRosterForApps(env: Record<string, string | undefined> = process.env): Promise<HubRoster | null> {
+  const c = serviceClient(env);
+  if (!c) throw new Error("the Leadership Hub's database is not connected");
+  const { data, error } = await c.rpc(ROSTER_FUNCTION);
+  if (error && NO_SUCH_FUNCTION.includes(error.code)) return null;
+  if (error) throw new Error(`the roster could not be read (${error.code}: ${error.message})`);
+  const { people, marks, periods } = toAssignments(data);
+  return { people, marks, periods };
 }
 
 export async function storeSync(actorEmail: string, bundle: Pick<ParsedImport, ImportTable>, env: Record<string, string | undefined> = process.env): Promise<StoreResult> {
