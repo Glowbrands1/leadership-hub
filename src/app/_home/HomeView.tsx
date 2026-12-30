@@ -170,7 +170,7 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
             <CardTitle>
               Next L10 · {nextL10Label(nextL10)}
             </CardTitle>
-            <Link href="/meetings/leadership" className="text-[13px] font-semibold text-bronze-deep hover:underline">
+            <Link href="/meetings/leadership" className="overview-open text-[13px] font-semibold text-bronze-deep hover:underline">
               Open
             </Link>
           </div>

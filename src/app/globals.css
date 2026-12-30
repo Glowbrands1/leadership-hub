@@ -623,3 +623,342 @@ html[data-cursor-glow="on"] .cursor-glow { opacity: 1; }
   /* Phones: keep the stacked cards clear of the Calendar tab and the assistant button. */
   body:has([data-testid="assistant-launcher"]) main#main { padding-right: 4.25rem; }
 }
+
+/* ── Second pass: clearly visible liquid glass on Home ─────────────────────────
+   Same palette only. Scoped with :has(.ambient-bg), which CursorGlow renders on Home. */
+
+.ambient-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.ambient-bg > span {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  filter: blur(28px);
+  will-change: transform;
+}
+.ambient-bg .b1 {
+  width: 46vw; height: 46vw; top: -14vw; left: -8vw;
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-gold) 78%, transparent) 0%, color-mix(in srgb, var(--color-gold) 62%, transparent) 48%, transparent 72%);
+  animation: ambient-a 13s ease-in-out infinite alternate;
+}
+.ambient-bg .b2 {
+  width: 40vw; height: 34vw; top: 8vh; right: -6vw;
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-bronze) 52%, transparent) 0%, color-mix(in srgb, var(--color-gold-head) 70%, transparent) 45%, transparent 72%);
+  border-radius: 42% 58% 55% 45%;
+  animation: ambient-b 15s ease-in-out infinite alternate;
+}
+.ambient-bg .b3 {
+  width: 38vw; height: 30vw; top: 38vh; left: 22vw;
+  background: radial-gradient(circle, rgb(255 255 255 / 0.95) 0%, rgb(255 255 255 / 0.85) 42%, transparent 72%);
+  border-radius: 60% 40% 45% 55%;
+  animation: ambient-c 14s ease-in-out infinite alternate;
+}
+.ambient-bg .b4 {
+  width: 36vw; height: 40vw; top: 52vh; right: 8vw;
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-gold) 75%, transparent) 0%, color-mix(in srgb, var(--color-gold-head) 60%, transparent) 46%, transparent 72%);
+  animation: ambient-a 16s ease-in-out -8s infinite alternate-reverse;
+}
+.ambient-bg .b5 {
+  width: 32vw; height: 32vw; bottom: -10vw; left: 4vw;
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-bronze) 45%, transparent) 0%, color-mix(in srgb, var(--color-gold) 48%, transparent) 48%, transparent 72%);
+  animation: ambient-b 17s ease-in-out -12s infinite alternate-reverse;
+}
+.ambient-bg .b6 {
+  width: 70vw; height: 110px; top: 24vh; left: 15vw;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.92) 25%, color-mix(in srgb, var(--color-sunny) 90%, transparent) 70%, transparent);
+  border-radius: 999px;
+  rotate: -18deg;
+  animation: ambient-c 12s ease-in-out -5s infinite alternate-reverse;
+}
+@keyframes ambient-a {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(16vw, 12vh, 0) scale(1.12); }
+}
+@keyframes ambient-b {
+  0% { transform: translate3d(0, 0, 0) scale(1.05); }
+  100% { transform: translate3d(-18vw, 16vh, 0) scale(0.92); }
+}
+@keyframes ambient-c {
+  0% { transform: translate3d(0, 0, 0) scale(0.95); }
+  100% { transform: translate3d(12vw, -14vh, 0) scale(1.15); }
+}
+@media (width < 847px) {
+  .ambient-bg > span { filter: blur(18px); }
+  .ambient-bg .b1 { width: 110vw; height: 100vw; top: -30vw; left: -35vw; }
+  .ambient-bg .b2 { width: 95vw; height: 90vw; top: 30vh; right: -40vw; }
+  .ambient-bg .b3 { width: 85vw; height: 60vw; top: 22vh; left: 5vw; }
+  .ambient-bg .b4 { width: 100vw; height: 90vw; top: 68vh; right: 5vw; }
+  .ambient-bg .b5 { width: 80vw; height: 80vw; bottom: -20vw; left: -25vw; }
+  .ambient-bg .b6 { width: 140vw; height: 80px; top: 55vh; left: -20vw; }
+}
+
+@media screen {
+  body:has(.ambient-bg) .hub-shell .glass {
+    border: 1px solid rgb(255 255 255 / 0.85);
+    border-top-color: #fff;
+    background-color: rgb(255 255 255 / 0.58);
+    background-image: linear-gradient(160deg, rgb(255 255 255 / 0.55) 0%, rgb(255 255 255 / 0.12) 38%, rgb(255 255 255 / 0) 70%, color-mix(in srgb, var(--color-sunny) 30%, transparent) 100%);
+    -webkit-backdrop-filter: blur(24px) saturate(1.7);
+    backdrop-filter: blur(24px) saturate(1.7);
+    box-shadow:
+      inset 0 1.5px 0 rgb(255 255 255 / 1),
+      inset 1px 0 0 rgb(255 255 255 / 0.7),
+      inset 0 -1px 0 rgb(255 255 255 / 0.55),
+      0 0 0 1px color-mix(in srgb, var(--color-bronze) 12%, transparent),
+      0 2px 4px rgb(138 106 15 / 0.12),
+      0 12px 24px -4px rgb(138 106 15 / 0.20),
+      0 32px 64px -12px rgb(10 10 10 / 0.26);
+  }
+  body:has(.ambient-bg) .hub-shell .kpi-card { border-top: 3px solid var(--color-gold); }
+  body:has(.ambient-bg) .hub-shell .glass[role="menu"] { background-color: rgb(255 255 255 / 0.94); }
+
+  /* Sheen sits under the card's content so text contrast is not washed out. */
+  body:has(.ambient-bg) .hub-shell .glass { isolation: isolate; }
+  body:has(.ambient-bg) .hub-shell .glass::after {
+    z-index: -1;
+    background: radial-gradient(360px circle at var(--sheen-x, 50%) var(--sheen-y, 0%), rgb(255 255 255 / 0.78), color-mix(in srgb, var(--color-gold-head) 30%, transparent) 38%, transparent 72%);
+  }
+  body:has(.ambient-bg) .hub-shell .glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 300ms ease;
+    padding: 1.5px;
+    background: radial-gradient(260px circle at var(--sheen-x, 50%) var(--sheen-y, 0%), #fff, color-mix(in srgb, var(--color-gold) 85%, transparent) 45%, transparent 75%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    z-index: 3;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    html[data-cursor-glow="on"] body:has(.ambient-bg) .hub-shell .glass:hover::before { opacity: 1; }
+  }
+
+  .cursor-glow {
+    background:
+      radial-gradient(420px circle at var(--glow-x, 60%) var(--glow-y, 25%), color-mix(in srgb, var(--color-gold) 78%, transparent), color-mix(in srgb, var(--color-gold-head) 50%, transparent) 32%, transparent 70%),
+      radial-gradient(150px circle at var(--glow-x, 60%) var(--glow-y, 25%), rgb(255 255 255 / 0.8), transparent 70%);
+  }
+
+  /* Light 3D liquid-glass pills */
+  body:has(.ambient-bg) :is(.glass-pill, .rail-button, .rail-footer > div > button, button[aria-controls="hub-menu"]) {
+    border: 1px solid rgb(255 255 255 / 0.9);
+    border-radius: 999px;
+    background-color: var(--color-cream);
+    background-image: linear-gradient(180deg,
+      #fff 0%,
+      color-mix(in srgb, #fff 55%, var(--color-cream)) 46%,
+      color-mix(in srgb, var(--color-bar) 70%, var(--color-cream)) 52%,
+      color-mix(in srgb, var(--color-field) 55%, var(--color-bar)) 100%);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.8),
+      inset 0 2px 0 rgb(255 255 255 / 0.65),
+      inset 0 -3px 5px color-mix(in srgb, var(--color-bronze) 22%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--color-bronze) 16%, transparent),
+      0 6px 16px rgb(138 106 15 / 0.22),
+      0 2px 4px rgb(138 106 15 / 0.16);
+    translate: 0 0;
+    transition: translate 160ms ease, box-shadow 160ms ease, filter 160ms ease;
+  }
+  .glass-pill option { background-color: var(--color-cream); background-image: none; }
+
+  /* Inactive segmented tab: raised glass too, a little lighter. */
+  body:has(.ambient-bg) .segment:not(.segment-active) {
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.65) 50%, color-mix(in srgb, var(--color-bar) 75%, transparent));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.8),
+      inset 0 -2px 3px color-mix(in srgb, var(--color-bronze) 16%, transparent),
+      0 4px 10px rgb(138 106 15 / 0.18),
+      0 1px 3px rgb(138 106 15 / 0.14);
+    translate: 0 0;
+    transition: translate 160ms ease, box-shadow 160ms ease;
+  }
+
+  /* Dark 3D pills: active sidebar item, active Year to date / Month to date, assistant button */
+  body:has(.ambient-bg) :is(.rail-active, .segment-active, [data-testid="assistant-launcher"]) {
+    background-color: var(--color-ink);
+    background-image: linear-gradient(180deg,
+      color-mix(in srgb, var(--color-muted) 80%, var(--color-ink)) 0%,
+      color-mix(in srgb, var(--color-muted) 38%, var(--color-ink)) 46%,
+      var(--color-nav-active) 52%,
+      var(--color-ink) 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.8),
+      inset 0 2px 1px rgb(255 255 255 / 0.28),
+      inset 0 -3px 5px rgb(10 10 10 / 0.75),
+      0 6px 16px rgb(138 106 15 / 0.32),
+      0 2px 4px rgb(10 10 10 / 0.30);
+    translate: 0 0;
+    transition: translate 160ms ease, box-shadow 160ms ease, filter 160ms ease;
+  }
+  body:has(.ambient-bg) .rail-active { border-radius: 999px; }
+  body:has(.ambient-bg) .hub-rail > div:first-child > a::before {
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--color-muted) 80%, var(--color-ink)), var(--color-ink));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 4px 10px rgb(138 106 15 / 0.3);
+  }
+
+  body:has(.ambient-bg) .segmented {
+    padding: 5px;
+    gap: 5px;
+    background: color-mix(in srgb, var(--color-bronze) 12%, rgb(255 255 255 / 0.35));
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+    box-shadow:
+      inset 0 2px 5px rgb(138 106 15 / 0.28),
+      inset 0 -1px 0 rgb(255 255 255 / 0.95),
+      0 0 0 1px rgb(255 255 255 / 0.8),
+      0 4px 12px rgb(138 106 15 / 0.12);
+  }
+
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    body:has(.ambient-bg) :is(.glass-pill, .rail-button, .rail-footer > div > button, button[aria-controls="hub-menu"]):hover {
+      translate: 0 -2px;
+      filter: brightness(1.03);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.8),
+        inset 0 2px 0 rgb(255 255 255 / 0.65),
+        inset 0 -3px 5px color-mix(in srgb, var(--color-bronze) 22%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--color-bronze) 20%, transparent),
+        0 10px 22px rgb(138 106 15 / 0.28),
+        0 3px 6px rgb(138 106 15 / 0.16);
+    }
+    body:has(.ambient-bg) .segment:not(.segment-active):hover { translate: 0 -2px; }
+    body:has(.ambient-bg) :is(.rail-active, .segment-active, [data-testid="assistant-launcher"]):hover {
+      translate: 0 -2px;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.8),
+        inset 0 2px 1px rgb(255 255 255 / 0.28),
+        inset 0 -3px 5px rgb(10 10 10 / 0.75),
+        0 10px 24px rgb(138 106 15 / 0.38),
+        0 3px 6px rgb(10 10 10 / 0.30);
+    }
+  }
+
+  body:has(.ambient-bg) :is(.glass-pill, .rail-button, .rail-footer > div > button, button[aria-controls="hub-menu"], .segment:not(.segment-active)):active {
+    translate: 0 1px;
+    filter: brightness(0.96);
+    box-shadow:
+      inset 0 3px 6px rgb(138 106 15 / 0.32),
+      inset 0 -1px 0 rgb(255 255 255 / 0.9),
+      0 1px 2px rgb(138 106 15 / 0.16);
+  }
+  body:has(.ambient-bg) :is(.rail-active, .segment-active, [data-testid="assistant-launcher"]):active {
+    translate: 0 1px;
+    box-shadow:
+      inset 0 3px 7px rgb(10 10 10 / 0.85),
+      inset 0 -1px 0 rgb(255 255 255 / 0.25),
+      0 1px 2px rgb(10 10 10 / 0.3);
+  }
+
+  /* Chips */
+  body:has(.ambient-bg) :is(.asof-chip, .delta-chip, .lease-chip) {
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.85) 0%, rgb(255 255 255 / 0.45) 48%, color-mix(in srgb, var(--color-bronze) 8%, transparent) 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.8),
+      inset 0 -2px 3px rgb(10 10 10 / 0.08),
+      0 3px 8px rgb(138 106 15 / 0.18),
+      0 1px 2px rgb(138 106 15 / 0.12);
+  }
+  body:has(.ambient-bg) .delta-chip {
+    background-color: rgb(255 255 255 / 0.45);
+  }
+
+  body:has(.ambient-bg) .note-glass {
+    border-color: rgb(255 255 255 / 0.9);
+    background: linear-gradient(160deg, rgb(255 255 255 / 0.72), rgb(255 255 255 / 0.45));
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+    box-shadow: inset 0 1px 0 #fff, 0 6px 16px rgb(138 106 15 / 0.16), 0 2px 4px rgb(138 106 15 / 0.10);
+  }
+
+  /* Table View links and the L10 Open link become small raised pills. */
+  body:has(.ambient-bg) :is(.overview-locations .view-link, .overview-open) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 28px;
+    padding: 2px 12px;
+    border-radius: 999px;
+    border: 1px solid rgb(255 255 255 / 0.9);
+    background-color: var(--color-cream);
+    background-image: linear-gradient(180deg, #fff 0%, color-mix(in srgb, #fff 55%, var(--color-cream)) 48%, color-mix(in srgb, var(--color-field) 45%, var(--color-bar)) 100%);
+    text-decoration: none;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.8),
+      inset 0 -2px 3px color-mix(in srgb, var(--color-bronze) 18%, transparent),
+      0 3px 8px rgb(138 106 15 / 0.20);
+    transition: translate 160ms ease, box-shadow 160ms ease;
+  }
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    body:has(.ambient-bg) :is(.overview-locations .view-link, .overview-open):hover {
+      translate: 0 -1px;
+      box-shadow: inset 0 1px 0 #fff, 0 6px 12px rgb(138 106 15 / 0.28);
+    }
+  }
+  body:has(.ambient-bg) :is(.overview-locations .view-link, .overview-open):active {
+    translate: 0 1px;
+    box-shadow: inset 0 2px 4px rgb(138 106 15 / 0.3);
+  }
+
+  body:has(.ambient-bg) .overview-locations thead th {
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--color-muted) 45%, var(--color-ink)), var(--color-ink) 70%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 4px 8px -4px rgb(10 10 10 / 0.35);
+  }
+  body:has(.ambient-bg) .overview-locations tbody > tr:nth-child(odd) { background: rgb(255 255 255 / 0.55); }
+  body:has(.ambient-bg) .overview-locations tbody > tr:nth-child(even) { background: rgb(255 255 255 / 0.22); }
+  body:has(.ambient-bg) .overview-locations tbody > tr:hover { background: rgb(251 243 213 / 0.9); }
+
+  /* Mobile tab links: keep the phone header frosted and floating above the content. */
+  @media (width < 847px) {
+    body:has(.ambient-bg) .hub-shell .hub-rail {
+      border-width: 0 0 1px 0;
+      background-color: color-mix(in srgb, var(--color-cream) 78%, transparent);
+      box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.9), 0 8px 20px rgb(138 106 15 / 0.22);
+    }
+    body:has(.ambient-bg) #hub-menu[data-open="true"] {
+      background: linear-gradient(160deg, color-mix(in srgb, var(--color-cream) 94%, transparent), color-mix(in srgb, var(--color-sand) 94%, transparent));
+      box-shadow: 0 16px 32px rgb(10 10 10 / 0.25);
+    }
+    body:has(.ambient-bg) .overview-locations tbody > tr {
+      margin: 0 8px 10px;
+      border: 1px solid rgb(255 255 255 / 0.9);
+      border-radius: 16px;
+      background: linear-gradient(180deg, rgb(255 255 255 / 0.72), rgb(255 255 255 / 0.42));
+      box-shadow: inset 0 1px 0 #fff, 0 4px 12px rgb(138 106 15 / 0.16);
+    }
+    body:has(.ambient-bg) .overview-locations tbody { padding-bottom: 2px; }
+    button[aria-controls="hub-menu"] { min-height: 38px; padding-inline: 14px; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-bg > span { animation: none !important; will-change: auto; }
+  body:has(.ambient-bg) :is(.glass-pill, .rail-button, .rail-active, .segment, .rail-footer > div > button, [data-testid="assistant-launcher"], .view-link, .overview-open) {
+    transition: none;
+    translate: none !important;
+  }
+}
+@media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  body:has(.ambient-bg) .hub-shell .glass::after,
+  body:has(.ambient-bg) .hub-shell .glass::before { display: none; }
+}
+@media print {
+  .ambient-bg, .cursor-glow { display: none; }
+}
+
+@media screen and (width < 847px) {
+  body:has(.ambient-bg):has([data-testid="assistant-launcher"]) main#main { padding-right: 3.25rem; }
+  body:has(.ambient-bg) [data-testid="assistant-launcher"] { width: 40px; height: 40px; }
+  body:has(.ambient-bg) { --fab-right: 0.5rem; }
+}

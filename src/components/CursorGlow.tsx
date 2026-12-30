@@ -67,5 +67,18 @@ export function CursorGlow() {
   }, [pathname]);
 
   if (pathname !== "/") return null;
-  return <div ref={layer} aria-hidden className="cursor-glow" />;
+  return (
+    <>
+      {/* Large soft cream and gold shapes behind the frosted panels; they drift on their own, phones included. */}
+      <div aria-hidden className="ambient-bg">
+        <span className="b1" />
+        <span className="b2" />
+        <span className="b3" />
+        <span className="b4" />
+        <span className="b5" />
+        <span className="b6" />
+      </div>
+      <div ref={layer} aria-hidden className="cursor-glow" />
+    </>
+  );
 }
