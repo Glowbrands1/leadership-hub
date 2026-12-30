@@ -10,6 +10,8 @@ meetings, and choose which of the three sites each person uses.
 - The list opens on everyone who can use the Hub, Ask Sunny or Ask Bubbles. People with none, or turned off, are under
   **No access or turned off**; a search says when a match is there.
   QA's logins (`qa.…@example.com`) are only under **QA test accounts**.
+- **Several salons, stores or districts:** tick every one the person covers; with more than one, choose the main one. Saving
+  changes it in that app at once, and the Woven sync leaves it alone.
 - **Turn off** never deletes. The Hub keeps the person's roles and meetings and puts exactly those back.
 - **Attendee** puts someone on the meeting's list and lets them open it. **Can open only** gives the access without the list.
 - **They will open** says what the roles really give: one extra role turns a Salon Details or meetings-only person into

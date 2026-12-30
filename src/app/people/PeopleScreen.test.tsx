@@ -69,7 +69,7 @@ describe("People", () => {
     await user.click(screen.getByRole("button", { name: "Edit Dana District" }));
     await user.click(dialog().getByRole("button", { name: "Save" }));
     expect(dialog().getByRole("alert").textContent).toBe("Nothing has changed.");
-    await user.selectOptions(section("Ask Sunny").getByLabelText("Ask Sunny district"), "dist-south");
+    await user.click(section("Ask Sunny").getByRole("checkbox", { name: "North" }));
     await user.click(dialog().getByRole("button", { name: "Save" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(save.mock.calls[0][0]).toEqual({
@@ -78,6 +78,46 @@ describe("People", () => {
     });
     await user.click(await dialog().findByRole("button", { name: "Done" }));
     expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it("gives someone several salons, or several stores, at once (Pau, 30 Dec 2026: 'can u add multiple locations pls and should sync')", async () => {
+    const { user, save } = setup();
+    await user.click(screen.getByRole("button", { name: "Edit Stella Store" }));
+    const bubbles = section("Ask Bubbles");
+    // The one they have is ticked, and the others are in plain sight.
+    expect((bubbles.getByRole("checkbox", { name: "Sample store two" }) as HTMLInputElement).checked).toBe(true);
+    await user.click(bubbles.getByRole("checkbox", { name: "Sample store one" }));
+    // The main store stays what it was until it is changed.
+    expect((bubbles.getByLabelText("Ask Bubbles main store") as HTMLSelectElement).value).toBe("loc-2");
+    await user.click(dialog().getByRole("checkbox", { name: "Ask Sunny" }));
+    const sunny = section("Ask Sunny");
+    await user.selectOptions(sunny.getByLabelText("Ask Sunny covers"), "salon");
+    await user.click(sunny.getByRole("checkbox", { name: "Sample salon one" }));
+    await user.click(sunny.getByRole("checkbox", { name: "Sample salon two" }));
+    await user.selectOptions(sunny.getByLabelText("Ask Sunny main salon"), "loc-2");
+    await user.click(dialog().getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save.mock.calls[0][0]).toMatchObject({
+      hub: null,
+      sunny: { scope: { level: "salon", primaryAreaId: "loc-2", alsoCoversAreaIds: ["loc-1"] } },
+      bubbles: { id: "b3", scope: { level: "location", primaryAreaId: "loc-2", alsoCoversAreaIds: ["loc-1"] } },
+    });
+  });
+
+  it("keeps a single salon added to a district, and needs at least one district", async () => {
+    const { user, save } = setup();
+    await user.click(screen.getByRole("button", { name: "Edit Dana District" }));
+    const sunny = section("Ask Sunny");
+    await user.click(sunny.getByRole("checkbox", { name: "South" }));
+    await user.click(sunny.getByText(/Add single salons outside those districts/));
+    await user.click(sunny.getByRole("checkbox", { name: "Sample salon two" }));
+    await user.click(sunny.getByRole("checkbox", { name: "North" }));
+    await user.click(dialog().getByRole("button", { name: "Save" }));
+    expect(dialog().getByRole("alert").textContent).toBe("Choose their area in Ask Sunny.");
+    await user.click(sunny.getByRole("checkbox", { name: "South" }));
+    await user.click(dialog().getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save.mock.calls[0][0].sunny.scope).toEqual({ level: "district", primaryAreaId: "dist-south", alsoCoversAreaIds: ["loc-2"] });
   });
 
   it("warns before a meeting turns a Salon Details person into someone with the whole Hub", async () => {
@@ -107,7 +147,7 @@ describe("People", () => {
     await user.selectOptions(section("Ask Sunny").getByLabelText("Ask Sunny covers"), "salon");
     await user.click(dialog().getByRole("button", { name: "Save" }));
     expect(dialog().getByRole("alert").textContent).toBe("Choose their area in Ask Sunny.");
-    await user.selectOptions(section("Ask Sunny").getByLabelText("Ask Sunny salon"), "loc-1");
+    await user.click(section("Ask Sunny").getByRole("checkbox", { name: "Sample salon one" }));
     await user.click(dialog().getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.getByTestId("temporary-password").textContent).toBe("abcd-efgh-jkmn-pqrs"));
     expect(dialog().getByRole("alert").textContent).toContain("Ask Sunny refused.");
