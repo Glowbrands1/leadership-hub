@@ -1,4 +1,4 @@
-import { autofill, hubRoleLabel, jobTitle, needsBrand, type Access, type BrainAutofill, type BrainRoom, type Catalog, type Company } from "./autofill";
+import { autofill, bothNeedsOps, hubRoleLabel, jobTitle, needsBrand, type Access, type BrainAutofill, type BrainRoom, type Catalog, type Company } from "./autofill";
 
 /** One row of public.hub_brain_people(), with the company set for them, if any (public.hub_brain_companies()). */
 export interface BrainPersonRow {
@@ -62,7 +62,7 @@ export function toBrainPerson(row: BrainPersonRow, liveKeys: ReadonlyMap<string,
 export const isMissingLink = (p: BrainPerson) => p.status === "none" && !p.disabled && !!p.createId;
 
 /** Those of them who can be given their suggested access as it is. */
-export const isReady = (p: BrainPerson) => isMissingLink(p) && !needsBrand(p.fill);
+export const isReady = (p: BrainPerson) => isMissingLink(p) && !needsBrand(p.fill) && !bothNeedsOps(p.fill);
 
 /** What the table shows: the link they have, else the suggestion. */
 export const shownAccess = (p: BrainPerson): Access => p.current ?? p.fill;

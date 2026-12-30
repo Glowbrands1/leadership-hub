@@ -118,6 +118,9 @@ export interface BrainAutofill extends Access {
 const OPS: Record<OpsBrand, string> = { stc: "Ops-Sun-Tan-City", bcs: "Ops-Buff-City-Soap" };
 const opsOf = (company: Company | null) => (company === "both" ? [OPS.stc, OPS.bcs] : company ? [OPS[company]] : []);
 
+/** The brain takes one brand; for both it reads the brands off the departments, so without both Ops ones a link has none. */
+export const bothNeedsOps = (a: Pick<Access, "company" | "departments">) => a.company === "both" && !opsOf("both").every((d) => a.departments.includes(d));
+
 /** The suggested departments for a job, access level and company, of those the brain has. */
 export function suggestedDepartments(person: { name: string; kind: Kind }, role: BrainRole, company: Company | null, { departments, private: folders }: Pick<Catalog, "departments" | "private">): string[] {
   if (role === "leadership") return departments.filter((d) => !folders.includes(d) || OWN_FOLDER[nameKey(person.name)] === d);
@@ -168,6 +171,7 @@ export function accessProblem(a: Access, fill: Pick<BrainAutofill, "kind" | "hub
   if (!linkCovers(a.role, a.company)) return "A Staff link covers one brand. Choose which one.";
   if (!Array.isArray(a.departments) || a.departments.length === 0) return "Choose at least one department.";
   if (a.departments.some((d) => !departments.includes(d))) return "One of those departments is not in Company Brain. Refresh the page.";
+  if (bothNeedsOps(a)) return "To cover both companies, tick both Ops departments, or choose one brand.";
   if (a.role !== "leadership" && a.hub && !fill.hubMemberName) return "They are on no L10 room's member list, so there are no rooms to read.";
   if (a.confidential && !mayBeConfidential(a.role, fill.kind)) return "Confidential notes are for leadership and HR only.";
   return null;

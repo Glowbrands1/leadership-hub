@@ -74,7 +74,7 @@ it("bulk lists who gets which level first, skips anyone who needs a brand, and k
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByRole("region", { name: "Manager" })).toHaveTextContent("Bo");
   expect(dialog.getByRole("region", { name: "Staff" })).toHaveTextContent("Ada");
-  expect(dialog.getByText(/Skipped, needs brand/).closest("p")).toHaveTextContent("Cy");
+  expect(dialog.getByText(/Skipped, needs a brand/).closest("p")).toHaveTextContent("Cy");
   api.create.mockResolvedValueOnce({ ok: false, message: "Nope." });
   await user.click(screen.getByRole("button", { name: "Create 2 links" }));
   expect(await screen.findByText("1 link created")).toBeInTheDocument();

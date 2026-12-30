@@ -157,7 +157,8 @@ export async function updateBrainKey({ id, name, access: before }: Pick<BrainKey
   const changed: Record<string, unknown> = Object.fromEntries(Object.entries(wanted).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k])));
   // On its own, a new role resets the departments to that role's defaults, and new departments make the brain work the
   // brand out again. So these always go together.
-  if (changed.role || changed.readDepartments) {
+  // A change to both brands shows only in the departments: there is no opsBrand for it.
+  if (changed.role || changed.readDepartments || after.company !== before.company) {
     const { readDepartments, writeDepartments, opsBrand } = wanted;
     Object.assign(changed, { readDepartments, writeDepartments }, opsBrand && { opsBrand });
   }
@@ -169,7 +170,7 @@ export async function updateBrainKey({ id, name, access: before }: Pick<BrainKey
   const listed = await listBrainKeys();
   const now = listed.ok ? listed.keys.find((k) => k.id === id)?.access : undefined;
   if (!now) return { ok: false, message: "Company Brain took the change, but could not show the result. Refresh the page to check it." };
-  return differs(after, now) ? { ok: false, message: "Company Brain did not apply all of that. Refresh the page to see what the link allows now." } : { ok: true, access: now };
+  return differs(after, now) || now.company !== after.company ? { ok: false, message: "Company Brain did not apply all of that. Refresh the page to see what the link allows now." } : { ok: true, access: now };
 }
 
 /** The only thing that can change on a built-in key. */

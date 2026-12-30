@@ -330,7 +330,7 @@ function BulkDialog({ people, create, copy, onClose }: { people: BrainPerson[]; 
               );
             })}
           </div>
-          {skipped.length > 0 && <p className="m-0 text-sm"><strong>Skipped, needs brand ({skipped.length}):</strong> {skipped.map((p) => p.name).join(", ")}</p>}
+          {skipped.length > 0 && <p className="m-0 text-sm"><strong>Skipped, needs a brand or both Ops departments ({skipped.length}):</strong> {skipped.map((p) => p.name).join(", ")}</p>}
         </>
       )}
     </Modal>

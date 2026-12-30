@@ -11,7 +11,7 @@ const SECRET = "leadership-key-value";
 const tess = { user_id: "u1", name: "Tess M", roles: ["meeting_stc_dm"], rooms: [{ key: "stc-dm", name: "STC DM L10", member: "Tess Manager" }], disabled: false, link: null as unknown };
 /** The brain's answer to "departments" is given by itself; s.fetch answers everything else. */
 const catalog = { departments: ["Leadership", "Ops-Sun-Tan-City", "Ops-Buff-City-Soap", "SOPs", "Training-AI"], privateDepartments: [], roomDepartment: { "stc-dm": "Ops-Sun-Tan-City" } };
-const access = (role: BrainRole, company: Company | null, change: Partial<Access> = {}): Access => ({ role, company, departments: ["SOPs"], hub: false, confidential: false, ...change });
+const access = (role: BrainRole, company: Company | null, change: Partial<Access> = {}): Access => ({ role, company, departments: company === "both" ? ["Ops-Sun-Tan-City", "Ops-Buff-City-Soap"] : ["SOPs"], hub: false, confidential: false, ...change });
 const saved: Record<string, { data: unknown; error: unknown }> = {};
 const brain = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const sent = () => s.fetch.mock.calls.map(([, init]) => JSON.parse(init.body));
@@ -213,4 +213,22 @@ it("built-in keys: only the confidential flag, and only on a built-in key", asyn
   expect(await setBuiltInConfidentialAction("k1", true)).toMatchObject({ ok: false });
   expect(await setBuiltInConfidentialAction("env_demo", true)).toEqual({ ok: true });
   expect(sent().filter((b) => b.action === "update")).toEqual([{ key: SECRET, action: "update", id: "env_demo", confidential: true }]);
+});
+
+it("one brand to both: sends the departments the brain reads the brands from, and never leaves a link without a brand", async () => {
+  s.people = [{ ...tess, link: { key_id: "k1", status: "active", created_at: "" } }];
+  const ops = ["Ops-Sun-Tan-City", "Ops-Buff-City-Soap"];
+  s.departments = () => brain({ departments: [...ops, "SOPs"], privateDepartments: [], roomDepartment: {} });
+  const key = { id: "k1", name: "Tess M", role: "manager", brands: ["stc"], read_departments: ops, hub_access: false, confidential: false };
+  let now = key;
+  s.fetch.mockImplementation(async (_, init) => {
+    if (JSON.parse(init.body).action === "update") now = { ...key, brands: ["stc", "bcs"] };
+    return brain({ keys: [now] });
+  });
+  const both = { ...access("manager", "both"), departments: ops };
+  expect(await updateBrainAccessAction("k1", { ...both, departments: ["SOPs"] })).toMatchObject({ ok: false, message: expect.stringContaining("both Ops departments") });
+  expect(sent().some((b) => b.action === "update")).toBe(false);
+  expect(await updateBrainAccessAction("k1", both)).toEqual({ ok: true, access: both });
+  const own = "Notes: Tess M";
+  expect(sent().find((b) => b.action === "update")).toEqual({ key: SECRET, action: "update", id: "k1", readDepartments: [...ops, own], writeDepartments: [...ops, own] });
 });

@@ -67,7 +67,8 @@ it("access that cannot be given says why", () => {
   expect(why({}, { kind: "store", hubMemberName: "" })).toMatch(/no L10 room/);
   expect(why({ confidential: true })).toMatch(/leadership and HR/);
   expect(why({ confidential: true }, { kind: "hr", hubMemberName: "A" })).toBeNull();
-  expect(why({ confidential: true, role: "leadership", company: "both" })).toBeNull();
+  expect(why({ role: "manager", company: "both" })).toMatch(/both Ops departments/);
+  expect(why({ confidential: true, role: "leadership", company: "both", departments: ["Ops-Sun-Tan-City", "Ops-Buff-City-Soap"] })).toBeNull();
 });
 
 describe("auto-fill: L10 access and member name", () => {
