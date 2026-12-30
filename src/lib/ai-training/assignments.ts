@@ -387,6 +387,14 @@ function deciding(box: Box): readonly PlacedSubmission[] {
   return box.submissions;
 }
 
+/**
+ * Every day work in a box was sent, each day once, oldest first (Pau, 30 Dec 2026: "add all submission date like sent
+ * dec 16").
+ */
+export function sentDays(box: Box): string[] {
+  return [...new Set(box.submissions.map((p) => p.submission.day))].sort();
+}
+
 /** The day the work a late box is about was sent; null when the box is not late. */
 export function lateDay(box: Box, status: HalfStatus): string | null {
   if (status !== "done_late" && status !== "submitted_late") return null;
@@ -645,10 +653,10 @@ export function assignmentTrackerText(tracker: AssignmentTracker, today: string)
       .filter((h) => h.status !== "not_started")
       .map(({ period, status }) => {
         const box = boxOf(boxes, person, period);
-        const sentOn = lateDay(box, status);
+        const sent = sentDays(box);
         const waiting = status === "done" || status === "done_late" ? toReview(box) : 0;
         const notes = [
-          sentOn && `sent ${formatDay(sentOn)}`,
+          sent.length > 0 && `sent ${sent.map(formatDay).join(" and ")}`,
           box.submissions.length > 1 && `${box.submissions.length} submissions`,
           waiting && `${waiting} more to review`,
           box.extension && `more time: ${extensionText(box.extension)}`,

@@ -6,6 +6,7 @@ import {
   currentSummary,
   gridGroups,
   lateDay,
+  sentDays,
   periodLabel,
   personTotals,
   statusOf,
@@ -191,5 +192,18 @@ describe("Prevent accidental changes with a confirmation and a change history.",
     const text = assignmentTrackerText(tracker, TODAY);
     expect(text).toContain("- Dec 29, 2026, Pat Lee: Wren, Dec 1–15, 2026: No mark → Done by hand.");
     expect(text).toContain("- Dec 28, 2026, set up outside the Hub: Wren: period worked out from the day it was sent → counts for Dec 1–15, 2026.");
+  });
+});
+
+describe("Pau, 30 Dec 2026: add all submission date like sent dec 16 or something", () => {
+  it("every day work was sent, once each, oldest first, late or not", () => {
+    const { box, at, tracker } = read([sent("2026-12-11"), sent("2026-12-09"), sent("2026-12-11", "pending")]);
+    expect(at(DEC1)).toBe("done");
+    expect(sentDays(box(DEC1))).toEqual(["2026-12-09", "2026-12-11"]);
+    expect(assignmentTrackerText(tracker, TODAY)).toContain("Dec 1–15, 2026: Done (sent Dec 9, 2026 and Dec 11, 2026; 3 submissions; 1 more to review)");
+  });
+
+  it("a box marked by hand has no day to show", () => {
+    expect(sentDays(read([], [...CAUGHT_UP, done(DEC1)]).box(DEC1))).toEqual([]);
   });
 });
