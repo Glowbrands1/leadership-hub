@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Card, PageHeader } from "@/components/ui";
-import { brainConfig, listBrainKeys, loadCatalog } from "@/lib/brain/client.server";
+import { brainConfig, listBrainKeys, getBrainDepartments } from "@/lib/brain/client.server";
 import { loadBrainPeople, viewerBrainAccess } from "@/lib/brain/data.server";
+import { assignStores } from "@/lib/brain/stores.server";
 import { isListed, toBrainPerson } from "@/lib/brain/people";
 import { BrainLinks } from "./BrainLinks";
 import { BrainTabs } from "./BrainTabs";
@@ -23,13 +24,13 @@ async function BrainContent() {
   const access = await viewerBrainAccess();
   if (!access.manage) notFound();
   const connected = !!brainConfig();
-  const [rows, brain, catalog] = await Promise.all([loadBrainPeople(), connected ? listBrainKeys() : null, connected ? loadCatalog() : null]);
+  const [found, brain, catalog] = await Promise.all([loadBrainPeople().then((people) => people && assignStores(people)), connected ? listBrainKeys() : null, connected ? getBrainDepartments() : null]);
   const header = (
     <PageHeader eyebrow="ADMIN" title="Company Brain">
       {access.approve && <BrainTabs current="links" />}
     </PageHeader>
   );
-  if (!rows) {
+  if (!found) {
     return (
       <>
         {header}
@@ -37,6 +38,7 @@ async function BrainContent() {
       </>
     );
   }
+  const { rows, missing } = found;
   const live = brain?.ok ? brain.keys.filter((k) => k.live) : null;
   const known = new Set(rows.map((r) => r.link?.key_id));
   const notice = !connected
@@ -56,7 +58,7 @@ async function BrainContent() {
         connected={connected}
         catalog={offered ?? { departments: [], private: [], rooms: {} }}
         builtIn={(live ?? []).filter((k) => k.builtIn).map(({ id, name, access }) => ({ id, name, access }))}
-        notice={notice}
+        notice={notice ?? missing}
         madeElsewhere={(live ?? []).filter((k) => !k.builtIn && !known.has(k.id)).map((k) => k.name)}
       />
     </>

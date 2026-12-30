@@ -1,7 +1,7 @@
 "use server";
 
-import { accessProblem, autofill, COMPANIES, type Access, type Company } from "@/lib/brain/autofill";
-import { createBrainKey, listBrainKeys, loadCatalog, revokeBrainKey, setBuiltInConfidential, updateBrainKey } from "@/lib/brain/client.server";
+import { accessProblem, autofill, COMPANIES, offeredDepartments, type Access, type Company } from "@/lib/brain/autofill";
+import { createBrainKey, listBrainKeys, getBrainDepartments, revokeBrainKey, setBuiltInConfidential, updateBrainKey } from "@/lib/brain/client.server";
 import { loadBrainPeople, markBrainLinkRevoked, saveBrainCompany, saveBrainLink, viewerCanManageBrain } from "@/lib/brain/data.server";
 
 type Refused = { ok: false; message: string };
@@ -11,7 +11,7 @@ export type RevokeResult = { ok: true } | Refused;
 export type CompanyResult = { ok: true } | Refused;
 
 /** Only the known fields, so nothing else the page sends reaches the brain. */
-const pick = (a: Access): Access => ({ role: a.role, company: a.company, departments: a.departments, hub: a.role === "leadership" || a.hub === true, confidential: a.confidential === true });
+const pick = (a: Access): Access => ({ role: a.role, company: a.company, departments: a.departments, writes: a.writes, stores: a.stores, hub: a.role === "leadership" || a.hub === true, confidential: a.confidential === true });
 const refuse = (message: string): Refused => ({ ok: false, message });
 const NOT_ALLOWED = refuse("Only Hub admins and leadership can manage Company Brain links.");
 const NO_PEOPLE = refuse("The Hub could not read its people just now. Please try again in a minute.");
@@ -23,7 +23,7 @@ const NO_PEOPLE = refuse("The Hub could not read its people just now. Please try
 export async function createBrainLinkAction(personId: string, access: Access): Promise<CreateResult> {
   if (!(await viewerCanManageBrain())) return NOT_ALLOWED;
   if (typeof personId !== "string" || !personId) return refuse("Unknown person.");
-  const [people, catalog] = await Promise.all([loadBrainPeople(), loadCatalog()]);
+  const [people, catalog] = await Promise.all([loadBrainPeople(), getBrainDepartments()]);
   if (!catalog.ok) return catalog;
   if (!people) return NO_PEOPLE;
   const person = people.find((p) => (p.user_id ?? p.woven_id) === personId);
@@ -31,7 +31,7 @@ export async function createBrainLinkAction(personId: string, access: Access): P
   if (person.disabled) return refuse(`${person.name} no longer has access to the Hub.`);
 
   const fill = autofill(person, catalog);
-  const problem = accessProblem(access, fill, catalog.departments);
+  const problem = accessProblem(access, fill, offeredDepartments(person.name, catalog, null));
   if (problem) return refuse(problem);
 
   if (person.link?.status === "active") {
@@ -56,9 +56,9 @@ export async function createBrainLinkAction(personId: string, access: Access): P
 }
 
 /** Changes what a working link allows. The link itself stays the same. Only links the Hub created. */
-export async function updateBrainAccessAction(keyId: string, access: Access): Promise<UpdateResult> {
+export async function updateBrainLinkPermissionsAction(keyId: string, access: Access): Promise<UpdateResult> {
   if (!(await viewerCanManageBrain())) return NOT_ALLOWED;
-  const [people, catalog, listed] = await Promise.all([loadBrainPeople(), loadCatalog(), listBrainKeys()]);
+  const [people, catalog, listed] = await Promise.all([loadBrainPeople(), getBrainDepartments(), listBrainKeys()]);
   if (!people) return NO_PEOPLE;
   if (!catalog.ok) return catalog;
   if (!listed.ok) return listed;
@@ -67,7 +67,7 @@ export async function updateBrainAccessAction(keyId: string, access: Access): Pr
   if (!person || !key) return refuse("That link is not active. Refresh the page.");
   if (person.disabled) return refuse(`${person.name} no longer has access to the Hub. Revoke the link instead.`);
   const fill = autofill(person, catalog);
-  const problem = accessProblem(access, fill, catalog.departments);
+  const problem = accessProblem(access, fill, offeredDepartments(person.name, catalog, key.access));
   if (problem) return refuse(problem);
   const res = await updateBrainKey(key, pick(access), fill.hubMemberName);
   if (res.ok && person.user_id && access.company && access.company !== fill.company) await saveBrainCompany(person.user_id, access.company);

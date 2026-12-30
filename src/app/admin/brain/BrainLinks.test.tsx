@@ -3,16 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ create: vi.fn(), revoke: vi.fn(), company: vi.fn(), update: vi.fn(), builtIn: vi.fn() }));
-vi.mock("./actions", () => ({ createBrainLinkAction: api.create, revokeBrainLinkAction: api.revoke, setBrainCompanyAction: api.company, updateBrainAccessAction: api.update, setBuiltInConfidentialAction: api.builtIn }));
+vi.mock("./actions", () => ({ createBrainLinkAction: api.create, revokeBrainLinkAction: api.revoke, setBrainCompanyAction: api.company, updateBrainLinkPermissionsAction: api.update, setBuiltInConfidentialAction: api.builtIn }));
 import { Sidebar } from "@/components/Sidebar";
-import type { Access, BrainAutofill } from "@/lib/brain/autofill";
+import type { Access, BrainAutofill, Catalog } from "@/lib/brain/autofill";
 import type { BrainPerson } from "@/lib/brain/people";
 import { BrainLinks } from "./BrainLinks";
 import type { BuiltInKey } from "./BuiltInKeys";
 
 const DEPARTMENTS = ["Leadership", "People-HR", "Ops-Sun-Tan-City", "Ops-Buff-City-Soap", "SOPs", "Training-AI"];
-const access: Access = { role: "staff", company: "stc", departments: ["Ops-Sun-Tan-City", "SOPs", "Training-AI"], hub: true, confidential: false };
-const fill = (id: string, change: Partial<BrainAutofill> = {}): BrainAutofill => ({ ...access, kind: "store", home: "Ops-Sun-Tan-City", hubMemberName: id, ...change });
+const access: Access = { role: "staff", company: "stc", departments: ["Ops-Sun-Tan-City", "SOPs", "Training-AI"], writes: [], stores: ["0309"], hub: true, confidential: false };
+const fill = (id: string, change: Partial<BrainAutofill> = {}): BrainAutofill => ({ ...access, kind: "store", home: "Ops-Sun-Tan-City", hubMemberName: id, assigned: ["0309"], ...change });
 const person = (id: string, change: Partial<BrainPerson> = {}): BrainPerson => ({
   id, userId: id, createId: id, name: id, title: null, access: "L10 meetings", rooms: ["STC DM L10"], disabled: false, status: "none", liveKeyId: null, current: null, fill: fill(id), ...change,
 });
@@ -88,16 +88,16 @@ it("edit access changes the working link: level, departments, rooms; Confidentia
   show([person("Ada", active)]);
   await user.click(screen.getByRole("button", { name: "Edit access for Ada" }));
   const dialog = within(screen.getByRole("dialog"));
-  expect(dialog.queryByLabelText("Confidential notes")).toBeNull();
+  expect(dialog.queryByLabelText("Confidential")).toBeNull();
   await user.selectOptions(dialog.getByLabelText("Access level"), "leadership");
-  await user.click(dialog.getByLabelText("Confidential notes"));
+  await user.click(dialog.getByLabelText("Confidential"));
   await user.selectOptions(dialog.getByLabelText("Access level"), "staff");
-  expect(dialog.queryByLabelText("Confidential notes")).toBeNull();
-  await user.click(dialog.getByLabelText("Training AI"));
-  await user.click(dialog.getByLabelText("Read their own L10 rooms"));
+  expect(dialog.queryByLabelText("Confidential")).toBeNull();
+  await user.click(dialog.getByLabelText("Training AI: can read"));
+  await user.click(dialog.getByLabelText("L10 rooms"));
   await user.click(dialog.getByRole("button", { name: "Save access" }));
   expect(api.update).toHaveBeenCalledWith("k1", { ...access, departments: ["Ops-Sun-Tan-City", "SOPs"], hub: false });
-  expect(await screen.findByText("Ada's access is changed. Their link stays the same.")).toBeInTheDocument();
+  expect(await screen.findByText("Saved. The change is live in Claude and ChatGPT.")).toBeInTheDocument();
   expect(row("Ada").getByText("Ops Sun Tan City, SOPs")).toBeInTheDocument();
 });
 
@@ -183,4 +183,80 @@ it("built-in keys are read-only but for the confidential flag, which stays as it
   await user.click(flag);
   expect(api.builtIn).toHaveBeenLastCalledWith("env_demo", true);
   expect(flag).toBeChecked();
+});
+
+/** Opens Edit access for someone, runs the ticks and saves; returns what was sent. */
+async function editing(p: BrainPerson, steps: (dialog: ReturnType<typeof within>, user: ReturnType<typeof userEvent.setup>) => Promise<unknown>, catalog?: Partial<Catalog>) {
+  const user = userEvent.setup();
+  render(<BrainLinks initial={[p]} connected catalog={{ departments: [...DEPARTMENTS, "Finance-Accounting"], private: [], rooms: {}, ...catalog }} builtIn={[]} notice={null} madeElsewhere={[]} />);
+  await user.click(screen.getByRole("button", { name: `Edit access for ${p.name}` }));
+  const dialog = within(screen.getByRole("dialog"));
+  await steps(dialog, user);
+  await user.click(dialog.getByRole("button", { name: "Save access" }));
+  return api.update.mock.calls.at(-1)?.[1] as Access;
+}
+
+it("ticking a department adds it, unticking takes it away; adding notes brings reading along, and goes with it", async () => {
+  const ada = person("Ada", active);
+  const sent = await editing(ada, async (dialog, user) => {
+    expect(dialog.getByLabelText("SOPs: can read")).toBeChecked();
+    expect(dialog.getByLabelText("SOPs: can add notes")).not.toBeChecked();
+    await user.click(dialog.getByLabelText("Finance Accounting: can add notes"));
+    await user.click(dialog.getByLabelText("SOPs: can add notes"));
+    await user.click(dialog.getByLabelText("SOPs: can read"));
+  });
+  expect(sent).toEqual({ ...access, departments: ["Ops-Sun-Tan-City", "Training-AI", "Finance-Accounting"], writes: ["Finance-Accounting"] });
+});
+
+it.each([[false, true], [true, false]])("Confidential from %s to %s, for leadership", async (from, to) => {
+  const lead: Access = { ...access, role: "leadership", company: "both", departments: DEPARTMENTS, writes: DEPARTMENTS, stores: [], confidential: from };
+  const sent = await editing(person("Lee", { ...active, current: lead }), (dialog, user) => user.click(dialog.getByLabelText("Confidential")));
+  expect(sent).toEqual({ ...lead, confidential: to });
+});
+
+it("a store leader's link that shows every store says so, and needs a store before it can be saved", async () => {
+  const sent = await editing(person("Ada", { ...active, current: { ...access, stores: [] } }), async (dialog, user) => {
+    expect(row("Ada").getByText("Sees all stores")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Save access" })).toBeDisabled();
+    await user.click(dialog.getByLabelText("Kearney"));
+  });
+  expect(sent.stores).toEqual(["0309"]);
+});
+
+it("another brand brings that brand's stores, and a DM has every store", async () => {
+  const ada = person("Ada", { ...active, fill: fill("Ada", { assigned: ["0309", "66"] }) });
+  const sent = await editing(ada, async (dialog, user) => {
+    await user.selectOptions(dialog.getByLabelText("Brand"), "bcs");
+    expect(dialog.getByLabelText("Kearney")).toBeChecked();
+    await user.click(dialog.getByLabelText("Bellevue"));
+  });
+  expect(sent).toMatchObject({ company: "bcs", stores: ["67", "66"] });
+});
+
+it("a DM's link is sent no stores", async () => {
+  const user = userEvent.setup();
+  show([person("Dee", { fill: fill("Dee", { kind: "dm", role: "manager", stores: [] }) })]);
+  await user.click(screen.getByRole("button", { name: "Create link for Dee" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.queryByLabelText("Kearney")).toBeNull();
+  await user.click(dialog.getByRole("button", { name: "Create link" }));
+  expect(api.create).toHaveBeenCalledWith("Dee", expect.objectContaining({ role: "manager", stores: [] }));
+});
+
+it("bulk skips store leaders without a store", async () => {
+  const user = userEvent.setup();
+  show([person("Ada"), person("Sol", { fill: fill("Sol", { stores: [], assigned: [] }) })]);
+  expect(row("Sol").getByText("Needs store")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Create links for everyone missing one (2)" }));
+  expect(screen.getByText(/^Skipped/).closest("p")).toHaveTextContent("Sol");
+  await user.click(screen.getByRole("button", { name: "Create 1 link" }));
+  expect(await screen.findByText("1 link created")).toBeInTheDocument();
+  expect(api.create.mock.calls.map(([id]) => id)).toEqual(["Ada"]);
+});
+
+it("a leader's private folder is offered only to them, or where a link already has it", async () => {
+  await editing(person("Ada", { ...active, current: { ...access, departments: ["SOPs", "Maddie"] } }), async (dialog) => {
+    expect(dialog.getByLabelText("Maddie: can read")).toBeChecked();
+    expect(dialog.queryByLabelText("Curt: can read")).toBeNull();
+  }, { departments: ["SOPs", "Curt", "Maddie"], private: ["Curt", "Maddie"] });
 });

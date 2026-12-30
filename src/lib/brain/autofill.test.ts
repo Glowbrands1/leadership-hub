@@ -55,7 +55,7 @@ describe("suggested access", () => {
 });
 
 it("access that cannot be given says why", () => {
-  const ok: Access = { role: "staff", company: "stc", departments: ["SOPs"], hub: true, confidential: false };
+  const ok: Access = { role: "staff", company: "stc", departments: ["SOPs"], writes: [], stores: ["0309"], hub: true, confidential: false };
   const why = (change: object, fill = { kind: "store" as Kind, hubMemberName: "A" }) => accessProblem({ ...ok, ...change }, fill, catalog.departments);
   expect(why({})).toBeNull();
   expect(why({ role: "owner" })).toMatch(/access level/);
@@ -68,7 +68,12 @@ it("access that cannot be given says why", () => {
   expect(why({ confidential: true })).toMatch(/leadership and HR/);
   expect(why({ confidential: true }, { kind: "hr", hubMemberName: "A" })).toBeNull();
   expect(why({ role: "manager", company: "both" })).toMatch(/both Ops departments/);
-  expect(why({ confidential: true, role: "leadership", company: "both", departments: ["Ops-Sun-Tan-City", "Ops-Buff-City-Soap"] })).toBeNull();
+  expect(why({ confidential: true, role: "leadership", company: "both", departments: ["Ops-Sun-Tan-City", "Ops-Buff-City-Soap"], stores: [] })).toBeNull();
+  expect(why({ writes: ["Secret"] })).toMatch(/not in Company Brain/);
+  expect(why({ stores: [] })).toMatch(/Choose their store/);
+  expect(why({ stores: [] }, { kind: "other", hubMemberName: "A" })).toBeNull();
+  expect(why({ stores: ["66"] })).toMatch(/not in the brand/);
+  expect(why({ role: "manager" }, { kind: "dm", hubMemberName: "A" })).toMatch(/every store/);
 });
 
 describe("auto-fill: L10 access and member name", () => {
@@ -83,7 +88,7 @@ describe("auto-fill: L10 access and member name", () => {
 
 describe("link status", () => {
   const row = (change: Partial<BrainPersonRow>): BrainPersonRow => ({ user_id: "u", name: "A", roles: ["meeting_stc_dm"], rooms: [], disabled: false, link: null, ...change });
-  const access: Access = { role: "staff", company: "stc", departments: ["SOPs"], hub: false, confidential: false };
+  const access: Access = { role: "staff", company: "stc", departments: ["SOPs"], writes: [], stores: [], hub: false, confidential: false };
   const link = { key_id: "k", status: "active" as const, created_at: "" };
   it("none, active, revoked", () => {
     expect(toBrainPerson(row({}), null)).toMatchObject({ status: "none", liveKeyId: null });
