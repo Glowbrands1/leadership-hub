@@ -31,6 +31,11 @@ meetings, and choose which of the three sites each person uses.
 admin ticks "Let Woven update their role and area again". A termination in Woven still turns the account off. A change made
 on an app's own Users screen follows Woven as before.
 
+**Turning off one app touches only that app.** Turning off someone's Ask Sunny or Ask Bubbles leaves their Hub access and
+L10s alone, even if it was their only Ask app. When Woven terminates someone, the twice-a-day clean-up still takes their
+Hub access and L10s away, unless they still have the other Ask app (`l10.apply_woven_disabled_removals()`, `20270118120000`).
+For the few people whose sign-in Woven doesn't manage, turn off the Hub here too when they leave.
+
 **Not in it.** Renaming a district (make a new one and move the salons), and a person's sign-in email.
 
 ## Going live
