@@ -123,11 +123,12 @@ begin
   if p_name is not null then
     if new_name is null or length(new_name) > 80 then raise exception 'a name is needed' using errcode = '22023'; end if;
     old_name := l10.display_name_known(p_user);
+    -- A name decides whose meeting list row it is, so two accounts never share one. Checked on every save: a new login
+    -- already carries its name when it gets here.
+    if exists (select 1 from auth.users u where u.id <> p_user and u.deleted_at is null and l10._user_is_named(u.id, new_name)) then
+      raise exception 'someone else has this name' using errcode = 'PE002';
+    end if;
     if new_name is distinct from old_name then
-      -- A name decides whose meeting list row it is, so two accounts never share one.
-      if exists (select 1 from auth.users u where u.id <> p_user and u.deleted_at is null and l10._user_is_named(u.id, new_name)) then
-        raise exception 'someone else has this name' using errcode = 'PE002';
-      end if;
       -- The old name still finds them: meeting lists and older notes are written with it.
       if old_name is not null then
         insert into app.person_names (user_id, name, note) values (p_user, old_name, 'Earlier name (People page)') on conflict (name_key) do nothing;

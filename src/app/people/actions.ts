@@ -47,6 +47,7 @@ const DB_MESSAGES: Record<string, string> = {
   PE008: "That SD L10 has no page yet. Open it once, then move the rows.",
   PE009: "That salon has no rows on this scorecard any more. Refresh the page.",
   PE010: "That salon already has rows on the other scorecard. Remove those first.",
+  PE011: "The weeks on the two scorecards do not line up, so nothing was moved. Check the week dates on both pages.",
   PE005: "One of these email addresses is on another Hub account.",
 };
 const dbMessage = (code: string | undefined) => DB_MESSAGES[code ?? ""] ?? "The Hub could not save that. Nothing was changed there.";

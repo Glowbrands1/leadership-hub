@@ -37,6 +37,13 @@ begin
   select data into src from l10.meeting_state where meeting_key = p_from;
   select data into dst from l10.meeting_state where meeting_key = p_to;
   if src is null or dst is null then return 0; end if;
+  -- A figure for a week the other page does not have would be lost: stop, and nothing in this file is applied.
+  if exists (
+    select 1 from jsonb_array_elements(coalesce(src -> 'scorecard', '[]'::jsonb)) r, jsonb_array_elements(r -> 'weeks') with ordinality w(v, i)
+     where split_part(r ->> 'metric', ' · ', 1) = any (p_stores) and w.v <> 'null'::jsonb
+       and not coalesce(dst -> 'weekEndings', '[]'::jsonb) @> jsonb_build_array(src -> 'weekEndings' -> (w.i::int - 1))) then
+    raise exception 'the weeks on % are not all on %', p_from, p_to;
+  end if;
 
   select coalesce(jsonb_agg(r order by o) filter (where not (split_part(r ->> 'metric', ' · ', 1) = any (p_stores))), '[]'::jsonb),
          jsonb_agg(

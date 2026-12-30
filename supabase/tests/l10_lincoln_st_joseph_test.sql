@@ -17,13 +17,26 @@ insert into app.user_roles (user_id, role) values
 insert into l10.meeting_state (meeting_key, version, data) values
   ('stc-sd-one', 7, '{"weekEndings": ["12/13/2026", "12/20/2026"], "todos": [{"id": "t1"}], "scorecard": [
      {"id": "m", "metric": "Manhattan · PPTA", "owner": "Madeline Patterson", "weeks": [1, 2]},
-     {"id": "l", "metric": "Lincoln 27th · PPTA", "owner": "Madeline Patterson", "goal": "5", "weeks": [3, 4]}]}'),
+     {"id": "l", "metric": "Lincoln 27th · PPTA", "owner": "Madeline Patterson", "goal": "5", "weeks": [null, 4]}]}'),
   ('stc-sd-two', 3, '{"weekEndings": ["12/20/2026", "12/27/2026"], "scorecard": [
      {"id": "o", "metric": "Omaha Maple · PPTA", "owner": "Sarah Cotton", "weeks": [5, 6]},
      {"id": "j", "metric": "St. Joseph · PPTA", "owner": "Sarah Cotton", "weeks": [7, 8]}]}'),
   ('stc-sd-three', 4, '{"weekEndings": ["12/20/2026", "12/27/2026"], "scorecard": [
      {"id": "k", "metric": "Lawrence · PPTA", "owner": "Shelley Harrison", "weeks": [9, 10]}]}')
 on conflict (meeting_key) do update set version = excluded.version, data = excluded.data;
+
+-- A figure for a week Omaha NE does not have (12/13) stops the update instead of being dropped.
+begin;
+update l10.meeting_state set data = jsonb_set(data, '{scorecard,1,weeks}', '[3, 4]') where meeting_key = 'stc-sd-one';
+\set ON_ERROR_STOP off
+\ir ../migrations/20270114120000_l10_lincoln_st_joseph_districts.sql
+\set ON_ERROR_STOP on
+rollback;
+do $$ begin
+  if (select version from l10.meeting_state where meeting_key = 'stc-sd-one') <> 7 or not exists (select 1 from l10.meeting_members where meeting_key = 'stc-sd-one' and name = 'Taylor Garcia') then
+    raise exception 'the refused update changed something';
+  end if;
+end $$;
 
 -- Taken off the Omaha NE list before the update runs, as the Woven job did on 30 Dec 2026.
 delete from l10.meeting_members where meeting_key = 'stc-sd-two' and name = 'Courtnee Bond';

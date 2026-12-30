@@ -62,8 +62,21 @@ begin
   select * into one from l10.meeting_state where meeting_key = 'stc-sd-one';
   select * into two from l10.meeting_state where meeting_key = 'stc-sd-two';
   if (select jsonb_agg(r ->> 'id' order by o) from jsonb_array_elements(one.data -> 'scorecard') with ordinality x(r, o)) <> '["n", "m"]' or one.data -> 'todos' <> '[{"id": "t1"}]' then raise exception 'from: %', one.data; end if;
-  -- Matched by week ending: 12/20's 4 lands under 12/20, and 12/27 is empty.
-  if two.data -> 'scorecard' -> 1 <> '{"id": "l", "metric": "Kearney · PPTA", "owner": "B", "goal": "5", "weeks": [4, null]}' then raise exception 'to: %', two.data; end if;
+  -- Matched by week ending: 12/20's 4 lands under 12/20, and 12/27 is empty. 12/13 is only on the first page: it is added.
+  if two.data -> 'weekEndings' <> '["12/13/2026", "12/20/2026", "12/27/2026"]' or two.data -> 'scorecard' -> 0 -> 'weeks' <> '[null, 5, 6]' then raise exception 'weeks: %', two.data; end if;
+  if two.data -> 'scorecard' -> 1 <> '{"id": "l", "metric": "Kearney · PPTA", "owner": "B", "goal": "5", "weeks": [3, 4, null]}' then raise exception 'to: %', two.data; end if;
   if one.version <> 8 or two.version <> 4 or one.updated_by <> '00000000-0000-0000-0000-0000000000e1' then raise exception 'saved as'; end if;
   if (select count(*) from l10.meeting_state_history where (meeting_key, version) in (('stc-sd-one', 7), ('stc-sd-two', 3))) <> 2 then raise exception 'history'; end if;
 end $$;
+
+-- Moved back, the salon has every week it had. Weeks that cannot be put in order move nothing.
+set role authenticated;
+select public.people_move_sd_salon('stc-sd-two', 'stc-sd-one', 'Kearney', 'A');
+reset role;
+do $$ begin
+  if (select data -> 'scorecard' -> 2 -> 'weeks' from l10.meeting_state where meeting_key = 'stc-sd-one') <> '[3, 4]' then raise exception 'moved back'; end if;
+end $$;
+update l10.meeting_state set data = jsonb_set(data, '{weekEndings}', '["Week 1", "12/20/2026"]') where meeting_key = 'stc-sd-one';
+set role authenticated;
+select pg_temp.refused($q$select public.people_move_sd_salon('stc-sd-one', 'stc-sd-two', 'Kearney', 'B')$q$, 'PE011');
+reset role;

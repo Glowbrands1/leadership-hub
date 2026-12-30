@@ -62,6 +62,14 @@ do $$ begin
   if pg_temp.person('00000000-0000-0000-0000-0000000000e2') -> 'meetings' ->> 'stc-dm' <> 'attends' then raise exception 'the rename took them off'; end if;
 end $$;
 select pg_temp.refused($q$select public.people_save('00000000-0000-0000-0000-0000000000e3', 'page two', null, null, null)$q$, 'PE002');
+-- A new login made with someone's name (it already carries the name when it is saved) is refused too.
+reset role;
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000e9', 'copy@example.test', now(), '{"full_name": "Page Two"}');
+set role authenticated;
+select pg_temp.refused($q$select public.people_save('00000000-0000-0000-0000-0000000000e9', 'Page Two', array['salon_viewer'], null, null)$q$, 'PE002');
+reset role;
+delete from auth.users where id = '00000000-0000-0000-0000-0000000000e9';
+set role authenticated;
 select pg_temp.refused($q$select public.people_save('00000000-0000-0000-0000-0000000000e3', null, null, null, array['two@example.test'])$q$, 'PE005');
 select pg_temp.refused($q$select public.people_save('00000000-0000-0000-0000-0000000000e3', null, null, null, array['two.other@example.test'])$q$, 'PE005');
 
