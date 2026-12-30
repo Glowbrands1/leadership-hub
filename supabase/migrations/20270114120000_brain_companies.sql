@@ -1,4 +1,4 @@
--- The company chosen for a person on the Company Brain page (/admin/brain). NOT applied yet.
+-- The company chosen for a person on the Company Brain page (/admin/brain). Applied 30 Dec 2026 (Pau).
 --
 -- The Hub works a person's company out from the org chart or their L10s, which leaves company-wide people "Not set".
 -- app.brain_companies holds what an admin picked instead: Sun Tan City, Buff City Soap or both.
