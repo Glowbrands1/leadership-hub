@@ -4,14 +4,17 @@ const s = vi.hoisted(() => ({ roles: [] as unknown, people: [] as unknown[], rpc
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("@/lib/salon/supabase.server", () => ({ supabaseConfig: () => ({ url: "x", key: "k" }), createRequestClient: async () => ({ rpc: s.rpc }) }));
 import type { Access, BrainRole, Company } from "@/lib/brain/autofill";
-import { loadCatalog } from "@/lib/brain/client.server";
-import { createBrainLinkAction, revokeBrainLinkAction, setBrainCompanyAction, setBuiltInConfidentialAction, updateBrainAccessAction } from "./actions";
+import { getBrainDepartments } from "@/lib/brain/client.server";
+import { createBrainLinkAction, revokeBrainLinkAction, setBrainCompanyAction, setBuiltInConfidentialAction, updateBrainLinkPermissionsAction } from "./actions";
 
 const SECRET = "leadership-key-value";
 const tess = { user_id: "u1", name: "Tess M", roles: ["meeting_stc_dm"], rooms: [{ key: "stc-dm", name: "STC DM L10", member: "Tess Manager" }], disabled: false, link: null as unknown };
 /** The brain's answer to "departments" is given by itself; s.fetch answers everything else. */
 const catalog = { departments: ["Leadership", "Ops-Sun-Tan-City", "Ops-Buff-City-Soap", "SOPs", "Training-AI"], privateDepartments: [], roomDepartment: { "stc-dm": "Ops-Sun-Tan-City" } };
-const access = (role: BrainRole, company: Company | null, change: Partial<Access> = {}): Access => ({ role, company, departments: company === "both" ? ["Ops-Sun-Tan-City", "Ops-Buff-City-Soap"] : ["SOPs"], hub: false, confidential: false, ...change });
+const access = (role: BrainRole, company: Company | null, change: Partial<Access> = {}): Access => {
+  const departments = change.departments ?? (company === "both" ? ["Ops-Sun-Tan-City", "Ops-Buff-City-Soap"] : ["SOPs"]);
+  return { role, company, departments, writes: role === "staff" ? [] : departments.filter((d) => d !== "Leadership"), stores: [], hub: false, confidential: false, ...change };
+};
 const saved: Record<string, { data: unknown; error: unknown }> = {};
 const brain = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const sent = () => s.fetch.mock.calls.map(([, init]) => JSON.parse(init.body));
@@ -40,7 +43,7 @@ describe("role gate, when the page is bypassed", () => {
     expect(await createBrainLinkAction("u1", access("staff", "stc"))).toMatchObject({ ok: false });
     expect(await revokeBrainLinkAction("k1")).toMatchObject({ ok: false });
     expect(await setBrainCompanyAction("u1", "stc")).toMatchObject({ ok: false });
-    expect(await updateBrainAccessAction("k1", access("staff", "stc"))).toMatchObject({ ok: false });
+    expect(await updateBrainLinkPermissionsAction("k1", access("staff", "stc"))).toMatchObject({ ok: false });
     expect(await setBuiltInConfidentialAction("env_demo", true)).toMatchObject({ ok: false });
     expect(calls("hub_brain_company_set")).toHaveLength(0);
     expect(s.fetch).not.toHaveBeenCalled();
@@ -56,7 +59,7 @@ describe("create", () => {
     expect(res).toEqual({ ok: true, keyId: "7", url: "https://brain.test/mcp/personal%2Fsecret", access: access("manager", "stc", { hub: true, departments: ["Leadership", "SOPs"] }) });
     expect(s.fetch.mock.calls[0][0]).toBe("https://brain.test/api/admin");
     expect(s.fetch.mock.calls[0][1]).toMatchObject({ method: "POST", redirect: "error" });
-    expect(sent()).toEqual([{ key: SECRET, action: "create", name: "Tess M", role: "manager", opsBrand: "stc", readDepartments: ["Leadership", "SOPs", "Notes: Tess M"], writeDepartments: ["SOPs", "Notes: Tess M"], hubAccess: true, hubMemberName: "Tess Manager", confidential: false }]);
+    expect(sent()).toEqual([{ key: SECRET, action: "create", name: "Tess M", role: "manager", opsBrand: "stc", readDepartments: ["Leadership", "SOPs", "Notes: Tess M"], writeDepartments: ["SOPs", "Notes: Tess M"], stores: [], hubAccess: true, hubMemberName: "Tess Manager", confidential: false }]);
     expect(calls("hub_brain_link_add")).toEqual([["hub_brain_link_add", { p_user: "u1", p_name: "Tess M", p_key_id: "7" }]]);
     expect(JSON.stringify(s.rpc.mock.calls)).not.toContain("secret");
     expect(JSON.stringify(res)).not.toContain(SECRET);
@@ -142,8 +145,8 @@ describe("company", () => {
 
 it("someone new from Woven, without a Hub account: linked by their Woven id, with no L10 access", async () => {
   s.people = [{ user_id: null, woven_id: "w1", name: "Nia New", roles: [], rooms: [], app_role: "salon_director", company: "stc", disabled: false, link: null }];
-  s.fetch.mockResolvedValue(brain({ key: { id: "k1", key_value: "p" } }));
-  expect(await createBrainLinkAction("w1", access("manager", "bcs"))).toMatchObject({ ok: true });
+  s.fetch.mockResolvedValue(brain({ key: { id: "k1", key_value: "p", stores: ["66"] } }));
+  expect(await createBrainLinkAction("w1", access("manager", "bcs", { stores: ["66"] }))).toMatchObject({ ok: true });
   expect(sent()[0]).toMatchObject({ name: "Nia New", role: "manager", opsBrand: "bcs", hubAccess: false, hubMemberName: "" });
   expect(calls("hub_brain_link_add_woven")).toEqual([["hub_brain_link_add_woven", { p_woven_id: "w1", p_name: "Nia New", p_key_id: "k1" }]]);
   expect(calls("hub_brain_link_add")).toHaveLength(0);
@@ -152,7 +155,7 @@ it("someone new from Woven, without a Hub account: linked by their Woven id, wit
 
 describe("the access is what was chosen", () => {
   it("a key that allows more, or without the confidential setting, is cancelled", async () => {
-    const key = { id: "k1", key_value: "p", role: "manager", brands: ["stc"], read_departments: ["SOPs", "Notes: Tess M"], hub_access: false };
+    const key = { id: "k1", key_value: "p", role: "manager", brands: ["stc"], read_departments: ["SOPs", "Notes: Tess M"], write_departments: ["SOPs", "Notes: Tess M"], hub_access: false };
     s.fetch.mockImplementation(async (_, init) => brain(JSON.parse(init.body).action === "create" ? { key } : { revoked: true }));
     expect(await createBrainLinkAction("u1", access("manager", "stc"))).toMatchObject({ ok: true, access: access("manager", "stc") });
     key.read_departments = ["SOPs", "Leadership"];
@@ -175,19 +178,19 @@ describe("edit access", () => {
   it("sends only what changed, and answers with what the link now allows, never the key", async () => {
     let now: object = key;
     s.fetch.mockImplementation(async (_, init) => {
-      if (JSON.parse(init.body).action === "update") now = { ...key, read_departments: ["SOPs"], hub_access: true };
+      if (JSON.parse(init.body).action === "update") now = { ...key, read_departments: ["SOPs"], write_departments: ["SOPs"], hub_access: true };
       return brain({ keys: [now] });
     });
     const wanted = access("manager", "stc", { hub: true });
-    const res = await updateBrainAccessAction("k1", wanted);
+    const res = await updateBrainLinkPermissionsAction("k1", wanted);
     expect(res).toEqual({ ok: true, access: wanted });
     expect(sent().find((b) => b.action === "update")).toEqual({ key: SECRET, action: "update", id: "k1", opsBrand: "stc", readDepartments: ["SOPs", "Notes: Tess M"], writeDepartments: ["SOPs", "Notes: Tess M"], hubAccess: true, hubMemberName: "Tess Manager" });
   });
   it("says so when the brain did not apply it, and leaves other people's keys alone", async () => {
     s.fetch.mockImplementation(async () => brain({ keys: [key, { ...key, id: "other" }] }));
-    expect(await updateBrainAccessAction("k1", access("staff", "stc"))).toMatchObject({ ok: false });
+    expect(await updateBrainLinkPermissionsAction("k1", access("staff", "stc"))).toMatchObject({ ok: false });
     s.fetch.mockClear();
-    expect(await updateBrainAccessAction("other", access("staff", "stc"))).toMatchObject({ ok: false });
+    expect(await updateBrainLinkPermissionsAction("other", access("staff", "stc"))).toMatchObject({ ok: false });
     expect(sent().some((b) => b.action === "update")).toBe(false);
   });
 });
@@ -196,15 +199,15 @@ it("a new access level always takes its departments and brand along, or the brai
   s.people = [{ ...tess, link: { key_id: "k1", status: "active", created_at: "" } }];
   const key = { id: "k1", name: "Tess M", role: "leadership", brands: ["stc"], read_departments: ["SOPs"], hub_access: true, confidential: false };
   s.fetch.mockImplementation(async () => brain({ keys: [key] }));
-  await updateBrainAccessAction("k1", access("manager", "stc", { hub: true }));
+  await updateBrainLinkPermissionsAction("k1", access("manager", "stc", { hub: true }));
   expect(sent().find((b) => b.action === "update")).toEqual({ key: SECRET, action: "update", id: "k1", role: "manager", opsBrand: "stc", readDepartments: ["SOPs", "Notes: Tess M"], writeDepartments: ["SOPs", "Notes: Tess M"] });
 });
 
 it("reads the brain's departments, and refuses an answer that does not say which are private", async () => {
   s.departments = () => brain({ departments: ["Leadership", "Curt"], sharedDepartments: ["Leadership"], privateDepartments: ["Curt"], personalFolderPattern: "Notes: <name>", roomDepartment: { hr: "People-HR" }, roomLabels: { hr: "JBA HR L10" } });
-  expect(await loadCatalog()).toEqual({ ok: true, departments: ["Leadership", "Curt"], private: ["Curt"], rooms: { hr: "People-HR" } });
+  expect(await getBrainDepartments()).toEqual({ ok: true, departments: ["Leadership", "Curt"], private: ["Curt"], rooms: { hr: "People-HR" } });
   s.departments = () => brain({ departments: ["Leadership", "Curt"], roomDepartment: {} });
-  expect(await loadCatalog()).toMatchObject({ ok: false });
+  expect(await getBrainDepartments()).toMatchObject({ ok: false });
 });
 
 it("built-in keys: only the confidential flag, and only on a built-in key", async () => {
@@ -219,16 +222,68 @@ it("one brand to both: sends the departments the brain reads the brands from, an
   s.people = [{ ...tess, link: { key_id: "k1", status: "active", created_at: "" } }];
   const ops = ["Ops-Sun-Tan-City", "Ops-Buff-City-Soap"];
   s.departments = () => brain({ departments: [...ops, "SOPs"], privateDepartments: [], roomDepartment: {} });
-  const key = { id: "k1", name: "Tess M", role: "manager", brands: ["stc"], read_departments: ops, hub_access: false, confidential: false };
+  const key = { id: "k1", name: "Tess M", role: "manager", brands: ["stc"], read_departments: ops, write_departments: [] as string[], hub_access: false, confidential: false };
   let now = key;
   s.fetch.mockImplementation(async (_, init) => {
-    if (JSON.parse(init.body).action === "update") now = { ...key, brands: ["stc", "bcs"] };
+    if (JSON.parse(init.body).action === "update") now = { ...key, brands: ["stc", "bcs"], write_departments: ops };
     return brain({ keys: [now] });
   });
   const both = { ...access("manager", "both"), departments: ops };
-  expect(await updateBrainAccessAction("k1", { ...both, departments: ["SOPs"] })).toMatchObject({ ok: false, message: expect.stringContaining("both Ops departments") });
+  expect(await updateBrainLinkPermissionsAction("k1", { ...both, departments: ["SOPs"] })).toMatchObject({ ok: false, message: expect.stringContaining("both Ops departments") });
   expect(sent().some((b) => b.action === "update")).toBe(false);
-  expect(await updateBrainAccessAction("k1", both)).toEqual({ ok: true, access: both });
+  expect(await updateBrainLinkPermissionsAction("k1", both)).toEqual({ ok: true, access: both });
   const own = "Notes: Tess M";
   expect(sent().find((b) => b.action === "update")).toEqual({ key: SECRET, action: "update", id: "k1", readDepartments: [...ops, own], writeDepartments: [...ops, own] });
+});
+
+describe("stores", () => {
+  const sd = { user_id: "u2", name: "Sam Director", roles: [], rooms: [], app_role: "salon_director", company: "stc", disabled: false, link: null as unknown };
+  const created = (stores?: string[]) => brain({ key: { id: "k1", key_value: "p", stores } });
+  beforeEach(() => { s.people = [sd]; });
+  it("picking a store sends its code; a store leader without one, another brand's, or an unknown one is refused", async () => {
+    for (const stores of [[], ["66"], ["Kearney"]]) expect(await createBrainLinkAction("u2", access("staff", "stc", { stores }))).toMatchObject({ ok: false });
+    expect(s.fetch).not.toHaveBeenCalled();
+    s.fetch.mockResolvedValue(created(["0309"]));
+    expect(await createBrainLinkAction("u2", access("staff", "stc", { stores: ["0309"] }))).toMatchObject({ ok: true });
+    expect(sent()[0]).toMatchObject({ action: "create", stores: ["0309"] });
+  });
+  it("a brain that leaves the stores off: the link, which would show every store, is cancelled", async () => {
+    s.fetch.mockResolvedValueOnce(created()).mockResolvedValueOnce(brain({ revoked: true }));
+    expect(await createBrainLinkAction("u2", access("staff", "stc", { stores: ["0309"] }))).toMatchObject({ ok: false });
+    expect(sent()[1]).toMatchObject({ action: "revoke", id: "k1" });
+  });
+  it.each([["district_manager", "manager"], ["district_manager", "leadership"]] as const)("a %s with %s access is sent []; stores are refused", async (app_role, role) => {
+    s.people = [{ ...sd, app_role }];
+    expect(await createBrainLinkAction("u2", access(role, "stc", { stores: ["0309"] }))).toMatchObject({ ok: false });
+    s.fetch.mockResolvedValue(created([]));
+    expect(await createBrainLinkAction("u2", access(role, "stc"))).toMatchObject({ ok: true });
+    expect(sent()[0].stores).toEqual([]);
+  });
+  it("editing sends only the stores when only they changed", async () => {
+    s.people = [{ ...sd, link: { key_id: "k1", status: "active", created_at: "" } }];
+    const key = { id: "k1", name: "Sam Director", role: "staff", brands: ["stc"], read_departments: ["SOPs"], write_departments: [], stores: [] as string[], hub_access: false, confidential: false };
+    s.fetch.mockImplementation(async (_, init) => {
+      const a = JSON.parse(init.body);
+      if (a.action === "update") key.stores = a.stores;
+      return brain({ keys: [key] });
+    });
+    expect(await updateBrainLinkPermissionsAction("k1", access("staff", "stc", { stores: ["0309"] }))).toMatchObject({ ok: true });
+    expect(sent().find((b) => b.action === "update")).toEqual({ key: SECRET, action: "update", id: "k1", stores: ["0309"] });
+  });
+});
+
+it("another leader's private folder is refused", async () => {
+  s.departments = () => brain({ ...catalog, departments: [...catalog.departments, "Curt"], privateDepartments: ["Curt"] });
+  expect(await createBrainLinkAction("u1", access("manager", "stc", { departments: ["SOPs", "Curt"] }))).toMatchObject({ ok: false });
+  expect(s.fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["adding notes was not turned on", "manager", { write_departments: [] }],
+  ["reading was not turned off", "leadership", { read_departments: ["SOPs", "Leadership"] }],
+] as const)("an edit is not reported as saved when %s", async (_, role, kept) => {
+  s.people = [{ ...tess, link: { key_id: "k1", status: "active", created_at: "" } }];
+  const key = { id: "k1", name: "Tess M", role, brands: ["stc"], read_departments: ["SOPs"], write_departments: ["SOPs"], stores: [], hub_access: role === "leadership", confidential: false, ...kept };
+  s.fetch.mockImplementation(async () => brain({ keys: [key] }));
+  expect(await updateBrainLinkPermissionsAction("k1", access(role, "stc", { hub: role === "leadership" }))).toMatchObject({ ok: false, message: expect.stringContaining("did not apply") });
 });

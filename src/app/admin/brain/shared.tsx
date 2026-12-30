@@ -1,7 +1,7 @@
 "use client";
 
 import { Field, inputClass } from "@/components/ui";
-import { departmentLabel, linkCovers, type Access, type BrainRole, type Catalog, type Company } from "@/lib/brain/autofill";
+import { departmentLabel, linkCovers, storesOf, type Access, type BrainRole, type Catalog, type Company } from "@/lib/brain/autofill";
 
 export const ROLE_OPTIONS: { value: BrainRole; label: string }[] = [
   { value: "leadership", label: "Leadership" },
@@ -23,6 +23,10 @@ export function readable(a: Access, { departments, private: folders }: Catalog) 
   const all = shared.length > 0 && shared.every((d) => a.departments.includes(d));
   return [...(all ? ["All shared"] : []), ...a.departments.filter((d) => !all || !shared.includes(d)).map(departmentLabel)].join(", ");
 }
+
+/** The stores in words; one the Hub does not know by its code. */
+export const storeNames = (a: Pick<Access, "company" | "stores">) =>
+  a.stores.length === 0 ? "All stores" : a.stores.map((code) => storesOf(a.company).find((s) => s.code === code)?.name ?? code).join(", ");
 
 export const SHOWN_ONCE = "Shown once. Paste into Claude: Settings > Connectors > Add custom connector, no authentication.";
 export type Copy = (text: string, what: string) => Promise<void>;

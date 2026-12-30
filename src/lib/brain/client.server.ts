@@ -63,7 +63,7 @@ function unexpected(action: string, value: unknown): Failure {
 /**
  * The brain's departments, which of them are private, and which one each L10 room belongs to.
  */
-export async function loadCatalog(): Promise<({ ok: true } & Catalog) | Failure> {
+export async function getBrainDepartments(): Promise<({ ok: true } & Catalog) | Failure> {
   const res = await call({ action: "departments" });
   if (!res.ok) return res;
   const departments = texts(res.data.departments);
@@ -93,6 +93,8 @@ function accessOf(k: Record<string, unknown>): Access {
     role: BRAIN_ROLES.find((r) => r === k.role) ?? "staff",
     company: brands.length === 2 ? "both" : (brands[0] ?? null),
     departments: texts(k.read_departments).filter((d) => !isOwnNotes(d)),
+    writes: texts(k.write_departments).filter((d) => !isOwnNotes(d)),
+    stores: texts(k.stores),
     hub: k.role === "leadership" || k.hub_access === true,
     confidential: k.confidential === true,
   };
@@ -114,20 +116,23 @@ export async function listBrainKeys(): Promise<{ ok: true; keys: BrainKey[] } | 
 
 /**
  * Access in the brain's words. The departments replace the key's whole list there, so the person's own notes folder goes
- * along. What they can write follows the access level: Staff write only their own notes.
+ * along.
  */
 function toFields(name: string, a: Access, hubMemberName: string) {
-  const writeDepartments = a.role === "leadership" ? a.departments : a.role === "manager" ? a.departments.filter((d) => d !== "Leadership") : [];
   const own = ownNotes(name);
   // opsBrand takes one brand, so it is left out for both: the departments say so.
-  return { role: a.role, ...(a.company && a.company !== "both" ? { opsBrand: a.company } : {}), readDepartments: [...a.departments, own], writeDepartments: [...writeDepartments, own], hubAccess: a.hub, hubMemberName, confidential: a.confidential };
+  return { role: a.role, ...(a.company && a.company !== "both" ? { opsBrand: a.company } : {}), readDepartments: [...a.departments, own], writeDepartments: [...a.writes, own], stores: a.stores, hubAccess: a.hub, hubMemberName, confidential: a.confidential };
 }
 
-/** True when a key allows more than was asked for, or lacks the confidential setting that was. */
+const same = (a: unknown, b: unknown) => JSON.stringify(Array.isArray(a) ? [...a].sort() : a) === JSON.stringify(Array.isArray(b) ? [...b].sort() : b);
+
+/** True when a key allows more than was asked for, or lacks the confidential setting or stores that were. */
 const differs = (asked: Access, got: Access) =>
   got.role !== asked.role ||
   got.confidential !== asked.confidential ||
-  (asked.role !== "leadership" && ((got.hub && !asked.hub) || got.departments.some((d) => !asked.departments.includes(d))));
+  !same(got.stores, asked.stores) ||
+  (asked.role !== "leadership" &&
+    ((got.hub && !asked.hub) || got.departments.some((d) => !asked.departments.includes(d)) || got.writes.some((d) => !asked.writes.includes(d))));
 
 export async function createBrainKey(name: string, access: Access, hubMemberName: string): Promise<{ ok: true; id: string; url: string; access: Access } | Failure> {
   const res = await call({ action: "create", name, ...toFields(name, access, hubMemberName) });
@@ -143,7 +148,8 @@ export async function createBrainKey(name: string, access: Access, hubMemberName
     return unexpected("create", created);
   }
   const got = accessOf(created);
-  if (Array.isArray(created.read_departments) && differs(access, got)) {
+  // An older brain ignores stores, and a link without them shows every store.
+  if ((Array.isArray(created.read_departments) && differs(access, got)) || !same(got.stores, access.stores)) {
     const undone = await revokeBrainKey(id);
     return { ok: false, message: undone.ok ? "Company Brain did not apply the access you chose, so the link was cancelled." : `Company Brain did not apply the access you chose, and the link could not be cancelled. Revoke key ${id} in Company Brain.` };
   }
@@ -154,11 +160,11 @@ export async function createBrainKey(name: string, access: Access, hubMemberName
 export async function updateBrainKey({ id, name, access: before }: Pick<BrainKey, "id" | "name" | "access">, after: Access, hubMemberName: string): Promise<{ ok: true; access: Access } | Failure> {
   const was = toFields(name, before, hubMemberName) as Record<string, unknown>;
   const wanted = toFields(name, after, hubMemberName);
-  const changed: Record<string, unknown> = Object.fromEntries(Object.entries(wanted).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k])));
+  const changed: Record<string, unknown> = Object.fromEntries(Object.entries(wanted).filter(([k, v]) => !same(v, was[k])));
   // On its own, a new role resets the departments to that role's defaults, and new departments make the brain work the
   // brand out again. So these always go together.
   // A change to both brands shows only in the departments: there is no opsBrand for it.
-  if (changed.role || changed.readDepartments || after.company !== before.company) {
+  if (changed.role || changed.readDepartments || changed.writeDepartments || after.company !== before.company) {
     const { readDepartments, writeDepartments, opsBrand } = wanted;
     Object.assign(changed, { readDepartments, writeDepartments }, opsBrand && { opsBrand });
   }
@@ -170,7 +176,8 @@ export async function updateBrainKey({ id, name, access: before }: Pick<BrainKey
   const listed = await listBrainKeys();
   const now = listed.ok ? listed.keys.find((k) => k.id === id)?.access : undefined;
   if (!now) return { ok: false, message: "Company Brain took the change, but could not show the result. Refresh the page to check it." };
-  return differs(after, now) || now.company !== after.company ? { ok: false, message: "Company Brain did not apply all of that. Refresh the page to see what the link allows now." } : { ok: true, access: now };
+  const applied = (Object.keys(after) as (keyof Access)[]).every((k) => same(now[k], after[k]));
+  return !applied ? { ok: false, message: "Company Brain did not apply all of that. Refresh the page to see what the link allows now." } : { ok: true, access: now };
 }
 
 /** The only thing that can change on a built-in key. */

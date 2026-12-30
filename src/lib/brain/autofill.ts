@@ -25,6 +25,8 @@ export interface HubPerson {
   app_role?: string | null;
   /** Set by an admin on the page (app.brain_companies), or the app a new person came from: wins over what the Hub works out. */
   company?: Company | null;
+  /** The stores their Ask Sunny or Ask Bubbles account is for (stores.server.ts), as codes in STORES. */
+  assigned?: readonly string[];
 }
 
 /** Roles in Ask Sunny and Ask Bubbles, as the Woven sync sends them. */
@@ -87,6 +89,48 @@ export function opsBrand(person: HubPerson): OpsBrand | null {
   return only([...person.rooms.map((r) => r.key), ...person.roles.filter((r) => r.startsWith("meeting_"))].map(brandOfKey));
 }
 
+/**
+ * The stores a link can be limited to, by the code Ask Sunny and Ask Bubbles know them by. That code is what the brain
+ * matches exactly; it matches names loosely. Not the numbers in company-locations.ts: those differ for Buff City Soap
+ * (Dawley Farms is 0309 there, which is Kearney's code in Sun Tan City).
+ */
+export const STORES: Record<OpsBrand, { code: string; name: string }[]> = {
+  stc: [
+    { code: "0307", name: "Grand Island" },
+    { code: "0394", name: "Kansas City Liberty" },
+    { code: "0306", name: "Kansas City Wornall" },
+    { code: "0309", name: "Kearney" },
+    { code: "0468", name: "Lawrence" },
+    { code: "0310", name: "Lincoln 27th Street" },
+    { code: "0311", name: "Lincoln O Street" },
+    { code: "0312", name: "Lincoln Pine Lake" },
+    { code: "0462", name: "Manhattan" },
+    { code: "0313", name: "Omaha 132nd and Maple" },
+    { code: "0314", name: "Omaha 144th and Center" },
+    { code: "0410", name: "Omaha Pacific" },
+    { code: "0476", name: "Overland Park" },
+    { code: "0463", name: "Shawnee Mission Pkwy" },
+    { code: "0495", name: "St Joseph" },
+  ],
+  bcs: [
+    { code: "67", name: "Bellevue" },
+    { code: "338", name: "Dawley Farms" },
+    { code: "236", name: "Grand Island" },
+    { code: "66", name: "Kearney" },
+    { code: "219", name: "Lee's Summit" },
+    { code: "264", name: "Omaha Dodge" },
+    { code: "225", name: "Sioux Falls" },
+  ],
+};
+/** The stores of a company. For both, the name says which: each has a Kearney and a Grand Island. */
+export const storesOf = (company: Company | null) =>
+  company === "both" ? [...STORES.stc.map((s) => ({ ...s, name: `${s.name} (Sun Tan City)` })), ...STORES.bcs.map((s) => ({ ...s, name: `${s.name} (Buff City Soap)` }))] : company ? STORES[company] : [];
+
+/** Leadership and DMs always have every store. */
+export const takesStores = (role: BrainRole, kind: Kind) => role !== "leadership" && kind !== "dm" && kind !== "executive";
+/** SD, ASD, GM and AGM links need a store: to the brain, none means every store. */
+export const needsStore = (a: Pick<Access, "role" | "stores">, kind: Kind) => kind === "store" && takesStores(a.role, kind) && a.stores.length === 0;
+
 /** The brain's departments, and which department each L10 room belongs to. Loaded from the brain, never kept here. */
 export interface Catalog {
   departments: string[];
@@ -100,7 +144,12 @@ const EMPTY: Catalog = { departments: [], private: [], rooms: {} };
 export interface Access {
   role: BrainRole;
   company: Company | null;
+  /** The departments they can read. */
   departments: string[];
+  /** The departments they can add notes to. */
+  writes: string[];
+  /** Codes in STORES. None means every store. */
+  stores: string[];
   /** Their own L10 rooms. Leadership always has every room. */
   hub: boolean;
   confidential: boolean;
@@ -113,6 +162,8 @@ export interface BrainAutofill extends Access {
   home: string;
   /** Their name EXACTLY as the L10 member lists write it; empty when they are on none. */
   hubMemberName: string;
+  /** The stores of their app accounts, in either company. */
+  assigned: string[];
 }
 
 const OPS: Record<OpsBrand, string> = { stc: "Ops-Sun-Tan-City", bcs: "Ops-Buff-City-Soap" };
@@ -134,6 +185,20 @@ export function suggestedDepartments(person: { name: string; kind: Kind }, role:
   return departments.filter((d) => wanted.includes(d));
 }
 
+/** The suggested departments and stores for an access level and company. Managers do not add to Leadership; Staff add only to their own notes. */
+export function suggested(person: { name: string; kind: Kind; assigned: readonly string[] }, role: BrainRole, company: Company | null, catalog: Pick<Catalog, "departments" | "private">): Pick<Access, "departments" | "writes" | "stores"> {
+  const departments = suggestedDepartments(person, role, company, catalog);
+  return {
+    departments,
+    writes: role === "leadership" ? departments : role === "manager" ? departments.filter((d) => d !== "Leadership") : [],
+    stores: takesStores(role, person.kind) ? storesOf(company).map((s) => s.code).filter((code) => person.assigned.includes(code)) : [],
+  };
+}
+
+/** The departments offered for a person: the shared ones, their own private folder, and any their link already has. */
+export const offeredDepartments = (name: string, { departments, private: folders }: Pick<Catalog, "departments" | "private">, current: Pick<Access, "departments" | "writes"> | null) =>
+  departments.filter((d) => !folders.includes(d) || OWN_FOLDER[nameKey(name)] === d || current?.departments.includes(d) || current?.writes.includes(d));
+
 /** Only leadership and HR can be given confidential notes. */
 export const mayBeConfidential = (role: BrainRole, kind: Kind) => role === "leadership" || kind === "hr";
 /** No company, or a Staff link for both: a company has to be chosen first. */
@@ -152,26 +217,31 @@ export function autofill(person: HubPerson, catalog: Catalog = EMPTY): BrainAuto
   const kind = kindOf(person);
   const role = ROLE_OF[kind];
   const company = person.company ?? (kind === "executive" ? "both" : opsBrand(person));
+  const assigned = [...(person.assigned ?? [])];
   return {
     kind,
     role,
     company,
-    departments: suggestedDepartments({ name: person.name, kind }, role, company, catalog),
+    ...suggested({ name: person.name, kind, assigned }, role, company, catalog),
     hub: role === "leadership" || person.rooms.length > 0,
     confidential: mayBeConfidential(role, kind),
     home: homeOf(person, kind, company, catalog.rooms),
     hubMemberName: person.rooms[0]?.member ?? "",
+    assigned,
   };
 }
 
-/** Why this access cannot be given to this person, or null. The page and the server both ask. */
+/** Why this access cannot be given to this person, or null. The page and the server both ask. `departments`: those offered. */
 export function accessProblem(a: Access, fill: Pick<BrainAutofill, "kind" | "hubMemberName">, departments: readonly string[]): string | null {
   if (!a || !BRAIN_ROLES.includes(a.role)) return "Choose an access level.";
   if (!a.company || !COMPANIES.includes(a.company)) return "Choose a brand.";
   if (!linkCovers(a.role, a.company)) return "A Staff link covers one brand. Choose which one.";
   if (!Array.isArray(a.departments) || a.departments.length === 0) return "Choose at least one department.";
-  if (a.departments.some((d) => !departments.includes(d))) return "One of those departments is not in Company Brain. Refresh the page.";
+  if (!Array.isArray(a.writes) || [...a.departments, ...a.writes].some((d) => !departments.includes(d))) return "One of those departments is not in Company Brain. Refresh the page.";
   if (bothNeedsOps(a)) return "To cover both companies, tick both Ops departments, or choose one brand.";
+  if (!Array.isArray(a.stores) || (a.stores.length > 0 && !takesStores(a.role, fill.kind))) return "Leadership and district managers have every store.";
+  if (a.stores.some((s) => !storesOf(a.company).some(({ code }) => code === s))) return "One of those stores is not in the brand you chose.";
+  if (needsStore(a, fill.kind)) return "Choose their store. Without one, the link would show every store.";
   if (a.role !== "leadership" && a.hub && !fill.hubMemberName) return "They are on no L10 room's member list, so there are no rooms to read.";
   if (a.confidential && !mayBeConfidential(a.role, fill.kind)) return "Confidential notes are for leadership and HR only.";
   return null;

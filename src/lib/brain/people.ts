@@ -1,4 +1,4 @@
-import { autofill, bothNeedsOps, hubRoleLabel, jobTitle, needsBrand, type Access, type BrainAutofill, type BrainRoom, type Catalog, type Company } from "./autofill";
+import { autofill, bothNeedsOps, hubRoleLabel, jobTitle, needsBrand, needsStore, type Access, type BrainAutofill, type BrainRoom, type Catalog, type Company } from "./autofill";
 
 /** One row of public.hub_brain_people(), with the company set for them, if any (public.hub_brain_companies()). */
 export interface BrainPersonRow {
@@ -11,6 +11,10 @@ export interface BrainPersonRow {
   /** Banned, deleted, or without any active role. */
   disabled: boolean;
   company?: Company | null;
+  /** Their job in Ask Sunny or Ask Bubbles, for someone without a Hub account. */
+  app_role?: string | null;
+  /** The stores of their app accounts (stores.server.ts). */
+  assigned?: readonly string[];
   link: { key_id: string; status: "active" | "revoked"; created_at: string } | null;
 }
 
@@ -62,7 +66,7 @@ export function toBrainPerson(row: BrainPersonRow, liveKeys: ReadonlyMap<string,
 export const isMissingLink = (p: BrainPerson) => p.status === "none" && !p.disabled && !!p.createId;
 
 /** Those of them who can be given their suggested access as it is. */
-export const isReady = (p: BrainPerson) => isMissingLink(p) && !needsBrand(p.fill) && !bothNeedsOps(p.fill);
+export const isReady = (p: BrainPerson) => isMissingLink(p) && !needsBrand(p.fill) && !bothNeedsOps(p.fill) && !needsStore(p.fill, p.fill.kind);
 
 /** What the table shows: the link they have, else the suggestion. */
 export const shownAccess = (p: BrainPerson): Access => p.current ?? p.fill;

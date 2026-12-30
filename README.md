@@ -104,6 +104,11 @@ L10s, unless one is set on the page (`app.brain_companies`, migration `202701141
 in Ask Sunny or Ask Bubbles are listed as soon as the Woven sync brings them (twice a day), before they have a Hub
 account. People without access are left off, unless a link of theirs still works.
 
+Each link has the departments it can read and add notes to, and the stores it is limited to (none = every store). SD, ASD, GM
+and AGM links must have a store; leadership and DMs always have every store. For Hub admins the stores are filled in from the
+person's Ask Sunny or Ask Bubbles account, read as the People page reads them (`src/lib/brain/stores.server.ts`); otherwise
+they are chosen by hand. The store codes are listed in `src/lib/brain/autofill.ts` (`STORES`): add a new store there.
+
 The Approvals tab (`/admin/brain/approvals`) is for Hub admins only, never decided by a person's name.
 It lists what waits in the brain, with approve, edit, skip, undo and each department's auto-approve switch. Claude, ChatGPT
 and Grok work the same list, so it is read from the brain every time and nothing of it is stored in the Hub. Decisions are

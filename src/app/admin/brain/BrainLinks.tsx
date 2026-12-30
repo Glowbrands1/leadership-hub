@@ -2,21 +2,21 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { Badge, Button, Card, ChipSelect, EmptyState, Modal, tableClass, tableHeadClass } from "@/components/ui";
-import { departmentLabel, needsBrand, suggestedDepartments, type Access, type BrainRole, type Catalog, type Company } from "@/lib/brain/autofill";
+import { departmentLabel, needsBrand, needsStore, suggested, type Access, type BrainRole, type Catalog, type Company } from "@/lib/brain/autofill";
 import { isListed, isMissingLink, isReady, shownAccess, type BrainPerson } from "@/lib/brain/people";
 import { AccessDialog } from "./AccessDialog";
-import { createBrainLinkAction, revokeBrainLinkAction, setBrainCompanyAction, updateBrainAccessAction } from "./actions";
+import { createBrainLinkAction, revokeBrainLinkAction, setBrainCompanyAction, updateBrainLinkPermissionsAction } from "./actions";
 import { BuiltInKeys, type BuiltInKey } from "./BuiltInKeys";
-import { COMPANY_LABEL, companyOptions, LinkField, ROLE_LABEL, ROLE_OPTIONS, readable, SHOWN_ONCE, type Copy } from "./shared";
+import { COMPANY_LABEL, companyOptions, LinkField, ROLE_LABEL, ROLE_OPTIONS, readable, SHOWN_ONCE, storeNames, type Copy } from "./shared";
 
 type Dialog = { kind: "access"; person: BrainPerson } | { kind: "revoke"; person: BrainPerson } | { kind: "bulk" } | null;
 type BulkOutcome = { name: string; url?: string; error?: string };
 const unreachable = { ok: false as const, message: "The Hub did not answer. Refresh the page before trying again." };
 
-/** The person with another brand, and the departments suggested for it. */
+/** The person with another brand, and the departments and stores suggested for it. */
 const withCompany = (p: BrainPerson, company: Company, catalog: Catalog): BrainPerson => ({
   ...p,
-  fill: { ...p.fill, company, departments: suggestedDepartments({ name: p.name, kind: p.fill.kind }, p.fill.role, company, catalog) },
+  fill: { ...p.fill, company, ...suggested({ name: p.name, kind: p.fill.kind, assigned: p.fill.assigned }, p.fill.role, company, catalog) },
 });
 
 export function BrainLinks({ initial, connected, catalog, builtIn, notice, madeElsewhere }: { initial: BrainPerson[]; connected: boolean; /** What the brain has to offer; no departments while it cannot say, and then no access can be given. */ catalog: Catalog; builtIn: BuiltInKey[]; notice: string | null; madeElsewhere: string[] }) {
@@ -57,10 +57,10 @@ export function BrainLinks({ initial, connected, catalog, builtIn, notice, madeE
   }
 
   async function edit(person: BrainPerson, access: Access) {
-    const res = await updateBrainAccessAction(person.liveKeyId!, access).catch(() => unreachable);
+    const res = await updateBrainLinkPermissionsAction(person.liveKeyId!, access).catch(() => unreachable);
     if (!res.ok) return res;
     patch(person.id, { current: res.access });
-    setMessage(`${person.name}'s access is changed. Their link stays the same.`);
+    setMessage("Saved. The change is live in Claude and ChatGPT.");
     return { ok: true as const };
   }
 
@@ -208,9 +208,11 @@ export function BrainLinks({ initial, connected, catalog, builtIn, notice, madeE
 
 function Row({ p, catalog, saving, setCompany, children }: { p: BrainPerson; catalog: Catalog; saving: boolean; setCompany: (p: BrainPerson, company: Company) => void; children: ReactNode }) {
   const a = shownAccess(p);
-  const suggested = !p.current && !p.disabled;
+  const isSuggestion = !p.current && !p.disabled;
   const company = a.company;
   const missingBrand = !p.liveKeyId && !p.disabled && needsBrand(p.fill);
+  // To the brain, no store means every store.
+  const missingStore = !p.disabled && (!!p.current || !p.liveKeyId) && needsStore(a, p.fill.kind);
   const read = readable(a, catalog);
   // Someone who left has no suggestion worth showing, only the link they still have.
   const known = !!p.current || !p.disabled;
@@ -232,11 +234,13 @@ function Row({ p, catalog, saving, setCompany, children }: { p: BrainPerson; cat
           <span className="text-muted">{p.current ? "None" : "Not set"}</span>
         )}
         {missingBrand && <Badge tone="warn" className="mt-1.5">Needs brand</Badge>}
+        {company && !missingStore && known && <span className="mt-1 block text-xs text-muted">{storeNames(a)}</span>}
+        {company && missingStore && <Badge tone="warn" className="mt-1.5">{p.current ? "Sees all stores" : "Needs store"}</Badge>}
       </td>
       <td className="min-w-40">{p.rooms.join(", ") || <span className="text-muted">None</span>}</td>
       <td>
         {known ? ROLE_LABEL[a.role] : "–"}
-        {suggested && <span className="block text-xs text-muted">Suggested</span>}
+        {isSuggestion && <span className="block text-xs text-muted">Suggested</span>}
       </td>
       <td className="min-w-52 text-xs">{(known && read) || "–"}</td>
       <td className="whitespace-nowrap">{!known ? "–" : a.role === "leadership" ? "All rooms" : a.hub ? "Own rooms" : "None"}</td>
@@ -272,8 +276,8 @@ function BulkDialog({ people, create, copy, onClose }: { people: BrainPerson[]; 
     setPhase("running");
     // One at a time, so every link that was made is shown even if a later one fails.
     for (const p of ready) {
-      const { role, company, departments, hub, confidential } = p.fill;
-      const res = await create(p, { role, company, departments, hub, confidential });
+      const { role, company, departments, writes, stores, hub, confidential } = p.fill;
+      const res = await create(p, { role, company, departments, writes, stores, hub, confidential });
       setOutcomes((all) => [...all, res.ok ? { name: p.name, url: res.url } : { name: p.name, error: res.message }]);
     }
     setPhase("done");
@@ -322,7 +326,7 @@ function BulkDialog({ people, create, copy, onClose }: { people: BrainPerson[]; 
                   <ul className="m-0 flex list-none flex-col gap-1 p-0">
                     {group.map((p) => (
                       <li key={p.id}>
-                        {p.name} <span className="text-muted">{COMPANY_LABEL[p.fill.company!]}{p.fill.confidential ? " · confidential" : ""}{p.fill.hub ? "" : " · no L10 rooms"}</span>
+                        {p.name} <span className="text-muted">{COMPANY_LABEL[p.fill.company!]} · {storeNames(p.fill)}{p.fill.confidential ? " · confidential" : ""}{p.fill.hub ? "" : " · no L10 rooms"}</span>
                       </li>
                     ))}
                   </ul>
@@ -330,7 +334,7 @@ function BulkDialog({ people, create, copy, onClose }: { people: BrainPerson[]; 
               );
             })}
           </div>
-          {skipped.length > 0 && <p className="m-0 text-sm"><strong>Skipped, needs a brand or both Ops departments ({skipped.length}):</strong> {skipped.map((p) => p.name).join(", ")}</p>}
+          {skipped.length > 0 && <p className="m-0 text-sm"><strong>Skipped, needs a brand, a store or both Ops departments ({skipped.length}):</strong> {skipped.map((p) => p.name).join(", ")}</p>}
         </>
       )}
     </Modal>
