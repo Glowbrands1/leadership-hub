@@ -3,20 +3,21 @@
 import { useMemo, useState } from "react";
 import { Button, Card, cx, EmptyState, inputClass, PageHeader, tableClass, tableHeadClass } from "@/components/ui";
 import type { PeopleData } from "@/lib/people/data.server";
-import { APP_IDS, APP_NAMES, appSummary, hubAccessSummary, isOff, mergePeople, type AppId, type DistrictChange, type Person, type SaveInput, type SaveResult } from "@/lib/people/types";
+import { APP_IDS, APP_NAMES, appSummary, hasAccess, hubAccessSummary, isTestAccount, mergePeople, usesApp, type AppId, type DistrictChange, type Person, type SaveInput, type SaveResult } from "@/lib/people/types";
 import { DistrictsView } from "./DistrictsView";
 import { PersonEditor } from "./PersonEditor";
 
-type Show = "all" | "hub" | AppId | "off";
+type Show = "all" | "hub" | AppId | "off" | "test";
 const SHOW: { id: Show; label: string }[] = [
-  { id: "all", label: "Everyone" },
+  { id: "all", label: "Everyone with access" },
   { id: "hub", label: "Leadership Hub" },
   { id: "sunny", label: "Ask Sunny" },
   { id: "bubbles", label: "Ask Bubbles" },
-  { id: "off", label: "Turned off" },
+  { id: "off", label: "No access or turned off" },
+  { id: "test", label: "QA test accounts" },
 ];
 
-const inApp = (p: Person, app: "hub" | AppId) => (app === "hub" ? !!p.hub && !p.hub.disabled : !!p[app] && p[app]!.status !== "disabled");
+const isShown = (p: Person, show: Exclude<Show, "test">) => (show === "all" ? hasAccess(p) : show === "off" ? !hasAccess(p) : usesApp(p, show));
 
 export function PeopleScreen({
   data,
@@ -41,11 +42,10 @@ export function PeopleScreen({
   const [editing, setEditing] = useState<Person | "new" | null>(null);
 
   const q = query.trim().toLowerCase();
-  const rows = people.filter(
-    (p) =>
-      (show === "all" ? !isOff(p) : show === "off" ? isOff(p) : inApp(p, show)) &&
-      (!q || [p.name, p.email, ...(p.hub?.emails ?? []), p.sunny?.email ?? "", p.bubbles?.email ?? ""].some((v) => v.toLowerCase().includes(q))),
-  );
+  const found = people.filter((p) => isTestAccount(p) === (show === "test") && (!q || [p.name, p.email, ...(p.hub?.emails ?? []), p.sunny?.email ?? "", p.bubbles?.email ?? ""].some((v) => v.toLowerCase().includes(q))));
+  const rows = show === "test" ? found : found.filter((p) => isShown(p, show));
+  // The list opens on people who can use at least one of the three sites (Pau, 30 Dec 2026). A search says when a match has no access.
+  const off = show === "off" || show === "test" || !q ? 0 : found.filter((p) => !hasAccess(p)).length;
 
   const appCell = (p: Person, app: AppId) => {
     const res = data.apps[app];
@@ -102,6 +102,11 @@ export function PeopleScreen({
               {rows.length} {rows.length === 1 ? "person" : "people"}
             </span>
           </div>
+          {off > 0 && (
+            <div className="text-sm text-muted">
+              {off} {off === 1 ? "match has" : "matches have"} no access. <Button onClick={() => setShow("off")}>Show no access</Button>
+            </div>
+          )}
           {rows.length === 0 ? (
             <EmptyState>Nobody matches.</EmptyState>
           ) : (

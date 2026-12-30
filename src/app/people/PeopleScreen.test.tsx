@@ -22,7 +22,7 @@ const dialog = () => within(screen.getByRole("dialog"));
 const section = (name: string) => within(dialog().getByRole("region", { name }));
 
 describe("People", () => {
-  it("lists each person once with what they have in each app; people who are off are under Turned off", async () => {
+  it("lists each person once with what they have in each app; people who are off are under No access", async () => {
     const { user } = setup();
     const dana = screen.getByRole("row", { name: /Dana District/ });
     expect(dana.textContent).toContain("Only their meetings");
@@ -31,6 +31,37 @@ describe("People", () => {
     expect(screen.queryByRole("row", { name: /Gil Gone/ })).toBeNull();
     await user.selectOptions(screen.getByRole("combobox", { name: "Show" }), "off");
     expect(screen.getByRole("row", { name: /Gil Gone/ })).toBeTruthy();
+  });
+
+  it("opens on people who can use the Hub, Ask Sunny or Ask Bubbles; people with no access are out of sight but can be found (Pau, 30 Dec 2026)", async () => {
+    // Pau: "can we remove people who dont have access they dont need to see it". A Hub login with no role opens nothing.
+    const nora = { ...FIXTURE_HUB.people[2], id: "00000000-0000-4000-8000-000000000009", email: "nora.none@example.com", name: "Nora None", roles: [], held: [] };
+    const { user } = setup({ hub: { ...FIXTURE_HUB, people: [...FIXTURE_HUB.people, nora] }, apps: FIXTURE_APPS, scorecards: FIXTURE_SCORECARDS });
+    const row = (name: RegExp) => screen.queryByRole("row", { name });
+    expect(row(/Dana District/)).toBeTruthy();
+    // Then: "should be for sunny and bubble too". Stella uses only Ask Bubbles.
+    expect(row(/Stella Store/)).toBeTruthy();
+    expect(row(/Nora None/)).toBeNull();
+    // A search says when the match has no access, so nobody is added twice.
+    await user.type(screen.getByRole("searchbox", { name: "Search people" }), "nora");
+    expect(row(/Nora None/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show no access" }));
+    expect(row(/Nora None/)).toBeTruthy();
+  });
+
+  it("keeps QA's test logins out of every list but their own (Pau, 30 Dec 2026: 'canu remove')", async () => {
+    const sunny = FIXTURE_APPS.sunny as Extract<PeopleData["apps"]["sunny"], { ok: true }>;
+    const qa = { ...sunny.directory.users[0], id: "q1", email: "qa.sunny.sd1@example.com", displayName: "QA Test SD One" };
+    const { user } = setup({ hub: FIXTURE_HUB, apps: { ...FIXTURE_APPS, sunny: { ok: true, directory: { ...sunny.directory, users: [...sunny.directory.users, qa] } } }, scorecards: FIXTURE_SCORECARDS });
+    const row = () => screen.queryByRole("row", { name: /QA Test SD One/ });
+    const show = screen.getByRole("combobox", { name: "Show" });
+    for (const list of ["hub", "sunny", "bubbles", "all", "off"]) {
+      await user.selectOptions(show, list);
+      expect(row(), list).toBeNull();
+    }
+    await user.selectOptions(show, "test");
+    expect(row()).toBeTruthy();
+    expect(screen.getByText("1 person")).toBeTruthy();
   });
 
   it("sends only the app that changed", async () => {

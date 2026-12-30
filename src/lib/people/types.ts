@@ -128,6 +128,13 @@ export function mergePeople(hub: readonly HubAccount[], apps: Partial<Record<App
 export const isOff = (p: Person) =>
   (!p.hub || p.hub.disabled) && (!p.sunny || p.sunny.status === "disabled") && (!p.bubbles || p.bubbles.status === "disabled");
 
+/** Whether they can use one of the three sites today (an invitation counts). A Hub login with no role opens nothing. */
+export const usesApp = (p: Person, app: "hub" | AppId) =>
+  app === "hub" ? !!p.hub && !p.hub.disabled && p.hub.held.length > 0 : !!p[app] && p[app]!.status !== "disabled";
+/** QA's own logins (qa.sunny.sd1@example.com): example.com can never be a real person's address. */
+export const isTestAccount = (p: Person) => /^qa\..+@example\.com$/i.test(p.email);
+export const hasAccess = (p: Person) => usesApp(p, "hub") || usesApp(p, "sunny") || usesApp(p, "bubbles");
+
 export const HUB_ROLE_LABELS: Record<string, { label: string; hint: string }> = {
   hub_admin: { label: "Hub admin", hint: "Opens everything, and can manage people here." },
   salon_viewer: { label: "Salon Details", hint: "Salon Details, Leases and AI Training." },

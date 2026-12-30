@@ -7,6 +7,9 @@ meetings, and choose which of the three sites each person uses.
 (matched by sign-in email and "other emails") and saves each app through its own checks. Hub admins only, and only while
 `PEOPLE_PAGE=on`. In Ask Sunny and Ask Bubbles the same person must be an administrator there too.
 
+- The list opens on everyone who can use the Hub, Ask Sunny or Ask Bubbles. People with none, or turned off, are under
+  **No access or turned off**; a search says when a match is there.
+  QA's logins (`qa.…@example.com`) are only under **QA test accounts**.
 - **Turn off** never deletes. The Hub keeps the person's roles and meetings and puts exactly those back.
 - **Attendee** puts someone on the meeting's list and lets them open it. **Can open only** gives the access without the list.
 - **They will open** says what the roles really give: one extra role turns a Salon Details or meetings-only person into
