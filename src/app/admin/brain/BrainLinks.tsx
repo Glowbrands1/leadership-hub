@@ -40,7 +40,7 @@ export function BrainLinks({ initial, connected, departments, notice, madeElsewh
   }, [people, departments]);
   const shown = people.filter((p) => {
     const a = shownAccess(p);
-    return isListed(p) && (!department || p.fill.home === department) && (!brand || (a.company ?? p.fill.company ?? "none") === brand) && (!level || a.role === level);
+    return isListed(p) && (!department || p.fill.home === department) && (!brand || (a.company ?? "none") === brand) && (!level || a.role === level);
   });
 
   const patch = (id: string, change: Partial<BrainPerson>) => setPeople((all) => all.map((p) => (p.id === id ? { ...p, ...change } : p)));
@@ -205,7 +205,7 @@ export function BrainLinks({ initial, connected, departments, notice, madeElsewh
 function Row({ p, departments, saving, setCompany, children }: { p: BrainPerson; departments: string[]; saving: boolean; setCompany: (p: BrainPerson, company: Company) => void; children: ReactNode }) {
   const a = shownAccess(p);
   const suggested = !p.current && !p.disabled;
-  const company = a.company ?? p.fill.company;
+  const company = a.company;
   const missingBrand = !p.liveKeyId && !p.disabled && needsBrand(p.fill);
   const read = departments.length > 0 && departments.every((d) => a.departments.includes(d)) ? "All" : a.departments.map(departmentLabel).join(", ");
   // Someone who left has no suggestion worth showing, only the link they still have.
@@ -225,7 +225,7 @@ function Row({ p, departments, saving, setCompany, children }: { p: BrainPerson;
         ) : company ? (
           COMPANY_LABEL[company]
         ) : (
-          <span className="text-muted">Not set</span>
+          <span className="text-muted">{p.current ? "None" : "Not set"}</span>
         )}
         {missingBrand && <Badge tone="warn" className="mt-1.5">Needs brand</Badge>}
       </td>

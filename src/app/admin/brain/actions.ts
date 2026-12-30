@@ -69,7 +69,7 @@ export async function updateBrainAccessAction(keyId: string, access: Access): Pr
   const fill = autofill(person, catalog);
   const problem = accessProblem(access, fill, catalog.departments);
   if (problem) return refuse(problem);
-  const res = await updateBrainKey(keyId, key.access, pick(access), fill.hubMemberName);
+  const res = await updateBrainKey(key, pick(access), fill.hubMemberName);
   if (res.ok && person.user_id && access.company && access.company !== fill.company) await saveBrainCompany(person.user_id, access.company);
   return res;
 }

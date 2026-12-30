@@ -4,6 +4,7 @@ const s = vi.hoisted(() => ({ roles: [] as unknown, people: [] as unknown[], rpc
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("@/lib/salon/supabase.server", () => ({ supabaseConfig: () => ({ url: "x", key: "k" }), createRequestClient: async () => ({ rpc: s.rpc }) }));
 import type { Access, BrainRole, Company } from "@/lib/brain/autofill";
+import { listBrainKeys, loadCatalog } from "@/lib/brain/client.server";
 import { createBrainLinkAction, revokeBrainLinkAction, setBrainCompanyAction, updateBrainAccessAction } from "./actions";
 
 const SECRET = "leadership-key-value";
@@ -54,7 +55,7 @@ describe("create", () => {
     expect(res).toEqual({ ok: true, keyId: "7", url: "https://brain.test/mcp/personal%2Fsecret", access: access("manager", "stc", { hub: true, departments: ["Leadership", "SOPs"] }) });
     expect(s.fetch.mock.calls[0][0]).toBe("https://brain.test/api/admin");
     expect(s.fetch.mock.calls[0][1]).toMatchObject({ method: "POST", redirect: "error" });
-    expect(sent()).toEqual([{ key: SECRET, action: "create", name: "Tess M", role: "manager", opsBrand: "stc", readDepartments: ["Leadership", "SOPs"], writeDepartments: ["SOPs"], hubAccess: true, hubMemberName: "Tess Manager", confidential: false }]);
+    expect(sent()).toEqual([{ key: SECRET, action: "create", name: "Tess M", role: "manager", opsBrand: "stc", readDepartments: ["Leadership", "SOPs", "Notes: Tess M"], writeDepartments: ["SOPs", "Notes: Tess M"], hubAccess: true, hubMemberName: "Tess Manager", confidential: false }]);
     expect(calls("hub_brain_link_add")).toEqual([["hub_brain_link_add", { p_user: "u1", p_name: "Tess M", p_key_id: "7" }]]);
     expect(JSON.stringify(s.rpc.mock.calls)).not.toContain("secret");
     expect(JSON.stringify(res)).not.toContain(SECRET);
@@ -179,7 +180,7 @@ describe("edit access", () => {
     const wanted = access("manager", "stc", { hub: true });
     const res = await updateBrainAccessAction("k1", wanted);
     expect(res).toEqual({ ok: true, access: wanted });
-    expect(sent().find((b) => b.action === "update")).toEqual({ key: SECRET, action: "update", id: "k1", readDepartments: ["SOPs"], writeDepartments: ["SOPs"], hubAccess: true, hubMemberName: "Tess Manager" });
+    expect(sent().find((b) => b.action === "update")).toEqual({ key: SECRET, action: "update", id: "k1", opsBrand: "stc", readDepartments: ["SOPs", "Notes: Tess M"], writeDepartments: ["SOPs", "Notes: Tess M"], hubAccess: true, hubMemberName: "Tess Manager" });
   });
   it("says so when the brain did not apply it, and leaves other people's keys alone", async () => {
     s.fetch.mockImplementation(async () => brain({ keys: [key, { ...key, id: "other" }] }));
@@ -188,4 +189,12 @@ describe("edit access", () => {
     expect(await updateBrainAccessAction("other", access("staff", "stc"))).toMatchObject({ ok: false });
     expect(sent().some((b) => b.action === "update")).toBe(false);
   });
+});
+
+it("reads the brain's own answers: departments with the room map, and built-in keys left out of the list", async () => {
+  s.departments = () => brain({ departments: ["Leadership", "Curt"], sharedDepartments: ["Leadership"], personalFolderPattern: "Notes: <name>", roomDepartment: { hr: "People-HR" }, roomLabels: { hr: "JBA HR L10" } });
+  expect(await loadCatalog()).toEqual({ ok: true, departments: ["Leadership", "Curt"], rooms: { hr: "People-HR" } });
+  s.fetch.mockResolvedValue(brain({ keys: [{ id: "k1", name: "Tess M", managed: "stored" }, { id: "env_demo", name: "Demo", managed: "env" }] }));
+  const res = await listBrainKeys();
+  expect(res.ok && res.keys.map((k) => k.id)).toEqual(["k1"]);
 });

@@ -82,7 +82,8 @@ export interface BrainKey {
   access: Access;
 }
 
-/** Each person's own notes folder, which the brain adds to every key by itself. */
+/** Each person's own notes folder. Always theirs, so the page does not show it. */
+const ownNotes = (name: string) => `Notes: ${name.trim()}`;
 const isOwnNotes = (d: string) => d.startsWith("Notes:");
 const texts = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
@@ -97,7 +98,7 @@ function accessOf(k: Record<string, unknown>): Access {
   };
 }
 
-/** Every key the brain knows: whose it is, whether it works and what it allows. Anything else it sends is dropped here. */
+/** Every personal key the brain knows: whose it is, whether it works and what it allows. Anything else it sends is dropped here. */
 export async function listBrainKeys(): Promise<{ ok: true; keys: BrainKey[] } | Failure> {
   const res = await call({ action: "list" });
   if (!res.ok) return res;
@@ -106,16 +107,22 @@ export async function listBrainKeys(): Promise<{ ok: true; keys: BrainKey[] } | 
   for (const k of res.data.keys) {
     const id = isRecord(k) ? idOf(k) : null;
     if (!isRecord(k) || !id) return unexpected("list", k);
+    // The brain's built-in keys (Leadership, District manager, Demo) are nobody's link and cannot be revoked.
+    if (k.managed === "env") continue;
     keys.push({ id, name: typeof k.name === "string" ? k.name : "Unnamed", live: !k.revoked_at, access: accessOf(k) });
   }
   return { ok: true, keys };
 }
 
-/** Access in the brain's words. Its write departments follow the access level: Staff write only their own notes. */
-function toFields(a: Access, hubMemberName: string) {
+/**
+ * Access in the brain's words. The departments replace the key's whole list there, so the person's own notes folder goes
+ * along. What they can write follows the access level: Staff write only their own notes.
+ */
+function toFields(name: string, a: Access, hubMemberName: string) {
   const writeDepartments = a.role === "leadership" ? a.departments : a.role === "manager" ? a.departments.filter((d) => d !== "Leadership") : [];
+  const own = ownNotes(name);
   // opsBrand takes one brand, so it is left out for both: the departments say so.
-  return { role: a.role, ...(a.company && a.company !== "both" ? { opsBrand: a.company } : {}), readDepartments: a.departments, writeDepartments, hubAccess: a.hub, hubMemberName, confidential: a.confidential };
+  return { role: a.role, ...(a.company && a.company !== "both" ? { opsBrand: a.company } : {}), readDepartments: [...a.departments, own], writeDepartments: [...writeDepartments, own], hubAccess: a.hub, hubMemberName, confidential: a.confidential };
 }
 
 /** True when a key allows more than was asked for, or lacks the confidential setting that was. */
@@ -125,7 +132,7 @@ const differs = (asked: Access, got: Access) =>
   (asked.role !== "leadership" && ((got.hub && !asked.hub) || got.departments.some((d) => !asked.departments.includes(d))));
 
 export async function createBrainKey(name: string, access: Access, hubMemberName: string): Promise<{ ok: true; id: string; url: string; access: Access } | Failure> {
-  const res = await call({ action: "create", name, ...toFields(access, hubMemberName) });
+  const res = await call({ action: "create", name, ...toFields(name, access, hubMemberName) });
   if (!res.ok) return res;
   const created = res.data.key;
   const id = isRecord(created) ? idOf(created) : null;
@@ -146,9 +153,12 @@ export async function createBrainKey(name: string, access: Access, hubMemberName
 }
 
 /** Changes what an existing key allows, sending only what changed. The link stays the same. */
-export async function updateBrainKey(id: string, before: Access, after: Access, hubMemberName: string): Promise<{ ok: true; access: Access } | Failure> {
-  const was = toFields(before, hubMemberName) as Record<string, unknown>;
-  const changed = Object.fromEntries(Object.entries(toFields(after, hubMemberName)).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k])));
+export async function updateBrainKey({ id, name, access: before }: BrainKey, after: Access, hubMemberName: string): Promise<{ ok: true; access: Access } | Failure> {
+  const was = toFields(name, before, hubMemberName) as Record<string, unknown>;
+  const wanted = toFields(name, after, hubMemberName);
+  const changed: Record<string, unknown> = Object.fromEntries(Object.entries(wanted).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k])));
+  // New departments without a brand make the brain work the brand out again.
+  if (changed.readDepartments && wanted.opsBrand) changed.opsBrand = wanted.opsBrand;
   // Turning L10 rooms on needs to say whose.
   if (changed.hubAccess) changed.hubMemberName = hubMemberName;
   if (Object.keys(changed).length === 0) return { ok: true, access: before };
