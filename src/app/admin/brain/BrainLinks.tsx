@@ -31,6 +31,8 @@ export function BrainLinks({ initial, connected, notice, madeElsewhere }: { init
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState(false);
+  /** Whose companies are being saved. One save at a time each, so an older one cannot undo a newer choice. */
+  const [saving, setSaving] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const missing = people.filter(isMissingLink);
@@ -50,7 +52,9 @@ export function BrainLinks({ initial, connected, notice, madeElsewhere }: { init
     setError(null);
     setMessage("");
     patch(person.id, { fill: { ...person.fill, company } });
+    setSaving((all) => [...all, person.id]);
     const res = await setBrainCompanyAction(person.userId!, company).catch(() => unreachable);
+    setSaving((all) => all.filter((id) => id !== person.id));
     if (!res.ok) {
       patch(person.id, { fill: person.fill });
       return setError(`${person.name}: ${res.message}`);
@@ -97,7 +101,7 @@ export function BrainLinks({ initial, connected, notice, madeElsewhere }: { init
       <Card className="flex flex-col gap-4 p-0">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
           <p className="m-0 max-w-[60ch] text-sm text-muted">Each link is personal and shown in full only once, right after it is created. If someone loses theirs, revoke it and create a new one.</p>
-          <Button variant="primary" disabled={!connected || missing.length === 0} onClick={() => open({ kind: "bulk" })}>
+          <Button variant="primary" disabled={!connected || missing.length === 0 || saving.length > 0} onClick={() => open({ kind: "bulk" })}>
             Create links for everyone missing one{missing.length ? ` (${missing.length})` : ""}
           </Button>
         </div>
@@ -125,13 +129,15 @@ export function BrainLinks({ initial, connected, notice, madeElsewhere }: { init
                   </td>
                   <td>
                     {p.userId && !p.disabled ? (
-                      <ChipSelect
-                        label={`Company for ${p.name}`}
-                        size="sm"
-                        value={p.fill.company ?? ""}
-                        options={companyOptions(p.fill.company ?? "", "Not set")}
-                        onChange={(v) => v && setCompany(p, v)}
-                      />
+                      <fieldset disabled={saving.includes(p.id)} className="contents">
+                        <ChipSelect
+                          label={`Company for ${p.name}`}
+                          size="sm"
+                          value={p.fill.company ?? ""}
+                          options={companyOptions(p.fill.company ?? "", "Not set")}
+                          onChange={(v) => v && setCompany(p, v)}
+                        />
+                      </fieldset>
                     ) : p.fill.company ? (
                       COMPANY_LABEL[p.fill.company]
                     ) : (
@@ -146,7 +152,7 @@ export function BrainLinks({ initial, connected, notice, madeElsewhere }: { init
                   <td>
                     <div className="flex justify-end gap-2">
                       {!p.liveKeyId && !p.disabled && (
-                        <Button variant="outline" disabled={!connected || busy} aria-label={`Create link for ${p.name}`} onClick={() => open({ kind: "create", person: p })}>
+                        <Button variant="outline" disabled={!connected || busy || saving.includes(p.id)} aria-label={`Create link for ${p.name}`} onClick={() => open({ kind: "create", person: p })}>
                           Create link
                         </Button>
                       )}

@@ -97,3 +97,16 @@ it("sets a person's company in the table, and puts it back if saving fails", asy
   await user.click(dialog.getByRole("button", { name: "Create link" }));
   expect(api.create).toHaveBeenCalledWith("Ada", "manager", "both");
 });
+
+it("a company cannot be changed again, nor a link made, until the last choice is saved", async () => {
+  const user = userEvent.setup();
+  let finish: (res: { ok: true }) => void;
+  api.company.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  show([person("Ada")]);
+  await user.selectOptions(screen.getByLabelText("Company for Ada"), "bcs");
+  expect(screen.getByLabelText("Company for Ada")).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Create link for Ada" })).toBeDisabled();
+  finish!({ ok: true });
+  expect(await screen.findByText("Ada is set to Buff City Soap.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Company for Ada")).toBeEnabled();
+});
