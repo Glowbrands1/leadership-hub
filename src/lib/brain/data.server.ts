@@ -3,6 +3,7 @@ import "server-only";
 import { connection } from "next/server";
 import { canManageBrain, hubAuthEnabled } from "@/lib/hub-auth";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
+import type { Company } from "./autofill";
 import type { BrainPersonRow } from "./people";
 
 /** The signed-in person's roles, or null when unclear (signed out, sign-in off, roles unreadable), which counts as no. */
@@ -44,7 +45,7 @@ export async function viewerApprover(): Promise<string | null> {
 }
 
 /** Calls one of this page's database functions as the signed-in person; the database checks them again. */
-async function rpc(fn: "hub_brain_people" | "hub_brain_link_add" | "hub_brain_link_revoked", args?: Record<string, unknown>) {
+async function rpc(fn: "hub_brain_people" | "hub_brain_link_add" | "hub_brain_link_revoked" | "hub_brain_companies" | "hub_brain_company_set", args?: Record<string, unknown>) {
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false as const };
   const supabase = await createRequestClient(config);
@@ -54,9 +55,14 @@ async function rpc(fn: "hub_brain_people" | "hub_brain_link_add" | "hub_brain_li
 }
 
 export async function loadBrainPeople(): Promise<BrainPersonRow[] | null> {
-  const res = await rpc("hub_brain_people");
-  return res.ok && Array.isArray(res.data) ? (res.data as BrainPersonRow[]) : null;
+  const [res, set] = await Promise.all([rpc("hub_brain_people"), rpc("hub_brain_companies")]);
+  if (!res.ok || !Array.isArray(res.data)) return null;
+  // Unreadable companies only mean the worked-out one is shown.
+  const companies = (set.ok && set.data ? set.data : {}) as Record<string, Company>;
+  return (res.data as BrainPersonRow[]).map((p) => ({ ...p, company: (p.user_id && companies[p.user_id]) || null }));
 }
+
+export const saveBrainCompany = async (userId: string, company: Company) => (await rpc("hub_brain_company_set", { p_user: userId, p_company: company })).ok;
 
 export const saveBrainLink = async (userId: string, name: string, keyId: string) => (await rpc("hub_brain_link_add", { p_user: userId, p_name: name, p_key_id: keyId })).ok;
 

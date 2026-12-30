@@ -1,12 +1,13 @@
 "use server";
 
-import { autofill, BRAIN_ROLES, OPS_BRANDS, type BrainRole, type OpsBrand } from "@/lib/brain/autofill";
+import { autofill, BRAIN_ROLES, COMPANIES, linkCovers, type BrainRole, type Company } from "@/lib/brain/autofill";
 import { createBrainKey, listBrainKeys, revokeBrainKey } from "@/lib/brain/client.server";
-import { loadBrainPeople, markBrainLinkRevoked, saveBrainLink, viewerCanManageBrain } from "@/lib/brain/data.server";
+import { loadBrainPeople, markBrainLinkRevoked, saveBrainCompany, saveBrainLink, viewerCanManageBrain } from "@/lib/brain/data.server";
 
 type Refused = { ok: false; message: string };
 export type CreateResult = { ok: true; keyId: string; /** The full link. Shown once, never stored. */ url: string } | Refused;
 export type RevokeResult = { ok: true } | Refused;
+export type CompanyResult = { ok: true } | Refused;
 
 const refuse = (message: string): Refused => ({ ok: false, message });
 const NOT_ALLOWED = refuse("Only Hub admins and leadership can manage Company Brain links.");
@@ -14,12 +15,13 @@ const NO_PEOPLE = refuse("The Hub could not read its people just now. Please try
 
 /**
  * Creates one person's link. Server Functions can be called directly, so everything is checked here: only the role and
- * brand come from the page; the name, L10 access and member name come from the database.
+ * company come from the page; the name, L10 access and member name come from the database.
  */
-export async function createBrainLinkAction(userId: string, role: BrainRole, opsBrand: OpsBrand): Promise<CreateResult> {
+export async function createBrainLinkAction(userId: string, role: BrainRole, company: Company): Promise<CreateResult> {
   if (!(await viewerCanManageBrain())) return NOT_ALLOWED;
   if (typeof userId !== "string" || !userId) return refuse("Unknown person.");
-  if (!BRAIN_ROLES.includes(role) || !OPS_BRANDS.includes(opsBrand)) return refuse("Choose a role and a brand.");
+  if (!BRAIN_ROLES.includes(role) || !COMPANIES.includes(company)) return refuse("Choose a role and a company.");
+  if (!linkCovers(role, company)) return refuse("A Staff link covers one company. Choose which one.");
   const people = await loadBrainPeople();
   if (!people) return NO_PEOPLE;
   const person = people.find((p) => p.user_id === userId);
@@ -35,15 +37,24 @@ export async function createBrainLinkAction(userId: string, role: BrainRole, ops
     if (!(await markBrainLinkRevoked(keyId))) return refuse("The Hub could not update the old link. Nothing was created.");
   }
 
-  const { hubAccess, hubMemberName } = autofill(person);
-  const created = await createBrainKey({ name: person.name, role, opsBrand, hubAccess, hubMemberName });
+  const { hubAccess, hubMemberName, company: known } = autofill(person);
+  const created = await createBrainKey({ name: person.name, role, ...(company === "both" ? {} : { opsBrand: company }), hubAccess, hubMemberName });
   if (!created.ok) return created;
   if (!(await saveBrainLink(userId, person.name, created.id))) {
     // Never leave a working key the Hub has no record of.
     const undone = await revokeBrainKey(created.id);
     return refuse(undone.ok ? "The Hub could not save the link, so it was cancelled. Please try again." : `The Hub could not save the link or cancel it. Revoke key ${created.id} in Company Brain.`);
   }
+  // So the table says what the link was made with. The link is fine either way.
+  if (company !== known) await saveBrainCompany(userId, company);
   return { ok: true, keyId: created.id, url: created.url };
+}
+
+/** Sets a person's company for their next link. A link they already have keeps the one it was made with. */
+export async function setBrainCompanyAction(userId: string, company: Company): Promise<CompanyResult> {
+  if (!(await viewerCanManageBrain())) return NOT_ALLOWED;
+  if (typeof userId !== "string" || !userId || !COMPANIES.includes(company)) return refuse("Choose a company.");
+  return (await saveBrainCompany(userId, company)) ? { ok: true } : refuse("The Hub could not save the company. Please try again.");
 }
 
 /** Revokes a link the Hub created, in the brain first and then in the Hub's record. */

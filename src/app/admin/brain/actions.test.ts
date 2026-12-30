@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const s = vi.hoisted(() => ({ roles: [] as unknown, people: [] as unknown[], rpc: vi.fn(), fetch: vi.fn() }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("@/lib/salon/supabase.server", () => ({ supabaseConfig: () => ({ url: "x", key: "k" }), createRequestClient: async () => ({ rpc: s.rpc }) }));
-import { createBrainLinkAction, revokeBrainLinkAction } from "./actions";
+import { createBrainLinkAction, revokeBrainLinkAction, setBrainCompanyAction } from "./actions";
 
 const SECRET = "leadership-key-value";
 const tess = { user_id: "u1", name: "Tess M", roles: ["meeting_stc_dm"], rooms: [{ key: "stc-dm", name: "STC DM L10", member: "Tess Manager" }], disabled: false, link: null as unknown };
@@ -32,6 +32,8 @@ describe("role gate, when the page is bypassed", () => {
     s.roles = roles;
     expect(await createBrainLinkAction("u1", "staff", "stc")).toMatchObject({ ok: false });
     expect(await revokeBrainLinkAction("k1")).toMatchObject({ ok: false });
+    expect(await setBrainCompanyAction("u1", "stc")).toMatchObject({ ok: false });
+    expect(calls("hub_brain_company_set")).toHaveLength(0);
     expect(s.fetch).not.toHaveBeenCalled();
     expect(calls("hub_brain_people")).toHaveLength(0);
   });
@@ -108,5 +110,23 @@ describe("revoke", () => {
     s.fetch.mockResolvedValue(brain({}, 500));
     expect(await revokeBrainLinkAction("k1")).toMatchObject({ ok: false });
     expect(calls("hub_brain_link_revoked")).toHaveLength(0);
+  });
+});
+
+describe("company", () => {
+  it("is saved for the person; anything but the three choices is refused", async () => {
+    expect(await setBrainCompanyAction("u1", "both")).toEqual({ ok: true });
+    expect(await setBrainCompanyAction("u1", "crunch" as never)).toMatchObject({ ok: false });
+    expect(calls("hub_brain_company_set")).toEqual([["hub_brain_company_set", { p_user: "u1", p_company: "both" }]]);
+    saved.hub_brain_company_set = { data: null, error: { code: "42501" } };
+    expect(await setBrainCompanyAction("u1", "stc")).toMatchObject({ ok: false });
+  });
+  it("both: refused for Staff, sent without a brand otherwise, and kept for the table", async () => {
+    expect(await createBrainLinkAction("u1", "staff", "both")).toMatchObject({ ok: false });
+    expect(s.fetch).not.toHaveBeenCalled();
+    s.fetch.mockResolvedValue(brain({ key: { id: "k1", key_value: "p" } }));
+    expect(await createBrainLinkAction("u1", "manager", "both")).toMatchObject({ ok: true });
+    expect(sent()[0]).not.toHaveProperty("opsBrand");
+    expect(calls("hub_brain_company_set")).toEqual([["hub_brain_company_set", { p_user: "u1", p_company: "both" }]]);
   });
 });

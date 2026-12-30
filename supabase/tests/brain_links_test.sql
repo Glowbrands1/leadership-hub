@@ -1,4 +1,4 @@
--- Company Brain links (20270112120000). SYNTHETIC data only.
+-- Company Brain links and companies (20270112120000, 20270114120000). SYNTHETIC data only.
 \set ON_ERROR_STOP on
 \o /dev/null
 insert into auth.users (id, email, email_confirmed_at) values
@@ -55,6 +55,19 @@ select pg_temp.fails($q$select public.hub_brain_link_add('00000000-0000-0000-000
 select pg_temp.fails($q$insert into app.brain_links (user_id, person_name, brain_key_id, created_by) values (null, 'x', 'k-9', null)$q$, '42501', 'created_by cannot be written');
 select pg_temp.fails('delete from app.brain_links', '42501', 'no deletes');
 
+-- The company: set, changed by someone else, and only the three known values.
+select public.hub_brain_company_set('00000000-0000-0000-0000-00000000bb03', 'stc');
+select pg_temp.fails($q$select public.hub_brain_company_set('00000000-0000-0000-0000-00000000bb03', 'crunch')$q$, '23514', 'unknown company');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000bb02');
+select public.hub_brain_company_set('00000000-0000-0000-0000-00000000bb03', 'both');
+select pg_temp.check(public.hub_brain_companies() = '{"00000000-0000-0000-0000-00000000bb03": "both"}', 'company changed');
+select pg_temp.check((select set_by = auth.uid() from app.brain_companies), 'who changed it');
+
+-- The manager cannot see or set companies, even their own.
+select pg_temp.as_user('00000000-0000-0000-0000-00000000bb03');
+select pg_temp.check(public.hub_brain_companies() = '{}', 'RLS hides companies');
+select pg_temp.fails($q$select public.hub_brain_company_set('00000000-0000-0000-0000-00000000bb03', 'stc')$q$, '42501', 'company refused');
+
 -- The manager cannot see or revoke it.
 select pg_temp.as_user('00000000-0000-0000-0000-00000000bb03');
 select pg_temp.check((select count(*) from app.brain_links) = 0, 'RLS hides links');
@@ -71,6 +84,7 @@ select pg_temp.check(pg_temp.person('00000000-0000-0000-0000-00000000bb03') -> '
 reset role;
 set role anon;
 select pg_temp.fails('select public.hub_brain_people()', '42501', 'anon refused');
+select pg_temp.fails('select public.hub_brain_companies()', '42501', 'anon companies refused');
 reset role;
 
 -- A deleted account keeps its live link on the page.
