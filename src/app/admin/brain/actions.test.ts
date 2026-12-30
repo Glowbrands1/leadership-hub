@@ -40,7 +40,7 @@ describe("role gate, when the page is bypassed", () => {
 describe("create", () => {
   it("fills in the request from the database, stores only the key id, and returns the link once", async () => {
     s.roles = ["meeting_leadership"];
-    s.fetch.mockResolvedValue(brain({ key: { id: 7, key: "personal/secret" } }));
+    s.fetch.mockResolvedValue(brain({ key: { id: 7, key_value: "personal/secret" } }));
     const res = await createBrainLinkAction("u1", "manager", "stc");
     expect(res).toEqual({ ok: true, keyId: "7", url: "https://brain.test/mcp/personal%2Fsecret" });
     expect(s.fetch.mock.calls[0][0]).toBe("https://brain.test/api/admin");
@@ -60,7 +60,7 @@ describe("create", () => {
   });
   it("cancels the new key when the Hub cannot record it", async () => {
     saved.hub_brain_link_add = { data: null, error: { code: "23505" } };
-    s.fetch.mockResolvedValueOnce(brain({ key: { id: "k9", key: "p" } })).mockResolvedValueOnce(brain({}));
+    s.fetch.mockResolvedValueOnce(brain({ key: { id: "k9", key_value: "p" } })).mockResolvedValueOnce(brain({}));
     expect(await createBrainLinkAction("u1", "staff", "stc")).toMatchObject({ ok: false });
     expect(sent()[1]).toEqual({ key: SECRET, action: "revoke", id: "k9" });
   });
@@ -76,7 +76,7 @@ describe("create", () => {
     s.people = [{ ...tess, link: { key_id: "k1", status: "active", created_at: "" } }];
     s.fetch.mockResolvedValueOnce(brain({ keys: [{ id: "k1", name: "Tess M" }] }));
     expect(await createBrainLinkAction("u1", "staff", "stc")).toMatchObject({ ok: false });
-    s.fetch.mockResolvedValueOnce(brain({ keys: [{ id: "k1", name: "Tess M", revoked: true }] })).mockResolvedValueOnce(brain({ key: { id: "k2", key: "p" } }));
+    s.fetch.mockResolvedValueOnce(brain({ keys: [{ id: "k1", name: "Tess M", revoked_at: "2026-12-30" }] })).mockResolvedValueOnce(brain({ key: { id: "k2", key_value: "p" } }));
     expect(await createBrainLinkAction("u1", "staff", "stc")).toMatchObject({ ok: true, keyId: "k2" });
     expect(calls("hub_brain_link_revoked")).toEqual([["hub_brain_link_revoked", { p_key_id: "k1" }]]);
   });

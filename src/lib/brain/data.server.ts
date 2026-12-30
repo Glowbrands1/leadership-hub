@@ -3,16 +3,42 @@ import "server-only";
 import { connection } from "next/server";
 import { canManageBrain, hubAuthEnabled } from "@/lib/hub-auth";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
+import { isNamedApprover } from "./approvals";
 import type { BrainPersonRow } from "./people";
 
-/** Hub admins and leadership only. Anything unclear (signed out, sign-in off, roles unreadable) is no. */
-export async function viewerCanManageBrain(): Promise<boolean> {
+/** The signed-in person's roles, or null when unclear (signed out, sign-in off, roles unreadable), which counts as no. */
+async function viewerRoles(): Promise<string[] | null> {
   await connection();
   const config = supabaseConfig(process.env);
-  if (!config || !hubAuthEnabled(process.env)) return false;
+  if (!config || !hubAuthEnabled(process.env)) return null;
   const supabase = await createRequestClient(config);
   const { data, error } = await supabase.rpc("hub_my_roles");
-  return !error && canManageBrain(data);
+  return !error && Array.isArray(data) ? data : null;
+}
+
+/** The links: Hub admins and the Leadership L10. */
+export const viewerCanManageBrain = async (): Promise<boolean> => canManageBrain(await viewerRoles());
+
+/** `manage` as above; `approve`, for the approvals: Hub admins and the three named leaders. */
+export async function viewerBrainAccess(): Promise<{ manage: boolean; approve: boolean }> {
+  const roles = await viewerRoles();
+  if (!roles || !canManageBrain(roles)) return { manage: false, approve: false };
+  return { manage: true, approve: roles.includes("hub_admin") || isNamedApprover(await viewerName()) };
+}
+
+/** The signed-in person's name as the Hub's database has it, for the brain's record of who decided. */
+async function viewerName(): Promise<string | null> {
+  const config = supabaseConfig(process.env);
+  if (!config) return null;
+  const supabase = await createRequestClient(config);
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) return null;
+  return (await loadBrainPeople())?.find((p) => p.user_id === data.user!.id)?.name ?? null;
+}
+
+/** The name to record a decision under, or null when this person may not decide (or their name could not be read). */
+export async function viewerApprover(): Promise<string | null> {
+  return (await viewerBrainAccess()).approve ? viewerName() : null;
 }
 
 /** Calls one of this page's database functions as the signed-in person; the database checks them again. */

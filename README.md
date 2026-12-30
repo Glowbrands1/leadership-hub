@@ -100,6 +100,11 @@ keeps only the brain's key id and status (`app.brain_links`, migration `20270112
 `supabase/tests/run_brain_links_tests.sh`), so a full link is shown once, on creation. What a new link is filled in with:
 `src/lib/brain/autofill.ts`. The Hub stores no brand per person: it comes from the org chart or their L10s, or is chosen.
 
+The Approvals tab (`/admin/brain/approvals`) is for Hub admins and the three leaders named in `src/lib/brain/approvals.ts`.
+It lists what waits in the brain, with approve, edit, skip, undo and each department's auto-approve switch. Claude, ChatGPT
+and Grok work the same list, so it is read from the brain every time and nothing of it is stored in the Hub. Decisions are
+recorded in the brain under the signed-in person's name.
+
 | Name | Purpose |
 | --- | --- |
 | `BRAIN_URL` | Server only. The Company Brain's https address, no path. |

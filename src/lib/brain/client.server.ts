@@ -1,5 +1,6 @@
 import "server-only";
 
+import { MAX_HISTORY, parseHistory, parsePending, plainMessage, type HistoryItem, type Pending } from "./approvals";
 import type { BrainRole, OpsBrand } from "./autofill";
 
 /**
@@ -21,7 +22,7 @@ export function brainConfig(env: Env = process.env): { url: string; key: string 
   }
 }
 
-async function call(body: Record<string, unknown>): Promise<{ ok: true; data: Record<string, unknown> } | Failure> {
+async function call(body: Record<string, unknown>, timeoutMs = 15_000): Promise<{ ok: true; data: Record<string, unknown> } | Failure> {
   const config = brainConfig();
   if (!config) return { ok: false, message: "Company Brain is not connected: BRAIN_URL and BRAIN_LEADERSHIP_KEY are not set." };
   let res: Response;
@@ -34,14 +35,18 @@ async function call(body: Record<string, unknown>): Promise<{ ok: true; data: Re
       cache: "no-store",
       // Never carry the leadership key to another address.
       redirect: "error",
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     data = await res.json().catch(() => null);
   } catch {
     return { ok: false, message: "Company Brain did not answer. Please try again in a minute." };
   }
-  // The brain's own text is not repeated: it could echo a key.
   if (res.status === 401 || res.status === 403) return { ok: false, message: "Company Brain refused the Hub's leadership key (BRAIN_LEADERSHIP_KEY)." };
+  if (res.status === 400 && isRecord(data) && data.error === "Unknown action.") return { ok: false, message: "This version of Company Brain does not offer that yet. It needs updating first." };
+  // Nothing to undo, already decided, changed since: said in the brain's words, unless they hold a key.
+  if ([400, 404, 409].includes(res.status) && isRecord(data) && typeof data.error === "string" && !data.error.includes(config.key) && !/\bgb_/.test(data.error)) {
+    return { ok: false, message: `Company Brain: ${plainMessage(data.error).slice(0, 300)}` };
+  }
   if (!res.ok || !isRecord(data) || data.error || data.ok === false) return { ok: false, message: `Company Brain could not do that (status ${res.status}).` };
   return { ok: true, data };
 }
@@ -70,8 +75,7 @@ export async function listBrainKeys(): Promise<{ ok: true; keys: BrainKey[] } | 
   for (const k of res.data.keys) {
     const id = isRecord(k) ? idOf(k) : null;
     if (!isRecord(k) || !id) return unexpected("list", k);
-    const revoked = !!(k.revoked || k.revokedAt || k.revoked_at) || k.active === false || k.status === "revoked";
-    keys.push({ id, name: typeof k.name === "string" ? k.name : "Unnamed", live: !revoked });
+    keys.push({ id, name: typeof k.name === "string" ? k.name : "Unnamed", live: !k.revoked_at });
   }
   return { ok: true, keys };
 }
@@ -91,8 +95,9 @@ export async function createBrainKey(input: NewBrainKey): Promise<{ ok: true; id
   const created = res.data.key;
   const id = isRecord(created) ? idOf(created) : null;
   if (!isRecord(created) || !id) return unexpected("create", created);
-  const secret = [created.key, created.token, created.secret].find((v): v is string => typeof v === "string" && v.length > 0);
-  if (!secret) {
+  // AccessKeyRecord in the brain's src/lib/access-keys.ts.
+  const secret = created.key_value;
+  if (typeof secret !== "string" || !secret) {
     // A key nobody can be given is only a risk: take it back.
     await revokeBrainKey(id);
     return unexpected("create", created);
@@ -103,4 +108,39 @@ export async function createBrainKey(input: NewBrainKey): Promise<{ ok: true; id
 export async function revokeBrainKey(id: string): Promise<{ ok: true } | Failure> {
   const res = await call({ action: "revoke", id });
   return res.ok ? { ok: true } : res;
+}
+
+/* ── Approvals. Always read from the brain, never stored here: Claude, ChatGPT and Grok work the same list. ── */
+
+/** Listing first imports new drafts from the brain's GitHub repository. */
+const READ_TIMEOUT = 45_000;
+/** Decisions queue behind each other there and write to GitHub; the brain gives itself 120 seconds. */
+const DECIDE_TIMEOUT = 125_000;
+
+export async function listPending(): Promise<({ ok: true } & Pending) | Failure> {
+  const res = await call({ action: "pending" }, READ_TIMEOUT);
+  if (!res.ok) return res;
+  const pending = parsePending(res.data);
+  return pending ? { ok: true, ...pending } : unexpected("pending", res.data);
+}
+
+export async function listHistory(): Promise<{ ok: true; items: HistoryItem[] } | Failure> {
+  const res = await call({ action: "history", limit: MAX_HISTORY }, READ_TIMEOUT);
+  if (!res.ok) return res;
+  const items = parseHistory(res.data);
+  return items ? { ok: true, items } : unexpected("history", res.data);
+}
+
+export type Decision =
+  | { action: "approve"; id: string }
+  | { action: "skip"; id: string; reason?: string }
+  | { action: "edit"; id: string; text: string }
+  | { action: "undo" }
+  | { action: "set_auto_approve"; department: string; on: boolean };
+
+/** `actor` is the signed-in leader's name, which the brain records. `undone` is the history id an undo took back. */
+export async function decide(decision: Decision, actor: string): Promise<{ ok: true; undone: string | null } | Failure> {
+  const res = await call({ ...decision, actor }, DECIDE_TIMEOUT);
+  if (!res.ok) return res;
+  return { ok: true, undone: isRecord(res.data.undone) ? idOf(res.data.undone) : null };
 }

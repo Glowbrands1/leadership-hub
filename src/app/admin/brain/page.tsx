@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Card, PageHeader } from "@/components/ui";
 import { brainConfig, listBrainKeys } from "@/lib/brain/client.server";
-import { loadBrainPeople, viewerCanManageBrain } from "@/lib/brain/data.server";
+import { loadBrainPeople, viewerBrainAccess } from "@/lib/brain/data.server";
 import { toBrainPerson } from "@/lib/brain/people";
 import { BrainLinks } from "./BrainLinks";
+import { BrainTabs } from "./BrainTabs";
 
 export const metadata: Metadata = { title: "Company Brain" };
 
@@ -19,10 +20,15 @@ export default function BrainPage() {
 
 /** The proxy already answers 404 to everyone else (src/lib/hub-auth.ts); this is the second check, before anything is read. */
 async function BrainContent() {
-  if (!(await viewerCanManageBrain())) notFound();
+  const access = await viewerBrainAccess();
+  if (!access.manage) notFound();
   const connected = !!brainConfig();
   const [rows, brain] = await Promise.all([loadBrainPeople(), connected ? listBrainKeys() : null]);
-  const header = <PageHeader eyebrow="ADMIN" title="Company Brain" />;
+  const header = (
+    <PageHeader eyebrow="ADMIN" title="Company Brain">
+      {access.approve && <BrainTabs current="links" />}
+    </PageHeader>
+  );
   if (!rows) {
     return (
       <>
