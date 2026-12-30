@@ -1,4 +1,4 @@
--- New directors and managers on the Company Brain page (/admin/brain) without a Hub account. NOT applied yet.
+-- New directors and managers on the Company Brain page (/admin/brain) without a Hub account. Applied 30 Dec 2026 (Pau).
 --
 -- Twice a day the Woven status sync sends the Ask Sunny and Ask Bubbles account lists to l10.woven_account_status. Anyone
 -- on them who is linked to Woven, still employed and has no Hub account is now listed too, so they can get a link.
