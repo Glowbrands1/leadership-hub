@@ -32,9 +32,6 @@ export const MAX_TEXT = 20_000;
 export const MAX_REASON = 400;
 export const MAX_HISTORY = 100;
 
-const APPROVERS = ["curt bowen", "marissa lempka", "madeline patterson"];
-export const isNamedApprover = (name: string | null) => !!name && APPROVERS.includes(name.trim().toLowerCase());
-
 /** SHARED_DEPARTMENTS in the brain. It lists only departments with something waiting, so the rest are named here. */
 const DEPARTMENTS = ["Leadership", "People-HR", "Ops-Sun-Tan-City", "Ops-Buff-City-Soap", "Finance-Accounting", "Marketing", "Training-AI", "SOPs", "Team-Skills", "Maintenance"];
 /** "Ops-Sun-Tan-City" as people say it. */

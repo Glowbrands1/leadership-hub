@@ -3,7 +3,6 @@ import "server-only";
 import { connection } from "next/server";
 import { canManageBrain, hubAuthEnabled } from "@/lib/hub-auth";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
-import { isNamedApprover } from "./approvals";
 import type { BrainPersonRow } from "./people";
 
 /** The signed-in person's roles, or null when unclear (signed out, sign-in off, roles unreadable), which counts as no. */
@@ -19,11 +18,14 @@ async function viewerRoles(): Promise<string[] | null> {
 /** The links: Hub admins and the Leadership L10. */
 export const viewerCanManageBrain = async (): Promise<boolean> => canManageBrain(await viewerRoles());
 
-/** `manage` as above; `approve`, for the approvals: Hub admins and the three named leaders. */
+/**
+ * `manage` as above; `approve`, for the approvals: Hub admins, which the three leaders are. Never decided by name: a name
+ * can come from sign-in details the person may edit.
+ */
 export async function viewerBrainAccess(): Promise<{ manage: boolean; approve: boolean }> {
   const roles = await viewerRoles();
   if (!roles || !canManageBrain(roles)) return { manage: false, approve: false };
-  return { manage: true, approve: roles.includes("hub_admin") || isNamedApprover(await viewerName()) };
+  return { manage: true, approve: roles.includes("hub_admin") };
 }
 
 /** The signed-in person's name as the Hub's database has it, for the brain's record of who decided. */
