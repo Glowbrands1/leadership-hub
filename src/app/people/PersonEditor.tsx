@@ -329,10 +329,27 @@ function AppSection({ title, on, setOn, disabled, note, children }: { title: str
 function AppFields({ app, form, directory, self, onChange }: { app: AppId; form: AppForm; directory: AppDirectory; self: boolean; onChange: (next: Partial<AppForm>) => void }) {
   const { scope } = form;
   const areas = directory.areas.filter((a) => a.level === scope.level);
-  const unit = directory.levels.find((l) => l.value === scope.level)?.label ?? "Area";
-  // The app takes more areas of the same kind, and single salons or stores (its narrowest level) with any scope.
-  const narrowest = directory.levels[directory.levels.length - 1]?.value;
-  const more = directory.areas.filter((a) => (a.level === scope.level || a.level === narrowest) && a.id !== scope.primaryAreaId);
+  const unit = (directory.levels.find((l) => l.value === scope.level)?.label ?? "Area").toLowerCase();
+  // The app takes several areas of one kind, and single salons or stores (its narrowest level) on top of a district.
+  const narrowest = directory.levels[directory.levels.length - 1];
+  const singles = scope.level === narrowest?.value ? [] : directory.areas.filter((a) => a.level === narrowest?.value);
+  const covered = [...(scope.primaryAreaId ? [scope.primaryAreaId] : []), ...scope.alsoCoversAreaIds];
+  const main = areas.filter((a) => covered.includes(a.id));
+  // The app keeps one area as the main one. It stays while it is ticked; otherwise the first one still ticked takes over.
+  const cover = (ids: string[], first = scope.primaryAreaId) => {
+    const primaryAreaId = first && ids.includes(first) ? first : (ids.find((id) => areas.some((a) => a.id === id)) ?? null);
+    onChange({ scope: { ...scope, primaryAreaId, alsoCoversAreaIds: ids.filter((id) => id !== primaryAreaId) } });
+  };
+  const tickList = (list: typeof areas) => (
+    <div className="grid gap-2 sm:grid-cols-3">
+      {list.map((a) => (
+        <label key={a.id} className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className={check} checked={covered.includes(a.id)} onChange={(e) => cover(e.target.checked ? [...covered, a.id] : covered.filter((id) => id !== a.id))} />
+          {a.name}
+        </label>
+      ))}
+    </div>
+  );
   const label = APP_NAMES[app];
   return (
     <>
@@ -356,11 +373,10 @@ function AppFields({ app, form, directory, self, onChange }: { app: AppId; form:
             ))}
           </select>
         </Field>
-        {scope.level && scope.level !== "global" && (
-          <Field label={`${label} ${unit.toLowerCase()}`}>
-            <select value={scope.primaryAreaId ?? ""} onChange={(e) => onChange({ scope: { ...scope, primaryAreaId: e.target.value || null, alsoCoversAreaIds: scope.alsoCoversAreaIds.filter((x) => x !== e.target.value) } })} className={inputClass}>
-              <option value="">Choose…</option>
-              {areas.map((a) => (
+        {main.length > 1 && (
+          <Field label={`${label} main ${unit}`}>
+            <select value={scope.primaryAreaId ?? ""} onChange={(e) => cover(covered, e.target.value)} className={inputClass}>
+              {main.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                 </option>
@@ -369,17 +385,20 @@ function AppFields({ app, form, directory, self, onChange }: { app: AppId; form:
           </Field>
         )}
       </div>
-      {scope.primaryAreaId && more.length > 0 && (
-        <details open={scope.alsoCoversAreaIds.length > 0}>
-          <summary className="cursor-pointer text-[13px] font-semibold text-muted">Also covers ({scope.alsoCoversAreaIds.length})</summary>
-          <div className="mt-2 grid gap-2 sm:grid-cols-3">
-            {more.map((a) => (
-              <label key={a.id} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" className={check} checked={scope.alsoCoversAreaIds.includes(a.id)} onChange={(e) => onChange({ scope: { ...scope, alsoCoversAreaIds: e.target.checked ? [...scope.alsoCoversAreaIds, a.id] : scope.alsoCoversAreaIds.filter((x) => x !== a.id) } })} />
-                {a.name}
-              </label>
-            ))}
-          </div>
+      {scope.level && scope.level !== "global" && (
+        <fieldset className="m-0 min-w-0 border-0 p-0">
+          <legend className="mb-2 text-[13px] font-semibold text-muted">
+            {label} {unit}s: tick every one they cover ({main.length} ticked)
+          </legend>
+          {tickList(areas)}
+        </fieldset>
+      )}
+      {scope.primaryAreaId && singles.length > 0 && (
+        <details open={singles.some((a) => covered.includes(a.id))}>
+          <summary className="cursor-pointer text-[13px] font-semibold text-muted">
+            Add single {narrowest.label.toLowerCase()}s outside those {unit}s ({singles.filter((a) => covered.includes(a.id)).length})
+          </summary>
+          <div className="mt-2">{tickList(singles)}</div>
         </details>
       )}
     </>
