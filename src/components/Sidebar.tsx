@@ -98,7 +98,7 @@ export function Sidebar({
   showReporting?: boolean;
   /** Company Brain links: Hub admins and leadership only. */
   showBrain?: boolean;
-  /** Company Brain approvals, with how many are waiting: Hub admins and the named leaders only. */
+  /** Company Brain approvals, with how many are waiting: Hub admins only. */
   showApprovals?: boolean;
   /** Where the Meetings pop-up gets the person's meetings (a Server Function; tests pass their own). */
   loadMeetings?: MeetingsLoader;

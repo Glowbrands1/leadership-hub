@@ -30,14 +30,14 @@ beforeEach(() => {
 
 describe("who may decide, when the page is bypassed", () => {
   const all = () => Promise.all([loadApprovalsAction(), approveAction("a"), skipAction("a", ""), editAction("a", "old", "new"), undoAction("act_1"), autoApproveAction("SOPs", true)]);
-  it.each([[["meeting_stc_dm"], "Curt Bowen"], [["salon_viewer"], "X"], [[], "X"], [["meeting_leadership"], "Someone Else"]])("%j named %s: nothing reaches the brain", async (roles, name) => {
+  it.each([[["meeting_stc_dm"], "Curt Bowen"], [["salon_viewer"], "X"], [[], "X"], [["meeting_leadership"], "Curt Bowen"]])("%j named %s: nothing reaches the brain", async (roles, name) => {
     s.roles = roles;
     s.name = name;
     expect((await all()).every((r) => !r.ok)).toBe(true);
     expect((await GET()).status).toBe(404);
     expect(s.fetch).not.toHaveBeenCalled();
   });
-  it.each([[["hub_admin"], "Any Admin"], [["meeting_leadership"], "Curt Bowen"]])("%j named %s may", async (roles, name) => {
+  it.each([[["hub_admin"], "Any Admin"], [["hub_admin", "meeting_leadership"], "Curt Bowen"]])("%j named %s may", async (roles, name) => {
     s.roles = roles;
     s.name = name;
     expect(await approveAction("a")).toMatchObject({ ok: true });

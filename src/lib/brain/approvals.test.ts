@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoApprove, byDepartment, isNamedApprover, parseHistory, parsePending, plainMessage, stepsOf, undoable } from "./approvals";
+import { autoApprove, byDepartment, parseHistory, parsePending, plainMessage, stepsOf, undoable } from "./approvals";
 
 const md = "---\nname: reviews\n---\n\n# Reviews\n\n## When to use\n1. not a step\n\n## Steps\n1. Ask\n2. Thank\n\n## Checks\n- 1 star\n";
 const row = { id: "sug_1", kind: "skill", title: "Reviews", summary: "New", text: md, author: "Ann", created_at: "2026-12-30 15:04:05.12+00" };
@@ -44,10 +44,4 @@ it("auto-approve: the brain's word first, then the last change still standing, e
   const h = parseHistory({ history: [set("act_4", "SOPs", "off", { undone_at: "x" }), set("act_3", "SOPs", "on"), set("act_2", "Marketing", "on"), set("act_1", "Curt", "on")] })!;
   const got = Object.fromEntries(autoApprove({ Marketing: false }, h).map((a) => [a.department, a.on]));
   expect(got).toMatchObject({ Marketing: false, SOPs: true, Curt: true, Maintenance: null });
-});
-
-it("the three named leaders", () => {
-  expect(["Curt Bowen", "Marissa Lempka", "Madeline Patterson"].every(isNamedApprover)).toBe(true);
-  expect(isNamedApprover("Sarah Cotton")).toBe(false);
-  expect(isNamedApprover(null)).toBe(false);
 });

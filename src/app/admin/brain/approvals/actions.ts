@@ -11,7 +11,7 @@ export type Board =
   | Refused;
 
 const refuse = (message: string): Refused => ({ ok: false, message });
-const NOT_ALLOWED = refuse("Only the leadership team and Hub admins can decide on suggestions.");
+const NOT_ALLOWED = refuse("Only Hub admins can decide on suggestions.");
 const isId = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 200;
 
 /** The list as it is in the brain this moment. */
