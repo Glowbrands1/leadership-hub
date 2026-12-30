@@ -35,6 +35,7 @@ Migrations for a dedicated Leadership Hub Supabase project. Ask Sunny and Ask Bu
 | `20270112120000_brain_links.sql` | **Applied 30 Dec 2026.** Company Brain links (`/admin/brain`): `app.brain_links` (key id and status only, RLS for hub admins and the Leadership L10) and its three functions. Changes nothing existing. Tests: `supabase/tests/run_brain_links_tests.sh` |
 | `20270114120000_brain_companies.sql` | **Applied 30 Dec 2026.** The company an admin sets for a person on `/admin/brain`: `app.brain_companies` (RLS as `app.brain_links`) and its two functions. Changes nothing existing. Tests: `supabase/tests/run_brain_links_tests.sh` |
 | `20270117120000_brain_woven_people.sql` | **Applied 30 Dec 2026** in the SQL Editor, so it is not in the live migration history. New directors and managers from the Woven status sync are listed on `/admin/brain` before they have a Hub account: `l10.woven_account_status.app_role`, `app.brain_links.woven_email`, `hub_brain_link_add_woven()`; replaces `hub_brain_people()` and `hub_woven_status_receive()`. Tests: `supabase/tests/run_brain_links_tests.sh` |
+| `20270118120000_woven_removal_leavers_only.sql` | **Not applied yet.** The Woven clean-up (`l10.apply_woven_disabled_removals()`, 11:40 and 23:40 UTC) takes Hub access and L10 seats only from people Woven terminated, not from someone an admin turned off in one Ask app. Changes one condition in `l10.woven_removal_plan()`. Tests: `supabase/tests/run_woven_removal_tests.sh` |
 
 ## Access model
 
