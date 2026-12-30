@@ -6,6 +6,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { NotificationBell } from "@/components/NotificationBell";
 import { ChangePasswordLink } from "@/components/ChangePasswordLink";
 import { SignOutForm } from "@/components/SignOutForm";
+import { viewerCanManageBrain } from "@/lib/brain/data.server";
 import { viewerAccountId, viewerNavMode } from "@/lib/access.server";
 import { hubAuthEnabled } from "@/lib/hub-auth";
 import { viewerMayReadReporting } from "@/lib/reporting/data.server";
@@ -60,6 +61,7 @@ async function Navigation() {
       passwordLink={account}
       bell={account ? <NotificationBell /> : undefined}
       showReporting={showReporting}
+      showBrain={await viewerCanManageBrain()}
     />
   );
 }

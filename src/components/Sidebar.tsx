@@ -36,6 +36,7 @@ export const NAV_ITEMS = [
 type NavItem = { href: string; label: string; /** A page under the one above it: indented. */ sub?: boolean };
 const ALL_ITEMS: readonly NavItem[] = NAV_ITEMS;
 const REPORTING_ITEM: NavItem = { href: "/reporting", label: "Reporting" };
+const BRAIN_ITEM: NavItem = { href: "/admin/brain", label: "Company Brain" };
 export type SidebarMode = HubNavMode | "pending";
 
 const LEASE_HREFS = ["/leases", "/leases/bcs", "/leases/stc"];
@@ -60,6 +61,7 @@ const navItems = (mode: SidebarMode, showReporting: boolean): readonly NavItem[]
 const NAV_GROUPS = [
   { label: "Overview", hrefs: ["/", "/meetings", "/meetings/calendar", "/business-plan", "/business-plan/reference", "/meetings/tracker", "/ai-training"] },
   { label: "Operations", hrefs: ["/org-chart", "/salon", ...LEASE_HREFS, "/reporting", "/financials"] },
+  { label: "Admin", hrefs: ["/admin/brain"] },
 ];
 
 /** The nav items grouped under small headings (desktop only); a single group shows no heading. */
@@ -70,7 +72,7 @@ function groupItems(items: readonly NavItem[]) {
 
 /** The nav item for this page: the longest href the path is under (so /meetings/tracker is Tracker, not Meetings). */
 export function activeHref(pathname: string): string | null {
-  const under = [...ALL_ITEMS, REPORTING_ITEM].filter((i) => (i.href === "/" ? pathname === "/" : pathname === i.href || pathname.startsWith(`${i.href}/`)));
+  const under = [...ALL_ITEMS, REPORTING_ITEM, BRAIN_ITEM].filter((i) => (i.href === "/" ? pathname === "/" : pathname === i.href || pathname.startsWith(`${i.href}/`)));
   return under.sort((a, b) => b.href.length - a.href.length)[0]?.href ?? null;
 }
 
@@ -82,6 +84,7 @@ export function Sidebar({
   passwordLink = false,
   bell,
   showReporting = false,
+  showBrain = false,
   loadMeetings = myMeetingsAction,
 }: {
   footer?: ReactNode;
@@ -90,6 +93,8 @@ export function Sidebar({
   /** The notifications bell (signed-in and fixture viewers only). */
   bell?: ReactNode;
   showReporting?: boolean;
+  /** Company Brain links: Hub admins and leadership only. */
+  showBrain?: boolean;
   /** Where the Meetings pop-up gets the person's meetings (a Server Function; tests pass their own). */
   loadMeetings?: MeetingsLoader;
 }) {
@@ -160,7 +165,7 @@ export function Sidebar({
       </div>
     );
   }
-  const items = navItems(mode, showReporting);
+  const items = showBrain ? [...navItems(mode, showReporting), BRAIN_ITEM] : navItems(mode, showReporting);
   const hasMenu = items.length > 0 || !!footer || mode === "full";
   return (
     <aside className="glass sticky top-6 m-6 mr-0 box-border flex max-h-[calc(100vh-48px)] flex-[0_0_224px] flex-col gap-5 overflow-y-auto px-3.5 py-5 print:hidden max-[847px]:top-0 max-[847px]:z-40 max-[847px]:m-0 max-[847px]:h-14 max-[847px]:max-h-none max-[847px]:w-full max-[847px]:flex-none max-[847px]:basis-full max-[847px]:flex-row max-[847px]:items-center max-[847px]:gap-2 max-[847px]:overflow-visible max-[847px]:rounded-none max-[847px]:border-x-0 max-[847px]:border-t-0 max-[847px]:border-b max-[847px]:border-line max-[847px]:bg-cream max-[847px]:px-3 max-[847px]:py-0 max-[847px]:shadow-[0_4px_12px_-6px_rgb(10_10_10/0.18)]">

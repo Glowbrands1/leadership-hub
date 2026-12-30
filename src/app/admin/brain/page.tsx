@@ -1,0 +1,52 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { Card, PageHeader } from "@/components/ui";
+import { brainConfig, listBrainKeys } from "@/lib/brain/client.server";
+import { loadBrainPeople, viewerCanManageBrain } from "@/lib/brain/data.server";
+import { toBrainPerson } from "@/lib/brain/people";
+import { BrainLinks } from "./BrainLinks";
+
+export const metadata: Metadata = { title: "Company Brain" };
+
+export default function BrainPage() {
+  return (
+    <Suspense fallback={<p className="m-0 text-sm text-muted">Loading…</p>}>
+      <BrainContent />
+    </Suspense>
+  );
+}
+
+/** The proxy already answers 404 to everyone else (src/lib/hub-auth.ts); this is the second check, before anything is read. */
+async function BrainContent() {
+  if (!(await viewerCanManageBrain())) notFound();
+  const connected = !!brainConfig();
+  const [rows, brain] = await Promise.all([loadBrainPeople(), connected ? listBrainKeys() : null]);
+  const header = <PageHeader eyebrow="ADMIN" title="Company Brain" />;
+  if (!rows) {
+    return (
+      <>
+        {header}
+        <Card><p className="m-0 text-sm">The Company Brain links could not be loaded just now. Please try again in a minute.</p></Card>
+      </>
+    );
+  }
+  const live = brain?.ok ? brain.keys.filter((k) => k.live) : null;
+  const known = new Set(rows.map((r) => r.link?.key_id));
+  const notice = !connected
+    ? "Company Brain is not connected yet: BRAIN_URL and BRAIN_LEADERSHIP_KEY need to be set. Links cannot be created or revoked until then."
+    : brain && !brain.ok
+      ? `${brain.message} The statuses below are the Hub's own record.`
+      : null;
+  return (
+    <>
+      {header}
+      <BrainLinks
+        initial={rows.map((r) => toBrainPerson(r, live && new Set(live.map((k) => k.id))))}
+        connected={connected}
+        notice={notice}
+        madeElsewhere={(live ?? []).filter((k) => !known.has(k.id)).map((k) => k.name)}
+      />
+    </>
+  );
+}
