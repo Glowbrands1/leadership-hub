@@ -9,10 +9,10 @@ import { PersonEditor } from "./PersonEditor";
 
 type Show = "all" | "hub" | AppId | "off" | "test";
 const SHOW: { id: Show; label: string }[] = [
+  { id: "all", label: "Everyone with access" },
   { id: "hub", label: "Leadership Hub" },
   { id: "sunny", label: "Ask Sunny" },
   { id: "bubbles", label: "Ask Bubbles" },
-  { id: "all", label: "Everyone with access" },
   { id: "off", label: "No access or turned off" },
   { id: "test", label: "QA test accounts" },
 ];
@@ -38,14 +38,13 @@ export function PeopleScreen({
   );
   const [view, setView] = useState<"people" | "districts">("people");
   const [query, setQuery] = useState("");
-  const [show, setShow] = useState<Show>("hub");
+  const [show, setShow] = useState<Show>("all");
   const [editing, setEditing] = useState<Person | "new" | null>(null);
 
   const q = query.trim().toLowerCase();
   const found = people.filter((p) => isTestAccount(p) === (show === "test") && (!q || [p.name, p.email, ...(p.hub?.emails ?? []), p.sunny?.email ?? "", p.bubbles?.email ?? ""].some((v) => v.toLowerCase().includes(q))));
   const rows = show === "test" ? found : found.filter((p) => isShown(p, show));
-  // The list opens on people who can use the Hub (Pau, 30 Dec 2026: people without access need not be seen). Where the others are is always said.
-  const others = show === "hub" ? found.filter((p) => !usesApp(p, "hub") && hasAccess(p)).length : 0;
+  // The list opens on people who can use at least one of the three sites (Pau, 30 Dec 2026). A search says when a match has no access.
   const off = show === "off" || show === "test" || !q ? 0 : found.filter((p) => !hasAccess(p)).length;
 
   const appCell = (p: Person, app: AppId) => {
@@ -103,18 +102,9 @@ export function PeopleScreen({
               {rows.length} {rows.length === 1 ? "person" : "people"}
             </span>
           </div>
-          {(others > 0 || off > 0) && (
-            <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
-              {others > 0 && (
-                <span>
-                  {others} more {others === 1 ? "person uses" : "people use"} only Ask Sunny or Ask Bubbles. <Button onClick={() => setShow("all")}>Show everyone with access</Button>
-                </span>
-              )}
-              {off > 0 && (
-                <span>
-                  {off} {off === 1 ? "match has" : "matches have"} no access. <Button onClick={() => setShow("off")}>Show no access</Button>
-                </span>
-              )}
+          {off > 0 && (
+            <div className="text-sm text-muted">
+              {off} {off === 1 ? "match has" : "matches have"} no access. <Button onClick={() => setShow("off")}>Show no access</Button>
             </div>
           )}
           {rows.length === 0 ? (

@@ -33,16 +33,13 @@ describe("People", () => {
     expect(screen.getByRole("row", { name: /Gil Gone/ })).toBeTruthy();
   });
 
-  it("opens on people who can use the Hub; people with no access are out of sight but can be found (Pau, 30 Dec 2026)", async () => {
+  it("opens on people who can use the Hub, Ask Sunny or Ask Bubbles; people with no access are out of sight but can be found (Pau, 30 Dec 2026)", async () => {
     // Pau: "can we remove people who dont have access they dont need to see it". A Hub login with no role opens nothing.
     const nora = { ...FIXTURE_HUB.people[2], id: "00000000-0000-4000-8000-000000000009", email: "nora.none@example.com", name: "Nora None", roles: [], held: [] };
     const { user } = setup({ hub: { ...FIXTURE_HUB, people: [...FIXTURE_HUB.people, nora] }, apps: FIXTURE_APPS, scorecards: FIXTURE_SCORECARDS });
     const row = (name: RegExp) => screen.queryByRole("row", { name });
     expect(row(/Dana District/)).toBeTruthy();
-    expect(row(/Stella Store/)).toBeNull();
-    expect(row(/Nora None/)).toBeNull();
-    // Someone who uses only Ask Bubbles is one click away, and still manageable.
-    await user.click(screen.getByRole("button", { name: "Show everyone with access" }));
+    // Then: "should be for sunny and bubble too". Stella uses only Ask Bubbles.
     expect(row(/Stella Store/)).toBeTruthy();
     expect(row(/Nora None/)).toBeNull();
     // A search says when the match has no access, so nobody is added twice.
