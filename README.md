@@ -92,6 +92,24 @@ with the same checks and parser as **Import BCS reports** on Financials and save
 | --- | --- |
 | `BCS_INTAKE_SECRET` | Server only. The report server's key for `/api/reporting/bcs-intake`, 32+ random characters (`openssl rand -hex 32`). Unset (or without `LEADERSHIP_HUB_SUPABASE_SECRET_KEY`): the route answers 404. Approved 15 Dec 2026; the value is created by hand and never committed. |
 
+### Company Brain links (`/admin/brain`)
+
+Hub admins and the Leadership L10 create and revoke each person's Company Brain connector link; everyone else signed in gets a
+404 (`src/lib/hub-auth.ts`). The Hub's server calls `POST {BRAIN_URL}/api/admin` (`src/lib/brain/client.server.ts`). The database
+keeps only the brain's key id and status (`app.brain_links`, migration `20270112120000_brain_links.sql`, tests
+`supabase/tests/run_brain_links_tests.sh`), so a full link is shown once, on creation. What a new link is filled in with:
+`src/lib/brain/autofill.ts`. The Hub stores no brand per person: it comes from the org chart or their L10s, or is chosen.
+
+The Approvals tab (`/admin/brain/approvals`) is for Hub admins and the three leaders named in `src/lib/brain/approvals.ts`.
+It lists what waits in the brain, with approve, edit, skip, undo and each department's auto-approve switch. Claude, ChatGPT
+and Grok work the same list, so it is read from the brain every time and nothing of it is stored in the Hub. Decisions are
+recorded in the brain under the signed-in person's name.
+
+| Name | Purpose |
+| --- | --- |
+| `BRAIN_URL` | Server only. The Company Brain's https address, no path. |
+| `BRAIN_LEADERSHIP_KEY` | Server only. The brain's leadership key. Never sent to the browser. |
+
 ### Calendar (`/meetings/calendar`)
 
 One calendar for a person across the three apps (design: `docs/calendar-design.md`). The Hub owns meetings: each L10's

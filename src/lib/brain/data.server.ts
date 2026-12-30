@@ -1,0 +1,64 @@
+import "server-only";
+
+import { connection } from "next/server";
+import { canManageBrain, hubAuthEnabled } from "@/lib/hub-auth";
+import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
+import { isNamedApprover } from "./approvals";
+import type { BrainPersonRow } from "./people";
+
+/** The signed-in person's roles, or null when unclear (signed out, sign-in off, roles unreadable), which counts as no. */
+async function viewerRoles(): Promise<string[] | null> {
+  await connection();
+  const config = supabaseConfig(process.env);
+  if (!config || !hubAuthEnabled(process.env)) return null;
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc("hub_my_roles");
+  return !error && Array.isArray(data) ? data : null;
+}
+
+/** The links: Hub admins and the Leadership L10. */
+export const viewerCanManageBrain = async (): Promise<boolean> => canManageBrain(await viewerRoles());
+
+/** `manage` as above; `approve`, for the approvals: Hub admins and the three named leaders. */
+export async function viewerBrainAccess(): Promise<{ manage: boolean; approve: boolean }> {
+  const roles = await viewerRoles();
+  if (!roles || !canManageBrain(roles)) return { manage: false, approve: false };
+  return { manage: true, approve: roles.includes("hub_admin") || isNamedApprover(await viewerName()) };
+}
+
+/** The signed-in person's name as the Hub's database has it, for the brain's record of who decided. */
+async function viewerName(): Promise<string | null> {
+  const config = supabaseConfig(process.env);
+  if (!config) return null;
+  const supabase = await createRequestClient(config);
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) return null;
+  return (await loadBrainPeople())?.find((p) => p.user_id === data.user!.id)?.name ?? null;
+}
+
+/** The name to record a decision under, or null when this person may not decide (or their name could not be read). */
+export async function viewerApprover(): Promise<string | null> {
+  return (await viewerBrainAccess()).approve ? viewerName() : null;
+}
+
+/** Calls one of this page's database functions as the signed-in person; the database checks them again. */
+async function rpc(fn: "hub_brain_people" | "hub_brain_link_add" | "hub_brain_link_revoked", args?: Record<string, unknown>) {
+  const config = supabaseConfig(process.env);
+  if (!config) return { ok: false as const };
+  const supabase = await createRequestClient(config);
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) console.error(`${fn} failed: ${error.code ?? "unknown"}`);
+  return error ? { ok: false as const } : { ok: true as const, data: data as unknown };
+}
+
+export async function loadBrainPeople(): Promise<BrainPersonRow[] | null> {
+  const res = await rpc("hub_brain_people");
+  return res.ok && Array.isArray(res.data) ? (res.data as BrainPersonRow[]) : null;
+}
+
+export const saveBrainLink = async (userId: string, name: string, keyId: string) => (await rpc("hub_brain_link_add", { p_user: userId, p_name: name, p_key_id: keyId })).ok;
+
+export const markBrainLinkRevoked = async (keyId: string) => {
+  const res = await rpc("hub_brain_link_revoked", { p_key_id: keyId });
+  return res.ok && res.data === true;
+};
