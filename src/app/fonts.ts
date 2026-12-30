@@ -1,4 +1,4 @@
-import { JetBrains_Mono, Montserrat, Oswald, Public_Sans } from "next/font/google";
+import { Figtree, Poppins, JetBrains_Mono, Montserrat, Oswald, Public_Sans } from "next/font/google";
 
 // Same families and weights the design loads from Google Fonts.
 export const publicSans = Public_Sans({
@@ -29,3 +29,7 @@ export const oswald = Oswald({
   variable: "--font-oswald",
   display: "swap",
 });
+
+export const figtree = Figtree({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--fa", display: "swap" });
+
+export const poppins = Poppins({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--fp", display: "swap" });

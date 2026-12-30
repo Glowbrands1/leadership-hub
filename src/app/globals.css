@@ -9,8 +9,8 @@
 
 /* Design tokens lifted from Leadership Hub Designs ("Slate Pro"). */
 @theme {
-  --font-sans: var(--font-public-sans), "Public Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: var(--fp), var(--font-public-sans), "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--fa), var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
 
   --color-ink: #0a0a0a;
   --color-sand: #e9e5d8;
@@ -43,10 +43,11 @@
   --color-glass: rgb(255 255 255 / 0.45);
   --color-glass-solid: rgb(255 255 255 / 0.9);
   --color-glass-edge: rgb(255 255 255 / 0.6);
-  --shadow-float:
-    inset 0 1px 0 rgb(255 255 255 / 0.95), 0 20px 50px -12px rgb(10 10 10 / 0.18), 0 4px 12px -4px rgb(138 106 15 / 0.12);
-  --shadow-float-hover:
-    inset 0 1px 0 rgb(255 255 255 / 0.95), 0 28px 60px -14px rgb(10 10 10 / 0.22), 0 6px 16px -6px rgb(138 106 15 / 0.16);
+  /* A pane of glass: a lit top and left edge, a shaded bottom edge (its thickness), then contact, near and far shadows. */
+  --shadow-float: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(74 56 14 / 0.03), 0 24px 48px -28px rgb(74 56 14 / 0.22);
+  --shadow-float-hover: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 2px 4px rgb(74 56 14 / 0.04), 0 30px 56px -28px rgb(74 56 14 / 0.3);
+  /* A soft white pill: chips, selects, the selected item. */
+  --shadow-raised: 0 1px 2px rgb(74 56 14 / 0.05), 0 8px 18px -10px rgb(74 56 14 / 0.28);
 }
 
 :root {
@@ -62,10 +63,14 @@
   --assistant-size: 3.5rem;
   --assistant-bottom: var(--fab-bottom);
   --bg-hub:
-    radial-gradient(60% 50% at 10% 0%, rgb(201 162 39 / 0.28), transparent 70%),
-    radial-gradient(50% 45% at 95% 20%, rgb(10 10 10 / 0.14), transparent 70%),
-    radial-gradient(55% 50% at 50% 100%, #fbf3d5, transparent 70%),
-    linear-gradient(160deg, #f1eee3 0%, #e9e5d8 55%, #e3dcc4 100%);
+    /* Soft pools of gold light and white: what the frosted panes blur. */
+    radial-gradient(26% 38% at 10% 96%, rgb(232 200 108 / 0.4), transparent 100%),
+    radial-gradient(26% 42% at 100% 30%, rgb(232 200 108 / 0.34), transparent 100%),
+    radial-gradient(34% 36% at 66% 104%, rgb(236 208 124 / 0.36), transparent 100%),
+    radial-gradient(30% 34% at 44% 62%, rgb(255 254 250 / 0.9), transparent 100%),
+    radial-gradient(50% 60% at 0% 0%, rgb(236 205 120 / 0.5), transparent 72%),
+    radial-gradient(46% 50% at 56% 0%, rgb(255 254 249 / 0.95), transparent 74%),
+    linear-gradient(170deg, #f4f0e4 0%, #ece5d2 60%, #e6dcc0 100%);
 }
 
 @media (max-width: 39.999rem) {
@@ -225,15 +230,17 @@ td[data-current-week] [data-tone="empty"] {
 
 @utility glass {
   border-radius: var(--radius-3xl);
-  border: 1px solid rgb(255 255 255 / 0.5);
+  border: 1px solid rgb(255 255 255 / 0.85);
   background-color: var(--color-glass-solid);
-  @apply shadow-float ring-1 ring-white/60;
+  @apply shadow-float;
 
   @supports (backdrop-filter: blur(1px)) {
     /* 0.6 rather than the 0.45 token keeps muted and bronze text at 4.5:1+
        over the gold corner of the hub background. */
-    background-color: rgb(255 255 255 / 0.6);
-    backdrop-filter: blur(var(--blur-2xl)) saturate(1.5);
+    background-color: rgb(255 253 247 / 0.5);
+    /* The sheen: light falls from the top left and thins towards the bottom right. */
+    background-image: linear-gradient(158deg, rgb(255 255 255 / 0.5) 0%, rgb(255 255 255 / 0) 60%);
+    backdrop-filter: blur(34px) saturate(1.15);
   }
 }
 
@@ -247,6 +254,23 @@ td[data-current-week] [data-tone="empty"] {
       @apply -translate-y-0.5 shadow-float-hover;
     }
   }
+}
+
+/* The selected item (nav, segmented control): a soft black pill. */
+@utility glass-pill {
+  background-color: var(--color-ink);
+  box-shadow: 0 10px 18px -12px rgb(10 10 10 / 0.6);
+}
+
+/* The revenue cards: frosted like the rest, warming to soft gold at the right. */
+[data-bloom] {
+  background-image: linear-gradient(105deg, rgb(255 255 255 / 0.65) 0%, rgb(255 255 255 / 0.3) 50%, rgb(240 208 112 / 0.34) 100%);
+}
+
+/* A groove cut into the glass: segmented-control track, supporting notes. */
+@utility glass-well {
+  background-color: rgb(255 255 255 / 0.32);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.8);
 }
 
 @utility glass-tile {

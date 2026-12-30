@@ -26,7 +26,7 @@ export function CardTitle({ className, ...props }: ComponentProps<"h2">) {
 
 /** Ink header row used by every data table. Solid ink, frosted where backdrop-filter is supported. */
 export const tableHeadClass =
-  "bg-ink text-[11px] font-semibold tracking-[0.1em] text-gold-head supports-[backdrop-filter]:bg-ink/85 supports-[backdrop-filter]:backdrop-blur-md";
+  "bg-ink text-xs font-medium text-gold-head";
 
 /** Shared table styling: sticky ink head, soft zebra rows, sunny hover, hairline cell borders. */
 export const tableClass = cx(
@@ -35,7 +35,7 @@ export const tableClass = cx(
   "[&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3 [&_:is(th,td)]:first:pl-5 [&_:is(th,td)]:last:pr-5 [&_th]:text-left",
   "[&_thead_th]:font-semibold [&_thead_th]:whitespace-nowrap [&_tbody_th]:font-semibold",
   "[&_tbody_:is(th,td)]:border-t [&_tbody_:is(th,td)]:border-line/50",
-  "[&_tbody>tr:nth-child(odd)]:bg-white/30 [&_tbody>tr]:transition-colors [&_tbody>tr:hover]:bg-sunny/70",
+  "[&_tbody>tr:nth-child(odd)]:bg-white/20 [&_tbody>tr]:transition-colors [&_tbody>tr:hover]:bg-sunny/70",
 );
 
 /** Right-aligned tabular numbers for table cells and headers (wins over the table's left alignment). */
@@ -168,7 +168,7 @@ export function PillTabs<T extends string>({
               onKeyDown={(e) => onKeyDown(e, i)}
               className={cx(
                 "inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold whitespace-nowrap transition-colors sm:px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
-                selected ? "bg-ink/90 text-gold-head" : "text-ink hover:bg-white/70",
+                selected ? "glass-pill text-gold-head" : "text-ink hover:bg-white/70",
               )}
             >
               {t.label}
@@ -279,9 +279,9 @@ export function StatusToggle<T extends string>({
 /* ── Buttons ──────────────────────────────────────────────── */
 
 const BUTTON_BASE =
-  "inline-flex min-h-11 items-center justify-center rounded-xl px-[18px] text-sm font-semibold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex min-h-11 items-center justify-center rounded-full px-[18px] text-sm font-semibold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze disabled:cursor-not-allowed disabled:opacity-60";
 
-const GLASS_BUTTON = "border border-white/70 bg-white/60 ring-1 ring-white/60 shadow-[inset_0_1px_0_rgb(255_255_255/0.9)] hover:bg-white/85";
+const GLASS_BUTTON = "border border-white/70 bg-white/60 shadow-raised hover:bg-white/85";
 
 const BUTTON_VARIANT = {
   primary:
@@ -323,7 +323,7 @@ export function ChipSelect<T extends string>({
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
         className={cx(
-          "appearance-none rounded-xl border border-white/70 bg-white/70 pr-8 pl-3.5 text-sm font-medium text-ink ring-1 ring-line/60 transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
+          "appearance-none rounded-full border border-white bg-white/70 pr-9 pl-4 text-sm font-medium text-ink shadow-raised transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
           size === "sm" ? "min-h-11" : "min-h-11 pl-4",
         )}
       >
@@ -333,7 +333,7 @@ export function ChipSelect<T extends string>({
           </option>
         ))}
       </select>
-      <svg aria-hidden viewBox="0 0 12 12" className="pointer-events-none absolute top-1/2 right-3 size-2.5 -translate-y-1/2 text-muted">
+      <svg aria-hidden viewBox="0 0 12 12" className="pointer-events-none absolute top-1/2 right-4 size-2.5 -translate-y-1/2 text-muted">
         <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </span>

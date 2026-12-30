@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { AppSwitcher } from "./AppSwitcher";
 import { AppSwitchMenu } from "./AppSwitchMenu";
@@ -83,6 +83,89 @@ export function activeHref(pathname: string): string | null {
 }
 
 export const isMeetingPage = (pathname: string) => /^\/meetings\/(leadership|stc-dm|bcs-dm|bcs-gm|maintenance|hr|crunch|ai-simply-done)\/?$/.test(pathname);
+
+/** Each item with the pages under it (the indented ones that follow it). */
+function nest(items: readonly NavItem[]) {
+  const out: { item: NavItem; children: NavItem[] }[] = [];
+  for (const item of items) {
+    if (item.sub && out.length > 0) out[out.length - 1].children.push(item);
+    else out.push({ item, children: [] });
+  }
+  return out;
+}
+
+const ICONS: Record<string, string> = {
+  "/": "M4 11l8-6.5 8 6.5M6 9.5V19h12V9.5",
+  "/meetings": "M9 11a3 3 0 100-6 3 3 0 000 6zM3.5 19c0-3 2.4-5 5.5-5s5.5 2 5.5 5M15.5 5.3a3 3 0 010 5.4M17 14.3c2.1.6 3.5 2.3 3.5 4.7",
+  "/meetings/calendar": "M5 6h14v14H5zM5 10.5h14M9 3.5v4M15 3.5v4",
+  "/business-plan": "M6 4h12v16H6zM9 9h6M9 12.5h6M9 16h3.5",
+  "/meetings/tracker": "M4.5 6.5l1.5 1.5 2.5-3M4.5 15.5L6 17l2.5-3M12 7h7.5M12 16h7.5",
+  "/ai-training": "M12 5l9 4-9 4-9-4zM7 11.2V16c2.8 2 7.2 2 10 0v-4.8",
+  "/org-chart": "M9.5 4h5v4.5h-5zM4 15.5h5V20H4zM15 15.5h5V20h-5zM12 8.5V12M6.5 15.5V12h11v3.5",
+  "/salon": "M4.5 10V19h15v-9M3.5 9.5L5.5 5h13l2 4.5zM10 19v-5h4v5",
+  "/leases": "M7 4h7l4 4v12H7zM14 4v4h4M10 13h5M10 16.5h5",
+  "/reporting": "M5 19.5V11M10 19.5V5M15 19.5V13.5M20 19.5V8.5",
+  "/financials": "M12 4v16M16 7.5c-.8-1-2.2-1.5-4-1.5-2.3 0-4 1-4 2.9 0 4.2 8.2 2 8.2 6.2 0 2-1.9 3-4.2 3-2 0-3.5-.7-4.3-1.9",
+  "/people": "M12 12a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM5 20c0-3.5 3-5.5 7-5.500s7 2 7 5.5",
+  "/admin/brain": "M12 4l1.8 5.200L19 11l-5.2 1.800L12 18l-1.8-5.200L5 11l5.2-1.800z",
+};
+
+const ROW = "flex min-h-11 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bronze min-[847px]:min-h-[42px]";
+
+/** One menu row. A row with pages under it has an arrow that opens them; they are open to begin with while you are on one of them. */
+function NavEntry({ item, pages, current, flyoutOpen, onMeetings }: { item: NavItem; pages: NavItem[]; current: string | null; flyoutOpen: boolean; onMeetings: (e: MouseEvent<HTMLAnchorElement>) => void }) {
+  const isMeetings = item.href === "/meetings";
+  const inside = item.href === current || pages.some((p) => p.href === current);
+  const [choice, setChoice] = useState<{ inside: boolean; open: boolean } | null>(null);
+  // Your own click holds until you enter or leave this part of the menu.
+  const open = choice && choice.inside === inside ? choice.open : inside;
+  const listId = useId();
+  const active = item.href === current || (isMeetings && flyoutOpen) || (!open && inside);
+  return (
+    <div>
+      <div className="relative">
+        <Link
+          href={item.href}
+          onClick={isMeetings ? onMeetings : undefined}
+          aria-haspopup={isMeetings ? "dialog" : undefined}
+          aria-expanded={isMeetings ? flyoutOpen : undefined}
+          aria-current={item.href === current ? "page" : undefined}
+          className={cx(ROW, "gap-3 px-3.5", pages.length > 0 && "pr-11", active ? "glass-pill font-medium text-gold-head" : "text-ink hover:bg-white/50")}
+        >
+          <svg aria-hidden viewBox="0 0 24 24" className={cx("size-[18px] shrink-0", active ? "text-gold-head" : "text-muted")} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d={ICONS[item.href]} />
+          </svg>
+          <span className="whitespace-nowrap">{item.label}</span>
+          {!open && pages.includes(APPROVALS_ITEM) && <ApprovalsCount />}
+        </Link>
+        {pages.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-label={`${item.label} pages`}
+            onClick={() => setChoice({ inside, open: !open })}
+            className={cx("absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center rounded-full hover:text-bronze focus-visible:outline-2 focus-visible:outline-bronze", active ? "text-gold-head" : "text-muted")}
+          >
+            <svg aria-hidden viewBox="0 0 12 12" className={cx("size-3 transition-transform", open && "rotate-180")}>
+              <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        )}
+      </div>
+      {pages.length > 0 && (
+        <div id={listId} hidden={!open} className="pt-0.5">
+          {pages.map((p) => (
+            <Link key={p.href} href={p.href} aria-current={p.href === current ? "page" : undefined} className={cx(ROW, "pr-3 pl-11 text-[13px]", p.href === current ? "glass-pill font-medium text-gold-head" : "text-ink hover:bg-white/50")}>
+              {p.label}
+              {p === APPROVALS_ITEM && <ApprovalsCount />}
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function Sidebar({
   footer,
@@ -177,19 +260,20 @@ export function Sidebar({
       </div>
     );
   }
+  const current = activeHref(pathname);
   const items = [...navItems(mode, showReporting, showPeople), ...(showBrain ? [BRAIN_ITEM] : []), ...(showApprovals ? [APPROVALS_ITEM] : [])];
   const hasMenu = items.length > 0 || !!footer || mode === "full";
   return (
-    <aside className="glass sticky top-6 m-6 mr-0 box-border flex max-h-[calc(100vh-48px)] flex-[0_0_224px] flex-col gap-5 overflow-y-auto px-3.5 py-5 print:hidden max-[847px]:top-0 max-[847px]:z-40 max-[847px]:m-0 max-[847px]:h-14 max-[847px]:max-h-none max-[847px]:w-full max-[847px]:flex-none max-[847px]:basis-full max-[847px]:flex-row max-[847px]:items-center max-[847px]:gap-2 max-[847px]:overflow-visible max-[847px]:rounded-none max-[847px]:border-x-0 max-[847px]:border-t-0 max-[847px]:border-b max-[847px]:border-line max-[847px]:bg-cream max-[847px]:px-3 max-[847px]:py-0 max-[847px]:shadow-[0_4px_12px_-6px_rgb(10_10_10/0.18)]">
-      <div className="flex items-center justify-between gap-2 max-[847px]:min-w-0 max-[847px]:flex-1">
+    <aside className="glass sticky top-6 m-6 mr-0 box-border flex max-h-[calc(100vh-48px)] flex-[0_0_248px] flex-col gap-5 rounded-[28px] px-3 py-5 print:hidden max-[847px]:top-0 max-[847px]:z-40 max-[847px]:m-0 max-[847px]:h-14 max-[847px]:max-h-none max-[847px]:w-full max-[847px]:flex-none max-[847px]:basis-full max-[847px]:flex-row max-[847px]:items-center max-[847px]:gap-2 max-[847px]:overflow-visible max-[847px]:rounded-none max-[847px]:border-x-0 max-[847px]:border-t-0 max-[847px]:border-b max-[847px]:border-line max-[847px]:bg-cream max-[847px]:bg-none max-[847px]:px-3 max-[847px]:py-0 max-[847px]:shadow-[0_4px_12px_-6px_rgb(10_10_10/0.18)]">
+      <div className="flex items-center justify-between gap-2 max-[847px]:min-w-0 max-[847px]:flex-1 min-[847px]:pl-3.5">
         {/* The LH mark is drawn with ::before so the link's text stays "JB & Associates Leadership Hub". */}
         <Link
           href={mode === "salon" ? "/salon" : mode === "maintenance" ? "/meetings" : "/"}
-          className="flex items-center gap-2.5 rounded-xl px-2 py-1 before:inline-flex before:size-9 before:shrink-0 before:items-center before:justify-center before:rounded-[10px] before:bg-ink before:text-[15px] before:font-bold before:text-gold-head before:content-['LH'] focus-visible:outline-2 focus-visible:outline-bronze"
+          className="flex items-center gap-2.5 rounded-xl py-1 whitespace-nowrap before:inline-flex before:size-8 before:shrink-0 before:items-center before:justify-center before:rounded-full before:bg-ink before:text-xs before:font-semibold before:text-gold-head before:content-['LH'] focus-visible:outline-2 focus-visible:outline-bronze"
         >
           <span className="leading-[1.15]">
             <span className="block text-xs font-medium text-muted max-[847px]:hidden">JB &amp; Associates</span>
-            <span className="block text-[15px] font-bold tracking-tight">Leadership Hub</span>
+            <span className="block text-sm font-bold tracking-tight">Leadership Hub</span>
           </span>
         </Link>
         {/* The bell is styled for the dark meeting bar; on the light glass rail it takes ink (it is a button). */}
@@ -231,41 +315,28 @@ export function Sidebar({
             : "max-[847px]:hidden",
         )}
       >
-        <nav aria-label="Primary" className="flex flex-col gap-4 text-sm">
+        <nav aria-label="Primary" className="flex flex-col gap-4 text-sm min-[847px]:-mx-1 min-[847px]:min-h-0 min-[847px]:flex-1 min-[847px]:overflow-y-auto min-[847px]:overscroll-contain min-[847px]:px-1 min-[847px]:pb-3 min-[847px]:[scrollbar-width:none] min-[847px]:[mask-image:linear-gradient(to_bottom,black_calc(100%-20px),transparent)]">
           {groupItems(items).map((group) => (
             <div key={group.label ?? "nav"} className="flex flex-col gap-0.5">
               {group.label && (
-                <div aria-hidden className="px-3 pb-1 text-[11px] font-semibold tracking-[0.14em] text-muted uppercase">
+                <div aria-hidden className="px-3.5 pb-1 text-xs text-muted">
                   {group.label}
                 </div>
               )}
-              {group.items.map((item) => {
-                const isMeetings = item.href === "/meetings";
-                // Highlighted while its pop-up is open, as well as on its own pages.
-                const active = item.href === activeHref(pathname) || (isMeetings && flyoutLeft !== null);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={isMeetings ? openFlyout : undefined}
-                    aria-haspopup={isMeetings ? "dialog" : undefined}
-                    aria-expanded={isMeetings ? flyoutLeft !== null : undefined}
-                    aria-current={item.href === activeHref(pathname) ? "page" : undefined}
-                    className={cx(
-                      "flex min-h-11 items-center rounded-xl px-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bronze",
-                      item.sub && "ml-4",
-                      active ? "bg-ink/90 font-semibold text-gold-head" : "font-medium text-ink hover:bg-white/60",
-                    )}
-                  >
-                    {item.label}
-                    {item === APPROVALS_ITEM && <ApprovalsCount />}
-                  </Link>
-                );
-              })}
+              {nest(group.items).map(({ item, children }) => (
+                <NavEntry
+                  key={item.href}
+                  item={item}
+                  pages={children}
+                  current={current}
+                  flyoutOpen={flyoutLeft !== null}
+                  onMeetings={openFlyout}
+                />
+              ))}
             </div>
           ))}
         </nav>
-        <div className="mt-auto flex flex-col gap-2 border-t border-line/50 pt-4 empty:hidden">
+        <div className="mt-auto flex shrink-0 flex-col gap-2 empty:hidden">
           {footer}
           {/* The very last thing on the rail. Limited and meetings-only people stay inside the pages they may open, so no switcher for them. */}
           {mode === "full" && <AppSwitchMenu />}

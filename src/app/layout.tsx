@@ -13,7 +13,7 @@ import { viewerMayReadReporting } from "@/lib/reporting/data.server";
 import { reportingShow } from "@/lib/reporting/show";
 import { fixtureMode } from "@/lib/meetings/data.server";
 import { peoplePageOn } from "@/lib/people/types";
-import { jetBrainsMono, publicSans } from "./fonts";
+import { figtree, jetBrainsMono, poppins, publicSans } from "./fonts";
 import "./globals.css";
 
 export const viewport: Viewport = { themeColor: "#f1eee3" };
@@ -73,7 +73,7 @@ async function Navigation() {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${publicSans.variable} ${jetBrainsMono.variable} antialiased`}>
+    <html lang="en" className={`${publicSans.variable} ${jetBrainsMono.variable} ${figtree.variable} ${poppins.variable} antialiased`}>
       <body>
         <a
           href="#main"

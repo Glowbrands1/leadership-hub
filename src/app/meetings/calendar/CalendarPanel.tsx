@@ -182,9 +182,9 @@ export function CalendarPanel({ userKey, load = loadCalendarPanelAction }: { use
         type="button"
         onClick={() => save({ ...state, mode: "docked" })}
         aria-label="Open the Calendar panel"
-        className="fixed right-0 top-1/2 z-40 flex -translate-y-1/2 flex-col items-center gap-1 rounded-l-lg border border-r-0 border-ink/20 bg-white px-1.5 py-3 text-xs font-semibold shadow-lg"
+        className="fixed right-0 top-1/2 z-40 flex -translate-y-1/2 flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-white bg-white/85 px-2 py-3.5 text-xs font-medium shadow-raised"
       >
-        <span aria-hidden>📅</span>
+        <svg aria-hidden viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M5 6h14v14H5zM5 10.5h14M9 3.5v4M15 3.5v4" /></svg>
         <span className="[writing-mode:vertical-rl]">Calendar</span>
       </button>
     );

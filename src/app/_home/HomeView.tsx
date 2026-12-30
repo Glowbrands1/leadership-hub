@@ -94,7 +94,7 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
       </header>
 
       {reporting && (
-        <p className={cx(cardClass, "m-0 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm")} data-testid="reporting-asof">
+        <p className={"m-0 flex max-w-[95ch] flex-wrap items-center gap-x-4 gap-y-1 text-sm leading-relaxed"} data-testid="reporting-asof">
           <span>
             <strong>Sun Tan City month-to-date figures are real figures from the Sales Totals report, as of {formatLongDate(reporting.asOf)}.</strong>{" "}
             <span data-testid="reporting-grand-total-note">
@@ -123,8 +123,8 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
             figures={
               reporting
                 ? [
-                    { head: "MTD SALES", label: "MTD sales", value: (l) => reporting.byLocation[l.id]?.revenue ?? null, unit: "currency" },
-                    { head: "MTD TANS", label: "MTD tans", value: (l) => reporting.byLocation[l.id]?.tans ?? null, unit: "count" },
+                    { head: "MTD sales", label: "MTD sales", value: (l) => reporting.byLocation[l.id]?.revenue ?? null, unit: "currency" },
+                    { head: "MTD tans", label: "MTD tans", value: (l) => reporting.byLocation[l.id]?.tans ?? null, unit: "count" },
                   ]
                 : []
             }
@@ -140,12 +140,12 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
             figures={[
               ...(bcsPtd
                 ? ([
-                    { head: "PTD SALES", label: "PTD sales", value: (l) => ptdOf(bcsPtd, l)?.sales ?? null, unit: "currency" },
-                    { head: "VS 2025", label: "PTD vs 2025", value: (l) => vs2025(ptdOf(bcsPtd, l)), unit: "percent" },
-                    { head: "PTD TRANS", label: "PTD transactions", value: (l) => ptdOf(bcsPtd, l)?.transactions ?? null, unit: "count" },
+                    { head: "PTD sales", label: "PTD sales", value: (l) => ptdOf(bcsPtd, l)?.sales ?? null, unit: "currency" },
+                    { head: "vs 2025", label: "PTD vs 2025", value: (l) => vs2025(ptdOf(bcsPtd, l)), unit: "percent" },
+                    { head: "PTD trans", label: "PTD transactions", value: (l) => ptdOf(bcsPtd, l)?.transactions ?? null, unit: "count" },
                   ] satisfies FigureColumn[])
                 : []),
-              ...(bcsMtd ? ([{ head: "MTD SALES", label: "MTD sales", value: (l) => (l.bcsStoreNumber ? (bcsMtd.sales[l.bcsStoreNumber] ?? null) : null), unit: "currency" }] satisfies FigureColumn[]) : []),
+              ...(bcsMtd ? ([{ head: "MTD sales", label: "MTD sales", value: (l) => (l.bcsStoreNumber ? (bcsMtd.sales[l.bcsStoreNumber] ?? null) : null), unit: "currency" }] satisfies FigureColumn[]) : []),
             ]}
           />
         )}
@@ -220,16 +220,16 @@ function CompanyTable({ title, note, testId, rows, withSalonLinks = false, lease
           </p>
         )}
       </div>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto px-3 pb-3">
         {/* On a phone each location is a stacked card (globals.css .stack-on-phone): nothing cut off, no sideways scroll. */}
-        <table className={cx(tableClass, "stack-on-phone", figures.length ? "min-w-[860px]" : "min-w-[640px]")} aria-label={`${title} locations`}>
-          <thead className={tableHeadClass}>
+        <table className={cx(tableClass, "stack-on-phone [&_tbody>tr:first-child>td]:border-t-0", figures.length ? "min-w-[860px]" : "min-w-[640px]")} aria-label={`${title} locations`}>
+          <thead className={cx(tableHeadClass, "bg-transparent [&_th]:bg-ink [&_th:first-child]:rounded-l-full [&_th:last-child]:rounded-r-full")}>
             <tr>
-              <th scope="col">LOCATION</th>
-              <th scope="col">STATE</th>
+              <th scope="col">Location</th>
+              <th scope="col">State</th>
               {withSalonLinks && <th scope="col">HVAC</th>}
-              {withSalonLinks && <th scope="col">FLOORPLAN</th>}
-              <th scope="col">LEASES</th>
+              {withSalonLinks && <th scope="col">Floorplan</th>}
+              <th scope="col">Leases</th>
               {figures.map((f) => (
                 <th key={f.head} scope="col" className={numClass}>
                   {f.head}
@@ -252,7 +252,7 @@ function CompanyTable({ title, note, testId, rows, withSalonLinks = false, lease
                   {withSalonLinks && (
                     <td data-label="HVAC">
                       {loc.salonCode ? (
-                        <Link href={salonLink(loc.salonCode, "hvac")} className="font-semibold text-bronze-deep hover:underline" title="View HVAC records" aria-label={`HVAC records for ${loc.name}`}>
+                        <Link href={salonLink(loc.salonCode, "hvac")} className="inline-flex min-h-7 items-center rounded-full bg-white/70 px-3 text-xs font-medium text-ink transition-colors hover:bg-white" title="View HVAC records" aria-label={`HVAC records for ${loc.name}`}>
                           View
                         </Link>
                       ) : (
@@ -265,7 +265,7 @@ function CompanyTable({ title, note, testId, rows, withSalonLinks = false, lease
                   {withSalonLinks && (
                     <td data-label="Floorplan">
                       {loc.salonCode ? (
-                        <Link href={salonLink(loc.salonCode, "plan")} className="font-semibold text-bronze-deep hover:underline" aria-label={`Floorplan for ${loc.name}`}>
+                        <Link href={salonLink(loc.salonCode, "plan")} className="inline-flex min-h-7 items-center rounded-full bg-white/70 px-3 text-xs font-medium text-ink transition-colors hover:bg-white" aria-label={`Floorplan for ${loc.name}`}>
                           View
                         </Link>
                       ) : (
@@ -305,7 +305,7 @@ function LeaseCell({ href, name, expires, todayIso }: { href: string; name: stri
   const flag = leaseFlag(expires, todayIso ?? undefined);
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <Link href={href} className="font-semibold text-bronze-deep hover:underline" title="View the lease" aria-label={`Lease for ${name}`}>
+      <Link href={href} className="inline-flex min-h-7 items-center rounded-full bg-white/70 px-3 text-xs font-medium text-ink transition-colors hover:bg-white" title="View the lease" aria-label={`Lease for ${name}`}>
         View
       </Link>
       {flag.kind === "days" && (
@@ -313,7 +313,7 @@ function LeaseCell({ href, name, expires, todayIso }: { href: string; name: stri
           data-testid="lease-flag"
           data-warning={flag.warning ? "true" : "false"}
           title={`Lease ends ${flag.endDate}`}
-          className={cx("rounded-full border px-2 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap", flag.warning ? "border-[#8a4a00] bg-[#fdebd0] text-[#6b3a00]" : "border-line bg-cream text-muted")}
+          className={cx("rounded-full border px-2 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap", flag.warning ? "border-[#8a4a00] bg-[#fdebd0] text-[#6b3a00]" : "border-line bg-cream text-ink")}
         >
           {flag.text}
         </span>

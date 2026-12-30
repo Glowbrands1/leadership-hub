@@ -85,7 +85,7 @@ export function AppSwitchMenu({ links = APP_LINKS }: { links?: AppLink[] }) {
             close(false);
           }
         }}
-        className="flex min-h-[46px] w-full items-center justify-between gap-2 rounded-xl border border-white/70 bg-white/60 ring-1 ring-white/60 shadow-[inset_0_1px_0_rgb(255_255_255/0.9)] hover:bg-white/85 px-3.5 text-left text-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
+        className="flex min-h-[46px] w-full items-center justify-between gap-2 rounded-full border border-white bg-white/50 hover:bg-white/85 px-3.5 text-left text-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
       >
         <span className="flex flex-col leading-tight">
           <span className="text-[11px] font-medium text-muted">Switch app</span>
