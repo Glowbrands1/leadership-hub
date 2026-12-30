@@ -161,6 +161,7 @@ describe("Home year-to-date revenue cards", () => {
     expect(change).toHaveTextContent("+5.8%");
     expect(change).toHaveTextContent("vs 2025");
     expect(stc).toHaveTextContent("through Oct 31, 2026");
+    expect(stc).toHaveTextContent("As of Oct 31");
     const bcs = screen.getByTestId("bcs-ytd-revenue");
     expect(within(bcs).getByTestId("bcs-not-connected")).toHaveTextContent("Not connected yet");
     expect(bcs.textContent).not.toMatch(/\$\d/);
@@ -183,7 +184,9 @@ describe("Home lease flag", () => {
     render(<HomeView todayIso="2026-12-15" bcsLeases={{ dodge: "2027-03-31", dawley: "2033-02-28" }} />);
     const flag = (id: string) => within(screen.getByTestId(`lease-${id}`)).queryByTestId("lease-flag");
     expect(flag("bcs-omaha-dodge")).toHaveTextContent("106 days left");
+    expect(flag("bcs-omaha-dodge")).toHaveAttribute("data-tone", "red");
     expect(flag("bcs-dawley-farms")).toHaveTextContent("days left");
+    expect(flag("bcs-dawley-farms")).toHaveAttribute("data-tone", "neutral");
     expect(flag("bcs-bellevue")).toBeNull(); // no date passed
   });
 });

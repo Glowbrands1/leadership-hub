@@ -323,7 +323,7 @@ export function ChipSelect<T extends string>({
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
         className={cx(
-          "appearance-none rounded-xl border border-white/70 bg-white/70 pr-8 pl-3.5 text-sm font-medium text-ink ring-1 ring-line/60 transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
+          "appearance-none rounded-full border border-white/70 bg-white/70 pr-8 pl-4 text-sm font-medium text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.9)] ring-1 ring-white/60 transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
           size === "sm" ? "min-h-11" : "min-h-11 pl-4",
         )}
       >

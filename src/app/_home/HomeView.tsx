@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Card, CardTitle, ChipSelect, EmptyState, cardClass, cx, numClass, tableClass, tableHeadClass } from "@/components/ui";
+import { Card, CardTitle, ChipSelect, EmptyState, cardClass, cx, numClass, tableClass } from "@/components/ui";
 import { RevenueCards, type BcsCards, type LoadDateFn } from "@/components/RevenueCards";
 import type { RevenueCard } from "@/lib/figures/comp";
 import { leaseFlag } from "@/lib/figures/lease";
@@ -84,32 +84,40 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
   const bcsLocations = locations.filter((l) => l.company === "buff-city-soap");
 
   return (
-    <>
+    <div className="overview-page flex flex-col gap-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="m-0 text-[22px] leading-tight sm:text-[28px] font-bold tracking-tight">Leadership overview</h1>
-        <div className="flex flex-wrap gap-2">
+        <h1 className="m-0 text-[22px] leading-tight sm:text-[28px] font-semibold tracking-tight">Leadership overview</h1>
+        <div className="flex flex-wrap items-center gap-2">
           <ChipSelect label="Company" size="sm" value={company} options={COMPANY_OPTIONS} onChange={setCompany} />
           <ChipSelect label="Region" size="sm" value={state} options={STATE_OPTIONS} onChange={setState} />
         </div>
       </header>
 
       {reporting && (
-        <p className={cx(cardClass, "m-0 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm")} data-testid="reporting-asof">
-          <span>
-            <strong>Sun Tan City month-to-date figures are real figures from the Sales Totals report, as of {formatLongDate(reporting.asOf)}.</strong>{" "}
-            <span data-testid="reporting-grand-total-note">
-              MTD sales is the report&apos;s Grand Total. Grand Total is the money taken at the salon&apos;s register. It does not include members&apos; monthly EFT
-              dues, so it is not total revenue.
+        <details className="note-glass group m-0 rounded-2xl px-3.5 py-2 text-[13px] text-muted" data-testid="reporting-asof">
+          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze [&::-webkit-details-marker]:hidden">
+            <svg aria-hidden viewBox="0 0 16 16" className="size-4 shrink-0 text-bronze-deep" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <circle cx="8" cy="8" r="6.5" />
+              <path d="M8 7.2v4M8 4.8v.2" strokeLinecap="round" />
+            </svg>
+            <span className="text-ink">
+              <strong className="font-semibold">Sun Tan City month-to-date figures are real figures from the Sales Totals report, as of {formatLongDate(reporting.asOf)}.</strong>
             </span>
-          </span>
-          {age !== null && age > STALE_AFTER_DAYS.sales && <span className="font-semibold text-warn-ink" data-testid="reporting-stale">May be out of date: {age} days old</span>}
-          {reporting.synthetic && <span className="font-semibold" data-testid="reporting-synthetic">Synthetic example data: not real figures.</span>}
-        </p>
+            {age !== null && age > STALE_AFTER_DAYS.sales && <span className="font-semibold text-warn-ink" data-testid="reporting-stale">May be out of date: {age} days old</span>}
+            {reporting.synthetic && <span className="font-semibold text-ink" data-testid="reporting-synthetic">Synthetic example data: not real figures.</span>}
+            <span className="ml-auto text-xs font-semibold text-bronze-deep group-open:hidden">Details</span>
+            <span className="ml-auto hidden text-xs font-semibold text-bronze-deep group-open:inline">Hide</span>
+          </summary>
+          <p className="m-0 mt-1.5 pl-6" data-testid="reporting-grand-total-note">
+            MTD sales is the report&apos;s Grand Total. Grand Total is the money taken at the salon&apos;s register. It does not include members&apos; monthly EFT
+            dues, so it is not total revenue.
+          </p>
+        </details>
       )}
 
       {figures && <RevenueCards stc={figures.stc} mtd={figures.mtd} months={figures.months} loadDate={figures.loadDate} synthetic={figures.synthetic} bcs={figures.bcs} />}
 
-      <section aria-label="Locations" className={cx(cardClass, "overflow-hidden")}>
+      <section aria-label="Locations" className={cx(cardClass, "overview-locations-card overflow-hidden")}>
         <div className="px-5 py-4">
           <CardTitle>Locations</CardTitle>
         </div>
@@ -177,7 +185,7 @@ export function HomeView({ reporting = null, todayIso = null, nextL10: nextL10In
           </ol>
         </Card>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -212,7 +220,7 @@ function showFigure(v: number | null, unit: FigureColumn["unit"]): string {
 function CompanyTable({ title, note, testId, rows, withSalonLinks = false, lease, figures }: { title: string; note: string | null; testId?: string; rows: CompanyLocation[]; withSalonLinks?: boolean; lease: (loc: CompanyLocation) => ReactNode; figures: FigureColumn[] }) {
   return (
     <div className="border-t border-line/60">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-3">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 pt-3.5 pb-3">
         <h3 className="m-0 text-base font-semibold">{title}</h3>
         {note && (
           <p className="m-0 text-xs text-muted" data-testid={testId}>
@@ -220,10 +228,10 @@ function CompanyTable({ title, note, testId, rows, withSalonLinks = false, lease
           </p>
         )}
       </div>
-      <div className="overflow-x-auto">
+      <div className="overview-table overflow-x-auto">
         {/* On a phone each location is a stacked card (globals.css .stack-on-phone): nothing cut off, no sideways scroll. */}
-        <table className={cx(tableClass, "stack-on-phone", figures.length ? "min-w-[860px]" : "min-w-[640px]")} aria-label={`${title} locations`}>
-          <thead className={tableHeadClass}>
+        <table className={cx(tableClass, "overview-locations stack-on-phone", figures.length ? "min-w-[860px]" : "min-w-[640px]")} aria-label={`${title} locations`}>
+          <thead className="overview-locations-head">
             <tr>
               <th scope="col">LOCATION</th>
               <th scope="col">STATE</th>
@@ -252,7 +260,7 @@ function CompanyTable({ title, note, testId, rows, withSalonLinks = false, lease
                   {withSalonLinks && (
                     <td data-label="HVAC">
                       {loc.salonCode ? (
-                        <Link href={salonLink(loc.salonCode, "hvac")} className="font-semibold text-bronze-deep hover:underline" title="View HVAC records" aria-label={`HVAC records for ${loc.name}`}>
+                        <Link href={salonLink(loc.salonCode, "hvac")} className="view-link font-semibold text-bronze-deep hover:underline" title="View HVAC records" aria-label={`HVAC records for ${loc.name}`}>
                           View
                         </Link>
                       ) : (
@@ -265,7 +273,7 @@ function CompanyTable({ title, note, testId, rows, withSalonLinks = false, lease
                   {withSalonLinks && (
                     <td data-label="Floorplan">
                       {loc.salonCode ? (
-                        <Link href={salonLink(loc.salonCode, "plan")} className="font-semibold text-bronze-deep hover:underline" aria-label={`Floorplan for ${loc.name}`}>
+                        <Link href={salonLink(loc.salonCode, "plan")} className="view-link font-semibold text-bronze-deep hover:underline" aria-label={`Floorplan for ${loc.name}`}>
                           View
                         </Link>
                       ) : (
@@ -300,20 +308,33 @@ function CompanyTable({ title, note, testId, rows, withSalonLinks = false, lease
   );
 }
 
+/**
+ * Colour of the "days left" chip, by days remaining: under 180 (or already expired) red, under 400 amber, otherwise neutral.
+ * Display only: the days themselves come from leaseFlag, unchanged.
+ */
+type LeaseTone = "red" | "amber" | "neutral";
+const leaseTone = (days: number): LeaseTone => (days < 180 ? "red" : days < 400 ? "amber" : "neutral");
+const LEASE_TONE: Record<LeaseTone, string> = {
+  red: "border-[#8f2a1d]/40 bg-[#8f2a1d]/10 text-[#8f2a1d]",
+  amber: "border-[#8a4a00]/40 bg-[#fdebd0] text-[#6b3a00]",
+  neutral: "border-line bg-cream text-muted",
+};
+
 /** The Leases column: a link to that store's lease (STC or BCS Lease Book), and the expiration flag once a real lease end date is on file. */
 function LeaseCell({ href, name, expires, todayIso }: { href: string; name: string; expires: string | undefined; todayIso: string | null }) {
   const flag = leaseFlag(expires, todayIso ?? undefined);
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <Link href={href} className="font-semibold text-bronze-deep hover:underline" title="View the lease" aria-label={`Lease for ${name}`}>
+      <Link href={href} className="view-link font-semibold text-bronze-deep hover:underline" title="View the lease" aria-label={`Lease for ${name}`}>
         View
       </Link>
       {flag.kind === "days" && (
         <span
           data-testid="lease-flag"
           data-warning={flag.warning ? "true" : "false"}
+          data-tone={leaseTone(flag.days)}
           title={`Lease ends ${flag.endDate}`}
-          className={cx("rounded-full border px-2 py-0.5 text-[11px] leading-none font-semibold whitespace-nowrap", flag.warning ? "border-[#8a4a00] bg-[#fdebd0] text-[#6b3a00]" : "border-line bg-cream text-muted")}
+          className={cx("lease-chip rounded-full border px-2 py-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap tabular-nums", LEASE_TONE[leaseTone(flag.days)])}
         >
           {flag.text}
         </span>
