@@ -39,6 +39,7 @@ async function Training() {
     <TrainingHome
       canEdit={catalog.value.canEdit}
       pendingReviews={(reviews?.ok ? reviews.value.length : 0) + (remote?.submissions.length ?? 0)}
+      reviewProblems={remote?.problems ?? []}
       assignments={assignments}
       data={{
         catalog: catalog.value,
