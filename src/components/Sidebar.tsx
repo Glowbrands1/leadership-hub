@@ -180,14 +180,14 @@ export function Sidebar({
   const items = [...navItems(mode, showReporting, showPeople), ...(showBrain ? [BRAIN_ITEM] : []), ...(showApprovals ? [APPROVALS_ITEM] : [])];
   const hasMenu = items.length > 0 || !!footer || mode === "full";
   return (
-    <aside className="glass sticky top-6 m-6 mr-0 box-border flex max-h-[calc(100vh-48px)] flex-[0_0_224px] flex-col gap-5 overflow-y-auto px-3.5 py-5 print:hidden max-[847px]:top-0 max-[847px]:z-40 max-[847px]:m-0 max-[847px]:h-14 max-[847px]:max-h-none max-[847px]:w-full max-[847px]:flex-none max-[847px]:basis-full max-[847px]:flex-row max-[847px]:items-center max-[847px]:gap-2 max-[847px]:overflow-visible max-[847px]:rounded-none max-[847px]:border-x-0 max-[847px]:border-t-0 max-[847px]:border-b max-[847px]:border-line max-[847px]:bg-cream max-[847px]:px-3 max-[847px]:py-0 max-[847px]:shadow-[0_4px_12px_-6px_rgb(10_10_10/0.18)]">
+    <aside className="glass hub-rail sticky top-6 m-6 mr-0 box-border flex max-h-[calc(100vh-48px)] flex-[0_0_224px] flex-col gap-4 overflow-y-auto px-3 py-4 print:hidden max-[847px]:top-0 max-[847px]:z-40 max-[847px]:m-0 max-[847px]:h-14 max-[847px]:max-h-none max-[847px]:w-full max-[847px]:flex-none max-[847px]:basis-full max-[847px]:flex-row max-[847px]:items-center max-[847px]:gap-2 max-[847px]:overflow-visible max-[847px]:rounded-none max-[847px]:border-x-0 max-[847px]:border-t-0 max-[847px]:border-b max-[847px]:border-white/60 max-[847px]:bg-white/70 max-[847px]:px-3 max-[847px]:py-0 max-[847px]:shadow-[0_4px_12px_-6px_rgb(10_10_10/0.12)]">
       <div className="flex items-center justify-between gap-2 max-[847px]:min-w-0 max-[847px]:flex-1">
         {/* The LH mark is drawn with ::before so the link's text stays "JB & Associates Leadership Hub". */}
         <Link
           href={mode === "salon" ? "/salon" : mode === "maintenance" ? "/meetings" : "/"}
           className="flex items-center gap-2.5 rounded-xl px-2 py-1 before:inline-flex before:size-9 before:shrink-0 before:items-center before:justify-center before:rounded-[10px] before:bg-ink before:text-[15px] before:font-bold before:text-gold-head before:content-['LH'] focus-visible:outline-2 focus-visible:outline-bronze"
         >
-          <span className="leading-[1.15]">
+          <span className="leading-[1.15] min-[847px]:whitespace-nowrap">
             <span className="block text-xs font-medium text-muted max-[847px]:hidden">JB &amp; Associates</span>
             <span className="block text-[15px] font-bold tracking-tight">Leadership Hub</span>
           </span>
@@ -227,15 +227,15 @@ export function Sidebar({
         className={cx(
           "min-[847px]:contents",
           menuOpen
-            ? "max-[847px]:fixed max-[847px]:inset-x-0 max-[847px]:top-14 max-[847px]:z-40 max-[847px]:flex max-[847px]:max-h-[calc(100dvh-3.5rem)] max-[847px]:flex-col max-[847px]:gap-4 max-[847px]:overflow-y-auto max-[847px]:border-b max-[847px]:border-line max-[847px]:bg-cream max-[847px]:p-4 max-[847px]:shadow-2xl"
+            ? "max-[847px]:fixed max-[847px]:inset-x-0 max-[847px]:top-14 max-[847px]:z-40 max-[847px]:flex max-[847px]:max-h-[calc(100dvh-3.5rem)] max-[847px]:flex-col max-[847px]:gap-4 max-[847px]:overflow-y-auto max-[847px]:border-b max-[847px]:border-white/60 max-[847px]:bg-white/80 max-[847px]:p-4 max-[847px]:shadow-2xl"
             : "max-[847px]:hidden",
         )}
       >
-        <nav aria-label="Primary" className="flex flex-col gap-4 text-sm">
+        <nav aria-label="Primary" className="flex flex-col gap-5 text-sm">
           {groupItems(items).map((group) => (
-            <div key={group.label ?? "nav"} className="flex flex-col gap-0.5">
+            <div key={group.label ?? "nav"} className="flex flex-col gap-1">
               {group.label && (
-                <div aria-hidden className="px-3 pb-1 text-[11px] font-semibold tracking-[0.14em] text-muted uppercase">
+                <div aria-hidden className="px-3 pb-1.5 text-[11px] font-semibold tracking-[0.14em] text-muted uppercase">
                   {group.label}
                 </div>
               )}
@@ -252,9 +252,9 @@ export function Sidebar({
                     aria-expanded={isMeetings ? flyoutLeft !== null : undefined}
                     aria-current={item.href === activeHref(pathname) ? "page" : undefined}
                     className={cx(
-                      "flex min-h-11 items-center rounded-xl px-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bronze",
-                      item.sub && "ml-4",
-                      active ? "bg-ink/90 font-semibold text-gold-head" : "font-medium text-ink hover:bg-white/60",
+                      "rail-item flex min-h-10 items-center rounded-xl px-3 transition-[background-color,box-shadow,color] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bronze max-[847px]:min-h-11",
+                      item.sub && "rail-sub ml-3 pl-5 text-[13px]",
+                      active ? "rail-active font-semibold text-ink" : "font-medium text-ink hover:bg-white/70",
                     )}
                   >
                     {item.label}
@@ -265,7 +265,7 @@ export function Sidebar({
             </div>
           ))}
         </nav>
-        <div className="mt-auto flex flex-col gap-2 border-t border-line/50 pt-4 empty:hidden">
+        <div className="rail-footer mt-auto flex flex-col gap-1.5 border-t border-white/50 pt-3 empty:hidden [&>form>button]:w-full">
           {footer}
           {/* The very last thing on the rail. Limited and meetings-only people stay inside the pages they may open, so no switcher for them. */}
           {mode === "full" && <AppSwitchMenu />}

@@ -42,7 +42,7 @@ describe("Sidebar Meetings pop-up", () => {
     const dialog = await screen.findByRole("dialog", { name: "Meetings" });
     expect(dialog).toHaveAttribute("aria-modal", "true");
     expect(link).toHaveAttribute("aria-expanded", "true");
-    expect(link.className).toContain("bg-ink/90");
+    expect(link.className).toContain("rail-active");
     // The whole list: search, rows that link to each meeting.
     await within(dialog).findByRole("searchbox", { name: "Search by title or attendee" });
     expect(within(dialog).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(MEETING_KEYS.map((k) => `/meetings/${k}`));

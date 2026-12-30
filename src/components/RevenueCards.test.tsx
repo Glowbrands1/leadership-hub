@@ -23,6 +23,7 @@ describe("RevenueCards: year to date and month to date", () => {
     const loadDate = async (d: string) => ({ ok: true as const, sheets: { ytd: null, rolling: { periodEnd: d, rows: rows("rolling", d, 50, 40) }, mtd: null } });
     render(<RevenueCards stc={stc} mtd={mtd} months={[{ value: "2026-10-31", label: "October 2026" }, { value: "2026-09-30", label: "September 2026" }]} loadDate={loadDate} />);
     expect(screen.getByRole("group", { name: "STC YTD Revenue" })).toHaveTextContent("$15,000");
+    expect(screen.getByRole("group", { name: "STC YTD Revenue" })).toHaveTextContent("As of Oct 31");
     await user.click(screen.getByRole("button", { name: "Month to date" }));
     expect(screen.getByRole("group", { name: "STC MTD Revenue" })).toHaveTextContent("$1,500");
     expect(screen.getByRole("group", { name: "BCS MTD Revenue" })).toHaveTextContent("Not connected yet");

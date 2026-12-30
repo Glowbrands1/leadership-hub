@@ -44,9 +44,9 @@
   --color-glass-solid: rgb(255 255 255 / 0.9);
   --color-glass-edge: rgb(255 255 255 / 0.6);
   --shadow-float:
-    inset 0 1px 0 rgb(255 255 255 / 0.95), 0 20px 50px -12px rgb(10 10 10 / 0.18), 0 4px 12px -4px rgb(138 106 15 / 0.12);
+    inset 0 1px 0 rgb(255 255 255 / 0.92), 0 10px 28px -18px rgb(10 10 10 / 0.18), 0 1px 2px rgb(10 10 10 / 0.04);
   --shadow-float-hover:
-    inset 0 1px 0 rgb(255 255 255 / 0.95), 0 28px 60px -14px rgb(10 10 10 / 0.22), 0 6px 16px -6px rgb(138 106 15 / 0.16);
+    inset 0 1px 0 rgb(255 255 255 / 0.95), 0 14px 32px -18px rgb(10 10 10 / 0.2), 0 1px 2px rgb(10 10 10 / 0.05);
 }
 
 :root {
@@ -61,11 +61,8 @@
   --fab-gap: 0.75rem;
   --assistant-size: 3.5rem;
   --assistant-bottom: var(--fab-bottom);
-  --bg-hub:
-    radial-gradient(60% 50% at 10% 0%, rgb(201 162 39 / 0.28), transparent 70%),
-    radial-gradient(50% 45% at 95% 20%, rgb(10 10 10 / 0.14), transparent 70%),
-    radial-gradient(55% 50% at 50% 100%, #fbf3d5, transparent 70%),
-    linear-gradient(160deg, #f1eee3 0%, #e9e5d8 55%, #e3dcc4 100%);
+  /* Soft pastel cream field. Brand cream stays; no coloured blobs behind the glass. */
+  --bg-hub: linear-gradient(180deg, #f6f3ea 0%, #f1eee3 48%, #ebe6d8 100%);
 }
 
 @media (max-width: 39.999rem) {
@@ -224,16 +221,19 @@ td[data-current-week] [data-tone="empty"] {
    Blur is reserved for cards, the sidebar, modals and table heads. */
 
 @utility glass {
-  border-radius: var(--radius-3xl);
-  border: 1px solid rgb(255 255 255 / 0.5);
+  border-radius: 1.5rem;
+  border: 1px solid rgb(255 255 255 / 0.62);
   background-color: var(--color-glass-solid);
-  @apply shadow-float ring-1 ring-white/60;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.92),
+    0 1px 2px rgb(10 10 10 / 0.04),
+    0 12px 28px -20px rgb(10 10 10 / 0.18);
+  @apply ring-1 ring-white/60;
 
   @supports (backdrop-filter: blur(1px)) {
-    /* 0.6 rather than the 0.45 token keeps muted and bronze text at 4.5:1+
-       over the gold corner of the hub background. */
-    background-color: rgb(255 255 255 / 0.6);
-    backdrop-filter: blur(var(--blur-2xl)) saturate(1.5);
+    /* One blur per panel. 0.68 keeps muted text at 4.5:1+ on the cream field. */
+    background-color: rgb(255 255 255 / 0.68);
+    backdrop-filter: blur(22px) saturate(1.15);
   }
 }
 
@@ -244,7 +244,7 @@ td[data-current-week] [data-tone="empty"] {
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 
     &:hover {
-      @apply -translate-y-0.5 shadow-float-hover;
+      @apply shadow-float-hover;
     }
   }
 }
@@ -307,7 +307,8 @@ td[data-current-week] [data-tone="empty"] {
   }
 
   .glass,
-  .glass-tile {
+  .glass-tile,
+  .note-glass {
     background: #fff !important;
     box-shadow: none !important;
     backdrop-filter: none !important;
@@ -462,4 +463,87 @@ td[data-current-week] [data-tone="empty"] {
   .training-prose-dark a { color: var(--color-gold-head); }
   .training-prose-dark code { background: rgb(255 255 255 / 0.12); }
   .training-prose-dark blockquote { color: var(--color-paper); }
+}
+
+/* ── Overview: Apple-style liquid glass on the existing cream + gold identity ──
+   Practical layout fixes from the earlier polish commit, without cursor glow,
+   drifting blobs, or glossy gradient pills. Backdrop blur stays on the large
+   panels only (sidebar, cards, compact note). */
+
+.note-glass {
+  background: rgb(255 255 255 / 0.55);
+  border: 1px solid rgb(255 255 255 / 0.62);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(10 10 10 / 0.04);
+}
+@supports (backdrop-filter: blur(1px)) {
+  .note-glass {
+    backdrop-filter: blur(16px) saturate(1.1);
+  }
+}
+
+.asof-chip {
+  background: rgb(255 255 255 / 0.72);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 0 0 1px rgb(201 162 39 / 0.38);
+}
+
+.segmented {
+  background: rgb(255 255 255 / 0.5);
+  border: 1px solid rgb(255 255 255 / 0.7);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.85), 0 1px 2px rgb(10 10 10 / 0.04);
+}
+.segment-active {
+  background: rgb(255 255 255 / 0.92);
+  color: var(--color-ink);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 1), 0 1px 2px rgb(10 10 10 / 0.06);
+}
+
+.hub-rail { scrollbar-width: none; }
+.hub-rail::-webkit-scrollbar { display: none; }
+.rail-sub { position: relative; }
+.rail-sub::before {
+  content: "";
+  position: absolute;
+  left: 0.7rem;
+  top: 50%;
+  width: 6px;
+  height: 1px;
+  background: var(--color-line);
+}
+.rail-active {
+  background: rgb(255 255 255 / 0.78);
+  color: var(--color-ink);
+  box-shadow: inset 3px 0 0 var(--color-gold), inset 0 1px 0 rgb(255 255 255 / 0.95), 0 1px 2px rgb(10 10 10 / 0.05);
+}
+.rail-item:not(.rail-active):hover {
+  background: rgb(255 255 255 / 0.55);
+}
+
+.overview-locations-head {
+  background: rgb(255 255 255 / 0.42);
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+.overview-locations :is(th, td) { padding-top: 0.8rem; padding-bottom: 0.8rem; }
+.overview-locations tbody > tr:nth-child(odd) { background: rgb(255 255 255 / 0.38); }
+.overview-locations tbody > tr:nth-child(even) { background: rgb(255 255 255 / 0.12); }
+.overview-locations tbody > tr:hover { background: rgb(255 255 255 / 0.62); }
+.overview-locations thead th { position: sticky; top: 0; z-index: 2; }
+.overview-table { overflow-x: auto; scrollbar-width: thin; }
+@media (min-width: 847px) {
+  .overview-locations-card { overflow: visible; }
+  .overview-locations-card .overview-table { overflow-x: auto; overflow-y: clip; }
+  .overview-locations tbody tr:last-child > td:first-child { border-bottom-left-radius: 1.5rem; }
+  .overview-locations tbody tr:last-child > td:last-child { border-bottom-right-radius: 1.5rem; }
+}
+.lease-chip { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7); }
+.view-link { text-underline-offset: 3px; }
+
+/* Keep the collapsed Calendar tab and the assistant button off the table. */
+@media (min-width: 847px) {
+  body:has(button[aria-label="Open the Calendar panel"]) main#main { padding-right: 5.5rem; }
+}
+@media (width < 847px) {
+  body:has([data-testid="assistant-launcher"]) main#main { padding-right: 4.25rem; }
 }

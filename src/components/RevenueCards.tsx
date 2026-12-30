@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ChipSelect, cardClass, cx } from "./ui";
 import { STC_SALON_CODES, chainRevenue, directionOf, formatDollarChange, formatPctChange, formatWholeDollars, type Direction, type RevenueCard } from "@/lib/figures/comp";
 import type { DateSheets } from "@/lib/figures/data.server";
@@ -25,6 +25,18 @@ const ARROW: Record<Direction, string> = { up: "▲", down: "▼", flat: "■" }
 const WORD: Record<Direction, string> = { up: "Up", down: "Down", flat: "No change" };
 // Dark text on the cream background (AA); direction is always also an arrow and a word.
 const TONE: Record<Direction, string> = { up: "text-[#1b5e2a]", down: "text-[#8a1c1c]", flat: "text-muted" };
+
+/** "Nov 30, 2026" -> "Nov 30": the year stays in the line under the number. */
+const shortDate = (iso: string) => formatLongDate(iso).replace(/,\s*\d{4}$/, "");
+
+/** Small "As of" pill beside the card label, so both cards show their date the same way. */
+function AsOf({ date }: { date: string }) {
+  return (
+    <span className="asof-chip shrink-0 rounded-full px-2 py-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap text-ink tabular-nums" title={`As of ${formatLongDate(date)}`}>
+      As of {shortDate(date)}
+    </span>
+  );
+}
 
 type Period = "ytd" | "mtd";
 export type LoadDateFn = (date: string) => Promise<{ ok: true; sheets: DateSheets } | { ok: false }>;
@@ -115,15 +127,18 @@ export function RevenueCards({
   return (
     <section aria-label={period === "ytd" ? "Year-to-date revenue" : "Month-to-date revenue"} className="flex flex-col gap-3" data-testid="revenue-cards">
       {interactive && (
-        <div className="flex flex-wrap items-center gap-2" data-testid="revenue-period">
-          <div role="group" aria-label="Revenue period" className="inline-flex gap-1 rounded-xl bg-white/60 p-1 ring-1 ring-line/60">
+        <div className="flex flex-wrap items-center gap-2.5" data-testid="revenue-period">
+          <div role="group" aria-label="Revenue period" className="segmented inline-flex gap-1 rounded-full p-1">
             {(["ytd", "mtd"] as const).map((p) => (
               <button
                 key={p}
                 type="button"
                 aria-pressed={period === p}
                 onClick={() => pick(p, month)}
-                className={cx("min-h-9 rounded-lg px-3 text-sm font-semibold transition-colors", period === p ? "bg-ink text-gold-head" : "text-ink hover:bg-white/70")}
+                className={cx(
+                  "segment min-h-9 rounded-full px-4 text-sm font-semibold transition-[background-color,box-shadow,color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze",
+                  period === p ? "segment-active" : "text-ink hover:bg-white/70",
+                )}
               >
                 {p === "ytd" ? "Year to date" : "Month to date"}
               </button>
@@ -142,10 +157,13 @@ export function RevenueCards({
   );
 }
 
-function Shell({ title, testId, children }: { title: string; testId: string; children: React.ReactNode }) {
+function Shell({ title, testId, asOf, children }: { title: string; testId: string; asOf?: string; children: ReactNode }) {
   return (
-    <div className={cx(cardClass, "flex flex-col gap-2 border-t-[3px] border-t-gold p-4")} data-testid={testId} role="group" aria-label={title}>
-      <div className="text-[13px] font-medium text-muted">{title}</div>
+    <div className={cx(cardClass, "kpi-card flex flex-col gap-2.5 p-5")} data-testid={testId} role="group" aria-label={title}>
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="text-xs font-semibold tracking-[0.08em] text-muted uppercase">{title}</div>
+        {asOf && <AsOf date={asOf} />}
+      </div>
       {children}
     </div>
   );
@@ -155,15 +173,15 @@ export function StcCard({ card, synthetic, word = "YTD" }: { card: RevenueCard; 
   if (card.state !== "ok") {
     return (
       <Shell title={`STC ${word} Revenue`} testId="stc-ytd-revenue">
-        <div className="font-mono text-[22px] font-medium sm:text-[26px]">—</div>
+        <div className="font-mono text-[26px] font-semibold tracking-tight text-ink sm:text-[30px]">—</div>
         <p className="m-0 text-sm text-muted">{card.reason}</p>
       </Shell>
     );
   }
   const dir = directionOf(card.change);
   return (
-    <Shell title={`STC ${word} Revenue`} testId="stc-ytd-revenue">
-      <div className="font-mono text-[22px] font-medium sm:text-[26px] tabular-nums" data-testid="stc-ytd-value">
+    <Shell title={`STC ${word} Revenue`} testId="stc-ytd-revenue" asOf={card.periodEnd}>
+      <div className="font-mono text-[26px] font-semibold tracking-tight text-bronze-deep sm:text-[30px] tabular-nums" data-testid="stc-ytd-value">
         {formatWholeDollars(card.current)}
       </div>
       <div className={cx("flex flex-wrap items-baseline gap-x-2 text-sm font-semibold", TONE[dir])} data-testid="stc-ytd-change" data-direction={dir}>
@@ -203,15 +221,15 @@ export function BcsFiguresCard({ card, period, synthetic }: { card: BcsRevenueCa
   if (card.state !== "ok") {
     return (
       <Shell title={title} testId="bcs-ytd-revenue">
-        <div className="font-mono text-[22px] font-medium sm:text-[26px]">—</div>
+        <div className="font-mono text-[26px] font-semibold tracking-tight sm:text-[30px]">—</div>
         <p className="m-0 text-sm text-muted" data-testid="bcs-unavailable">{card.reason}</p>
       </Shell>
     );
   }
   const window = card.window === "ytd" ? "Year to date" : `Period to date${card.periodStart ? ` (from ${formatLongDate(card.periodStart)})` : ""}`;
   return (
-    <Shell title={title} testId="bcs-ytd-revenue">
-      <div className="font-mono text-[22px] font-medium sm:text-[26px] tabular-nums" data-testid="bcs-ytd-value">
+    <Shell title={title} testId="bcs-ytd-revenue" asOf={card.periodEnd}>
+      <div className="font-mono text-[26px] font-semibold tracking-tight text-bronze-deep sm:text-[30px] tabular-nums" data-testid="bcs-ytd-value">
         {formatWholeDollars(card.current)}
       </div>
       {card.change !== null ? (
