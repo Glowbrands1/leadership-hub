@@ -1,6 +1,6 @@
-import { autofill, hubRoleLabel, jobTitle, type BrainAutofill, type BrainRoom } from "./autofill";
+import { autofill, hubRoleLabel, jobTitle, type BrainAutofill, type BrainRoom, type Company } from "./autofill";
 
-/** One row of public.hub_brain_people(). */
+/** One row of public.hub_brain_people(), with the company set for them, if any (public.hub_brain_companies()). */
 export interface BrainPersonRow {
   user_id: string | null;
   name: string;
@@ -8,6 +8,7 @@ export interface BrainPersonRow {
   rooms: BrainRoom[];
   /** Banned, deleted, or without any active role. */
   disabled: boolean;
+  company?: Company | null;
   link: { key_id: string; status: "active" | "revoked"; created_at: string } | null;
 }
 

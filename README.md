@@ -98,7 +98,8 @@ Hub admins and the Leadership L10 create and revoke each person's Company Brain 
 404 (`src/lib/hub-auth.ts`). The Hub's server calls `POST {BRAIN_URL}/api/admin` (`src/lib/brain/client.server.ts`). The database
 keeps only the brain's key id and status (`app.brain_links`, migration `20270112120000_brain_links.sql`, tests
 `supabase/tests/run_brain_links_tests.sh`), so a full link is shown once, on creation. What a new link is filled in with:
-`src/lib/brain/autofill.ts`. The Hub stores no brand per person: it comes from the org chart or their L10s, or is chosen.
+`src/lib/brain/autofill.ts`. A person's company comes from the org chart or their
+L10s, unless one is set on the page (`app.brain_companies`, migration `20270114120000_brain_companies.sql`).
 
 The Approvals tab (`/admin/brain/approvals`) is for Hub admins only, never decided by a person's name.
 It lists what waits in the brain, with approve, edit, skip, undo and each department's auto-approve switch. Claude, ChatGPT

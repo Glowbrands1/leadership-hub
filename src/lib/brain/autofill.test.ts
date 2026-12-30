@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FULL_NAMES, MEETING_CATALOG, MEETING_KEYS, MEMBERS } from "@/lib/meetings/config";
-import { autofill, hubRoleLabel, type HubPerson } from "./autofill";
+import { linkCovers, autofill, hubRoleLabel, type HubPerson } from "./autofill";
 import { isMissingLink, toBrainPerson, type BrainPersonRow } from "./people";
 
 /** A person as the database returns them, on the L10s config.ts lists them on. */
@@ -29,14 +29,14 @@ describe("auto-fill: brand", () => {
   it.each([
     ["Sarah Cotton", "stc"], ["Kivryn Belville", "stc"], ["Madeline Patterson", "stc"],
     ["Crystal Robinson", "bcs"], ["Andrea Roe", "bcs"],
-  ])("%s is %s", (name, brand) => expect(autofill(person(name)).opsBrand).toBe(brand));
+  ])("%s is %s", (name, brand) => expect(autofill(person(name)).company).toBe(brand));
 
   it.each(["Curt Bowen", "Marissa Lempka", "Cory Frasier", "Paulyne Camacho", "Someone New"])("%s is company-wide or unknown: left to choose", (name) =>
-    expect(autofill(person(name)).opsBrand).toBeNull());
+    expect(autofill(person(name)).company).toBeNull());
 
   it("roles in both brands are left to choose", () => {
-    expect(autofill({ name: "X", roles: ["meeting_bcs_dm", "meeting_stc_dm"], rooms: [] }).opsBrand).toBeNull();
-    expect(autofill({ name: "X", roles: ["meeting_stc_dm"], rooms: [] }).opsBrand).toBe("stc");
+    expect(autofill({ name: "X", roles: ["meeting_bcs_dm", "meeting_stc_dm"], rooms: [] }).company).toBeNull();
+    expect(autofill({ name: "X", roles: ["meeting_stc_dm"], rooms: [] }).company).toBe("stc");
   });
 });
 
@@ -74,4 +74,10 @@ describe("link status", () => {
 
 it("Hub role labels", () => {
   expect([["hub_admin"], ["meeting_leadership"], ["meeting_maintenance", "salon_viewer"], ["meeting_hr"], []].map(hubRoleLabel)).toEqual(["Hub admin", "Leadership", "Salon Details", "L10 meetings", "No access"]);
+});
+
+it("a company set on the page wins over the worked-out one, and only a Staff link cannot be for both", () => {
+  expect(autofill({ name: "X", roles: ["meeting_stc_dm"], rooms: [], company: "both" }).company).toBe("both");
+  expect(autofill({ name: "X", roles: ["meeting_stc_dm"], rooms: [], company: null }).company).toBe("stc");
+  expect([linkCovers("staff", "both"), linkCovers("staff", "bcs"), linkCovers("manager", "both")]).toEqual([false, true, true]);
 });

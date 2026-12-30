@@ -6,6 +6,10 @@ export const BRAIN_ROLES = ["leadership", "manager", "staff"] as const;
 export type BrainRole = (typeof BRAIN_ROLES)[number];
 export const OPS_BRANDS = ["stc", "bcs"] as const;
 export type OpsBrand = (typeof OPS_BRANDS)[number];
+/** What can be set for a person. The brain narrows only a staff link to one company; the other roles read both. */
+export const COMPANIES = [...OPS_BRANDS, "both"] as const;
+export type Company = (typeof COMPANIES)[number];
+export const linkCovers = (role: BrainRole, company: Company) => role !== "staff" || company !== "both";
 
 export interface BrainRoom {
   key: string;
@@ -17,6 +21,8 @@ export interface HubPerson {
   name: string;
   roles: readonly string[];
   rooms: readonly BrainRoom[];
+  /** Set by an admin on the page (app.brain_companies): wins over what the Hub works out. */
+  company?: Company | null;
 }
 
 const LEADERSHIP = ["curt bowen", "marissa lempka", "madeline patterson"];
@@ -48,9 +54,9 @@ export function brainRole(person: HubPerson): BrainRole {
 const brandOfKey = (key: string): OpsBrand | null => (/^(meeting_)?stc[-_]/.test(key) ? "stc" : /^(meeting_)?bcs[-_]/.test(key) ? "bcs" : null);
 
 /**
- * The person's brand. The Hub stores no brand per person, so it comes from their org chart title ("STC RDO", "BCS DM"),
- * else from their L10s when they all belong to one brand. Anyone company-wide or in both brands is null: the person
- * creating the link chooses, rather than the Hub guessing.
+ * The person's brand when nobody has set one. It comes from their org chart title ("STC RDO", "BCS DM"),
+ * else from their L10s when they all belong to one brand. Anyone company-wide or in both brands is null: an
+ * admin sets it on the page, rather than the Hub guessing.
  */
 export function opsBrand(person: HubPerson): OpsBrand | null {
   const only = (brands: (OpsBrand | null)[]) => (brands.length > 0 && brands.every((b) => b && b === brands[0]) ? brands[0] : null);
@@ -61,7 +67,7 @@ export function opsBrand(person: HubPerson): OpsBrand | null {
 
 export interface BrainAutofill {
   role: BrainRole;
-  opsBrand: OpsBrand | null;
+  company: Company | null;
   hubAccess: boolean;
   hubMemberName: string;
 }
@@ -69,7 +75,7 @@ export interface BrainAutofill {
 export function autofill(person: HubPerson): BrainAutofill {
   return {
     role: brainRole(person),
-    opsBrand: opsBrand(person),
+    company: person.company ?? opsBrand(person),
     hubAccess: person.rooms.length > 0,
     hubMemberName: person.rooms[0]?.member ?? "",
   };

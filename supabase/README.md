@@ -33,6 +33,7 @@ Migrations for a dedicated Leadership Hub Supabase project. Ask Sunny and Ask Bu
 | `20270109120000_l10_jon_baumgartner.sql` | **Applied 17 Dec 2026.** Corrects "Jon Baumgarner" to "Jon Baumgartner" on the Maintenance L10: the attendee row and the owner of "Jon's Vehicle Inventory" (Pau, 17 Dec 2026). Keeps the current version in history first. Tests: `src/lib/meetings/jon-name-sql.test.ts` |
 | `20270110120000_l10_ai_simply_done.sql` | **Applied 22 Dec 2026.** The AI Simply Done L10 (Marissa, 22 Dec 2026): the meeting, its role `meeting_ai_simply_done`, its attendees, and no Reference views. Hub only. Tests: `supabase/tests/l10_ai_simply_done_test.sql` |
 | `20270112120000_brain_links.sql` | **Applied 30 Dec 2026.** Company Brain links (`/admin/brain`): `app.brain_links` (key id and status only, RLS for hub admins and the Leadership L10) and its three functions. Changes nothing existing. Tests: `supabase/tests/run_brain_links_tests.sh` |
+| `20270114120000_brain_companies.sql` | **NOT applied yet.** The company an admin sets for a person on `/admin/brain`: `app.brain_companies` (RLS as `app.brain_links`) and its two functions. Changes nothing existing. Tests: `supabase/tests/run_brain_links_tests.sh` |
 
 ## Access model
 

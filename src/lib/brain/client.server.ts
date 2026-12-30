@@ -83,7 +83,8 @@ export async function listBrainKeys(): Promise<{ ok: true; keys: BrainKey[] } | 
 export interface NewBrainKey {
   name: string;
   role: BrainRole;
-  opsBrand: OpsBrand;
+  /** Left out for both companies. */
+  opsBrand?: OpsBrand;
   hubAccess: boolean;
   hubMemberName: string;
 }
