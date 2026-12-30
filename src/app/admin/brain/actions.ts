@@ -1,7 +1,7 @@
 "use server";
 
 import { accessProblem, autofill, COMPANIES, type Access, type Company } from "@/lib/brain/autofill";
-import { createBrainKey, listBrainKeys, loadCatalog, revokeBrainKey, updateBrainKey } from "@/lib/brain/client.server";
+import { createBrainKey, listBrainKeys, loadCatalog, revokeBrainKey, setBuiltInConfidential, updateBrainKey } from "@/lib/brain/client.server";
 import { loadBrainPeople, markBrainLinkRevoked, saveBrainCompany, saveBrainLink, viewerCanManageBrain } from "@/lib/brain/data.server";
 
 type Refused = { ok: false; message: string };
@@ -63,7 +63,7 @@ export async function updateBrainAccessAction(keyId: string, access: Access): Pr
   if (!catalog.ok) return catalog;
   if (!listed.ok) return listed;
   const person = people.find((p) => p.link?.key_id === keyId && p.link.status === "active");
-  const key = listed.keys.find((k) => k.id === keyId && k.live);
+  const key = listed.keys.find((k) => k.id === keyId && k.live && !k.builtIn);
   if (!person || !key) return refuse("That link is not active. Refresh the page.");
   if (person.disabled) return refuse(`${person.name} no longer has access to the Hub. Revoke the link instead.`);
   const fill = autofill(person, catalog);
@@ -72,6 +72,16 @@ export async function updateBrainAccessAction(keyId: string, access: Access): Pr
   const res = await updateBrainKey(key, pick(access), fill.hubMemberName);
   if (res.ok && person.user_id && access.company && access.company !== fill.company) await saveBrainCompany(person.user_id, access.company);
   return res;
+}
+
+/** Turns confidential notes on or off for one of the brain's built-in keys. Nothing else about them can be changed here. */
+export async function setBuiltInConfidentialAction(keyId: string, confidential: boolean): Promise<{ ok: true } | Refused> {
+  if (!(await viewerCanManageBrain())) return NOT_ALLOWED;
+  if (typeof confidential !== "boolean") return refuse("Choose yes or no.");
+  const listed = await listBrainKeys();
+  if (!listed.ok) return listed;
+  if (!listed.keys.some((k) => k.id === keyId && k.builtIn)) return refuse("That is not a built-in key. Refresh the page.");
+  return setBuiltInConfidential(keyId, confidential);
 }
 
 /** Sets a person's company for their next link. A link they already have keeps the one it was made with. */

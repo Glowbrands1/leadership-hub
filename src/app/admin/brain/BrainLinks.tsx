@@ -2,23 +2,25 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { Badge, Button, Card, ChipSelect, EmptyState, Modal, tableClass, tableHeadClass } from "@/components/ui";
-import { departmentLabel, needsBrand, suggestedDepartments, type Access, type BrainRole, type Company } from "@/lib/brain/autofill";
+import { departmentLabel, needsBrand, suggestedDepartments, type Access, type BrainRole, type Catalog, type Company } from "@/lib/brain/autofill";
 import { isListed, isMissingLink, isReady, shownAccess, type BrainPerson } from "@/lib/brain/people";
 import { AccessDialog } from "./AccessDialog";
 import { createBrainLinkAction, revokeBrainLinkAction, setBrainCompanyAction, updateBrainAccessAction } from "./actions";
-import { COMPANY_LABEL, companyOptions, LinkField, ROLE_LABEL, ROLE_OPTIONS, SHOWN_ONCE, type Copy } from "./shared";
+import { BuiltInKeys, type BuiltInKey } from "./BuiltInKeys";
+import { COMPANY_LABEL, companyOptions, LinkField, ROLE_LABEL, ROLE_OPTIONS, readable, SHOWN_ONCE, type Copy } from "./shared";
 
 type Dialog = { kind: "access"; person: BrainPerson } | { kind: "revoke"; person: BrainPerson } | { kind: "bulk" } | null;
 type BulkOutcome = { name: string; url?: string; error?: string };
 const unreachable = { ok: false as const, message: "The Hub did not answer. Refresh the page before trying again." };
 
 /** The person with another brand, and the departments suggested for it. */
-const withCompany = (p: BrainPerson, company: Company, departments: string[]): BrainPerson => ({
+const withCompany = (p: BrainPerson, company: Company, catalog: Catalog): BrainPerson => ({
   ...p,
-  fill: { ...p.fill, company, departments: suggestedDepartments({ name: p.name, kind: p.fill.kind }, p.fill.role, company, departments) },
+  fill: { ...p.fill, company, departments: suggestedDepartments({ name: p.name, kind: p.fill.kind }, p.fill.role, company, catalog) },
 });
 
-export function BrainLinks({ initial, connected, departments, notice, madeElsewhere }: { initial: BrainPerson[]; connected: boolean; /** Every department the brain has; none while it cannot say, and then no access can be given. */ departments: string[]; notice: string | null; madeElsewhere: string[] }) {
+export function BrainLinks({ initial, connected, catalog, builtIn, notice, madeElsewhere }: { initial: BrainPerson[]; connected: boolean; /** What the brain has to offer; no departments while it cannot say, and then no access can be given. */ catalog: Catalog; builtIn: BuiltInKey[]; notice: string | null; madeElsewhere: string[] }) {
+  const { departments } = catalog;
   const [people, setPeople] = useState(initial);
   // Full links exist only here, until the page is left: neither the Hub's database nor a later visit has them.
   const [urls, setUrls] = useState<Record<string, string>>({});
@@ -65,7 +67,7 @@ export function BrainLinks({ initial, connected, departments, notice, madeElsewh
   async function setCompany(person: BrainPerson, company: Company) {
     setError(null);
     setMessage("");
-    patch(person.id, withCompany(person, company, departments));
+    patch(person.id, withCompany(person, company, catalog));
     setSaving((all) => [...all, person.id]);
     const res = await setBrainCompanyAction(person.userId!, company).catch(() => unreachable);
     setSaving((all) => all.filter((id) => id !== person.id));
@@ -148,7 +150,7 @@ export function BrainLinks({ initial, connected, departments, notice, madeElsewh
                     <th scope="rowgroup" colSpan={10} className="bg-sunny/60 text-xs tracking-wide text-bronze-deep uppercase">{departmentLabel(home)} ({group.length})</th>
                   </tr>
                   {group.map((p) => (
-                    <Row key={p.id} p={p} departments={departments} saving={saving.includes(p.id)} setCompany={setCompany}>
+                    <Row key={p.id} p={p} catalog={catalog} saving={saving.includes(p.id)} setCompany={setCompany}>
                       {!p.liveKeyId && !p.disabled && (
                         <Button variant="outline" disabled={!canGive || busy || saving.includes(p.id)} aria-label={`Create link for ${p.name}`} onClick={() => open({ kind: "access", person: p })}>
                           Create link
@@ -180,8 +182,10 @@ export function BrainLinks({ initial, connected, departments, notice, madeElsewh
         </div>
       </Card>
 
+      {builtIn.length > 0 && <BuiltInKeys keys={builtIn} catalog={catalog} />}
+
       {dialog?.kind === "access" && (
-        <AccessDialog person={dialog.person} departments={departments} save={(access) => (dialog.person.liveKeyId ? edit(dialog.person, access) : create(dialog.person, access))} copy={copy} onClose={() => setDialog(null)} />
+        <AccessDialog person={dialog.person} catalog={catalog} save={(access) => (dialog.person.liveKeyId ? edit(dialog.person, access) : create(dialog.person, access))} copy={copy} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "bulk" && <BulkDialog people={missing} create={create} copy={copy} onClose={() => setDialog(null)} />}
       <Modal
@@ -202,12 +206,12 @@ export function BrainLinks({ initial, connected, departments, notice, madeElsewh
   );
 }
 
-function Row({ p, departments, saving, setCompany, children }: { p: BrainPerson; departments: string[]; saving: boolean; setCompany: (p: BrainPerson, company: Company) => void; children: ReactNode }) {
+function Row({ p, catalog, saving, setCompany, children }: { p: BrainPerson; catalog: Catalog; saving: boolean; setCompany: (p: BrainPerson, company: Company) => void; children: ReactNode }) {
   const a = shownAccess(p);
   const suggested = !p.current && !p.disabled;
   const company = a.company;
   const missingBrand = !p.liveKeyId && !p.disabled && needsBrand(p.fill);
-  const read = departments.length > 0 && departments.every((d) => a.departments.includes(d)) ? "All" : a.departments.map(departmentLabel).join(", ");
+  const read = readable(a, catalog);
   // Someone who left has no suggestion worth showing, only the link they still have.
   const known = !!p.current || !p.disabled;
   return (

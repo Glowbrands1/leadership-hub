@@ -2,12 +2,13 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ create: vi.fn(), revoke: vi.fn(), company: vi.fn(), update: vi.fn() }));
-vi.mock("./actions", () => ({ createBrainLinkAction: api.create, revokeBrainLinkAction: api.revoke, setBrainCompanyAction: api.company, updateBrainAccessAction: api.update }));
+const api = vi.hoisted(() => ({ create: vi.fn(), revoke: vi.fn(), company: vi.fn(), update: vi.fn(), builtIn: vi.fn() }));
+vi.mock("./actions", () => ({ createBrainLinkAction: api.create, revokeBrainLinkAction: api.revoke, setBrainCompanyAction: api.company, updateBrainAccessAction: api.update, setBuiltInConfidentialAction: api.builtIn }));
 import { Sidebar } from "@/components/Sidebar";
 import type { Access, BrainAutofill } from "@/lib/brain/autofill";
 import type { BrainPerson } from "@/lib/brain/people";
 import { BrainLinks } from "./BrainLinks";
+import type { BuiltInKey } from "./BuiltInKeys";
 
 const DEPARTMENTS = ["Leadership", "People-HR", "Ops-Sun-Tan-City", "Ops-Buff-City-Soap", "SOPs", "Training-AI"];
 const access: Access = { role: "staff", company: "stc", departments: ["Ops-Sun-Tan-City", "SOPs", "Training-AI"], hub: true, confidential: false };
@@ -16,7 +17,7 @@ const person = (id: string, change: Partial<BrainPerson> = {}): BrainPerson => (
   id, userId: id, createId: id, name: id, title: null, access: "L10 meetings", rooms: ["STC DM L10"], disabled: false, status: "none", liveKeyId: null, current: null, fill: fill(id), ...change,
 });
 const active: Partial<BrainPerson> = { status: "active", liveKeyId: "k1", current: access };
-const show = (people: BrainPerson[], departments = DEPARTMENTS) => render(<BrainLinks initial={people} connected departments={departments} notice={null} madeElsewhere={[]} />);
+const show = (people: BrainPerson[], departments = DEPARTMENTS, builtIn: BuiltInKey[] = []) => render(<BrainLinks initial={people} connected catalog={{ departments, private: [], rooms: {} }} builtIn={builtIn} notice={null} madeElsewhere={[]} />);
 const row = (name: string) => within(screen.getByRole("rowheader", { name }).closest("tr")!);
 
 beforeEach(() => {
@@ -168,4 +169,18 @@ it("a company cannot be changed again, nor a link made, until the last choice is
   finish!({ ok: true });
   expect(await screen.findByText("Ada is set to Buff City Soap.")).toBeInTheDocument();
   expect(screen.getByLabelText("Brand for Ada")).toBeEnabled();
+});
+
+it("built-in keys are read-only but for the confidential flag, which stays as it was if saving fails", async () => {
+  const user = userEvent.setup();
+  api.builtIn.mockReset().mockResolvedValueOnce({ ok: false, message: "Nope." }).mockResolvedValue({ ok: true });
+  show([person("Ada")], DEPARTMENTS, [{ id: "env_demo", name: "Demo", access: { ...access, role: "staff" } }]);
+  expect(screen.queryByRole("button", { name: /for Demo/ })).toBeNull();
+  const flag = screen.getByLabelText("Confidential notes for Demo");
+  await user.click(flag);
+  expect(await screen.findByText("Nope.")).toBeInTheDocument();
+  expect(flag).not.toBeChecked();
+  await user.click(flag);
+  expect(api.builtIn).toHaveBeenLastCalledWith("env_demo", true);
+  expect(flag).toBeChecked();
 });

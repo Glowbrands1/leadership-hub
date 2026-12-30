@@ -61,24 +61,24 @@ function unexpected(action: string, value: unknown): Failure {
 }
 
 /**
- * The brain's departments and which one each L10 room belongs to. Names may come as text or as {name}/{id}, and the rooms
- * as an object or a list, so a small change there does not break the page.
+ * The brain's departments, which of them are private, and which one each L10 room belongs to.
  */
 export async function loadCatalog(): Promise<({ ok: true } & Catalog) | Failure> {
   const res = await call({ action: "departments" });
   if (!res.ok) return res;
-  const text = (v: unknown, ...keys: string[]): string => (typeof v === "string" ? v : isRecord(v) ? text(keys.map((k) => v[k]).find((x) => typeof x === "string")) : "");
-  const departments = Array.isArray(res.data.departments) ? [...new Set(res.data.departments.map((d) => text(d, "name", "id", "department")).filter(Boolean))] : [];
-  if (!departments.length) return unexpected("departments", res.data);
-  const map = Object.entries(res.data).find(([k, v]) => /room/i.test(k) && v && typeof v === "object")?.[1];
-  const pairs = Array.isArray(map) ? map.map((r) => [text(r, "room", "key", "id"), text(r, "department")]) : Object.entries((map ?? {}) as object).map(([k, v]) => [k, text(v, "department", "name")]);
-  return { ok: true, departments, rooms: Object.fromEntries(pairs.filter(([k, v]) => k && v)) };
+  const departments = texts(res.data.departments);
+  // Without the private ones named, a leader's own folder would be suggested to other leaders.
+  if (!departments.length || !Array.isArray(res.data.privateDepartments) || !isRecord(res.data.roomDepartment)) return unexpected("departments", res.data);
+  const rooms = Object.fromEntries(Object.entries(res.data.roomDepartment).filter((e): e is [string, string] => typeof e[1] === "string"));
+  return { ok: true, departments, private: texts(res.data.privateDepartments), rooms };
 }
 
 export interface BrainKey {
   id: string;
   name: string;
   live: boolean;
+  /** One of the brain's own (Leadership, District manager, Demo): nobody's link. Only its confidential flag can change. */
+  builtIn: boolean;
   access: Access;
 }
 
@@ -98,7 +98,7 @@ function accessOf(k: Record<string, unknown>): Access {
   };
 }
 
-/** Every personal key the brain knows: whose it is, whether it works and what it allows. Anything else it sends is dropped here. */
+/** Every key the brain knows: whose it is, whether it works and what it allows. Anything else it sends is dropped here. */
 export async function listBrainKeys(): Promise<{ ok: true; keys: BrainKey[] } | Failure> {
   const res = await call({ action: "list" });
   if (!res.ok) return res;
@@ -107,9 +107,7 @@ export async function listBrainKeys(): Promise<{ ok: true; keys: BrainKey[] } | 
   for (const k of res.data.keys) {
     const id = isRecord(k) ? idOf(k) : null;
     if (!isRecord(k) || !id) return unexpected("list", k);
-    // The brain's built-in keys (Leadership, District manager, Demo) are nobody's link and cannot be revoked.
-    if (k.managed === "env") continue;
-    keys.push({ id, name: typeof k.name === "string" ? k.name : "Unnamed", live: !k.revoked_at, access: accessOf(k) });
+    keys.push({ id, name: typeof k.name === "string" ? k.name : "Unnamed", live: !k.revoked_at, builtIn: k.managed === "env", access: accessOf(k) });
   }
   return { ok: true, keys };
 }
@@ -153,12 +151,16 @@ export async function createBrainKey(name: string, access: Access, hubMemberName
 }
 
 /** Changes what an existing key allows, sending only what changed. The link stays the same. */
-export async function updateBrainKey({ id, name, access: before }: BrainKey, after: Access, hubMemberName: string): Promise<{ ok: true; access: Access } | Failure> {
+export async function updateBrainKey({ id, name, access: before }: Pick<BrainKey, "id" | "name" | "access">, after: Access, hubMemberName: string): Promise<{ ok: true; access: Access } | Failure> {
   const was = toFields(name, before, hubMemberName) as Record<string, unknown>;
   const wanted = toFields(name, after, hubMemberName);
   const changed: Record<string, unknown> = Object.fromEntries(Object.entries(wanted).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k])));
-  // New departments without a brand make the brain work the brand out again.
-  if (changed.readDepartments && wanted.opsBrand) changed.opsBrand = wanted.opsBrand;
+  // On its own, a new role resets the departments to that role's defaults, and new departments make the brain work the
+  // brand out again. So these always go together.
+  if (changed.role || changed.readDepartments) {
+    const { readDepartments, writeDepartments, opsBrand } = wanted;
+    Object.assign(changed, { readDepartments, writeDepartments }, opsBrand && { opsBrand });
+  }
   // Turning L10 rooms on needs to say whose.
   if (changed.hubAccess) changed.hubMemberName = hubMemberName;
   if (Object.keys(changed).length === 0) return { ok: true, access: before };
@@ -168,6 +170,13 @@ export async function updateBrainKey({ id, name, access: before }: BrainKey, aft
   const now = listed.ok ? listed.keys.find((k) => k.id === id)?.access : undefined;
   if (!now) return { ok: false, message: "Company Brain took the change, but could not show the result. Refresh the page to check it." };
   return differs(after, now) ? { ok: false, message: "Company Brain did not apply all of that. Refresh the page to see what the link allows now." } : { ok: true, access: now };
+}
+
+/** The only thing that can change on a built-in key. */
+export async function setBuiltInConfidential(id: string, confidential: boolean): Promise<{ ok: true } | Failure> {
+  const res = await call({ action: "update", id, confidential });
+  if (!res.ok) return res;
+  return isRecord(res.data.key) && res.data.key.confidential === confidential ? { ok: true } : { ok: false, message: "Company Brain did not apply that. Refresh the page." };
 }
 
 export async function revokeBrainKey(id: string): Promise<{ ok: true } | Failure> {

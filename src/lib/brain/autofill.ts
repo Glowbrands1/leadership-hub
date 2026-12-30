@@ -38,8 +38,8 @@ const APP_TITLES: Record<string, string> = {
 };
 /** Pau Co is Paulyne Camacho's account. */
 const EXECUTIVES = ["curt bowen", "marissa lempka", "madeline patterson", "pau co", "paulyne camacho"];
-/** The leaders' own folders. Suggested only to their owner; anyone else has to be ticked by hand. */
-const PRIVATE_FOLDERS: Record<string, string> = { Curt: "curt bowen", Marissa: "marissa lempka", Maddie: "madeline patterson" };
+/** Whose private folder in the brain is whose: the brain names them by first name. */
+const OWN_FOLDER: Record<string, string> = { "curt bowen": "Curt", "marissa lempka": "Marissa", "madeline patterson": "Maddie" };
 /** On the BCS GM L10 as Assistant General Managers of a store with no GM (Woven, 18 Nov 2026; see FULL_NAMES in meetings/config.ts). */
 const ASSISTANT_GMS = ["Aliza Bourne", "Ella Johnson", "Jessa McTighe"];
 
@@ -90,9 +90,11 @@ export function opsBrand(person: HubPerson): OpsBrand | null {
 /** The brain's departments, and which department each L10 room belongs to. Loaded from the brain, never kept here. */
 export interface Catalog {
   departments: string[];
+  /** Those of them that are one leader's own: suggested only to their owner, ticked by hand for anyone else. */
+  private: string[];
   rooms: Record<string, string>;
 }
-const EMPTY: Catalog = { departments: [], rooms: {} };
+const EMPTY: Catalog = { departments: [], private: [], rooms: {} };
 
 /** What a link lets someone do. */
 export interface Access {
@@ -117,8 +119,8 @@ const OPS: Record<OpsBrand, string> = { stc: "Ops-Sun-Tan-City", bcs: "Ops-Buff-
 const opsOf = (company: Company | null) => (company === "both" ? [OPS.stc, OPS.bcs] : company ? [OPS[company]] : []);
 
 /** The suggested departments for a job, access level and company, of those the brain has. */
-export function suggestedDepartments(person: { name: string; kind: Kind }, role: BrainRole, company: Company | null, departments: readonly string[]): string[] {
-  if (role === "leadership") return departments.filter((d) => !(d in PRIVATE_FOLDERS) || PRIVATE_FOLDERS[d] === nameKey(person.name));
+export function suggestedDepartments(person: { name: string; kind: Kind }, role: BrainRole, company: Company | null, { departments, private: folders }: Pick<Catalog, "departments" | "private">): string[] {
+  if (role === "leadership") return departments.filter((d) => !folders.includes(d) || OWN_FOLDER[nameKey(person.name)] === d);
   const wanted = ["SOPs", "Training-AI"];
   if (role === "manager" && person.kind === "hr") wanted.push("People-HR");
   else if (role === "manager" && person.kind === "maintenance") wanted.push("Maintenance");
@@ -151,7 +153,7 @@ export function autofill(person: HubPerson, catalog: Catalog = EMPTY): BrainAuto
     kind,
     role,
     company,
-    departments: suggestedDepartments({ name: person.name, kind }, role, company, catalog.departments),
+    departments: suggestedDepartments({ name: person.name, kind }, role, company, catalog),
     hub: role === "leadership" || person.rooms.length > 0,
     confidential: mayBeConfidential(role, kind),
     home: homeOf(person, kind, company, catalog.rooms),

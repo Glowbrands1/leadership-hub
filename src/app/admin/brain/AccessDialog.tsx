@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button, ChipSelect, Modal } from "@/components/ui";
-import { accessProblem, departmentLabel, linkCovers, mayBeConfidential, suggestedDepartments, type Access, type BrainRole, type Company } from "@/lib/brain/autofill";
+import { accessProblem, departmentLabel, linkCovers, mayBeConfidential, suggestedDepartments, type Access, type BrainRole, type Catalog, type Company } from "@/lib/brain/autofill";
 import type { BrainPerson } from "@/lib/brain/people";
 import { companyOptions, LinkField, ROLE_OPTIONS, SHOWN_ONCE, type CompanyChoice, type Copy } from "./shared";
 
@@ -18,7 +18,8 @@ function Check({ label, checked, disabled, onChange }: { label: string; checked:
 }
 
 /** Creates a link with the suggested access, or changes what a working one allows. */
-export function AccessDialog({ person, departments, save, copy, onClose }: { person: BrainPerson; departments: string[]; save: (access: Access) => Promise<Result>; copy: Copy; onClose: () => void }) {
+export function AccessDialog({ person, catalog, save, copy, onClose }: { person: BrainPerson; catalog: Catalog; save: (access: Access) => Promise<Result>; copy: Copy; onClose: () => void }) {
+  const { departments } = catalog;
   const editing = !!person.liveKeyId;
   const { fill } = person;
   const [access, setAccess] = useState<Access>(() => {
@@ -42,7 +43,7 @@ export function AccessDialog({ person, departments, save, copy, onClose }: { per
 
   /** A new level or brand brings its own suggested departments. */
   const change = (role: BrainRole, company: Company | null) =>
-    setAccess((a) => ({ ...a, role, company, departments: suggestedDepartments({ name: person.name, kind: fill.kind }, role, company, departments) }));
+    setAccess((a) => ({ ...a, role, company, departments: suggestedDepartments({ name: person.name, kind: fill.kind }, role, company, catalog) }));
 
   async function submit() {
     setBusy(true);

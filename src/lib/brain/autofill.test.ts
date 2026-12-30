@@ -13,6 +13,7 @@ const person = (name: string, roles: string[] = []): HubPerson => ({
 /** As the brain lists them (its src/lib/departments.ts). */
 const catalog: Catalog = {
   departments: ["Leadership", "People-HR", "Ops-Sun-Tan-City", "Ops-Buff-City-Soap", "Finance-Accounting", "Marketing", "Training-AI", "SOPs", "Team-Skills", "Maintenance", "Curt", "Marissa", "Maddie"],
+  private: ["Curt", "Marissa", "Maddie"],
   rooms: { "bcs-dm": "Ops-Buff-City-Soap", "stc-dm": "Ops-Sun-Tan-City", maintenance: "Maintenance", hr: "People-HR" },
 };
 const shared = catalog.departments.slice(0, 10);

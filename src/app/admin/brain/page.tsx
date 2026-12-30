@@ -46,16 +46,18 @@ async function BrainContent() {
       : catalog && !catalog.ok
         ? `The departments could not be loaded, so links cannot be created or changed yet. ${catalog.message}`
         : null;
-  const departments = catalog?.ok ? catalog : undefined;
+  // Passed to the browser, so only what the page needs.
+  const offered = catalog?.ok ? { departments: catalog.departments, private: catalog.private, rooms: catalog.rooms } : undefined;
   return (
     <>
       {header}
       <BrainLinks
-        initial={rows.map((r) => toBrainPerson(r, live && new Map(live.map((k) => [k.id, k.access])), departments)).filter(isListed)}
+        initial={rows.map((r) => toBrainPerson(r, live && new Map(live.map((k) => [k.id, k.access])), offered)).filter(isListed)}
         connected={connected}
-        departments={departments?.departments ?? []}
+        catalog={offered ?? { departments: [], private: [], rooms: {} }}
+        builtIn={(live ?? []).filter((k) => k.builtIn).map(({ id, name, access }) => ({ id, name, access }))}
         notice={notice}
-        madeElsewhere={(live ?? []).filter((k) => !known.has(k.id)).map((k) => k.name)}
+        madeElsewhere={(live ?? []).filter((k) => !k.builtIn && !known.has(k.id)).map((k) => k.name)}
       />
     </>
   );
