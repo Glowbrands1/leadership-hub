@@ -1,4 +1,4 @@
--- Company Brain connector links (/admin/brain). NOT APPLIED until Pau says so.
+-- Company Brain connector links (/admin/brain). Applied 30 Dec 2026 (Pau).
 --
 -- app.brain_links says who has a personal Company Brain link: the brain's key ID and whether it is active or revoked.
 -- The key itself (the secret part of the link) is never sent to this database.
