@@ -277,3 +277,13 @@ it("another leader's private folder is refused", async () => {
   expect(await createBrainLinkAction("u1", access("manager", "stc", { departments: ["SOPs", "Curt"] }))).toMatchObject({ ok: false });
   expect(s.fetch).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["adding notes was not turned on", "manager", { write_departments: [] }],
+  ["reading was not turned off", "leadership", { read_departments: ["SOPs", "Leadership"] }],
+] as const)("an edit is not reported as saved when %s", async (_, role, kept) => {
+  s.people = [{ ...tess, link: { key_id: "k1", status: "active", created_at: "" } }];
+  const key = { id: "k1", name: "Tess M", role, brands: ["stc"], read_departments: ["SOPs"], write_departments: ["SOPs"], stores: [], hub_access: role === "leadership", confidential: false, ...kept };
+  s.fetch.mockImplementation(async () => brain({ keys: [key] }));
+  expect(await updateBrainLinkPermissionsAction("k1", access(role, "stc", { hub: role === "leadership" }))).toMatchObject({ ok: false, message: expect.stringContaining("did not apply") });
+});

@@ -176,7 +176,8 @@ export async function updateBrainKey({ id, name, access: before }: Pick<BrainKey
   const listed = await listBrainKeys();
   const now = listed.ok ? listed.keys.find((k) => k.id === id)?.access : undefined;
   if (!now) return { ok: false, message: "Company Brain took the change, but could not show the result. Refresh the page to check it." };
-  return differs(after, now) || now.company !== after.company ? { ok: false, message: "Company Brain did not apply all of that. Refresh the page to see what the link allows now." } : { ok: true, access: now };
+  const applied = (Object.keys(after) as (keyof Access)[]).every((k) => same(now[k], after[k]));
+  return !applied ? { ok: false, message: "Company Brain did not apply all of that. Refresh the page to see what the link allows now." } : { ok: true, access: now };
 }
 
 /** The only thing that can change on a built-in key. */
