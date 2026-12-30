@@ -1,5 +1,5 @@
 -- What the live database already has from the Woven status sync (applied there as woven_disabled_hub_removal; the file is
--- not in this repo), cut down to what 20270115120000 needs. Tests only.
+-- not in this repo), cut down to what 20270117120000 needs. Tests only.
 create table l10.woven_account_status (
   source text not null, email text not null, display_name text, app_status text, woven_linked boolean, woven_status text,
   refreshed_at timestamptz not null default now(), primary key (source, email));

@@ -1,4 +1,4 @@
--- Company Brain (20270112120000, 20270114120000, 20270115120000). SYNTHETIC data only.
+-- Company Brain (20270112120000, 20270114120000, 20270117120000). SYNTHETIC data only.
 \set ON_ERROR_STOP on
 \o /dev/null
 insert into auth.users (id, email, email_confirmed_at) values
@@ -54,6 +54,15 @@ select pg_temp.check((select created_by = auth.uid() from app.brain_links where 
 select pg_temp.fails($q$select public.hub_brain_link_add('00000000-0000-0000-0000-00000000bb03', 'Tess Manager', 'k-2')$q$, '23505', 'one active link each');
 select pg_temp.fails($q$insert into app.brain_links (user_id, person_name, brain_key_id, created_by) values (null, 'x', 'k-9', null)$q$, '42501', 'created_by cannot be written');
 select pg_temp.fails('delete from app.brain_links', '42501', 'no deletes');
+
+-- An archived L10 is on nobody's list, though its member list is kept.
+reset role;
+insert into l10.meeting_archive (meeting_key) values ('stc-dm');
+set role authenticated;
+select pg_temp.check(pg_temp.person('00000000-0000-0000-0000-00000000bb03') -> 'rooms' = '[]', 'archived rooms are left out');
+reset role;
+delete from l10.meeting_archive where meeting_key = 'stc-dm';
+set role authenticated;
 
 -- The company: set, changed by someone else, and only the three known values.
 select public.hub_brain_company_set('00000000-0000-0000-0000-00000000bb03', 'stc');
