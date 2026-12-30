@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,11 +31,15 @@ vi.mock("../actions", () => ({
   addTrackAction: vi.fn(),
   savePageAction: vi.fn(),
   reviewSubmissionAction: (...a: unknown[]) => review(...a),
+  setSubmissionPeriodAction: (...a: unknown[]) => setPeriod(...a),
   setAssignmentMarkAction: (...a: unknown[]) => mark(...a),
   addAssignmentPeopleAction: vi.fn(),
   removeAssignmentPersonAction: vi.fn(),
+  setAssignmentPersonAction: (...a: unknown[]) => person(...a),
 }));
 const mark = vi.fn((...a: unknown[]) => Promise.resolve({ ok: true, args: a.length }));
+const person = vi.fn((...a: unknown[]) => Promise.resolve({ ok: true, args: a.length }));
+const setPeriod = vi.fn((...a: unknown[]) => Promise.resolve({ ok: true, args: a.length }));
 const review = vi.fn((...a: unknown[]) => Promise.resolve({ ok: true, args: a.length }));
 
 import type { TrainingCatalog, TrainingSubmission } from "@/lib/ai-training/types";
@@ -256,7 +260,12 @@ describe("AI Training -> Assignments in the Hub", () => {
       { id: "11111111-1111-4111-8111-111111111111", name: "Wren", group: "STC", startDate: null, sortOrder: null },
       { id: "22222222-2222-4222-8222-222222222222", name: "Oskar Penhallow", group: "STC", startDate: null, sortOrder: null },
     ],
-    marks: [],
+    // Oskar's earlier halves are done, so his December work is December's (Madeline, 29 Dec 2026: a missed half is filled first).
+    marks: [["2026-10", 0], ["2026-10", 1], ["2026-11", 0], ["2026-11", 1]].map(([month, half]) => ({
+      personId: "22222222-2222-4222-8222-222222222222",
+      period: { month: month as string, half: half as 0 | 1 },
+      state: "done" as const,
+    })),
     submissions: [{ name: "Oskar Penhallow", day: "2026-12-04", status: "approved" as const, app: "Ask Sunny" }],
     unreachable: ["Ask Bubbles"],
   };
@@ -269,10 +278,131 @@ describe("AI Training -> Assignments in the Hub", () => {
   it("approved work reads Done without a click; an app that could not be read is named", async () => {
     render(<TrainingHome canEdit data={DATA} assignments={{ tracker, today: "2026-12-15" }} />);
     expect(screen.getByRole("tab", { name: "Assignments", selected: true })).toBeTruthy();
-    expect(screen.getByRole("img", { name: "Oskar Penhallow, Dec 2026, 1st to 15th: Done (submission approved)" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Wren, Dec 2026, 1st to 15th: Due" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Oskar Penhallow, Dec 1–15, 2026: Done; 1 submission" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Wren, Dec 1–15, 2026: Due" })).toBeTruthy();
     expect(screen.getByText(/Could not read submissions from Ask Bubbles/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Mark Wren done for Dec 1–15, 2026" }));
-    await waitFor(() => expect(mark).toHaveBeenCalledWith({ personId: "11111111-1111-4111-8111-111111111111", month: "2026-12", half: 0, state: "done" }));
+  });
+
+  /* Madeline, 29 Dec 2026: "Prevent accidental changes with a confirmation and a change history." */
+  it("nothing changes until it is confirmed", async () => {
+    render(<TrainingHome canEdit data={DATA} assignments={{ tracker, today: "2026-12-15" }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Wren, Dec 1–15, 2026: Due" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Wren" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Mark done by hand" }));
+    expect(dialog.getByText("Mark Wren done for Dec 1–15, 2026, with no approved submission?")).toBeTruthy();
+    expect(mark).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Go back" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Mark done by hand" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Yes, mark it done" }));
+    await waitFor(() => expect(mark).toHaveBeenCalledWith({ personId: "11111111-1111-4111-8111-111111111111", period: { month: "2026-12", half: 0 }, state: "done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  /* Madeline: 'Track extensions under "More time": date requested, new due date and who approved it.' */
+  it("more time takes the day requested, a later due date and who approved it", async () => {
+    render(<TrainingHome canEdit data={DATA} assignments={{ tracker, today: "2026-12-15" }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Wren, Dec 1–15, 2026: Due" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Wren" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Give more time" }));
+    const yes = dialog.getByRole("button", { name: "Yes, give more time" }) as HTMLButtonElement;
+    expect(yes.disabled).toBe(true);
+    fireEvent.change(dialog.getByLabelText("Date requested"), { target: { value: "2026-12-14" } });
+    fireEvent.change(dialog.getByLabelText("New due date (was Dec 15)"), { target: { value: "2026-12-20" } });
+    await userEvent.type(dialog.getByLabelText("Approved by (blank = you)"), "Pat Lee");
+    await userEvent.click(yes);
+    await waitFor(() =>
+      expect(mark).toHaveBeenCalledWith({
+        personId: "11111111-1111-4111-8111-111111111111",
+        period: { month: "2026-12", half: 0 },
+        state: "extended",
+        extension: { requestedOn: "2026-12-14", dueOn: "2026-12-20", approvedBy: "Pat Lee" },
+      }),
+    );
+  });
+
+  /* Madeline: "A box only shows as Done once I approve the submission. Until then it shows as Submitted." */
+  it("a box with work waiting points to its approval and offers no Done", async () => {
+    const waiting = { ...tracker, submissions: [{ name: "Oskar Penhallow", day: "2026-12-04", status: "pending" as const, app: "Ask Sunny" }] };
+    render(<TrainingHome canEdit data={DATA} assignments={{ tracker: waiting, today: "2026-12-15" }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Oskar Penhallow, Dec 1–15, 2026: Submitted; 1 submission" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Oskar Penhallow" }));
+    expect(dialog.getByRole("link", { name: "Manage training" }).getAttribute("href")).toBe("/ai-training/manage?tab=submissions");
+    expect(dialog.queryByRole("button", { name: "Mark done by hand" })).toBeNull();
+  });
+
+  /* Madeline: "Show the current month first ...", "Show the number of submissions in each half", "Add Late and Extended totals", "a weekly tracker". */
+  it("months run newest first with counts and totals, and weekly people have their own grid and history", async () => {
+    const weekly = {
+      ...tracker,
+      people: [...tracker.people, { id: "33333333-3333-4333-8333-333333333333", name: "Tilda Marsh", group: null, startDate: "2026-12-07", sortOrder: null, cadence: "week" as const }],
+      submissions: [...tracker.submissions, { name: "Tilda Marsh", day: "2026-12-13", status: "approved" as const, app: "Leadership Hub" }],
+      changes: [{ id: "1", at: "2026-12-14T15:00:00Z", by: "Pat Lee", personId: tracker.people[0].id, personName: "Wren", submissionId: null, period: { month: "2026-11", half: 1 as const }, before: "Done by hand", after: "No mark" }],
+    };
+    render(<TrainingHome canEdit data={DATA} assignments={{ tracker: weekly, today: "2026-12-15" }} />);
+    const month = within(screen.getByRole("table", { name: "Monthly grid" }));
+    const heads = month.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(heads.slice(0, 8)).toEqual(["Name", "Done", "Missing", "Late", "Extended", "Dec 2026", "Nov 2026", "Oct 2026"]);
+    expect(month.getByRole("row", { name: /^Submissions in each half/ }).textContent).toBe("Submissions in each half100000");
+    expect(month.queryByText("Tilda Marsh")).toBeNull();
+    expect(within(screen.getByRole("table", { name: "Weekly grid" })).getByRole("button", { name: "Tilda Marsh, Week of Dec 7–13, 2026: Done; 1 submission" })).toBeTruthy();
+    expect(screen.getByText(/Done by hand → No mark/).textContent).toContain("Wren, Nov 16–30, 2026");
+    await userEvent.click(screen.getByRole("button", { name: "Edit Wren" }));
+    await userEvent.selectOptions(screen.getByLabelText("How often"), "week");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(person).toHaveBeenCalledWith({ personId: tracker.people[0].id, cadence: "week", startDate: "" });
+  });
+});
+
+/*
+ * Pau, 28 Dec 2026: "its not syncing i think" / "should be done (late)". The invented names stand in for the people on
+ * the tracker that day.
+ */
+describe("late work, work waiting behind a Done, and a short review count", () => {
+  const FIRST = { month: "2026-12", half: 0 as const };
+  const SECOND = { month: "2026-12", half: 1 as const };
+  const periods = { options: [SECOND, FIRST], current: { "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f": SECOND } };
+  const sent: TrainingSubmission = { ...MINE[0], id: "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f", source: "bubbles", status: "pending", feedback: "" };
+
+  it("the reviewer chooses the period while approving", async () => {
+    review.mockClear();
+    render(<ManageScreen data={{ catalog: CATALOG, pages: [], submissions: [sent], periods }} initialTab="submissions" />);
+    await userEvent.selectOptions(screen.getByLabelText("Counts for"), "Dec 1–15, 2026");
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(review).toHaveBeenCalledWith({ id: sent.id, status: "approved", feedback: "", source: "bubbles", period: FIRST });
+  });
+
+  it("the period of work already approved can be changed", async () => {
+    render(<ManageScreen data={{ catalog: CATALOG, pages: [], submissions: [{ ...sent, status: "approved" }], periods }} initialTab="submissions" />);
+    await userEvent.click(screen.getByRole("tab", { name: "Approved" }));
+    expect(screen.queryByRole("button", { name: "Save period" })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText("Counts for"), "Dec 1–15, 2026");
+    await userEvent.click(screen.getByRole("button", { name: "Save period" }));
+    expect(setPeriod).toHaveBeenCalledWith({ id: sent.id, source: "bubbles", period: FIRST });
+  });
+
+  it("the grid reads Done, late with the day it was sent, and Done with one more to review", () => {
+    search = new URLSearchParams("tab=assignments");
+    const onRoster = (id: string, name: string) => ({ id, name, group: null, startDate: null, sortOrder: null });
+    const tracker = {
+      people: [onRoster("p1", "Wren"), { ...onRoster("p2", "Oskar Penhallow"), startDate: "2026-12-16" }],
+      marks: [],
+      submissions: [
+        { name: "Wren", day: "2026-12-16", status: "approved" as const, app: "Leadership Hub", period: FIRST },
+        { name: "Oskar Penhallow", day: "2026-12-19", status: "approved" as const, app: "Ask Bubbles" },
+        { name: "Oskar Penhallow", day: "2026-12-27", status: "pending" as const, app: "Ask Bubbles" },
+      ],
+    };
+    render(<TrainingHome canEdit data={DATA} assignments={{ tracker, today: "2026-12-28" }} />);
+    expect(screen.getByRole("button", { name: "Wren, Dec 1–15, 2026: Done, late; sent Dec 16; 1 submission" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Oskar Penhallow, Dec 16–31, 2026: Done; 2 submissions; 1 to review" })).toBeTruthy();
+  });
+
+  it("an app that refuses the account is named beside the review count, for editors only", () => {
+    const why = "You are not on Ask Bubbles's AI Training editor list, so its submissions cannot be shown or reviewed here.";
+    const { unmount } = render(<TrainingHome canEdit data={DATA} pendingReviews={1} reviewProblems={[why]} />);
+    expect(screen.getByRole("alert").textContent).toBe(`The number to review may be too low.${why}`);
+    unmount();
+    render(<TrainingHome canEdit={false} data={DATA} reviewProblems={[why]} />);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

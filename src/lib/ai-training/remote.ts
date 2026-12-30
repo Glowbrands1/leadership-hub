@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import type { AssignmentMark, AssignmentPeriod, AssignmentPerson } from "./assignments";
 import { toSubmissionFiles } from "./files";
 import type { SubmissionStatus, TrainingSubmission } from "./types";
 
@@ -167,6 +168,8 @@ export async function listRemoteSubmissions(
 
 /** One row of who sent AI Training work, as an app's review bridge tells it ("submitters"): never the work or an email. */
 export interface RemoteSubmitter {
+  /** The submission's id, from an app new enough to send it. */
+  id?: string;
   userName: string;
   status: SubmissionStatus;
   createdAt: string;
@@ -184,7 +187,7 @@ export function readSubmitters(data: unknown, app: string): RemoteSubmitter[] | 
     const createdAt = str(r.createdAt);
     if (!userName || Number.isNaN(Date.parse(createdAt))) return [];
     const status = STATUSES.includes(r.status as SubmissionStatus) ? (r.status as SubmissionStatus) : "pending";
-    return [{ userName, status, createdAt, app }];
+    return [{ ...(UUID.test(str(r.id)) ? { id: str(r.id).toLowerCase() } : {}), userName, status, createdAt, app }];
   });
 }
 
@@ -301,18 +304,30 @@ export function noteApp(itemId: string | undefined): RemoteApp | null {
  * Pau, 15 Dec 2026, on AI Training -> Assignments: "make sure this syncs to those who actually submitted ... and if
  * approved make sure it also syncs here ... in all apps ... bubble suny and leadership". Ask Sunny and Ask Bubbles keep
  * the tracker; work sent in the Hub must count there too. They POST /api/ai-training/submitters with the shared review
- * key and { since: "YYYY-MM-DD" } and get { submitters: [{ userName, status, createdAt }] }: never the work, an email or
- * a user id.
+ * key and { since: "YYYY-MM-DD" } and get { submitters: [{ id, userName, status, createdAt }], roster }: never the work, an
+ * email or a user id.
  */
 export interface SubmittersDeps {
   /** reviewKey(env), and whether the Hub can reach its database; null answers 404. */
   key: string | null;
   /** public.ai_training_submitters, as the service role. */
   load: (since: string) => Promise<unknown[]>;
+  /**
+   * The Hub's roster, marks and chosen periods, which the other apps' trackers show instead of their own (Pau, 28 Dec
+   * 2026: marks set in one app never reached the others); null while the database does not have it yet.
+   */
+  roster?: () => Promise<HubRoster | null>;
+}
+
+/** The tracker's own rows as the other apps read them: names, dates and marks, never an email. */
+export interface HubRoster {
+  people: AssignmentPerson[];
+  marks: AssignmentMark[];
+  periods: { submissionId: string; period: AssignmentPeriod }[];
 }
 
 export type SubmittersResult =
-  | { status: 200; body: { app: string; submitters: { userName: string; status: SubmissionStatus; createdAt: string }[] } }
+  | { status: 200; body: { app: string; submitters: { id?: string; userName: string; status: SubmissionStatus; createdAt: string }[]; roster?: HubRoster } }
   | { status: 400 | 401 | 404 | 413 | 500; body: { error: string } };
 
 const SINCE = /^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
@@ -332,16 +347,16 @@ export async function receiveSubmittersRequest(req: { headers: Headers; text(): 
   }
   if (!SINCE.test(since)) return no(400, "since must be a day (YYYY-MM-DD)");
   try {
-    const rows = await deps.load(since);
+    const [rows, roster] = await Promise.all([deps.load(since), deps.roster?.() ?? null]);
     const submitters = rows.flatMap((raw) => {
       const r = (raw ?? {}) as Raw;
       const userName = str(r.userName).trim();
       const createdAt = str(r.createdAt);
       if (!userName || !createdAt) return [];
       const status = SUBMISSION_STATUSES.includes(r.status as SubmissionStatus) ? (r.status as SubmissionStatus) : "pending";
-      return [{ userName, status, createdAt }];
+      return [{ ...(UUID.test(str(r.id)) ? { id: str(r.id) } : {}), userName, status, createdAt }];
     });
-    return { status: 200, body: { app: "Leadership Hub", submitters } };
+    return { status: 200, body: { app: "Leadership Hub", submitters, ...(roster ? { roster } : {}) } };
   } catch (error) {
     console.error("[ai-training] who submitted could not be read for Ask Sunny / Ask Bubbles:", error);
     return no(500, "who submitted could not be read just now");

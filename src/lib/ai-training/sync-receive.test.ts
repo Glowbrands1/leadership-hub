@@ -98,12 +98,15 @@ describe("the service key in the sync path", () => {
   // Bubbles (public.ai_training_notify_remote, migration 20261229120000), and the service key still reaches nothing else.
   // Three since 15 Dec 2026 (changed on purpose, Pau: "make sure this syncs to those who actually submitted ... in all
   // apps"): public.ai_training_submitters (migration 20270104120000) reads who submitted, names, statuses and times only.
-  it("calls exactly the three named database functions and never a table or Storage", async () => {
+  // Four since 28 Dec 2026 (changed on purpose, Pau: marks set in one app never reached the others):
+  // public.ai_training_assignment_roster (migration 20270112120000) reads the tracker's roster, marks and periods.
+  it("calls exactly the four named database functions and never a table or Storage", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync("src/lib/ai-training/sync-store.server.ts", "utf8");
-    expect(src.match(/\.rpc\(/g)).toHaveLength(3);
-    expect(src.match(/\.rpc\((\w+)/g)).toEqual([".rpc(REMOTE_NOTIFY_FUNCTION", ".rpc(SUBMITTERS_FUNCTION", ".rpc(SYNC_FUNCTION"]);
+    expect(src.match(/\.rpc\(/g)).toHaveLength(4);
+    expect(src.match(/\.rpc\((\w+)/g)).toEqual([".rpc(REMOTE_NOTIFY_FUNCTION", ".rpc(SUBMITTERS_FUNCTION", ".rpc(ROSTER_FUNCTION", ".rpc(SYNC_FUNCTION"]);
     expect(src).toContain('SUBMITTERS_FUNCTION = "ai_training_submitters"');
+    expect(src).toContain('ROSTER_FUNCTION = "ai_training_assignment_roster"');
     expect(src).toContain('SYNC_FUNCTION = "ai_training_sync_receive"');
     expect(src).toContain('REMOTE_NOTIFY_FUNCTION = "ai_training_notify_remote"');
     expect(src).not.toMatch(/\.from\(|\.storage\b/);
