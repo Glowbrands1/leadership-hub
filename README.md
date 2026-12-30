@@ -97,9 +97,12 @@ with the same checks and parser as **Import BCS reports** on Financials and save
 Hub admins and the Leadership L10 create and revoke each person's Company Brain connector link; everyone else signed in gets a
 404 (`src/lib/hub-auth.ts`). The Hub's server calls `POST {BRAIN_URL}/api/admin` (`src/lib/brain/client.server.ts`). The database
 keeps only the brain's key id and status (`app.brain_links`, migration `20270112120000_brain_links.sql`, tests
-`supabase/tests/run_brain_links_tests.sh`), so a full link is shown once, on creation. What a new link is filled in with:
-`src/lib/brain/autofill.ts`. A person's company comes from the org chart or their
-L10s, unless one is set on the page (`app.brain_companies`, migration `20270114120000_brain_companies.sql`).
+`supabase/tests/run_brain_links_tests.sh`), so a full link is shown once, on creation. The access suggested for each job is in
+`src/lib/brain/autofill.ts`; what a link allows and the list of departments are read from the brain every time (`list`,
+`departments`) and changed there (`create`, `update`), never kept here. A person's company comes from the org chart or their
+L10s, unless one is set on the page (`app.brain_companies`, migration `20270114120000_brain_companies.sql`). New directors and managers
+in Ask Sunny or Ask Bubbles are listed as soon as the Woven sync brings them (twice a day), before they have a Hub
+account. People without access are left off, unless a link of theirs still works.
 
 The Approvals tab (`/admin/brain/approvals`) is for Hub admins only, never decided by a person's name.
 It lists what waits in the brain, with approve, edit, skip, undo and each department's auto-approve switch. Claude, ChatGPT

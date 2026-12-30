@@ -1,7 +1,7 @@
 import "server-only";
 
 import { MAX_HISTORY, parseHistory, parsePending, plainMessage, type HistoryItem, type Pending } from "./approvals";
-import type { BrainRole, OpsBrand } from "./autofill";
+import { BRAIN_ROLES, OPS_BRANDS, type Access, type Catalog } from "./autofill";
 
 /**
  * The Company Brain's admin API: POST {BRAIN_URL}/api/admin with the leadership key in the body. Server only. The key,
@@ -60,13 +60,45 @@ function unexpected(action: string, value: unknown): Failure {
   return { ok: false, message: "Company Brain answered in a form the Hub does not recognise." };
 }
 
+/**
+ * The brain's departments, which of them are private, and which one each L10 room belongs to.
+ */
+export async function loadCatalog(): Promise<({ ok: true } & Catalog) | Failure> {
+  const res = await call({ action: "departments" });
+  if (!res.ok) return res;
+  const departments = texts(res.data.departments);
+  // Without the private ones named, a leader's own folder would be suggested to other leaders.
+  if (!departments.length || !Array.isArray(res.data.privateDepartments) || !isRecord(res.data.roomDepartment)) return unexpected("departments", res.data);
+  const rooms = Object.fromEntries(Object.entries(res.data.roomDepartment).filter((e): e is [string, string] => typeof e[1] === "string"));
+  return { ok: true, departments, private: texts(res.data.privateDepartments), rooms };
+}
+
 export interface BrainKey {
   id: string;
   name: string;
   live: boolean;
+  /** One of the brain's own (Leadership, District manager, Demo): nobody's link. Only its confidential flag can change. */
+  builtIn: boolean;
+  access: Access;
 }
 
-/** Every key the brain knows: id, name and whether it works. Anything else it sends is dropped here. */
+/** Each person's own notes folder. Always theirs, so the page does not show it. */
+const ownNotes = (name: string) => `Notes: ${name.trim()}`;
+const isOwnNotes = (d: string) => d.startsWith("Notes:");
+const texts = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+function accessOf(k: Record<string, unknown>): Access {
+  const brands = OPS_BRANDS.filter((b) => texts(k.brands).includes(b));
+  return {
+    role: BRAIN_ROLES.find((r) => r === k.role) ?? "staff",
+    company: brands.length === 2 ? "both" : (brands[0] ?? null),
+    departments: texts(k.read_departments).filter((d) => !isOwnNotes(d)),
+    hub: k.role === "leadership" || k.hub_access === true,
+    confidential: k.confidential === true,
+  };
+}
+
+/** Every key the brain knows: whose it is, whether it works and what it allows. Anything else it sends is dropped here. */
 export async function listBrainKeys(): Promise<{ ok: true; keys: BrainKey[] } | Failure> {
   const res = await call({ action: "list" });
   if (!res.ok) return res;
@@ -75,23 +107,30 @@ export async function listBrainKeys(): Promise<{ ok: true; keys: BrainKey[] } | 
   for (const k of res.data.keys) {
     const id = isRecord(k) ? idOf(k) : null;
     if (!isRecord(k) || !id) return unexpected("list", k);
-    keys.push({ id, name: typeof k.name === "string" ? k.name : "Unnamed", live: !k.revoked_at });
+    keys.push({ id, name: typeof k.name === "string" ? k.name : "Unnamed", live: !k.revoked_at, builtIn: k.managed === "env", access: accessOf(k) });
   }
   return { ok: true, keys };
 }
 
-export interface NewBrainKey {
-  name: string;
-  role: BrainRole;
-  /** Left out for both companies. */
-  opsBrand?: OpsBrand;
-  hubAccess: boolean;
-  hubMemberName: string;
+/**
+ * Access in the brain's words. The departments replace the key's whole list there, so the person's own notes folder goes
+ * along. What they can write follows the access level: Staff write only their own notes.
+ */
+function toFields(name: string, a: Access, hubMemberName: string) {
+  const writeDepartments = a.role === "leadership" ? a.departments : a.role === "manager" ? a.departments.filter((d) => d !== "Leadership") : [];
+  const own = ownNotes(name);
+  // opsBrand takes one brand, so it is left out for both: the departments say so.
+  return { role: a.role, ...(a.company && a.company !== "both" ? { opsBrand: a.company } : {}), readDepartments: [...a.departments, own], writeDepartments: [...writeDepartments, own], hubAccess: a.hub, hubMemberName, confidential: a.confidential };
 }
 
-export async function createBrainKey(input: NewBrainKey): Promise<{ ok: true; id: string; url: string } | Failure> {
-  const { name, role, opsBrand, hubAccess, hubMemberName } = input;
-  const res = await call({ action: "create", name, role, opsBrand, hubAccess, hubMemberName });
+/** True when a key allows more than was asked for, or lacks the confidential setting that was. */
+const differs = (asked: Access, got: Access) =>
+  got.role !== asked.role ||
+  got.confidential !== asked.confidential ||
+  (asked.role !== "leadership" && ((got.hub && !asked.hub) || got.departments.some((d) => !asked.departments.includes(d))));
+
+export async function createBrainKey(name: string, access: Access, hubMemberName: string): Promise<{ ok: true; id: string; url: string; access: Access } | Failure> {
+  const res = await call({ action: "create", name, ...toFields(name, access, hubMemberName) });
   if (!res.ok) return res;
   const created = res.data.key;
   const id = isRecord(created) ? idOf(created) : null;
@@ -103,7 +142,42 @@ export async function createBrainKey(input: NewBrainKey): Promise<{ ok: true; id
     await revokeBrainKey(id);
     return unexpected("create", created);
   }
-  return { ok: true, id, url: `${brainConfig()!.url}/mcp/${encodeURIComponent(secret)}` };
+  const got = accessOf(created);
+  if (Array.isArray(created.read_departments) && differs(access, got)) {
+    const undone = await revokeBrainKey(id);
+    return { ok: false, message: undone.ok ? "Company Brain did not apply the access you chose, so the link was cancelled." : `Company Brain did not apply the access you chose, and the link could not be cancelled. Revoke key ${id} in Company Brain.` };
+  }
+  return { ok: true, id, url: `${brainConfig()!.url}/mcp/${encodeURIComponent(secret)}`, access: Array.isArray(created.read_departments) ? got : access };
+}
+
+/** Changes what an existing key allows, sending only what changed. The link stays the same. */
+export async function updateBrainKey({ id, name, access: before }: Pick<BrainKey, "id" | "name" | "access">, after: Access, hubMemberName: string): Promise<{ ok: true; access: Access } | Failure> {
+  const was = toFields(name, before, hubMemberName) as Record<string, unknown>;
+  const wanted = toFields(name, after, hubMemberName);
+  const changed: Record<string, unknown> = Object.fromEntries(Object.entries(wanted).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k])));
+  // On its own, a new role resets the departments to that role's defaults, and new departments make the brain work the
+  // brand out again. So these always go together.
+  // A change to both brands shows only in the departments: there is no opsBrand for it.
+  if (changed.role || changed.readDepartments || after.company !== before.company) {
+    const { readDepartments, writeDepartments, opsBrand } = wanted;
+    Object.assign(changed, { readDepartments, writeDepartments }, opsBrand && { opsBrand });
+  }
+  // Turning L10 rooms on needs to say whose.
+  if (changed.hubAccess) changed.hubMemberName = hubMemberName;
+  if (Object.keys(changed).length === 0) return { ok: true, access: before };
+  const res = await call({ action: "update", id, ...changed });
+  if (!res.ok) return res;
+  const listed = await listBrainKeys();
+  const now = listed.ok ? listed.keys.find((k) => k.id === id)?.access : undefined;
+  if (!now) return { ok: false, message: "Company Brain took the change, but could not show the result. Refresh the page to check it." };
+  return differs(after, now) || now.company !== after.company ? { ok: false, message: "Company Brain did not apply all of that. Refresh the page to see what the link allows now." } : { ok: true, access: now };
+}
+
+/** The only thing that can change on a built-in key. */
+export async function setBuiltInConfidential(id: string, confidential: boolean): Promise<{ ok: true } | Failure> {
+  const res = await call({ action: "update", id, confidential });
+  if (!res.ok) return res;
+  return isRecord(res.data.key) && res.data.key.confidential === confidential ? { ok: true } : { ok: false, message: "Company Brain did not apply that. Refresh the page." };
 }
 
 export async function revokeBrainKey(id: string): Promise<{ ok: true } | Failure> {
