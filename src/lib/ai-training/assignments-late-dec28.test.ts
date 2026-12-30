@@ -92,7 +92,8 @@ describe("a Done box with another submission waiting for review", () => {
   });
 
   it("the AI reads it, and late work, in the grid's words", () => {
-    expect(assignmentTrackerText(tracker, TODAY)).toContain("Dec 16–31, 2026: Done (2 submissions; 1 more to review)");
+    // Changed on purpose, 30 Dec 2026: every day work was sent is listed, not only a late one.
+    expect(assignmentTrackerText(tracker, TODAY)).toMatch(/Dec 16–31, 2026: Done \(sent Dec \d+, 2026 and Dec \d+, 2026; 2 submissions; 1 more to review\)/);
     const late = assignmentTrackerText(read([sent("2026-12-16", "approved", { period: FIRST_HALF })]).tracker, TODAY);
     expect(late).toContain("Dec 1–15, 2026: Done, late (sent Dec 16, 2026)");
     expect(late).toContain("5 done, 0 missing, 1 late, 0 extended.");

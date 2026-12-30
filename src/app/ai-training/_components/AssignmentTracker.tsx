@@ -14,7 +14,6 @@ import {
   extensionText,
   formatDay,
   gridGroups,
-  lateDay,
   peopleOn,
   periodKey,
   periodLabel,
@@ -22,6 +21,7 @@ import {
   personTotals,
   sortPeople,
   statusOf,
+  sentDays,
   submissionCount,
   toReview,
   trackerBoxes,
@@ -46,13 +46,14 @@ import { formatWhen } from "./SubmissionList";
  */
 
 const PILL: Record<HalfStatus, string> = {
-  done: "bg-ok text-[#111111] ring-ink/10",
-  done_late: "bg-ok text-[#111111] ring-2 ring-bronze",
+  // Green done, red missing (Pau, 30 Dec 2026). The words and the tick still say it without the colour.
+  done: "bg-[#d5edd3] text-[#14532d] ring-[#14532d]/20",
+  done_late: "bg-[#d5edd3] text-[#14532d] ring-2 ring-bronze",
   extended: "bg-sunny text-bronze-deep ring-bronze/30",
   submitted: "bg-white/80 text-bronze-deep ring-bronze/50",
   submitted_late: "bg-white/80 text-bronze-deep ring-2 ring-bronze",
   due: "bg-warn text-warn-ink ring-ink/10",
-  missing: "bg-bad text-[#111111] ring-ink/10",
+  missing: "bg-[#f9d5d2] text-[#8a1c1c] ring-[#8a1c1c]/25",
   upcoming: "bg-transparent text-muted ring-line border border-dashed border-line",
   not_started: "bg-transparent text-muted ring-line",
 };
@@ -338,11 +339,11 @@ function GridBox({ person, period, boxes, today, onOpen }: { person: AssignmentP
   if (status === "not_started") return <span className="text-muted" title="Before their start date">–</span>;
   if (status === "upcoming") return <Pill status="upcoming" className="w-full">–</Pill>;
   const box = boxOf(boxes, person, period);
-  const sentOn = lateDay(box, status);
+  const sent = sentDays(box);
   const isDone = status === "done" || status === "done_late";
   const waiting = isDone ? toReview(box) : 0;
   const notes = [
-    sentOn && `sent ${shortDay(sentOn)}`,
+    sent.length > 0 && `sent ${sent.map(shortDay).join(", ")}`,
     status === "extended" && box.extension?.dueOn && `new due date ${shortDay(box.extension.dueOn)}`,
     status !== "extended" && box.extension && "had more time",
     box.submissions.length > 0 && plural(box.submissions.length, "submission"),
@@ -360,7 +361,7 @@ function GridBox({ person, period, boxes, today, onOpen }: { person: AssignmentP
         {HALF_STATUS_LABEL[status]}
       </Pill>
       {notes.map((n) => (
-        <span key={n} className="mt-0.5 block text-[11px] leading-tight whitespace-nowrap text-muted first-letter:uppercase">{n}</span>
+        <span key={n} className="mt-0.5 block mx-auto max-w-[130px] text-[11px] leading-tight text-balance text-muted first-letter:uppercase">{n}</span>
       ))}
     </button>
   );

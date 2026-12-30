@@ -278,7 +278,7 @@ describe("AI Training -> Assignments in the Hub", () => {
   it("approved work reads Done without a click; an app that could not be read is named", async () => {
     render(<TrainingHome canEdit data={DATA} assignments={{ tracker, today: "2026-12-15" }} />);
     expect(screen.getByRole("tab", { name: "Assignments", selected: true })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Oskar Penhallow, Dec 1–15, 2026: Done; 1 submission" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Oskar Penhallow, Dec 1–15, 2026: Done; sent Dec 4; 1 submission" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Wren, Dec 1–15, 2026: Due" })).toBeTruthy();
     expect(screen.getByText(/Could not read submissions from Ask Bubbles/)).toBeTruthy();
   });
@@ -324,7 +324,7 @@ describe("AI Training -> Assignments in the Hub", () => {
   it("a box with work waiting points to its approval and offers no Done", async () => {
     const waiting = { ...tracker, submissions: [{ name: "Oskar Penhallow", day: "2026-12-04", status: "pending" as const, app: "Ask Sunny" }] };
     render(<TrainingHome canEdit data={DATA} assignments={{ tracker: waiting, today: "2026-12-15" }} />);
-    await userEvent.click(screen.getByRole("button", { name: "Oskar Penhallow, Dec 1–15, 2026: Submitted; 1 submission" }));
+    await userEvent.click(screen.getByRole("button", { name: "Oskar Penhallow, Dec 1–15, 2026: Submitted; sent Dec 4; 1 submission" }));
     const dialog = within(screen.getByRole("dialog", { name: "Oskar Penhallow" }));
     expect(dialog.getByRole("link", { name: "Manage training" }).getAttribute("href")).toBe("/ai-training/manage?tab=submissions");
     expect(dialog.queryByRole("button", { name: "Mark done by hand" })).toBeNull();
@@ -344,7 +344,7 @@ describe("AI Training -> Assignments in the Hub", () => {
     expect(heads.slice(0, 8)).toEqual(["Name", "Done", "Missing", "Late", "Extended", "Dec 2026", "Nov 2026", "Oct 2026"]);
     expect(month.getByRole("row", { name: /^Submissions in each half/ }).textContent).toBe("Submissions in each half100000");
     expect(month.queryByText("Tilda Marsh")).toBeNull();
-    expect(within(screen.getByRole("table", { name: "Weekly grid" })).getByRole("button", { name: "Tilda Marsh, Week of Dec 7–13, 2026: Done; 1 submission" })).toBeTruthy();
+    expect(within(screen.getByRole("table", { name: "Weekly grid" })).getByRole("button", { name: "Tilda Marsh, Week of Dec 7–13, 2026: Done; sent Dec 13; 1 submission" })).toBeTruthy();
     expect(screen.getByText(/Done by hand → No mark/).textContent).toContain("Wren, Nov 16–30, 2026");
     await userEvent.click(screen.getByRole("button", { name: "Edit Wren" }));
     await userEvent.selectOptions(screen.getByLabelText("How often"), "week");
@@ -394,7 +394,7 @@ describe("late work, work waiting behind a Done, and a short review count", () =
     };
     render(<TrainingHome canEdit data={DATA} assignments={{ tracker, today: "2026-12-28" }} />);
     expect(screen.getByRole("button", { name: "Wren, Dec 1–15, 2026: Done, late; sent Dec 16; 1 submission" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Oskar Penhallow, Dec 16–31, 2026: Done; 2 submissions; 1 to review" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Oskar Penhallow, Dec 16–31, 2026: Done; sent Dec 19, Dec 27; 2 submissions; 1 to review" })).toBeTruthy();
   });
 
   it("an app that refuses the account is named beside the review count, for editors only", () => {
