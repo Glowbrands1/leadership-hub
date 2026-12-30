@@ -38,6 +38,12 @@ export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const decision = authDecision(pathname, search, roles);
   if (decision.action === "unavailable") return unavailable("The Leadership Hub could not check your access just now. Please try again in a minute.");
+  // Next's own not-found page, with its 404 status (a page that streams could only answer 200).
+  if (decision.action === "not-found") {
+    const missing = NextResponse.rewrite(new URL("/_not-found", request.url), { status: 404 });
+    response.cookies.getAll().forEach((c) => missing.cookies.set(c));
+    return missing;
+  }
   if (decision.action === "redirect") {
     const redirect = NextResponse.redirect(new URL(decision.to, request.url));
     // Keep any refreshed session cookies on the redirect too.

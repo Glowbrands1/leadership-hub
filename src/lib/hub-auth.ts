@@ -139,11 +139,16 @@ const under = (path: string, base: string) => (path === base || path.startsWith(
 export const isManagerPath = (path: string) =>
   under(path, MANAGER_HOME) || under(path, AI_TRAINING_PATH) || path === PASSWORD_PATH || NOTIFICATION_PATHS.includes(path);
 
+/** Company Brain links. For Hub admins and the Leadership L10 (the same people as the org chart), even when a leader's only role is that meeting. */
+export const BRAIN_PATH = "/admin/brain";
+export const canManageBrain = (roles: unknown): boolean => Array.isArray(roles) && (roles.includes("hub_admin") || roles.includes("meeting_leadership"));
+
 /** Where to go after signing in. Meetings-only people never land anywhere but /meetings/**. Limited people stay on the pages Pau approved. */
 export function afterLoginPath(next: unknown, roles: readonly string[]): string {
   if (roles.length === 0) return "/no-access";
   const target = safeNextPath(next);
   const path = new URL(target, "http://hub.invalid").pathname;
+  if (under(path, BRAIN_PATH) && canManageBrain(roles)) return target;
   if (isManagerOnly(roles)) return isManagerPath(path) ? target : MANAGER_HOME;
   if (isLimitedHubUser(roles)) return isLimitedPath(path, roles) ? target : LIMITED_HOME;
   return target;
@@ -156,7 +161,7 @@ export function afterLoginPath(next: unknown, roles: readonly string[]): string 
  */
 export const ASSISTANT_API_PATHS: readonly string[] = ["/api/assistant", "/api/voice", "/api/voice/stream"];
 
-export type AuthDecision = { action: "next" } | { action: "redirect"; to: string } | { action: "unavailable" };
+export type AuthDecision = { action: "next" } | { action: "redirect"; to: string } | { action: "unavailable" } | { action: "not-found" };
 
 /**
  * What the proxy does with a request. `roles` is null while the person is not signed
@@ -171,6 +176,8 @@ export function authDecision(path: string, search: string, roles: string[] | nul
     return { action: "redirect", to: `/login${back}` };
   }
   if (roles === "error") return isOpen(path) ? { action: "next" } : { action: "unavailable" };
+  // To anyone else signed in, this page does not exist: a real 404, not a redirect that says it does.
+  if (under(path, BRAIN_PATH)) return { action: canManageBrain(roles) ? "next" : "not-found" };
   if (path === "/login") return { action: "redirect", to: roles.length ? (isManagerOnly(roles) ? MANAGER_HOME : "/salon") : "/no-access" };
   if (roles.length === 0 && !isOpen(path)) return { action: "redirect", to: "/no-access" };
   // Meetings-only people reach /meetings/**, the open pages and the assistant's API; everything else goes to /meetings.

@@ -6,6 +6,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { NotificationBell } from "@/components/NotificationBell";
 import { ChangePasswordLink } from "@/components/ChangePasswordLink";
 import { SignOutForm } from "@/components/SignOutForm";
+import { viewerBrainAccess } from "@/lib/brain/data.server";
 import { viewerAccountId, viewerIsAdmin, viewerNavMode } from "@/lib/access.server";
 import { hubAuthEnabled } from "@/lib/hub-auth";
 import { viewerMayReadReporting } from "@/lib/reporting/data.server";
@@ -55,6 +56,7 @@ async function Navigation() {
   // REPORTING_SHOW off (the default): the navigation is exactly as before. Limited people never see Reporting.
   const showReporting = mode === "full" && reporting && (await viewerMayReadReporting());
   const showPeople = mode === "full" && peoplePageOn(process.env) && (await viewerIsAdmin());
+  const brain = await viewerBrainAccess();
   return (
     <Sidebar
       footer={footer}
@@ -63,6 +65,8 @@ async function Navigation() {
       bell={account ? <NotificationBell /> : undefined}
       showReporting={showReporting}
       showPeople={showPeople}
+      showBrain={brain.manage}
+      showApprovals={brain.approve}
     />
   );
 }
