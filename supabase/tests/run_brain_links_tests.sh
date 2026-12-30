@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the Company Brain links and companies tests (20270112120000, 20270114120000) in a throwaway local Postgres (no Supabase project, no data).
+# Runs the Company Brain tests (20270112120000, 20270114120000, 20270115120000) in a throwaway local Postgres (no Supabase project, no data).
 # Usage: supabase/tests/run_brain_links_tests.sh
 set -euo pipefail
 if [ "$(id -u)" = 0 ]; then
@@ -17,5 +17,5 @@ P=("$BIN/psql" -X -q -At -v ON_ERROR_STOP=1 -h "$SOCK" -U postgres)
 "${P[@]}" -d postgres -c "create database hub"
 "${P[@]}" -d hub -f "$ROOT/supabase/tests/local_supabase_stub.sql"
 for m in $MIGS; do "${P[@]}" -d hub -f "$ROOT/supabase/migrations/$m.sql"; done
-"${P[@]}" -d hub -f "$ROOT/supabase/tests/brain_links_test.sql"
+for f in tests/woven_status_stub migrations/20270115120000_brain_woven_people tests/brain_links_test; do "${P[@]}" -d hub -f "$ROOT/supabase/$f.sql"; done
 echo "ok brain_links"

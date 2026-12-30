@@ -1,32 +1,38 @@
 "use server";
 
-import { autofill, BRAIN_ROLES, COMPANIES, linkCovers, type BrainRole, type Company } from "@/lib/brain/autofill";
-import { createBrainKey, listBrainKeys, revokeBrainKey } from "@/lib/brain/client.server";
+import { accessProblem, autofill, COMPANIES, type Access, type Company } from "@/lib/brain/autofill";
+import { createBrainKey, listBrainKeys, loadCatalog, revokeBrainKey, updateBrainKey } from "@/lib/brain/client.server";
 import { loadBrainPeople, markBrainLinkRevoked, saveBrainCompany, saveBrainLink, viewerCanManageBrain } from "@/lib/brain/data.server";
 
 type Refused = { ok: false; message: string };
-export type CreateResult = { ok: true; keyId: string; /** The full link. Shown once, never stored. */ url: string } | Refused;
+export type CreateResult = { ok: true; keyId: string; /** The full link. Shown once, never stored. */ url: string; access: Access } | Refused;
+export type UpdateResult = { ok: true; access: Access } | Refused;
 export type RevokeResult = { ok: true } | Refused;
 export type CompanyResult = { ok: true } | Refused;
 
+/** Only the known fields, so nothing else the page sends reaches the brain. */
+const pick = (a: Access): Access => ({ role: a.role, company: a.company, departments: a.departments, hub: a.role === "leadership" || a.hub === true, confidential: a.confidential === true });
 const refuse = (message: string): Refused => ({ ok: false, message });
 const NOT_ALLOWED = refuse("Only Hub admins and leadership can manage Company Brain links.");
 const NO_PEOPLE = refuse("The Hub could not read its people just now. Please try again in a minute.");
 
 /**
- * Creates one person's link. Server Functions can be called directly, so everything is checked here: only the role and
- * company come from the page; the name, L10 access and member name come from the database.
+ * Creates one person's link. Server Functions can be called directly, so everything is checked here: only the access comes
+ * from the page; the name and L10 member name come from the database, and the departments are checked against the brain's.
  */
-export async function createBrainLinkAction(userId: string, role: BrainRole, company: Company): Promise<CreateResult> {
+export async function createBrainLinkAction(personId: string, access: Access): Promise<CreateResult> {
   if (!(await viewerCanManageBrain())) return NOT_ALLOWED;
-  if (typeof userId !== "string" || !userId) return refuse("Unknown person.");
-  if (!BRAIN_ROLES.includes(role) || !COMPANIES.includes(company)) return refuse("Choose a role and a company.");
-  if (!linkCovers(role, company)) return refuse("A Staff link covers one company. Choose which one.");
-  const people = await loadBrainPeople();
+  if (typeof personId !== "string" || !personId) return refuse("Unknown person.");
+  const [people, catalog] = await Promise.all([loadBrainPeople(), loadCatalog()]);
+  if (!catalog.ok) return catalog;
   if (!people) return NO_PEOPLE;
-  const person = people.find((p) => p.user_id === userId);
+  const person = people.find((p) => (p.user_id ?? p.woven_id) === personId);
   if (!person) return refuse("Unknown person.");
   if (person.disabled) return refuse(`${person.name} no longer has access to the Hub.`);
+
+  const fill = autofill(person, catalog);
+  const problem = accessProblem(access, fill, catalog.departments);
+  if (problem) return refuse(problem);
 
   if (person.link?.status === "active") {
     // Revoked in the brain itself: catch the Hub's record up, then make the new one.
@@ -37,17 +43,35 @@ export async function createBrainLinkAction(userId: string, role: BrainRole, com
     if (!(await markBrainLinkRevoked(keyId))) return refuse("The Hub could not update the old link. Nothing was created.");
   }
 
-  const { hubAccess, hubMemberName, company: known } = autofill(person);
-  const created = await createBrainKey({ name: person.name, role, ...(company === "both" ? {} : { opsBrand: company }), hubAccess, hubMemberName });
+  const created = await createBrainKey(person.name, pick(access), fill.hubMemberName);
   if (!created.ok) return created;
-  if (!(await saveBrainLink(userId, person.name, created.id))) {
+  if (!(await saveBrainLink(person, created.id))) {
     // Never leave a working key the Hub has no record of.
     const undone = await revokeBrainKey(created.id);
     return refuse(undone.ok ? "The Hub could not save the link, so it was cancelled. Please try again." : `The Hub could not save the link or cancel it. Revoke key ${created.id} in Company Brain.`);
   }
   // So the table says what the link was made with. The link is fine either way.
-  if (company !== known) await saveBrainCompany(userId, company);
-  return { ok: true, keyId: created.id, url: created.url };
+  if (person.user_id && access.company && access.company !== fill.company) await saveBrainCompany(person.user_id, access.company);
+  return { ok: true, keyId: created.id, url: created.url, access: created.access };
+}
+
+/** Changes what a working link allows. The link itself stays the same. Only links the Hub created. */
+export async function updateBrainAccessAction(keyId: string, access: Access): Promise<UpdateResult> {
+  if (!(await viewerCanManageBrain())) return NOT_ALLOWED;
+  const [people, catalog, listed] = await Promise.all([loadBrainPeople(), loadCatalog(), listBrainKeys()]);
+  if (!people) return NO_PEOPLE;
+  if (!catalog.ok) return catalog;
+  if (!listed.ok) return listed;
+  const person = people.find((p) => p.link?.key_id === keyId && p.link.status === "active");
+  const key = listed.keys.find((k) => k.id === keyId && k.live);
+  if (!person || !key) return refuse("That link is not active. Refresh the page.");
+  if (person.disabled) return refuse(`${person.name} no longer has access to the Hub. Revoke the link instead.`);
+  const fill = autofill(person, catalog);
+  const problem = accessProblem(access, fill, catalog.departments);
+  if (problem) return refuse(problem);
+  const res = await updateBrainKey(keyId, key.access, pick(access), fill.hubMemberName);
+  if (res.ok && person.user_id && access.company && access.company !== fill.company) await saveBrainCompany(person.user_id, access.company);
+  return res;
 }
 
 /** Sets a person's company for their next link. A link they already have keeps the one it was made with. */

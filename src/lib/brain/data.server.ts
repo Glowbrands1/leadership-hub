@@ -45,7 +45,7 @@ export async function viewerApprover(): Promise<string | null> {
 }
 
 /** Calls one of this page's database functions as the signed-in person; the database checks them again. */
-async function rpc(fn: "hub_brain_people" | "hub_brain_link_add" | "hub_brain_link_revoked" | "hub_brain_companies" | "hub_brain_company_set", args?: Record<string, unknown>) {
+async function rpc(fn: "hub_brain_people" | "hub_brain_link_add" | "hub_brain_link_add_woven" | "hub_brain_link_revoked" | "hub_brain_companies" | "hub_brain_company_set", args?: Record<string, unknown>) {
   const config = supabaseConfig(process.env);
   if (!config) return { ok: false as const };
   const supabase = await createRequestClient(config);
@@ -59,12 +59,16 @@ export async function loadBrainPeople(): Promise<BrainPersonRow[] | null> {
   if (!res.ok || !Array.isArray(res.data)) return null;
   // Unreadable companies only mean the worked-out one is shown.
   const companies = (set.ok && set.data ? set.data : {}) as Record<string, Company>;
-  return (res.data as BrainPersonRow[]).map((p) => ({ ...p, company: (p.user_id && companies[p.user_id]) || null }));
+  return (res.data as BrainPersonRow[]).map((p) => ({ ...p, company: (p.user_id && companies[p.user_id]) || p.company || null }));
 }
 
 export const saveBrainCompany = async (userId: string, company: Company) => (await rpc("hub_brain_company_set", { p_user: userId, p_company: company })).ok;
 
-export const saveBrainLink = async (userId: string, name: string, keyId: string) => (await rpc("hub_brain_link_add", { p_user: userId, p_name: name, p_key_id: keyId })).ok;
+export const saveBrainLink = async (person: BrainPersonRow, keyId: string) =>
+  (person.user_id
+    ? await rpc("hub_brain_link_add", { p_user: person.user_id, p_name: person.name, p_key_id: keyId })
+    : await rpc("hub_brain_link_add_woven", { p_woven_id: person.woven_id, p_name: person.name, p_key_id: keyId })
+  ).ok;
 
 export const markBrainLinkRevoked = async (keyId: string) => {
   const res = await rpc("hub_brain_link_revoked", { p_key_id: keyId });

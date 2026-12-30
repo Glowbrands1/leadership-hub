@@ -1,31 +1,24 @@
 "use client";
 
-import { useState } from "react";
-import { Badge, Button, Card, ChipSelect, EmptyState, Field, inputClass, Modal, tableClass, tableHeadClass } from "@/components/ui";
-import { linkCovers, type BrainRole, type Company } from "@/lib/brain/autofill";
-import { isMissingLink, type BrainPerson } from "@/lib/brain/people";
-import { createBrainLinkAction, revokeBrainLinkAction, setBrainCompanyAction } from "./actions";
+import { useMemo, useState, type ReactNode } from "react";
+import { Badge, Button, Card, ChipSelect, EmptyState, Modal, tableClass, tableHeadClass } from "@/components/ui";
+import { departmentLabel, needsBrand, suggestedDepartments, type Access, type BrainRole, type Company } from "@/lib/brain/autofill";
+import { isListed, isMissingLink, isReady, shownAccess, type BrainPerson } from "@/lib/brain/people";
+import { AccessDialog } from "./AccessDialog";
+import { createBrainLinkAction, revokeBrainLinkAction, setBrainCompanyAction, updateBrainAccessAction } from "./actions";
+import { COMPANY_LABEL, companyOptions, LinkField, ROLE_LABEL, ROLE_OPTIONS, SHOWN_ONCE, type Copy } from "./shared";
 
-const ROLE_OPTIONS: { value: BrainRole; label: string }[] = [
-  { value: "leadership", label: "Leadership" },
-  { value: "manager", label: "Manager" },
-  { value: "staff", label: "Staff" },
-];
-type CompanyChoice = Company | "";
-const COMPANY_LABEL: Record<Company, string> = { stc: "Sun Tan City", bcs: "Buff City Soap", both: "Both companies" };
-/** `empty` words the blank choice, offered only while nothing is chosen. A Staff link cannot be for both. */
-const companyOptions = (value: CompanyChoice, empty: string, role?: BrainRole): { value: CompanyChoice; label: string }[] => [
-  ...(value ? [] : [{ value: "" as const, label: empty }]),
-  ...(["stc", "bcs", "both"] as const).filter((c) => !role || linkCovers(role, c)).map((c) => ({ value: c, label: COMPANY_LABEL[c] })),
-];
-/** The person's company, unless a link of this role cannot be for it: then it has to be chosen. */
-const usable = (role: BrainRole, company: CompanyChoice | null): CompanyChoice => (company && linkCovers(role, company) ? company : "");
-
-type Dialog = { kind: "create"; person: BrainPerson } | { kind: "revoke"; person: BrainPerson } | { kind: "bulk" } | null;
+type Dialog = { kind: "access"; person: BrainPerson } | { kind: "revoke"; person: BrainPerson } | { kind: "bulk" } | null;
 type BulkOutcome = { name: string; url?: string; error?: string };
 const unreachable = { ok: false as const, message: "The Hub did not answer. Refresh the page before trying again." };
 
-export function BrainLinks({ initial, connected, notice, madeElsewhere }: { initial: BrainPerson[]; connected: boolean; notice: string | null; madeElsewhere: string[] }) {
+/** The person with another brand, and the departments suggested for it. */
+const withCompany = (p: BrainPerson, company: Company, departments: string[]): BrainPerson => ({
+  ...p,
+  fill: { ...p.fill, company, departments: suggestedDepartments({ name: p.name, kind: p.fill.kind }, p.fill.role, company, departments) },
+});
+
+export function BrainLinks({ initial, connected, departments, notice, madeElsewhere }: { initial: BrainPerson[]; connected: boolean; /** Every department the brain has; none while it cannot say, and then no access can be given. */ departments: string[]; notice: string | null; madeElsewhere: string[] }) {
   const [people, setPeople] = useState(initial);
   // Full links exist only here, until the page is left: neither the Hub's database nor a later visit has them.
   const [urls, setUrls] = useState<Record<string, string>>({});
@@ -35,23 +28,44 @@ export function BrainLinks({ initial, connected, notice, madeElsewhere }: { init
   const [saving, setSaving] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [department, setDepartment] = useState("");
+  const [brand, setBrand] = useState<Company | "none" | "">("");
+  const [level, setLevel] = useState<BrainRole | "">("");
   const missing = people.filter(isMissingLink);
+  const canGive = connected && departments.length > 0;
+
+  const homes = useMemo(() => {
+    const order = [...departments, "Other"];
+    return [...new Set(people.map((p) => p.fill.home))].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+  }, [people, departments]);
+  const shown = people.filter((p) => {
+    const a = shownAccess(p);
+    return isListed(p) && (!department || p.fill.home === department) && (!brand || (a.company ?? p.fill.company ?? "none") === brand) && (!level || a.role === level);
+  });
 
   const patch = (id: string, change: Partial<BrainPerson>) => setPeople((all) => all.map((p) => (p.id === id ? { ...p, ...change } : p)));
 
-  async function create(person: BrainPerson, role: BrainRole, company: Company) {
-    const res = await createBrainLinkAction(person.userId!, role, company).catch(() => unreachable);
+  async function create(person: BrainPerson, access: Access) {
+    const res = await createBrainLinkAction(person.createId!, access).catch(() => unreachable);
     if (res.ok) {
-      patch(person.id, { status: "active", liveKeyId: res.keyId, fill: { ...person.fill, company } });
+      patch(person.id, { status: "active", liveKeyId: res.keyId, current: res.access });
       setUrls((all) => ({ ...all, [person.id]: res.url }));
     }
     return res;
   }
 
+  async function edit(person: BrainPerson, access: Access) {
+    const res = await updateBrainAccessAction(person.liveKeyId!, access).catch(() => unreachable);
+    if (!res.ok) return res;
+    patch(person.id, { current: res.access });
+    setMessage(`${person.name}'s access is changed. Their link stays the same.`);
+    return { ok: true as const };
+  }
+
   async function setCompany(person: BrainPerson, company: Company) {
     setError(null);
     setMessage("");
-    patch(person.id, { fill: { ...person.fill, company } });
+    patch(person.id, withCompany(person, company, departments));
     setSaving((all) => [...all, person.id]);
     const res = await setBrainCompanyAction(person.userId!, company).catch(() => unreachable);
     setSaving((all) => all.filter((id) => id !== person.id));
@@ -59,7 +73,7 @@ export function BrainLinks({ initial, connected, notice, madeElsewhere }: { init
       patch(person.id, { fill: person.fill });
       return setError(`${person.name}: ${res.message}`);
     }
-    setMessage(`${person.name} is set to ${COMPANY_LABEL[company]}.${person.liveKeyId ? " The link they have now does not change: revoke it and create a new one if it should." : ""}`);
+    setMessage(`${person.name} is set to ${COMPANY_LABEL[company]}.`);
   }
 
   async function revoke(person: BrainPerson) {
@@ -68,7 +82,7 @@ export function BrainLinks({ initial, connected, notice, madeElsewhere }: { init
     const res = await revokeBrainLinkAction(person.liveKeyId!).catch(() => unreachable);
     setBusy(false);
     if (!res.ok) return setError(res.message);
-    patch(person.id, { status: "revoked", liveKeyId: null });
+    patch(person.id, { status: "revoked", liveKeyId: null, current: null });
     setUrls((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== person.id)));
     setDialog(null);
     setMessage(`${person.name}'s link is revoked.`);
@@ -101,9 +115,19 @@ export function BrainLinks({ initial, connected, notice, madeElsewhere }: { init
       <Card className="flex flex-col gap-4 p-0">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
           <p className="m-0 max-w-[60ch] text-sm text-muted">Each link is personal and shown in full only once, right after it is created. If someone loses theirs, revoke it and create a new one.</p>
-          <Button variant="primary" disabled={!connected || missing.length === 0 || saving.length > 0} onClick={() => open({ kind: "bulk" })}>
+          <Button variant="primary" disabled={!canGive || missing.length === 0 || saving.length > 0} onClick={() => open({ kind: "bulk" })}>
             Create links for everyone missing one{missing.length ? ` (${missing.length})` : ""}
           </Button>
+        </div>
+        <div className="flex flex-wrap gap-3 px-5">
+          <ChipSelect label="Filter by department" value={department} options={[{ value: "", label: "All departments" }, ...homes.map((h) => ({ value: h, label: departmentLabel(h) }))]} onChange={setDepartment} />
+          <ChipSelect
+            label="Filter by brand"
+            value={brand}
+            options={[{ value: "", label: "All brands" }, ...(["stc", "bcs", "both"] as const).map((c) => ({ value: c, label: COMPANY_LABEL[c] })), { value: "none", label: "Not set" }]}
+            onChange={setBrand}
+          />
+          <ChipSelect label="Filter by access level" value={level} options={[{ value: "", label: "All access levels" }, ...ROLE_OPTIONS]} onChange={setLevel} />
         </div>
         <p role="status" className="m-0 px-5 text-sm font-semibold text-bronze-deep empty:hidden">{message}</p>
         {error && !dialog && <p role="alert" className="m-0 px-5 text-sm font-semibold">{error}</p>}
@@ -111,78 +135,54 @@ export function BrainLinks({ initial, connected, notice, madeElsewhere }: { init
           <table className={tableClass}>
             <thead className={tableHeadClass}>
               <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Hub role</th>
-                <th scope="col">Company</th>
-                <th scope="col">L10 rooms</th>
-                <th scope="col">Brain link</th>
-                <th scope="col"><span className="sr-only">Actions</span></th>
+                {["Name", "Hub role", "Brand", "L10 rooms", "Access level", "Departments it can read", "Hub data", "Confidential", "Brain link"].map((h) => <th key={h} scope="col">{h}</th>)}
+                <th scope="col" className="sticky right-0 bg-ink">Actions</th>
               </tr>
             </thead>
-            <tbody>
-              {people.map((p) => (
-                <tr key={p.id}>
-                  <th scope="row">{p.name}</th>
-                  <td>
-                    {p.title ?? p.access}
-                    {p.title && <span className="block text-xs text-muted">{p.access}</span>}
-                  </td>
-                  <td>
-                    {p.userId && !p.disabled ? (
-                      <fieldset disabled={saving.includes(p.id)} className="contents">
-                        <ChipSelect
-                          label={`Company for ${p.name}`}
-                          size="sm"
-                          value={p.fill.company ?? ""}
-                          options={companyOptions(p.fill.company ?? "", "Not set")}
-                          onChange={(v) => v && setCompany(p, v)}
-                        />
-                      </fieldset>
-                    ) : p.fill.company ? (
-                      COMPANY_LABEL[p.fill.company]
-                    ) : (
-                      <span className="text-muted">Not set</span>
-                    )}
-                  </td>
-                  <td className="min-w-48">{p.rooms.join(", ") || <span className="text-muted">None</span>}</td>
-                  <td>
-                    <Badge tone={p.status === "active" ? "ok" : p.status === "none" ? "warn" : "bad"}>{p.status === "active" ? "Active" : p.status === "none" ? "None" : "Revoked"}</Badge>
-                    {p.disabled && p.liveKeyId && <span className="mt-1 block max-w-48 text-xs">Hub access removed. The link still works until you press Revoke.</span>}
-                  </td>
-                  <td>
-                    <div className="flex justify-end gap-2">
+            {homes.map((home) => {
+              const group = shown.filter((p) => p.fill.home === home);
+              if (group.length === 0) return null;
+              return (
+                <tbody key={home}>
+                  <tr>
+                    <th scope="rowgroup" colSpan={10} className="bg-sunny/60 text-xs tracking-wide text-bronze-deep uppercase">{departmentLabel(home)} ({group.length})</th>
+                  </tr>
+                  {group.map((p) => (
+                    <Row key={p.id} p={p} departments={departments} saving={saving.includes(p.id)} setCompany={setCompany}>
                       {!p.liveKeyId && !p.disabled && (
-                        <Button variant="outline" disabled={!connected || busy || saving.includes(p.id)} aria-label={`Create link for ${p.name}`} onClick={() => open({ kind: "create", person: p })}>
+                        <Button variant="outline" disabled={!canGive || busy || saving.includes(p.id)} aria-label={`Create link for ${p.name}`} onClick={() => open({ kind: "access", person: p })}>
                           Create link
                         </Button>
                       )}
-                      {p.liveKeyId && !p.disabled && (
-                        <Button
-                          variant="outline"
-                          disabled={!urls[p.id]}
-                          title={urls[p.id] ? undefined : "Links are shown once. To get a new one, revoke this link and create another."}
-                          aria-label={`Copy link for ${p.name}`}
-                          onClick={() => copy(urls[p.id], `${p.name}'s link`)}
-                        >
+                      {urls[p.id] && (
+                        <Button variant="outline" aria-label={`Copy link for ${p.name}`} onClick={() => copy(urls[p.id], `${p.name}'s link`)}>
                           Copy link
+                        </Button>
+                      )}
+                      {p.liveKeyId && !p.disabled && (
+                        <Button variant="outline" disabled={!canGive || !p.current || busy} aria-label={`Edit access for ${p.name}`} onClick={() => open({ kind: "access", person: p })}>
+                          Edit access
                         </Button>
                       )}
                       {p.liveKeyId && (
                         // Someone already off the Hub: one click. A working link in use asks first.
-                        <Button variant="outline" disabled={!connected || busy} aria-label={`Revoke link for ${p.name}`} onClick={() => (p.disabled ? revoke(p) : open({ kind: "revoke", person: p }))}>
+                        <Button variant={p.disabled ? "primary" : "outline"} disabled={!connected || busy} aria-label={`Revoke link for ${p.name}`} onClick={() => (p.disabled ? revoke(p) : open({ kind: "revoke", person: p }))}>
                           Revoke
                         </Button>
                       )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+                    </Row>
+                  ))}
+                </tbody>
+              );
+            })}
           </table>
+          {shown.length === 0 && <p className="m-0 px-5 py-4 text-sm text-muted">Nobody matches these filters.</p>}
         </div>
       </Card>
 
-      {dialog?.kind === "create" && <CreateDialog person={dialog.person} create={create} copy={copy} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "access" && (
+        <AccessDialog person={dialog.person} departments={departments} save={(access) => (dialog.person.liveKeyId ? edit(dialog.person, access) : create(dialog.person, access))} copy={copy} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === "bulk" && <BulkDialog people={missing} create={create} copy={copy} onClose={() => setDialog(null)} />}
       <Modal
         open={dialog?.kind === "revoke"}
@@ -202,85 +202,65 @@ export function BrainLinks({ initial, connected, notice, madeElsewhere }: { init
   );
 }
 
-type Create = (person: BrainPerson, role: BrainRole, company: Company) => ReturnType<typeof createBrainLinkAction>;
-type Copy = (text: string, what: string) => Promise<void>;
-
-function LinkField({ label, url }: { label: string; url: string }) {
+function Row({ p, departments, saving, setCompany, children }: { p: BrainPerson; departments: string[]; saving: boolean; setCompany: (p: BrainPerson, company: Company) => void; children: ReactNode }) {
+  const a = shownAccess(p);
+  const suggested = !p.current && !p.disabled;
+  const company = a.company ?? p.fill.company;
+  const missingBrand = !p.liveKeyId && !p.disabled && needsBrand(p.fill);
+  const read = departments.length > 0 && departments.every((d) => a.departments.includes(d)) ? "All" : a.departments.map(departmentLabel).join(", ");
+  // Someone who left has no suggestion worth showing, only the link they still have.
+  const known = !!p.current || !p.disabled;
   return (
-    <Field label={label}>
-      <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} className={`${inputClass} font-mono`} />
-    </Field>
-  );
-}
-
-function CreateDialog({ person, create, copy, onClose }: { person: BrainPerson; create: Create; copy: Copy; onClose: () => void }) {
-  const [role, setRole] = useState<BrainRole>(person.fill.role);
-  const [chosen, setChosen] = useState<CompanyChoice>(person.fill.company ?? "");
-  const company = usable(role, chosen);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-
-  async function submit() {
-    if (!company) return;
-    setBusy(true);
-    setError(null);
-    const res = await create(person, role, company);
-    setBusy(false);
-    if (res.ok) setUrl(res.url);
-    else setError(res.message);
-  }
-
-  return (
-    <Modal
-      open
-      title={url ? `${person.name}'s link` : `Create a link for ${person.name}`}
-      onClose={() => !busy && onClose()}
-      footer={
-        url ? (
+    <tr>
+      <th scope="row">{p.name}</th>
+      <td className="min-w-36">
+        {p.title ?? p.access}
+        {p.title && <span className="block text-xs text-muted">{p.access}</span>}
+      </td>
+      <td>
+        {p.userId && !p.disabled && !p.current ? (
+          <fieldset disabled={saving} className="contents">
+            <ChipSelect label={`Brand for ${p.name}`} size="sm" value={company ?? ""} options={companyOptions(company ?? "", "Not set")} onChange={(v) => v && setCompany(p, v)} />
+          </fieldset>
+        ) : company ? (
+          COMPANY_LABEL[company]
+        ) : (
+          <span className="text-muted">Not set</span>
+        )}
+        {missingBrand && <Badge tone="warn" className="mt-1.5">Needs brand</Badge>}
+      </td>
+      <td className="min-w-40">{p.rooms.join(", ") || <span className="text-muted">None</span>}</td>
+      <td>
+        {known ? ROLE_LABEL[a.role] : "–"}
+        {suggested && <span className="block text-xs text-muted">Suggested</span>}
+      </td>
+      <td className="min-w-52 text-xs">{(known && read) || "–"}</td>
+      <td className="whitespace-nowrap">{!known ? "–" : a.role === "leadership" ? "All rooms" : a.hub ? "Own rooms" : "None"}</td>
+      <td>{!known ? "–" : a.confidential ? "Yes" : "No"}</td>
+      <td>
+        {p.disabled ? (
           <>
-            <Button onClick={onClose}>Done</Button>
-            <Button variant="primary" onClick={() => copy(url, `${person.name}'s link`).then(() => setCopied(true))}>{copied ? "Copy again" : "Copy link"}</Button>
+            <Badge tone="bad">Should revoke</Badge>
+            <span className="mt-1 block max-w-48 text-xs">Hub access removed. The link still works until you press Revoke.</span>
           </>
         ) : (
-          <>
-            <Button disabled={busy} onClick={onClose}>Cancel</Button>
-            <Button variant="primary" disabled={busy || !company} onClick={submit}>{busy ? "Creating…" : "Create link"}</Button>
-          </>
-        )
-      }
-    >
-      {url ? (
-        <>
-          <p className="m-0 text-sm">Copy it now and send it to {person.name} privately. It will not be shown again after you leave this page.</p>
-          <LinkField label="Personal link" url={url} />
-        </>
-      ) : (
-        <>
-          <div className="flex flex-wrap gap-3">
-            <ChipSelect label="Brain role" value={role} options={ROLE_OPTIONS} onChange={setRole} />
-            <ChipSelect label="Company" value={company} options={companyOptions(company, "Choose a company", role)} onChange={setChosen} />
-          </div>
-          <p className="m-0 text-sm text-muted">
-            {role === "staff" ? "A Staff link covers one company. " : "This role can read both companies, whichever is chosen. "}
-            {person.fill.hubAccess ? `Can read their L10 rooms, as “${person.fill.hubMemberName}”: ${person.rooms.join(", ")}.` : "No L10 access: they are not on any L10 room's member list."}
-          </p>
-          {error && <p role="alert" className="m-0 text-sm font-semibold">{error}</p>}
-        </>
-      )}
-    </Modal>
+          <Badge tone={p.status === "active" ? "ok" : p.status === "none" ? "warn" : "bad"}>{p.status === "active" ? "Active" : p.status === "none" ? "None" : "Revoked"}</Badge>
+        )}
+      </td>
+      {/* Pinned, so the buttons stay in sight while the wide table scrolls under them. */}
+      <td className="sticky right-0 bg-white shadow-[-8px_0_12px_-10px_rgb(0_0_0/0.35)]">
+        <div className="flex flex-col items-stretch gap-1.5">{children}</div>
+      </td>
+    </tr>
   );
 }
 
-function BulkDialog({ people, create, copy, onClose }: { people: BrainPerson[]; create: Create; copy: Copy; onClose: () => void }) {
+function BulkDialog({ people, create, copy, onClose }: { people: BrainPerson[]; create: (p: BrainPerson, a: Access) => Promise<Awaited<ReturnType<typeof createBrainLinkAction>>>; copy: Copy; onClose: () => void }) {
   // The list as it was when the dialog opened: `people` shrinks as links are made.
-  const [list] = useState(people);
-  const [companies, setCompanies] = useState<Record<string, CompanyChoice>>(() => Object.fromEntries(people.map((p) => [p.id, usable(p.fill.role, p.fill.company)])));
+  const [ready] = useState(() => people.filter(isReady));
+  const [skipped] = useState(() => people.filter((p) => !isReady(p)));
   const [phase, setPhase] = useState<"confirm" | "running" | "done">("confirm");
   const [outcomes, setOutcomes] = useState<BulkOutcome[]>([]);
-  const ready = list.filter((p) => companies[p.id]);
-  const skipped = list.length - ready.length;
   const made = outcomes.filter((o) => o.url);
   const failed = outcomes.filter((o) => o.error);
 
@@ -288,7 +268,8 @@ function BulkDialog({ people, create, copy, onClose }: { people: BrainPerson[]; 
     setPhase("running");
     // One at a time, so every link that was made is shown even if a later one fails.
     for (const p of ready) {
-      const res = await create(p, p.fill.role, companies[p.id] as Company);
+      const { role, company, departments, hub, confidential } = p.fill;
+      const res = await create(p, { role, company, departments, hub, confidential });
       setOutcomes((all) => [...all, res.ok ? { name: p.name, url: res.url } : { name: p.name, error: res.message }]);
     }
     setPhase("done");
@@ -317,7 +298,7 @@ function BulkDialog({ people, create, copy, onClose }: { people: BrainPerson[]; 
     >
       {phase === "done" ? (
         <>
-          {made.length > 0 && <p className="m-0 text-sm">Copy them now: they will not be shown again after you leave this page. Send each person only their own.</p>}
+          {made.length > 0 && <p className="m-0 text-sm">{SHOWN_ONCE} Send each person only their own.</p>}
           {failed.length > 0 && (
             <ul role="alert" className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
               {failed.map((o) => <li key={o.name}><strong>{o.name}:</strong> {o.error}</li>)}
@@ -327,25 +308,25 @@ function BulkDialog({ people, create, copy, onClose }: { people: BrainPerson[]; 
         </>
       ) : (
         <>
-          <p className="m-0 text-sm">
-            Each person gets a working personal link.{skipped > 0 && ` ${skipped} ${skipped === 1 ? "person has" : "people have"} no company set and will be skipped unless you choose one.`}
-          </p>
-          <ul className="m-0 flex max-h-[45vh] list-none flex-col gap-2 overflow-y-auto p-1">
-            {list.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span>
-                  <strong>{p.name}</strong> <span className="text-muted">{ROLE_OPTIONS.find((r) => r.value === p.fill.role)!.label}{p.fill.hubAccess ? "" : " · no L10 access"}</span>
-                </span>
-                {usable(p.fill.role, p.fill.company) ? (
-                  <span className="text-muted">{COMPANY_LABEL[p.fill.company!]}</span>
-                ) : phase === "running" ? (
-                  <span className="text-muted">{companies[p.id] ? COMPANY_LABEL[companies[p.id] as Company] : "Skipped"}</span>
-                ) : (
-                  <ChipSelect label={`Company for ${p.name}`} size="sm" value={companies[p.id]} options={companyOptions(companies[p.id], "Choose a company", p.fill.role)} onChange={(v) => setCompanies((all) => ({ ...all, [p.id]: v }))} />
-                )}
-              </li>
-            ))}
-          </ul>
+          <p className="m-0 text-sm">Each person gets a working link with the access suggested for them:</p>
+          <div className="flex max-h-[45vh] flex-col gap-3 overflow-y-auto p-1 text-sm">
+            {ROLE_OPTIONS.map(({ value, label }) => {
+              const group = ready.filter((p) => p.fill.role === value);
+              return group.length === 0 ? null : (
+                <section key={value} aria-label={label}>
+                  <h3 className="m-0 mb-1 text-sm font-semibold">{label} ({group.length})</h3>
+                  <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                    {group.map((p) => (
+                      <li key={p.id}>
+                        {p.name} <span className="text-muted">{COMPANY_LABEL[p.fill.company!]}{p.fill.confidential ? " · confidential" : ""}{p.fill.hub ? "" : " · no L10 rooms"}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+          {skipped.length > 0 && <p className="m-0 text-sm"><strong>Skipped, needs brand ({skipped.length}):</strong> {skipped.map((p) => p.name).join(", ")}</p>}
         </>
       )}
     </Modal>

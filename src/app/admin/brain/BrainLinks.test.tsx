@@ -2,21 +2,27 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ create: vi.fn(), revoke: vi.fn(), company: vi.fn() }));
-vi.mock("./actions", () => ({ createBrainLinkAction: api.create, revokeBrainLinkAction: api.revoke, setBrainCompanyAction: api.company }));
+const api = vi.hoisted(() => ({ create: vi.fn(), revoke: vi.fn(), company: vi.fn(), update: vi.fn() }));
+vi.mock("./actions", () => ({ createBrainLinkAction: api.create, revokeBrainLinkAction: api.revoke, setBrainCompanyAction: api.company, updateBrainAccessAction: api.update }));
 import { Sidebar } from "@/components/Sidebar";
+import type { Access, BrainAutofill } from "@/lib/brain/autofill";
 import type { BrainPerson } from "@/lib/brain/people";
 import { BrainLinks } from "./BrainLinks";
 
+const DEPARTMENTS = ["Leadership", "People-HR", "Ops-Sun-Tan-City", "Ops-Buff-City-Soap", "SOPs", "Training-AI"];
+const access: Access = { role: "staff", company: "stc", departments: ["Ops-Sun-Tan-City", "SOPs", "Training-AI"], hub: true, confidential: false };
+const fill = (id: string, change: Partial<BrainAutofill> = {}): BrainAutofill => ({ ...access, kind: "store", home: "Ops-Sun-Tan-City", hubMemberName: id, ...change });
 const person = (id: string, change: Partial<BrainPerson> = {}): BrainPerson => ({
-  id, userId: id, name: id, title: null, access: "L10 meetings", rooms: ["STC DM L10"], disabled: false, status: "none", liveKeyId: null,
-  fill: { role: "manager", company: "stc", hubAccess: true, hubMemberName: id }, ...change,
+  id, userId: id, createId: id, name: id, title: null, access: "L10 meetings", rooms: ["STC DM L10"], disabled: false, status: "none", liveKeyId: null, current: null, fill: fill(id), ...change,
 });
-const show = (people: BrainPerson[]) => render(<BrainLinks initial={people} connected notice={null} madeElsewhere={[]} />);
+const active: Partial<BrainPerson> = { status: "active", liveKeyId: "k1", current: access };
+const show = (people: BrainPerson[], departments = DEPARTMENTS) => render(<BrainLinks initial={people} connected departments={departments} notice={null} madeElsewhere={[]} />);
+const row = (name: string) => within(screen.getByRole("rowheader", { name }).closest("tr")!);
 
 beforeEach(() => {
-  api.create.mockReset().mockImplementation(async (id: string) => ({ ok: true, keyId: `k-${id}`, url: `https://b/mcp/${id}` }));
+  api.create.mockReset().mockImplementation(async (id: string, given: Access) => ({ ok: true, keyId: `k-${id}`, url: `https://b/mcp/${id}`, access: given }));
   api.revoke.mockReset().mockResolvedValue({ ok: true });
+  api.update.mockReset().mockImplementation(async (_: string, given: Access) => ({ ok: true, access: given }));
   api.company.mockReset().mockResolvedValue({ ok: true });
 });
 
@@ -25,7 +31,8 @@ it("creates with the auto-filled values, shows the link once, and then offers Co
   show([person("Ada")]);
   await user.click(screen.getByRole("button", { name: "Create link for Ada" }));
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Create link" }));
-  expect(api.create).toHaveBeenCalledWith("Ada", "manager", "stc");
+  expect(api.create).toHaveBeenCalledWith("Ada", access);
+  expect(screen.getByText("Shown once. Paste into Claude: Settings > Connectors > Add custom connector, no authentication.")).toBeInTheDocument();
   expect(screen.getByLabelText("Personal link")).toHaveValue("https://b/mcp/Ada");
   await user.click(screen.getByRole("button", { name: "Copy link" }));
   expect(await navigator.clipboard.readText()).toBe("https://b/mcp/Ada");
@@ -36,8 +43,8 @@ it("creates with the auto-filled values, shows the link once, and then offers Co
 
 it("a link from an earlier visit cannot be copied; revoking it asks first", async () => {
   const user = userEvent.setup();
-  show([person("Ada", { status: "active", liveKeyId: "k1" })]);
-  expect(screen.getByRole("button", { name: "Copy link for Ada" })).toBeDisabled();
+  show([person("Ada", active)]);
+  expect(screen.queryByRole("button", { name: "Copy link for Ada" })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Revoke link for Ada" }));
   expect(api.revoke).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Revoke link" }));
@@ -45,28 +52,80 @@ it("a link from an earlier visit cannot be copied; revoking it asks first", asyn
   expect(screen.getByText("Revoked")).toBeInTheDocument();
 });
 
-it("a disabled person shows as revoked, with a one-click revoke and no Create", async () => {
+it("a person without access is listed only while their link still works, to be revoked in one click", async () => {
   const user = userEvent.setup();
-  show([person("Gone", { disabled: true, status: "revoked", liveKeyId: "k1" })]);
-  expect(screen.getByText("Revoked")).toBeInTheDocument();
+  show([person("Gone", { disabled: true, status: "revoked", liveKeyId: "k1" }), person("Left", { disabled: true, status: "revoked" })]);
+  expect(screen.queryByText("Left")).toBeNull();
+  expect(screen.getByText("Should revoke")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Revoke link for Gone" }));
   expect(api.revoke).toHaveBeenCalledWith("k1");
-  expect(screen.queryByRole("button", { name: /link for Gone/ })).toBeNull();
+  expect(screen.queryByRole("rowheader", { name: "Gone" })).toBeNull();
+  expect(screen.getByText("Gone's link is revoked.")).toBeInTheDocument();
 });
 
-it("bulk asks first, skips people with no brand unless one is chosen, and keeps going after a failure", async () => {
+it("bulk lists who gets which level first, skips anyone who needs a brand, and keeps going after a failure", async () => {
   const user = userEvent.setup();
-  const noBrand = { role: "staff" as const, company: null, hubAccess: false, hubMemberName: "" };
-  show([person("Ada"), person("Bo"), person("Cy", { fill: noBrand }), person("Di", { fill: noBrand }), person("Has", { status: "active", liveKeyId: "k" }), person("Off", { disabled: true })]);
-  await user.click(screen.getByRole("button", { name: "Create links for everyone missing one (4)" }));
+  const noBrand = fill("", { company: null });
+  show([person("Ada"), person("Bo", { fill: fill("Bo", { role: "manager" }) }), person("Cy", { fill: noBrand }), person("Has", active), person("Off", { disabled: true })]);
+  expect(row("Cy").getByText("Needs brand")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Create links for everyone missing one (3)" }));
   expect(api.create).not.toHaveBeenCalled();
-  await user.selectOptions(within(screen.getByRole("dialog")).getByLabelText("Company for Cy"), "bcs");
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByRole("region", { name: "Manager" })).toHaveTextContent("Bo");
+  expect(dialog.getByRole("region", { name: "Staff" })).toHaveTextContent("Ada");
+  expect(dialog.getByText(/Skipped, needs brand/).closest("p")).toHaveTextContent("Cy");
   api.create.mockResolvedValueOnce({ ok: false, message: "Nope." });
-  await user.click(screen.getByRole("button", { name: "Create 3 links" }));
-  expect(await screen.findByText("2 links created")).toBeInTheDocument();
-  expect(api.create.mock.calls).toEqual([["Ada", "manager", "stc"], ["Bo", "manager", "stc"], ["Cy", "staff", "bcs"]]);
+  await user.click(screen.getByRole("button", { name: "Create 2 links" }));
+  expect(await screen.findByText("1 link created")).toBeInTheDocument();
+  expect(api.create.mock.calls).toEqual([["Ada", access], ["Bo", { ...access, role: "manager" }]]);
   expect(screen.getByRole("alert")).toHaveTextContent("Ada: Nope.");
   expect(screen.getByLabelText("Bo")).toHaveValue("https://b/mcp/Bo");
+});
+
+it("edit access changes the working link: level, departments, rooms; Confidential is only for leadership and HR", async () => {
+  const user = userEvent.setup();
+  show([person("Ada", active)]);
+  await user.click(screen.getByRole("button", { name: "Edit access for Ada" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.queryByLabelText("Confidential notes")).toBeNull();
+  await user.selectOptions(dialog.getByLabelText("Access level"), "leadership");
+  await user.click(dialog.getByLabelText("Confidential notes"));
+  await user.selectOptions(dialog.getByLabelText("Access level"), "staff");
+  expect(dialog.queryByLabelText("Confidential notes")).toBeNull();
+  await user.click(dialog.getByLabelText("Training AI"));
+  await user.click(dialog.getByLabelText("Read their own L10 rooms"));
+  await user.click(dialog.getByRole("button", { name: "Save access" }));
+  expect(api.update).toHaveBeenCalledWith("k1", { ...access, departments: ["Ops-Sun-Tan-City", "SOPs"], hub: false });
+  expect(await screen.findByText("Ada's access is changed. Their link stays the same.")).toBeInTheDocument();
+  expect(row("Ada").getByText("Ops Sun Tan City, SOPs")).toBeInTheDocument();
+});
+
+it("groups by department and filters by department, brand and access level", async () => {
+  const user = userEvent.setup();
+  show([
+    person("Ada"),
+    person("Hal", { fill: fill("Hal", { role: "manager", kind: "hr", home: "People-HR", company: null, confidential: true }) }),
+    person("Kim", { ...active, current: { ...access, role: "manager", company: "bcs" } }),
+  ]);
+  expect(screen.getByRole("rowheader", { name: "People & HR (1)" })).toBeInTheDocument();
+  expect(screen.getByRole("rowheader", { name: "Ops Sun Tan City (2)" })).toBeInTheDocument();
+  const names = () => ["Ada", "Hal", "Kim"].filter((n) => screen.queryByRole("rowheader", { name: n }));
+  await user.selectOptions(screen.getByLabelText("Filter by department"), "People-HR");
+  expect(names()).toEqual(["Hal"]);
+  await user.selectOptions(screen.getByLabelText("Filter by department"), "");
+  await user.selectOptions(screen.getByLabelText("Filter by access level"), "manager");
+  expect(names()).toEqual(["Hal", "Kim"]);
+  await user.selectOptions(screen.getByLabelText("Filter by brand"), "bcs");
+  expect(names()).toEqual(["Kim"]);
+  await user.selectOptions(screen.getByLabelText("Filter by brand"), "none");
+  expect(names()).toEqual(["Hal"]);
+});
+
+it("without the brain's departments no access can be given, but a link can be revoked", () => {
+  show([person("Ada"), person("Kim", active)], []);
+  expect(screen.getByRole("button", { name: "Create link for Ada" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Edit access for Kim" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Revoke link for Kim" })).toBeEnabled();
 });
 
 it("the nav item is shown only to those allowed, in any menu", () => {
@@ -79,8 +138,8 @@ it("the nav item is shown only to those allowed, in any menu", () => {
 
 it("sets a person's company in the table, and puts it back if saving fails", async () => {
   const user = userEvent.setup();
-  show([person("Ada", { fill: { role: "staff", company: null, hubAccess: false, hubMemberName: "" } })]);
-  const select = screen.getByLabelText("Company for Ada");
+  show([person("Ada", { fill: fill("Ada", { company: null }) })]);
+  const select = screen.getByLabelText("Brand for Ada");
   expect(select).toHaveDisplayValue("Not set");
   await user.selectOptions(select, "both");
   expect(api.company).toHaveBeenCalledWith("Ada", "both");
@@ -93,9 +152,9 @@ it("sets a person's company in the table, and puts it back if saving fails", asy
   await user.click(screen.getByRole("button", { name: "Create link for Ada" }));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByRole("button", { name: "Create link" })).toBeDisabled();
-  await user.selectOptions(dialog.getByLabelText("Brain role"), "manager");
+  await user.selectOptions(dialog.getByLabelText("Access level"), "manager");
   await user.click(dialog.getByRole("button", { name: "Create link" }));
-  expect(api.create).toHaveBeenCalledWith("Ada", "manager", "both");
+  expect(api.create).toHaveBeenCalledWith("Ada", expect.objectContaining({ role: "manager", company: "both" }));
 });
 
 it("a company cannot be changed again, nor a link made, until the last choice is saved", async () => {
@@ -103,10 +162,10 @@ it("a company cannot be changed again, nor a link made, until the last choice is
   let finish: (res: { ok: true }) => void;
   api.company.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
   show([person("Ada")]);
-  await user.selectOptions(screen.getByLabelText("Company for Ada"), "bcs");
-  expect(screen.getByLabelText("Company for Ada")).toBeDisabled();
+  await user.selectOptions(screen.getByLabelText("Brand for Ada"), "bcs");
+  expect(screen.getByLabelText("Brand for Ada")).toBeDisabled();
   expect(screen.getByRole("button", { name: "Create link for Ada" })).toBeDisabled();
   finish!({ ok: true });
   expect(await screen.findByText("Ada is set to Buff City Soap.")).toBeInTheDocument();
-  expect(screen.getByLabelText("Company for Ada")).toBeEnabled();
+  expect(screen.getByLabelText("Brand for Ada")).toBeEnabled();
 });
