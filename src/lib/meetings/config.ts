@@ -38,9 +38,9 @@ export const MEETING_CATALOG: Record<MeetingKey, { name: string; team: string; c
   "bcs-dm": { name: "BCS DM L10", team: "BCS District Managers", cadence: "Tuesdays · 90 min", description: "BCS district operations, staffing, and regional priorities." },
   "bcs-gm": { name: "BCS GM L10", team: "BCS General Managers", cadence: "Tuesdays · 60 min", description: "BCS GM-level performance, escalations, and store priorities." },
   maintenance: { name: "Maintenance L10", team: "Maintenance Crew", cadence: "Wednesdays · 60 min", description: "Preventive maintenance, work orders, and equipment health." },
-  "stc-sd-one": { name: "NE Central SD L10", team: "STC Salon Directors · NE Central district", cadence: "Weekly · 60 min", description: "Manhattan, Lincoln O Street, Lincoln 27th, Lincoln Pine Lake, Grand Island and Kearney." },
-  "stc-sd-two": { name: "Omaha NE SD L10", team: "STC Salon Directors · Omaha NE district", cadence: "Weekly · 60 min", description: "Omaha Maple, Omaha Center, Omaha Pacific, St. Joseph, Liberty and Wornall." },
-  "stc-sd-three": { name: "Kansas City SD L10", team: "STC Salon Directors · Kansas City district", cadence: "Weekly · 60 min", description: "Lawrence, Overland Park and Shawnee." },
+  "stc-sd-one": { name: "NE Central SD L10", team: "STC Salon Directors · NE Central district", cadence: "Weekly · 60 min", description: "Manhattan, Grand Island and Kearney." },
+  "stc-sd-two": { name: "Omaha NE SD L10", team: "STC Salon Directors · Omaha NE district", cadence: "Weekly · 60 min", description: "Omaha Maple, Omaha Center, Omaha Pacific, Lincoln O Street, Lincoln 27th, Lincoln Pine Lake, Liberty and Wornall." },
+  "stc-sd-three": { name: "Kansas City SD L10", team: "STC Salon Directors · Kansas City district", cadence: "Weekly · 60 min", description: "Lawrence, Overland Park, Shawnee and St. Joseph." },
   hr: { name: "JBA HR L10", team: "Human Resources", cadence: "Weekly · 32 min", description: "HR goals, to-dos and issues across the brands." },
   crunch: { name: "Crunch L10", team: "Crunch · Deerfield", cadence: "Weekly · 55 min", description: "Crunch Deerfield scorecard, headlines, to-dos and issues." },
   "ai-simply-done": { name: "AI Simply Done", team: "AI Simply Done", cadence: "Weekly · 60 min", description: "Business bests and issues for AI Simply Done." },
@@ -144,9 +144,11 @@ export const MEMBERS: Record<MeetingKey, string[]> = {
   // she named, in her order, after the DM who hosts it. Their titles (SD, ASD, District Manager) are in KNOWN_ROLES.
   // 7 Dec 2026 (Madeline): Sydney Young is no longer on NE Central; her account loses the meeting's role
   // (20261230120000_l10_sd_access_dec7.sql). Sarah Cotton opens every SD L10 by role, and is listed on her own only.
-  "stc-sd-one": ["Kivryn", "Brandi", "Kateryna", "Taylor", "Machelle", "Kammala", "Allison"],
-  "stc-sd-two": ["Sarah", "Savana", "Courtnee", "Erin", "Kristin", "Kailey", "Kylie", "Aundasey", "Carly", "Grace"],
-  "stc-sd-three": ["Shelley", "Veronica", "Kaitlyn"],
+  // January 2027 (Madeline, 28 Dec 2026): the Lincoln salons join Sarah's district, so Brandi, Kateryna and Taylor move to
+  // Omaha NE. St. Joseph goes to Madeline Patterson and Kylie joins the Kansas City meeting.
+  "stc-sd-one": ["Kivryn", "Machelle", "Kammala", "Allison"],
+  "stc-sd-two": ["Sarah", "Savana", "Courtnee", "Erin", "Kristin", "Kailey", "Aundasey", "Carly", "Grace", "Brandi", "Kateryna", "Taylor"],
+  "stc-sd-three": ["Shelley", "Veronica", "Kaitlyn", "Kylie"],
   // 16 Dec 2026 (Pau): the attendees of their Bloom Growth meetings (286597 and 32570). 17 Dec 2026 (Pau: "yes give DJ
   // access"): plus DJ, who owns every Crunch metric.
   hr: ["Marissa", "Colene", "Paulyne"],

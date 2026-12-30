@@ -55,12 +55,14 @@ describe("STC SD L10 attendees (Madeline's list, 19 Nov 2026)", () => {
   it("each district meeting has its DM and every SD and ASD on her list, by Woven's spelling", () => {
     expect(shown("stc-sd-one")).toEqual([
       // Changed on purpose 7 Dec 2026 (Pau): NE Central's DM is no longer with the company. And (Madeline): Sydney Young is off NE Central.
-      "Kivryn Belville", "Brandi Algya", "Kateryna Wiggam", "Taylor Garcia", "Machelle Jewett", "Kammala Ruckle", "Allison Brandt",
+      "Kivryn Belville", "Machelle Jewett", "Kammala Ruckle", "Allison Brandt",
     ]);
     expect(shown("stc-sd-two")).toEqual([
-      "Sarah Cotton", "Savana Sonier", "Courtnee Bond", "Erin Nelson", "Kristin Foltz", "Kailey Sejkora", "Kylie Burt", "Aundasey Wilson", "Carly Dolt", "Grace Heusinkvelt",
+      "Sarah Cotton", "Savana Sonier", "Courtnee Bond", "Erin Nelson", "Kristin Foltz", "Kailey Sejkora", "Aundasey Wilson", "Carly Dolt", "Grace Heusinkvelt",
+      // Changed on purpose (Madeline, 28 Dec 2026): Lincoln joins Sarah's district; St. Joseph leaves it for the Kansas City meeting.
+      "Brandi Algya", "Kateryna Wiggam", "Taylor Garcia",
     ]);
-    expect(shown("stc-sd-three")).toEqual(["Shelley Harrison", "Veronica Farris", "Kaitlyn Mazzei"]);
+    expect(shown("stc-sd-three")).toEqual(["Shelley Harrison", "Veronica Farris", "Kaitlyn Mazzei", "Kylie Burt"]);
   });
   it("shows each person's role: District Manager, SD or ASD (\"We will have SD and ASD roles on these\")", () => {
     // Changed on purpose 7 Dec 2026 (Pau): NE Central has no DM, so its list is SDs and ASDs only.

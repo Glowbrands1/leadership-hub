@@ -37,6 +37,8 @@ export const NAV_ITEMS = [
 type NavItem = { href: string; label: string; /** A page under the one above it: indented. */ sub?: boolean };
 const ALL_ITEMS: readonly NavItem[] = NAV_ITEMS;
 const REPORTING_ITEM: NavItem = { href: "/reporting", label: "Reporting" };
+/** Hub admins only, last in the list (src/app/people). */
+const PEOPLE_ITEM: NavItem = { href: "/people", label: "People" };
 const BRAIN_ITEM: NavItem = { href: "/admin/brain", label: "Company Brain" };
 const APPROVALS_ITEM: NavItem = { href: "/admin/brain/approvals", label: "Approvals", sub: true };
 export type SidebarMode = HubNavMode | "pending";
@@ -46,7 +48,9 @@ const SALON_HREFS = ["/ai-training", "/salon", ...LEASE_HREFS];
 const MAINTENANCE_HREFS = ["/meetings", "/meetings/calendar", "/ai-training", "/salon", ...LEASE_HREFS];
 
 /** Reporting sits before Financials (they are separate tabs) and appears only when it is switched on for a person allowed to read it. */
-const navItems = (mode: SidebarMode, showReporting: boolean): readonly NavItem[] =>
+const navItems = (mode: SidebarMode, showReporting: boolean, showPeople: boolean): readonly NavItem[] =>
+  mode === "full" && showPeople ? [...baseItems(mode, showReporting), PEOPLE_ITEM] : baseItems(mode, showReporting);
+const baseItems = (mode: SidebarMode, showReporting: boolean): readonly NavItem[] =>
   mode === "managers"
     ? ALL_ITEMS.filter((i) => i.href === "/meetings" || i.href === "/meetings/calendar" || i.href === "/ai-training")
     : mode === "salon"
@@ -62,7 +66,7 @@ const navItems = (mode: SidebarMode, showReporting: boolean): readonly NavItem[]
 /** /meetings/<one of the five meetings>, not the picker, recaps or org chart. */
 const NAV_GROUPS = [
   { label: "Overview", hrefs: ["/", "/meetings", "/meetings/calendar", "/business-plan", "/business-plan/reference", "/meetings/tracker", "/ai-training"] },
-  { label: "Operations", hrefs: ["/org-chart", "/salon", ...LEASE_HREFS, "/reporting", "/financials"] },
+  { label: "Operations", hrefs: ["/org-chart", "/salon", ...LEASE_HREFS, "/reporting", "/financials", "/people"] },
   { label: "Admin", hrefs: ["/admin/brain", "/admin/brain/approvals"] },
 ];
 
@@ -74,7 +78,7 @@ function groupItems(items: readonly NavItem[]) {
 
 /** The nav item for this page: the longest href the path is under (so /meetings/tracker is Tracker, not Meetings). */
 export function activeHref(pathname: string): string | null {
-  const under = [...ALL_ITEMS, REPORTING_ITEM, BRAIN_ITEM, APPROVALS_ITEM].filter((i) => (i.href === "/" ? pathname === "/" : pathname === i.href || pathname.startsWith(`${i.href}/`)));
+  const under = [...ALL_ITEMS, REPORTING_ITEM, PEOPLE_ITEM, BRAIN_ITEM, APPROVALS_ITEM].filter((i) => (i.href === "/" ? pathname === "/" : pathname === i.href || pathname.startsWith(`${i.href}/`)));
   return under.sort((a, b) => b.href.length - a.href.length)[0]?.href ?? null;
 }
 
@@ -86,6 +90,7 @@ export function Sidebar({
   passwordLink = false,
   bell,
   showReporting = false,
+  showPeople = false,
   showBrain = false,
   showApprovals = false,
   loadMeetings = myMeetingsAction,
@@ -96,6 +101,8 @@ export function Sidebar({
   /** The notifications bell (signed-in and fixture viewers only). */
   bell?: ReactNode;
   showReporting?: boolean;
+  /** The People page, for hub admins. */
+  showPeople?: boolean;
   /** Company Brain links: Hub admins and leadership only. */
   showBrain?: boolean;
   /** Company Brain approvals, with how many are waiting: Hub admins only. */
@@ -170,7 +177,7 @@ export function Sidebar({
       </div>
     );
   }
-  const items = [...navItems(mode, showReporting), ...(showBrain ? [BRAIN_ITEM] : []), ...(showApprovals ? [APPROVALS_ITEM] : [])];
+  const items = [...navItems(mode, showReporting, showPeople), ...(showBrain ? [BRAIN_ITEM] : []), ...(showApprovals ? [APPROVALS_ITEM] : [])];
   const hasMenu = items.length > 0 || !!footer || mode === "full";
   return (
     <aside className="glass sticky top-6 m-6 mr-0 box-border flex max-h-[calc(100vh-48px)] flex-[0_0_224px] flex-col gap-5 overflow-y-auto px-3.5 py-5 print:hidden max-[847px]:top-0 max-[847px]:z-40 max-[847px]:m-0 max-[847px]:h-14 max-[847px]:max-h-none max-[847px]:w-full max-[847px]:flex-none max-[847px]:basis-full max-[847px]:flex-row max-[847px]:items-center max-[847px]:gap-2 max-[847px]:overflow-visible max-[847px]:rounded-none max-[847px]:border-x-0 max-[847px]:border-t-0 max-[847px]:border-b max-[847px]:border-line max-[847px]:bg-cream max-[847px]:px-3 max-[847px]:py-0 max-[847px]:shadow-[0_4px_12px_-6px_rgb(10_10_10/0.18)]">

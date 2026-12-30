@@ -1,4 +1,5 @@
 import { FULL_NAMES, KNOWN_ROLES, MEMBERS, type MeetingKey } from "./config";
+import { listedNames } from "./removals";
 import type { Attendee, Issue, IssueTerm, MeetingDoc, MetricFormat, Milestone, RecapInput, Rock, RockStatus, ScorecardRow } from "./types";
 
 /* ── Reading a saved document ─────────────────────────────────────────────
@@ -35,13 +36,13 @@ export function displayName(first: string): string {
  * rating state taken from the saved document by name. (Lovable seeded the same three
  * people into every meeting.)
  */
-export function effectiveAttendees(key: MeetingKey, saved: Attendee[], removed: readonly string[] = []): Attendee[] {
+export function effectiveAttendees(key: MeetingKey, saved: Attendee[], removed: readonly string[] = [], added: readonly string[] = []): Attendee[] {
   const byName = new Map(saved.map((a) => [a.name, a]));
-  return MEMBERS[key].filter((first) => !removed.includes(displayName(first))).map((first) => {
-    const name = displayName(first);
+  const ids = new Map(MEMBERS[key].map((first) => [displayName(first), first.toLowerCase()]));
+  return listedNames(MEMBERS[key].map(displayName), added, removed).map((name) => {
     const was = byName.get(name);
     const role = was?.role || KNOWN_ROLES[name] || "";
-    return was ? { ...was, role } : { id: `att-${first.toLowerCase()}`, name, role, shared: false, rating: null };
+    return was ? { ...was, role } : { id: `att-${ids.get(name) ?? name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, name, role, shared: false, rating: null };
   });
 }
 
