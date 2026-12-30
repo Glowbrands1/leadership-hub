@@ -1,8 +1,8 @@
 "use server";
 
 import { isMeetingKey } from "@/lib/meetings/config";
-import { deleteRecap, endMeeting, getViewer, listMyMeetings, loadMeeting, saveMeeting, viewerIsHubAdmin, type DeleteOutcome, type EndOutcome, type SaveOutcome, loadRemovals, setAttendeeRemoved, setMeetingArchived, type ChangeOutcome } from "@/lib/meetings/data.server";
-import type { Removals } from "@/lib/meetings/removals";
+import { deleteRecap, endMeeting, getViewer, listMyMeetings, loadMeeting, saveMeeting, viewerIsHubAdmin, type DeleteOutcome, type EndOutcome, type SaveOutcome, loadAdditions, loadRemovals, setAttendeeRemoved, setMeetingArchived, type ChangeOutcome } from "@/lib/meetings/data.server";
+import type { Additions, Removals } from "@/lib/meetings/removals";
 import { sendIssue, type SendOutcome } from "@/lib/meetings/send-issue";
 
 /** Every save and refresh also says what time the server thinks it is, so screens can correct for a wrong laptop clock. */
@@ -63,9 +63,9 @@ export async function deleteRecapAction(id: string): Promise<DeleteOutcome> {
 }
 
 /** The meetings the signed-in person can open, for the sidebar's Meetings pop-up (the database decides, as on /meetings). */
-export async function myMeetingsAction(): Promise<{ ok: true; meetings: MeetingInfo[]; removals?: Removals } | { ok: false }> {
-  const [mine, removals] = await Promise.all([listMyMeetings(), loadRemovals()]);
-  return mine.ok ? { ok: true, meetings: mine.meetings, removals: removals ?? {} } : { ok: false };
+export async function myMeetingsAction(): Promise<{ ok: true; meetings: MeetingInfo[]; removals?: Removals; additions?: Additions } | { ok: false }> {
+  const [mine, removals, additions] = await Promise.all([listMyMeetings(), loadRemovals(), loadAdditions()]);
+  return mine.ok ? { ok: true, meetings: mine.meetings, removals: removals ?? {}, additions } : { ok: false };
 }
 
 /** Takes a person off a meeting, or puts them back. Hub admins only, like the buttons; the database checks again. */

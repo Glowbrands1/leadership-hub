@@ -37,7 +37,8 @@ describe("attendees", () => {
       "Curt Bowen", "Marissa Lempka", "Madeline Patterson", "Colene Schildt", "DJ Wade", "Amber Krueger", "Crystal Robinson",
       "Andrea Roe", "Isabelle Nelson", "Erika Smith", "Jordan Bolte", "Aliza Bourne", "Ella Johnson", "Jessa McTighe",
     ]);
-    expect(effectiveAttendees("stc-sd-three", []).map((a) => a.name)).toEqual(["Shelley Harrison", "Veronica Farris", "Kaitlyn Mazzei"]);
+    // Changed on purpose 28 Dec 2026 (Madeline): St. Joseph leaves Sarah's district and meets with Kansas City.
+    expect(effectiveAttendees("stc-sd-three", []).map((a) => a.name)).toEqual(["Shelley Harrison", "Veronica Farris", "Kaitlyn Mazzei", "Kylie Burt"]);
     expect(effectiveAttendees("maintenance", []).map((a) => a.name)).toEqual(["Cory Frasier", "Jon Baumgartner", "Caden Bowen", "Curt Bowen", "Marissa Lempka", "Matt Skaggs"]);
     expect(effectiveAttendees("bcs-dm", [])).toHaveLength(7);
     // Changed on purpose 13 Nov 2026: the STC DM L10 shows its three DMs only, and has no Headlines (its leader asked).
@@ -46,7 +47,7 @@ describe("attendees", () => {
   });
   it('everyone in Woven who runs a store or salon is listed, so each can rate the meeting and own items ("check woven, make sure they can all rate the meeting", 18 Nov 2026)', () => {
     const names = (key: Parameters<typeof effectiveAttendees>[0]) => effectiveAttendees(key, []).map((a) => a.name);
-    expect(names("stc-sd-one")).toContain("Kateryna Wiggam"); // Lincoln Pine Lake
+    expect(names("stc-sd-two")).toContain("Kateryna Wiggam"); // Lincoln Pine Lake, Omaha NE from Jan 2027 (Madeline, 28 Dec 2026)
     expect(names("stc-sd-two")).toEqual(expect.arrayContaining(["Erin Nelson", "Grace Heusinkvelt"])); // Omaha Maple, Omaha Center
     expect(names("stc-sd-three")).toContain("Kaitlyn Mazzei"); // Shawnee
     expect(names("bcs-gm")).toEqual(expect.arrayContaining(["Erika Smith", "Aliza Bourne", "Ella Johnson", "Jessa McTighe", "Crystal Robinson", "Amber Krueger"]));

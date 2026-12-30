@@ -8,7 +8,7 @@ import { parseNotifications } from "@/lib/notifications/logic";
 import type { LoadedMeeting, MeetingInfo, RecapRow } from "@/lib/meetings/types";
 import { finishUpload, openFile, prepareUpload, type FilesClient } from "@/lib/meetings/files.server";
 import type { PartnerRpc } from "./service.server";
-import { removalsFrom, type Removals } from "@/lib/meetings/removals";
+import { additionsFrom, listedNames, removalsFrom, type Additions, type Removals } from "@/lib/meetings/removals";
 import { sendIssue } from "@/lib/meetings/send-issue";
 import { meetingEvents } from "@/lib/calendar/meetings";
 import { validRange } from "@/lib/calendar/range";
@@ -126,11 +126,11 @@ async function whoami(rpc: PartnerRpc, who: string): Promise<Whoami | null> {
  * round-robin, their seat titles, who usually leads it and the agenda. Served so the partner app never has to carry
  * a copy of the Hub's people list.
  */
-export function rosterFor(meetingKey: string, removed: readonly string[] = []) {
+export function rosterFor(meetingKey: string, removed: readonly string[] = [], added: readonly string[] = []) {
   if (!isMeetingKey(meetingKey)) return null;
   const name = (first: string) => FULL_NAMES[first] ?? first;
   return {
-    members: MEMBERS[meetingKey].filter((first) => !removed.includes(name(first))).map((first) => ({ first, name: name(first), role: KNOWN_ROLES[name(first)] ?? "" })),
+    members: listedNames(MEMBERS[meetingKey].map(name), added, removed).map((full) => ({ first: MEMBERS[meetingKey].find((f) => name(f) === full) ?? full.split(" ")[0], name: full, role: KNOWN_ROLES[full] ?? "" })),
     leader: MEETING_LEADER[meetingKey] ? name(MEETING_LEADER[meetingKey]) : null,
     agenda: agendaFor(meetingKey),
     /** The one-line hint under each section title (the STC DM L10's segue is an AI best practice). */
@@ -150,6 +150,12 @@ const PARTNER_NAMES: Record<string, string> = { "ask-sunny": "Ask Sunny", "ask-b
 const removalsOf = async (rpc: PartnerRpc, who: string): Promise<Removals> => {
   const r = await rpc("l10_partner_attendee_removals", { p_email: who });
   return r?.error ? {} : removalsFrom(r?.data);
+};
+
+/** Who was put on this partner's meetings from the People page; none when it cannot be read. */
+const additionsOf = async (rpc: PartnerRpc, who: string): Promise<Additions> => {
+  const r = await rpc("l10_partner_attendee_additions", { p_email: who });
+  return r?.error ? {} : additionsFrom(r?.data);
 };
 
 /** The partner's own loaders for the Hub's assistant tools: the same tools, limited to what this person may open here. */
@@ -184,7 +190,7 @@ export function partnerLoaders(rpc: PartnerRpc, who: string): AppLoaders {
     loadCalendar: async () => notHere,
     loadMeetingSchedules: async () => {
       const { data, error } = await rpc("l10_partner_meeting_schedules", { p_email: who });
-      return error ? { ok: false, reason: error.code === "42501" ? "forbidden" : "unavailable" } : { ok: true, meetings: meetingDetails(data, await removalsOf(rpc, who)) };
+      return error ? { ok: false, reason: error.code === "42501" ? "forbidden" : "unavailable" } : { ok: true, meetings: meetingDetails(data, ...(await Promise.all([removalsOf(rpc, who), additionsOf(rpc, who)]))) };
     },
   };
 }
@@ -211,10 +217,11 @@ export async function handlePartnerOp(
       if (!w) return unavailable;
       const info = w.meetings.find((m) => m.key === req.key);
       if (!info || !w.userId || !isMeetingKey(req.key)) return notFound;
-      const [loaded, people, removals] = await Promise.all([
+      const [loaded, people, removals, additions] = await Promise.all([
         rpc("l10_partner_load_meeting", { p_email: who, p_meeting_key: req.key }),
         rpc("l10_partner_meeting_people", { p_email: who, p_meeting_key: req.key }),
         removalsOf(rpc, who),
+        additionsOf(rpc, who),
       ]);
       if (loaded.error) return fromDbError(loaded.error.code);
       return {
@@ -224,7 +231,7 @@ export async function handlePartnerOp(
           viewer: { id: w.userId, name: w.name, isHubAdmin: w.isHubAdmin },
           loaded: loadedFrom(loaded.data),
           people: !people.error && Array.isArray(people.data) ? people.data : [],
-          roster: rosterFor(req.key, removals[req.key]),
+          roster: rosterFor(req.key, removals[req.key], additions[req.key]),
           // The person's other meetings here (allowlisted and theirs), for "Send to meeting" on IDS.
           sendTargets: w.meetings.filter((m) => m.key !== req.key).map((m) => ({ key: m.key, name: m.name })),
         },
@@ -346,7 +353,7 @@ export async function handlePartnerOp(
       // length, and the meeting page's attendees (names only). The Hub stays the one place a schedule is set.
       const { data, error } = await rpc("l10_partner_meeting_schedules", { p_email: who });
       if (error) return fromDbError(error.code);
-      return { status: 200, body: { ok: true, meetings: meetingDetails(data, await removalsOf(rpc, who)) } };
+      return { status: 200, body: { ok: true, meetings: meetingDetails(data, ...(await Promise.all([removalsOf(rpc, who), additionsOf(rpc, who)]))) } };
     }
     case "set-meeting-schedule": {
       // The meeting's attendees and hub admins (20261217120000), on a meeting on this partner's calendar list; checked in

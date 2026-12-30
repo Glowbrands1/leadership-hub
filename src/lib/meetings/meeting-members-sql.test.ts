@@ -15,7 +15,7 @@ function latestSeed(): Set<string> {
     .filter((f) => f.endsWith(".sql"))
     .sort()
     .reverse()
-    .find((f) => /insert into l10\.meeting_members/.test(readFileSync(join(DIR, f), "utf8")));
+    .find((f) => /insert into l10\.meeting_members \(meeting_key, name\)/.test(readFileSync(join(DIR, f), "utf8")));
   if (!file) throw new Error("no migration writes l10.meeting_members");
   const sql = readFileSync(join(DIR, file), "utf8");
   const block = sql.slice(sql.indexOf("insert into l10.meeting_members"));
@@ -27,5 +27,11 @@ describe("l10.meeting_members is MEMBERS (the owner, 27 Nov 2026: \"there are al
   it("lists every meeting's attendees by full name, and nobody else", () => {
     const expected = new Set(MEETING_KEYS.flatMap((k) => MEMBERS[k].map((n) => `${k}|${FULL_NAMES[n] ?? n}`)));
     expect([...latestSeed()].sort()).toEqual([...expected].sort());
+  });
+  it("no migration after the People page empties the list: people added from the page would be lost", () => {
+    const later = readdirSync(DIR).filter((f) => f.endsWith(".sql") && f > "20270115120000");
+    for (const f of later) {
+      for (const [statement] of readFileSync(join(DIR, f), "utf8").matchAll(/delete from l10\.meeting_members[^;]*;/g)) expect(statement, f).toMatch(/\bnot (mm\.)?from_page\b/);
+    }
   });
 });

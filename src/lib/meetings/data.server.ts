@@ -3,7 +3,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { createRequestClient, supabaseConfig } from "@/lib/salon/supabase.server";
 import { FULL_NAMES, MEMBERS, isMeetingKey, orderMeetings } from "./config";
-import { ONLY_ACCESS_MESSAGE, removalsFrom, type Removals } from "./removals";
+import { additionsFrom, ONLY_ACCESS_MESSAGE, removalsFrom, type Additions, type Removals } from "./removals";
 import { fixtureDeleteRecap, fixtureEnd, fixtureStore, FIXTURE_MEETINGS } from "./fixture";
 import type { LoadedMeeting, MeetingInfo, RecapInput, RecapRow } from "./types";
 
@@ -159,6 +159,20 @@ export async function loadRemovals(): Promise<Removals | null> {
     return error ? null : removalsFrom(data);
   } catch {
     return null;
+  }
+}
+
+/** Who has been put on the meetings this person may open from the People page; none when it cannot be read. */
+export async function loadAdditions(): Promise<Additions> {
+  if (fixtureMode()) return {};
+  const config = supabaseConfig(process.env);
+  if (!config) return {};
+  try {
+    const supabase = await createRequestClient(config);
+    const { data, error } = await supabase.rpc("l10_attendee_additions");
+    return error ? {} : additionsFrom(data);
+  } catch {
+    return {};
   }
 }
 

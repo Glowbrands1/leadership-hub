@@ -17,5 +17,16 @@ export function removalsFrom(rows: unknown): Removals {
   return out;
 }
 
+/**
+ * Who has been put on which meeting from the People page (l10.meeting_members.from_page, 20270115120000), as full names:
+ * shown after the people in MEMBERS. Read and shaped exactly like the removals; someone added and then taken off is in both.
+ */
+export type Additions = Record<string, string[]>;
+export const additionsFrom = (rows: unknown): Additions => removalsFrom(rows);
+
+/** The list in code, then the people added from the page (each once), without the removed ones. Full names. */
+export const listedNames = (inCode: string[], added: readonly string[] = [], removed: readonly string[] = []): string[] =>
+  withoutRemoved([...inCode, ...added.filter((n) => !inCode.includes(n))], removed);
+
 /** Full names, without the removed ones. */
 export const withoutRemoved = (names: string[], removed: readonly string[] = []): string[] => names.filter((n) => !removed.includes(n));

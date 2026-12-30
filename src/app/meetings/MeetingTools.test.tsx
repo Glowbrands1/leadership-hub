@@ -2,7 +2,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { attendeesOf } from "@/lib/calendar/schedules";
-import { removalsFrom } from "@/lib/meetings/removals";
+import { effectiveAttendees } from "@/lib/meetings/doc";
+import { additionsFrom, removalsFrom } from "@/lib/meetings/removals";
 import { rosterFor } from "@/lib/partner/ops";
 import { ArchivedMeetings } from "./_components/ArchivedMeetings";
 import { MeetingTools } from "./MeetingTools";
@@ -104,4 +105,17 @@ it("the calendar and the Ask apps leave out someone who was taken off", () => {
   expect(attendeesOf("bcs-dm").attendees).toContain("DJ Wade");
   expect(attendeesOf("bcs-dm", removed).attendees).not.toContain("DJ Wade");
   expect(rosterFor("bcs-dm", removed)!.members.map((m) => m.name)).not.toContain("DJ Wade");
+});
+
+// Madeline, 28 Dec 2026: "add/edit/remove users to L10 meetings". Synthetic names.
+describe("someone put on a meeting from the People page", () => {
+  it("is on every list the meeting shows, after the people in the code, and comes off like anyone else", () => {
+    const added = additionsFrom([{ meeting_key: "stc-dm", name: "Newly Added" }, { meeting_key: "stc-dm", name: 3 }])["stc-dm"];
+    expect(attendeesOf("stc-dm", [], added).attendees.at(-1)).toBe("Newly Added");
+    expect(rosterFor("stc-dm", [], added)?.members.at(-1)).toEqual({ first: "Newly", name: "Newly Added", role: "" });
+    const row = effectiveAttendees("stc-dm", [], [], added).at(-1);
+    expect(row).toEqual({ id: "att-newly-added", name: "Newly Added", role: "", shared: false, rating: null });
+    expect(effectiveAttendees("stc-dm", [{ ...row!, rating: 9 }], [], added).at(-1)?.rating).toBe(9);
+    expect(attendeesOf("stc-dm", ["Newly Added"], added).attendees).not.toContain("Newly Added");
+  });
 });
