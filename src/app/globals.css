@@ -463,3 +463,163 @@ td[data-current-week] [data-tone="empty"] {
   .training-prose-dark code { background: rgb(255 255 255 / 0.12); }
   .training-prose-dark blockquote { color: var(--color-paper); }
 }
+
+/* ── Overview polish (preview branch ui/overview-polish) ─────────────────────────
+   Liquid-glass depth on the existing palette: only opacity, blur, shadow and highlight change. No new hues. */
+
+/* Frosted panels: a touch more translucency, stronger blur, layered shadow and a light top edge. */
+.glass {
+  border-color: rgb(255 255 255 / 0.65);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    inset 0 -1px 0 rgb(10 10 10 / 0.04),
+    0 1px 2px rgb(10 10 10 / 0.05),
+    0 10px 24px -10px rgb(10 10 10 / 0.16),
+    0 28px 60px -24px rgb(138 106 15 / 0.22);
+}
+@supports (backdrop-filter: blur(1px)) {
+  .glass {
+    background-color: rgb(255 255 255 / 0.58);
+    backdrop-filter: blur(28px) saturate(1.6);
+  }
+}
+.glass { position: relative; }
+
+/* Cursor-following sheen on the glass card under the pointer (variables set by CursorGlow, Home only). */
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 300ms ease;
+  background: radial-gradient(340px circle at var(--sheen-x, 50%) var(--sheen-y, 0%), rgb(255 255 255 / 0.6), rgb(251 243 213 / 0.28) 40%, transparent 70%);
+}
+@media (hover: hover) and (pointer: fine) {
+  html[data-cursor-glow="on"] .glass:hover::after { opacity: 1; }
+}
+
+/* The spotlight behind the panels. Fixed, ignores the pointer, sits under the shell. */
+.cursor-glow {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 500ms ease;
+  background:
+    radial-gradient(560px circle at var(--glow-x, 60%) var(--glow-y, 25%), rgb(201 162 39 / 0.42), rgb(251 243 213 / 0.45) 38%, transparent 72%),
+    radial-gradient(220px circle at var(--glow-x, 60%) var(--glow-y, 25%), rgb(255 255 255 / 0.45), transparent 70%);
+}
+html[data-cursor-glow="on"] .cursor-glow { opacity: 1; }
+@media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .cursor-glow { display: none; }
+  .glass::after { display: none; }
+}
+
+/* Raised pills: selects, footer buttons, chips. */
+.glass-pill,
+.rail-button {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    inset 0 -1px 0 rgb(10 10 10 / 0.05),
+    0 1px 2px rgb(10 10 10 / 0.06),
+    0 4px 10px -4px rgb(10 10 10 / 0.14);
+}
+@supports (backdrop-filter: blur(1px)) {
+  .glass-pill, .rail-button { backdrop-filter: blur(12px) saturate(1.4); }
+}
+.glass-pill:hover, .rail-button:hover {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 1),
+    0 2px 3px rgb(10 10 10 / 0.07),
+    0 8px 16px -6px rgb(10 10 10 / 0.18);
+}
+.glass-pill:active, .rail-button:active {
+  box-shadow: inset 0 2px 4px rgb(10 10 10 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.6);
+}
+
+/* Segmented Year to date / Month to date: a recessed glass track, the active tab raised in ink. */
+.segmented {
+  background: rgb(255 255 255 / 0.5);
+  box-shadow:
+    inset 0 1px 3px rgb(10 10 10 / 0.10),
+    inset 0 -1px 0 rgb(255 255 255 / 0.8),
+    0 0 0 1px rgb(207 200 178 / 0.6);
+}
+@supports (backdrop-filter: blur(1px)) {
+  .segmented { backdrop-filter: blur(12px) saturate(1.4); }
+}
+.segment-active {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 1px 2px rgb(10 10 10 / 0.25),
+    0 4px 10px -3px rgb(10 10 10 / 0.35);
+}
+
+/* KPI cards */
+.asof-chip {
+  background: rgb(255 255 255 / 0.7);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 0 0 1px rgb(201 162 39 / 0.45), 0 1px 2px rgb(10 10 10 / 0.06);
+}
+.delta-chip {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 1px 2px rgb(10 10 10 / 0.05);
+}
+
+/* Compact note */
+.note-glass {
+  background: rgb(255 255 255 / 0.42);
+  border: 1px solid rgb(255 255 255 / 0.6);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.85), 0 1px 2px rgb(10 10 10 / 0.04);
+}
+@supports (backdrop-filter: blur(1px)) {
+  .note-glass { backdrop-filter: blur(14px) saturate(1.4); }
+}
+
+/* Sidebar: hide the scroll bar (still scrollable), tidy items and footer. */
+.hub-rail { scrollbar-width: none; }
+.hub-rail::-webkit-scrollbar { display: none; }
+.rail-sub { position: relative; }
+.rail-sub::before {
+  content: "";
+  position: absolute;
+  left: 0.7rem;
+  top: 50%;
+  width: 6px;
+  height: 1px;
+  background: var(--color-line);
+}
+.rail-active {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 2px 4px rgb(10 10 10 / 0.18), 0 8px 18px -8px rgb(10 10 10 / 0.4);
+}
+.rail-item:not(.rail-active):hover {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 3px rgb(10 10 10 / 0.06);
+}
+
+/* Locations table: roomier rows, clearer zebra and hover, sticky header. */
+.overview-locations :is(th, td) { padding-top: 0.8rem; padding-bottom: 0.8rem; }
+.overview-locations tbody > tr:nth-child(odd) { background: rgb(255 255 255 / 0.42); }
+.overview-locations tbody > tr:nth-child(even) { background: rgb(255 255 255 / 0.14); }
+.overview-locations tbody > tr:hover { background: rgb(251 243 213 / 0.85); }
+.overview-locations thead th { position: sticky; top: 0; z-index: 2; background-color: var(--color-ink); }
+.overview-table { overflow-x: auto; scrollbar-width: thin; }
+@media (min-width: 847px) {
+  /* The card's overflow:hidden would trap the sticky header; the table is below the title, so only the bottom corners need rounding. */
+  .overview-locations-card { overflow: visible; }
+  .overview-locations-card .overview-table { overflow-x: auto; overflow-y: clip; }
+  .overview-locations tbody tr:last-child > td:first-child { border-bottom-left-radius: var(--radius-3xl); }
+  .overview-locations tbody tr:last-child > td:last-child { border-bottom-right-radius: var(--radius-3xl); }
+}
+.lease-chip { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7); }
+.view-link { text-underline-offset: 3px; }
+
+/* Keep the collapsed Calendar tab and the assistant button off the table: reserve a gutter on the right on wide screens. */
+@media (min-width: 847px) {
+  body:has(button[aria-label="Open the Calendar panel"]) main#main { padding-right: 5.5rem; }
+  /* The assistant button stays in the corner; the wider right padding keeps the table clear of it. */
+}
+@media (width < 847px) {
+  /* Phones: keep the stacked cards clear of the Calendar tab and the assistant button. */
+  body:has([data-testid="assistant-launcher"]) main#main { padding-right: 4.25rem; }
+}

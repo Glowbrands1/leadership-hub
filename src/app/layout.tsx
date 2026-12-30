@@ -14,6 +14,7 @@ import { reportingShow } from "@/lib/reporting/show";
 import { fixtureMode } from "@/lib/meetings/data.server";
 import { peoplePageOn } from "@/lib/people/types";
 import { jetBrainsMono, publicSans } from "./fonts";
+import { CursorGlow } from "@/components/CursorGlow";
 import "./globals.css";
 
 export const viewport: Viewport = { themeColor: "#f1eee3" };
@@ -81,11 +82,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Skip to content
         </a>
-        <div className="hub-shell flex min-h-screen flex-wrap content-start items-start text-ink">
+        <CursorGlow />
+        <div className="hub-shell relative z-[1] flex min-h-screen flex-wrap content-start items-start text-ink">
           <Suspense fallback={<Sidebar mode="pending" />}>
             <Navigation />
           </Suspense>
-          <main id="main" className="box-border scroll-mt-6 flex min-w-0 flex-[999_1_600px] flex-col gap-5 px-4 py-6 sm:px-6 sm:py-7 lg:px-8 max-[847px]:scroll-mt-16 max-[847px]:pb-24">
+          <main id="main" className="box-border scroll-mt-6 flex min-w-0 flex-[999_1_600px] flex-col gap-5 px-4 py-6 sm:px-6 sm:py-7 lg:px-8 lg:pb-24 max-[847px]:scroll-mt-16 max-[847px]:pb-24">
             {children}
           </main>
         </div>
