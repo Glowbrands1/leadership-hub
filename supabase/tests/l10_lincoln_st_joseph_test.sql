@@ -25,6 +25,10 @@ insert into l10.meeting_state (meeting_key, version, data) values
      {"id": "k", "metric": "Lawrence · PPTA", "owner": "Shelley Harrison", "weeks": [9, 10]}]}')
 on conflict (meeting_key) do update set version = excluded.version, data = excluded.data;
 
+-- Taken off the Omaha NE list before the update runs, as the Woven job did on 30 Dec 2026.
+delete from l10.meeting_members where meeting_key = 'stc-sd-two' and name = 'Courtnee Bond';
+insert into l10.attendee_removals (meeting_key, name) values ('stc-sd-two', 'Courtnee Bond');
+
 \ir ../migrations/20270114120000_l10_lincoln_st_joseph_districts.sql
 -- Running it once more changes nothing.
 \ir ../migrations/20270114120000_l10_lincoln_st_joseph_districts.sql
@@ -56,4 +60,7 @@ begin
   if app.has_role_for('00000000-0000-0000-0000-0000000000f2', 'meeting_stc_sd_two') or not app.has_role_for('00000000-0000-0000-0000-0000000000f2', 'meeting_stc_sd_three') then raise exception 'St. Joseph ASD'; end if;
   if not app.has_role_for('00000000-0000-0000-0000-0000000000f3', 'meeting_stc_sd_one') or app.has_role_for('00000000-0000-0000-0000-0000000000f3', 'meeting_stc_sd_two') then raise exception 'Manhattan SD changed'; end if;
   if (select count(*) from l10.meeting_archive where meeting_key in ('crunch', 'hr')) <> 2 or (select count(*) from l10.meeting_archive) <> 2 then raise exception 'archive'; end if;
+  if exists (select 1 from l10.meeting_members where meeting_key = 'stc-sd-two' and name = 'Courtnee Bond') then raise exception 'a removed attendee was put back'; end if;
+  if not exists (select 1 from l10.meeting_members where meeting_key = 'stc-sd-two' and name = 'Taylor Garcia') then raise exception 'Lincoln attendee missing'; end if;
 end $$;
+delete from l10.attendee_removals where meeting_key = 'stc-sd-two' and name = 'Courtnee Bond';

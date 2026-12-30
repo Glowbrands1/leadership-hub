@@ -151,4 +151,6 @@ select v.k, v.n from (values
   ('ai-simply-done', 'Madeline Patterson')
 ) as v(k, n)
 where exists (select 1 from l10.meetings m where m.key = v.k)
+  -- Someone taken off a list since (a hub admin, or the Woven job of 30 Dec 2026) is not put back.
+  and not exists (select 1 from l10.attendee_removals r where r.meeting_key = v.k and r.name = v.n)
 on conflict (meeting_key, name) do nothing;
