@@ -13,6 +13,10 @@ type Dialog = { kind: "access"; person: BrainPerson } | { kind: "revoke"; person
 type BulkOutcome = { name: string; url?: string; error?: string };
 const unreachable = { ok: false as const, message: "The Hub did not answer. Refresh the page before trying again." };
 
+/** On the plain pinned column a glass button has no visible edge, so these have a real one. */
+const ROW_BUTTON = "min-h-9 w-full rounded-lg border-bronze/45 bg-white text-bronze-deep shadow-none ring-0 hover:border-bronze hover:bg-sunny";
+const ROW_REVOKE = "min-h-9 w-full rounded-lg border-line bg-transparent text-muted shadow-none ring-0 hover:border-ink/40 hover:bg-white hover:text-ink";
+
 /** The person with another brand, and the departments and stores suggested for it. */
 const withCompany = (p: BrainPerson, company: Company, catalog: Catalog): BrainPerson => ({
   ...p,
@@ -152,23 +156,23 @@ export function BrainLinks({ initial, connected, catalog, builtIn, notice, madeE
                   {group.map((p) => (
                     <Row key={p.id} p={p} catalog={catalog} saving={saving.includes(p.id)} setCompany={setCompany}>
                       {!p.liveKeyId && !p.disabled && (
-                        <Button variant="outline" disabled={!canGive || busy || saving.includes(p.id)} aria-label={`Create link for ${p.name}`} onClick={() => open({ kind: "access", person: p })}>
+                        <Button variant="outline" className={ROW_BUTTON} disabled={!canGive || busy || saving.includes(p.id)} aria-label={`Create link for ${p.name}`} onClick={() => open({ kind: "access", person: p })}>
                           Create link
                         </Button>
                       )}
                       {urls[p.id] && (
-                        <Button variant="outline" aria-label={`Copy link for ${p.name}`} onClick={() => copy(urls[p.id], `${p.name}'s link`)}>
+                        <Button variant="outline" className={ROW_BUTTON} aria-label={`Copy link for ${p.name}`} onClick={() => copy(urls[p.id], `${p.name}'s link`)}>
                           Copy link
                         </Button>
                       )}
                       {p.liveKeyId && !p.disabled && (
-                        <Button variant="outline" disabled={!canGive || !p.current || busy} aria-label={`Edit access for ${p.name}`} onClick={() => open({ kind: "access", person: p })}>
+                        <Button variant="outline" className={ROW_BUTTON} disabled={!canGive || !p.current || busy} aria-label={`Edit access for ${p.name}`} onClick={() => open({ kind: "access", person: p })}>
                           Edit access
                         </Button>
                       )}
                       {p.liveKeyId && (
                         // Someone already off the Hub: one click. A working link in use asks first.
-                        <Button variant={p.disabled ? "primary" : "outline"} disabled={!connected || busy} aria-label={`Revoke link for ${p.name}`} onClick={() => (p.disabled ? revoke(p) : open({ kind: "revoke", person: p }))}>
+                        <Button variant={p.disabled ? "primary" : "outline"} className={p.disabled ? "min-h-9 w-full rounded-lg" : ROW_REVOKE} disabled={!connected || busy} aria-label={`Revoke link for ${p.name}`} onClick={() => (p.disabled ? revoke(p) : open({ kind: "revoke", person: p }))}>
                           Revoke
                         </Button>
                       )}
@@ -256,8 +260,8 @@ function Row({ p, catalog, saving, setCompany, children }: { p: BrainPerson; cat
         )}
       </td>
       {/* Pinned, so the buttons stay in sight while the wide table scrolls under them. */}
-      <td className="sticky right-0 bg-white shadow-[-8px_0_12px_-10px_rgb(0_0_0/0.35)]">
-        <div className="flex flex-col items-stretch gap-1.5">{children}</div>
+      <td className="sticky right-0 border-l border-l-line/60 bg-[#fbf7ef]">
+        <div className="flex w-28 flex-col gap-1.5">{children}</div>
       </td>
     </tr>
   );
